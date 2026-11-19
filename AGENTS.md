@@ -50,7 +50,13 @@ npm run test:unit # Vitest unit tests only
 npm run test:e2e  # Playwright e2e tests only
 npm run lint     # oxlint
 npm run preview  # preview a production build
+npm run ios:sync # build web bundle + copy into ios/
+npm run ios      # sync + open in Xcode
 ```
+
+The iOS app (Capacitor, iOS 18+) wraps the same SPA. After `cap add`/`cap
+sync` regenerates `ios/`, re-run `ruby ios/setup-targets.rb` to re-wire the
+bridge + widget extension into the pbxproj.
 
 The SPA deploys to GitHub Pages automatically: deploying is as simple as
 pushing to `main`, which triggers `.github/workflows/deploy.yml`.
@@ -87,7 +93,12 @@ Domain model + pure logic (no React) lives in `src/lib/`:
 | `src/lib/calendarApi.ts` | Google Calendar API calls (list/create/update/delete), writable-calendar filter, and the push/sync algorithm (`syncTasksToCalendar`, `deleteGroupFromCalendar`) |
 | `src/lib/calendarFit.ts` | Enabled-plan time range + scroll/zoom-out fit math for the time grid |
 | `src/lib/pushedEvents.ts` | `PushedEvent`/`PushSnapshot` tracking — what's been pushed to Google, for idempotent "Add"/"Update" and drift detection |
-| `src/lib/google.ts` | GIS/`gapi` bootstrap, OAuth code exchange, token refresh/scope logic |
+| `src/lib/google.ts` | Session facade: web = GIS/`gapi` + OAuth exchange + refresh/scope logic; iOS branches to `googleIos.ts`; degraded-session classification |
+| `src/lib/googleIos.ts` / `src/lib/platform.ts` | iOS native Google sign-in backend (capgo social-login plugin); platform detection |
+| `src/lib/widgetSnapshot.ts` | v1 snapshot contract for the widget/Live Activity — resolved absolute block times |
+| `src/lib/nativeBridge.ts` / `src/hooks/useNativeBridge.ts` | `TimeBlockBridge` Capacitor plugin wrapper; pushes snapshots, drives Live Activity + notifications, drains the native pending-action queue |
+| `src/lib/blockNotifications.ts` / `src/lib/iosNotifications.ts` | Desired block alerts (pure) + LocalNotifications reconcile/action wiring |
+| `src/lib/billing.ts` | Runs-per-month meter + `pro` entitlement + storefront-gated checkout link (soft prompt only) |
 | `src/lib/firebase.ts` / `src/lib/userDataSync.ts` | Firebase init + the Firestore read/write for the per-user sync document |
 | `src/lib/errors.ts` / `src/lib/notice.ts` | Error-message normalization; toast/notice types + undo duration helpers |
 
@@ -175,6 +186,20 @@ testing.
 - **No comments that narrate the obvious.** Existing code favors short
   comments only where intent/trade-offs aren't obvious from the code itself
   — match that style.
+
+## iOS layout (`ios/`)
+
+- `App/App/TimeBlockBridgePlugin.swift` — Capacitor plugin: App Group
+  snapshot write, pending-action FIFO drain, StoreKit storefront, Live
+  Activity start/update/end. Auto-registered via `CAPBridgedPlugin`.
+- `App/Shared/` — `WidgetSnapshotStore.swift` (App Group files + Codable
+  mirror of the v1 snapshot) and `TimeBlockActivityAttributes.swift`;
+  compiled into **both** the app and widget targets — keep it dependency-free.
+- `App/TimeBlockWidget/` — WidgetKit extension: widget (current/next block,
+  small/medium/rectangular/inline → StandBy), Live Activity, AppIntents.
+- `setup-targets.rb` — re-adds all of the above to `App.xcodeproj`
+  (idempotent). The App Group `group.<bundleId>.snapshot` must exist in the
+  developer portal; both `.entitlements` files reference it.
 
 ## Before you finish a change
 

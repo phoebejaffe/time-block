@@ -1,0 +1,118 @@
+import { useEffect, useRef } from 'react'
+import { App } from '@capacitor/app'
+import { isIOS } from '../lib/platform'
+import {
+  TimeBlockBridge,
+  serializeActivity,
+  serializeSnapshot,
+  type PendingAction,
+} from '../lib/nativeBridge'
+import {
+  cancelAllBlockNotifications,
+  listenBlockActions,
+  registerBlockActionType,
+  requestBlockNotificationPermission,
+  syncBlockNotifications,
+} from '../lib/iosNotifications'
+import { buildWidgetSnapshot } from '../lib/widgetSnapshot'
+import type { BlockGroup } from '../lib/tasks'
+
+const PUSH_DEBOUNCE_MS = 2_000
+
+/**
+ * Owns the JS↔native channel on iOS: pushes the resolved widget snapshot on
+ * every plan/execution change, keeps block notifications reconciled to the
+ * same snapshot, drives the execution Live Activity, and drains the
+ * pending-action queue written by widget/Live-Activity buttons. Firestore's
+ * own listener already pushes remote changes into `groups` while the app is
+ * open, so no polling heartbeat is needed here.
+ *
+ * Everything is a no-op off the iOS platform.
+ */
+export function useNativeBridge({
+  groups,
+  executingGroupId,
+  signedIn,
+  onAction,
+}: {
+  groups: BlockGroup[]
+  executingGroupId: string | null
+  signedIn: boolean
+  onAction: (action: PendingAction) => void
+}): void {
+  const onActionRef = useRef(onAction)
+  onActionRef.current = onAction
+  const liveActivityGroupId = useRef<string | null>(null)
+
+  useEffect(() => {
+    if (!isIOS()) return
+    let cancelled = false
+    const cleanups: (() => void)[] = []
+
+    const drainPendingActions = async () => {
+      try {
+        const { actions } = await TimeBlockBridge.consumePendingActions()
+        if (!cancelled) actions.forEach((a) => onActionRef.current(a))
+      } catch {
+        // bridge absent (web dev) — nothing to drain
+      }
+    }
+
+    void registerBlockActionType().catch(() => {})
+    void listenBlockActions((a) => onActionRef.current(a)).then((h) => {
+      cleanups.push(() => void h.remove())
+    })
+    void App.addListener('appStateChange', ({ isActive }) => {
+      if (isActive) void drainPendingActions()
+    }).then((h) => cleanups.push(() => void h.remove()))
+    void drainPendingActions()
+
+    return () => {
+      cancelled = true
+      cleanups.forEach((fn) => fn())
+    }
+  }, [])
+
+  // Notification permission on first execution start — not cold launch.
+  useEffect(() => {
+    if (isIOS() && signedIn && executingGroupId) {
+      void requestBlockNotificationPermission()
+    }
+  }, [signedIn, executingGroupId])
+
+  useEffect(() => {
+    if (!isIOS()) return
+    const timer = setTimeout(() => {
+      const now = new Date()
+      if (!signedIn) {
+        void TimeBlockBridge.pushSnapshot({ snapshot: '' }).catch(() => {})
+        void cancelAllBlockNotifications().catch(() => {})
+        if (liveActivityGroupId.current) {
+          liveActivityGroupId.current = null
+          void TimeBlockBridge.endLiveActivity().catch(() => {})
+        }
+        return
+      }
+      const snapshot = buildWidgetSnapshot(groups, executingGroupId, now)
+      void TimeBlockBridge.pushSnapshot({
+        snapshot: serializeSnapshot(snapshot),
+      }).catch(() => {})
+      void syncBlockNotifications(snapshot, now.getTime()).catch(() => {})
+
+      const executing = snapshot.groups.find((g) => g.executing)
+      if (executing) {
+        const activity = serializeActivity(executing, now)
+        if (liveActivityGroupId.current === executing.id) {
+          void TimeBlockBridge.updateLiveActivity({ activity }).catch(() => {})
+        } else {
+          liveActivityGroupId.current = executing.id
+          void TimeBlockBridge.startLiveActivity({ activity }).catch(() => {})
+        }
+      } else if (liveActivityGroupId.current) {
+        liveActivityGroupId.current = null
+        void TimeBlockBridge.endLiveActivity().catch(() => {})
+      }
+    }, PUSH_DEBOUNCE_MS)
+    return () => clearTimeout(timer)
+  }, [groups, executingGroupId, signedIn])
+}

@@ -128,6 +128,8 @@ export function useGoogleSession() {
   return {
     ready,
     signedIn,
+    /** Signed in but the session can't reach Google — show cached plan. */
+    offline: signedIn && diagnostics.degraded,
     busy,
     testRefreshBusy,
     error,

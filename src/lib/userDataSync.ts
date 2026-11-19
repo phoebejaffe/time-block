@@ -26,6 +26,12 @@ import {
   normalizeUserSettings,
   type UserSettings,
 } from './userSettings'
+import {
+  normalizeBilling,
+  normalizeUsage,
+  type BillingEntitlement,
+  type UsageMeter,
+} from './billing'
 import { getFirestoreDb } from './firebase'
 
 /**
@@ -47,6 +53,10 @@ export type SyncPayload = {
   executingGroupId: string | null
   savedCalendarUsers: SavedCalendarUser[]
   settings: UserSettings
+  /** Execution runs this calendar month — soft paywall meter. */
+  usage: UsageMeter
+  /** Account-wide entitlement, set by the checkout webhook. */
+  billing: BillingEntitlement
 }
 
 export type UserStateSnapshot = SyncPayload & {
@@ -112,6 +122,8 @@ export function subscribeUserState(
           data.settings != null
             ? normalizeUserSettings(data.settings)
             : defaultUserSettings(),
+        usage: normalizeUsage(data.usage),
+        billing: normalizeBilling(data.billing),
         legacyPlanArchive: data.planArchive,
       })
     },

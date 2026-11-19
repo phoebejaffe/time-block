@@ -77,6 +77,53 @@ Redeploy the auth backend after pulling changes (it forwards the Google `id_toke
 gcloud functions deploy auth ...
 ```
 
+## iOS app
+
+The repo also builds the same SPA as a native iOS app via **Capacitor**
+(iOS 18+). Native-only features: Google sign-in through the iOS SDK (the web
+popup flow can't run in a webview), cold-launch offline from the Firestore
+cache, block-start notifications with **Done / Delay 10m / Skip** actions, a
+current/next-block home & lock-screen widget (incl. StandBy), and an
+execution Live Activity. Plans/steps:
+
+```bash
+npm run ios:sync   # build the web bundle + copy it into ios/
+npm run ios        # sync + open Xcode
+```
+
+Prereqs: full Xcode (not just Command Line Tools) and, for device builds, an
+Apple Developer account. After `cap add`/`cap sync` regenerates the project,
+re-run `ruby ios/setup-targets.rb` (needs `gem install xcodeproj`) — it
+re-wires the bridge plugin and the `TimeBlockWidget` extension target into
+the pbxproj.
+
+Before first run on device:
+
+1. **iOS OAuth client ID** — create one in
+   [Google Cloud credentials](https://console.cloud.google.com/apis/credentials)
+   (project `time-blocker-502417`). Put it in `.env` as
+   `VITE_GOOGLE_IOS_CLIENT_ID` for dev builds; for release, set
+   `PRODUCTION_IOS_CLIENT_ID` in `src/lib/googleIos.ts`. Add the reversed
+   client id to the `CFBundleURLSchemes` entry in `ios/App/App/Info.plist`
+   (placeholder `YOUR-IOS-CLIENT-ID` is marked).
+2. **Bundle id + signing** — `capacitor.config.ts` uses the placeholder
+   `app.timeblock.ios`; pick the final id, update it, re-run
+   `ruby ios/setup-targets.rb` (bundle ids + the App Group
+   `group.<bundleId>.snapshot` in both `.entitlements` files derive from
+   it), then set the team in Xcode.
+3. **GoogleService-Info.plist** — the native auth plugin needs the Firebase
+   iOS app's plist (register an iOS app in the Firebase console, drop the
+   file into `ios/App/App/`).
+4. **App Group** — enable `group.<bundleId>.snapshot` on both the app and
+   widget targets in your Apple Developer portal.
+5. **Privacy policy URL** — required for App Store Connect.
+
+Native layout: `ios/App/App/TimeBlockBridgePlugin.swift` is the JS↔native
+bridge (snapshot push, pending-action queue, storefront, Live Activity);
+`ios/App/Shared/` holds the Codable snapshot contract + App Group store
+(compiled into both targets); `ios/App/TimeBlockWidget/` is the WidgetKit
+extension (widget, Live Activity, AppIntents).
+
 ## How it works (technical)
 
 1. **Sign in** — Google's authorization-code flow exchanges a code for access + refresh tokens via the backend in `server/`. The refresh token keeps Calendar API access working long-term. The returned ID token also signs you into Firebase Auth for Firestore.
@@ -97,6 +144,8 @@ For every interaction and data field, see [`SPEC.md`](./SPEC.md). For navigating
 | `npm run test` | Unit tests (Vitest) |
 | `npm run lint` | Lint (oxlint) |
 | `npm run preview` | Preview the production build |
+| `npm run ios:sync` | Build web bundle + sync into the iOS project |
+| `npm run ios` | Sync + open the project in Xcode |
 
 ## Stack
 

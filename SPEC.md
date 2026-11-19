@@ -1415,6 +1415,9 @@ touch the in-app plan/tasks at all — it only removes calendar-side events.
 | Target calendar id | Firestore `users/{uid}.targetCalendarId` | Yes |
 | Executing group id | Firestore `users/{uid}.executingGroupId` | Yes |
 | Calendar push history (events + snapshots) | Firestore `users/{uid}.pushedEvents` / `.pushSnapshots` | Yes |
+| Usage meter (`{monthKey, runs}`) | Firestore `users/{uid}.usage` | Yes |
+| Supporter entitlement (`{pro?}`) | Firestore `users/{uid}.billing` | Yes |
+| Widget snapshot + pending-action queue (iOS) | App Group container files | Device-local (rebuilt from synced plan) |
 | Google OAuth session (access/refresh token, granted scopes) | `localStorage` (device) | No |
 | Sidebar width (desktop) | `localStorage` (device) | No |
 | Mobile split percentage | `localStorage` (device) | No |
@@ -1449,3 +1452,105 @@ fresh load starts on today.
    (empty/spacer blocks, per-block disable, group colors, group
    enable/disable, group duplicate/reorder, contrast-aware calendar
    event labels).
+
+## 12. iOS app (Capacitor)
+
+The same SPA ships as a native iOS app (iOS 18+) via Capacitor — the web
+deploy is unchanged; `ios/` holds the Xcode project. Everything below is a
+no-op off the iOS platform (`src/lib/platform.ts` gates all of it).
+
+### 12.1 Auth seam
+
+`src/lib/google.ts` exposes the same session surface on both platforms; the
+platform-specific work lives behind it:
+
+- **Web:** GIS `initCodeClient` popup → `server/` token-exchange function →
+  `localStorage` session → `/refresh` mints access tokens. Unchanged.
+- **iOS:** `src/lib/googleIos.ts` uses `@capgo/capacitor-social-login`
+  (GoogleSignIn SDK). Sign-in requests read + write + OpenID scopes up front
+  (a second native consent later would be worse UX). The SDK owns the real
+  refresh token in the Keychain; the JS side writes `refresh_token:
+  'native-sdk'` as a sentinel so the shared refresh machinery works
+  unchanged. `iosRefreshSession()` mints access tokens silently; a missing
+  SDK session surfaces as a 401 (same "signed out" path as a revoked web
+  refresh token). The iOS OAuth client id comes from
+  `VITE_GOOGLE_IOS_CLIENT_ID` (dev) / `PRODUCTION_IOS_CLIENT_ID` (release).
+
+### 12.2 Offline cold launch
+
+A refresh failure is classified, never fatal:
+
+- HTTP 401 → session cleared → sign-in gate.
+- Network/timeout/other → **degraded**: `session.offline` stays signed in,
+  `App.tsx` shows an "Offline" banner, `useCalendarEvents` skips gapi calls,
+  and commit/delete-to-calendar actions show a notice instead of running.
+  The plan renders from Firestore's persistent cache (the SDK default);
+  edits queue and sync on reconnect. A successful focus/timer refresh
+  clears the flag and resumes normal behavior.
+
+### 12.3 Widget snapshot contract (v1)
+
+`src/lib/widgetSnapshot.ts` builds the serialized contract shared with the
+widget extension and Live Activity: `{version, generatedAt, groups[]}` where
+each group is `{id, name, color, executing, blocks[]}` and each block is
+`{id, title, startAt, endAt, kind: normal|empty|delay, done}` — absolute
+resolved times, so Swift never reimplements stack logic. Non-executing
+groups resolve onto today's occurrence (`anchorOnDay(anchor, now)`); the
+executing group keeps its stored anchor so a run past midnight doesn't
+re-anchor. Disabled groups/tasks are omitted. `useNativeBridge` debounce-
+pushes the snapshot to `TimeBlockBridge.pushSnapshot`, which writes
+`widget-snapshot.json` in the App Group container and reloads widget
+timelines. Swift decodes `version: 1`; unknown versions read as absent.
+
+### 12.4 Pending actions
+
+Native surfaces can't run plan logic, so widget/Live-Activity buttons
+(`MarkDoneIntent`, `DelayBlockIntent`, `SkipBlockIntent` — iOS 18
+`openAppWhenRun` AppIntents) append `{type, groupId, taskId?}` to
+`pending-actions.json` in the App Group and open the app. The bridge drains
+the FIFO on mount and on `appStateChange`; `App.tsx` dispatches:
+
+- `done` → mark the block `done`
+- `delay` → same path as the in-app "I got delayed" (insert delay spacer)
+- `skip` → mark the block `disabled`
+
+Notification actions arrive through the LocalNotifications event channel
+directly and dispatch the same way.
+
+### 12.5 Block notifications
+
+`src/lib/blockNotifications.ts` derives the desired alert set from the
+snapshot (pure, tested): one alert at each non-done, non-delay block start
+and a "plan complete" alert at the last block's end, over the next 24h.
+`src/lib/iosNotifications.ts` registers the `TIMEBLOCK_BLOCK` action type
+(Done / Delay 10 min / Skip), reconciles pending alerts against the desired
+set on every snapshot push, and cancels all on sign-out. Permission is
+requested on first execution start — never on cold launch.
+
+### 12.6 Widget + Live Activity
+
+- **Widget** (`ios/App/TimeBlockWidget/`): timeline entries at every block
+  boundary for ~24h; shows current + next block, prefers the executing
+  group. Families: small, medium, accessory rectangular, accessory inline —
+  which also gives StandBy for free. Medium adds interactive Done/Delay
+  buttons.
+- **Live Activity** (`TimeBlockActivityAttributes`): started when execution
+  begins, updated on each snapshot push while running, ended when execution
+  ends. Content state bakes the whole group, so current-block + countdown
+  derive from `Date()` vs. block times — no periodic JS updates. Renders
+  lock-screen and Dynamic Island compact/expanded UIs with Done/Skip/Delay
+  buttons. If the plan changes on another device while the app is dead, the
+  Activity goes stale until relaunch (accepted for v1; no APNs ActivityKit
+  push infrastructure).
+
+### 12.7 Soft paywall (supporter prompt)
+
+`users/{uid}.usage` counts execution runs per calendar month
+(`{monthKey, runs}`, reset on rollover via `incrementUsage`/`normalizeUsage`
+in `src/lib/billing.ts`). `users/{uid}.billing.pro` is the account-wide
+entitlement a future checkout webhook writes. When `runs > 10 && !pro`, a
+dismissible top banner prompts (never blocks) — "Become a supporter" links
+to `VITE_BILLING_CHECKOUT_URL` when configured. On iOS the link is only
+offered when `getStorefrontCountry` returns `US` (external-purchase link-out
+carve-out); on web it's always offered. The entitlement is client-readable
+by design — it only controls whether the prompt shows, nothing is gated.

@@ -1,0 +1,131 @@
+import Foundation
+
+/// Shared App Group storage: the snapshot the widget/Live Activity render
+/// from, plus a FIFO of actions enqueued by native surfaces (widget buttons,
+/// Live Activity buttons) for the JS app to consume on foreground.
+/// Add this file to BOTH the app target and the widget extension target.
+enum WidgetSnapshotStore {
+    /// Derived from the app bundle id — the extension's bundle id appends
+    /// ".widget", which must be stripped so both targets share one group.
+    static var appGroupId: String {
+        let appBundleId = (Bundle.main.bundleIdentifier ?? "app.timeblock.ios")
+            .replacingOccurrences(of: ".widget", with: "")
+        return "group.\(appBundleId).snapshot"
+    }
+
+    static var container: URL? {
+        FileManager.default.containerURL(
+            forSecurityApplicationGroupIdentifier: appGroupId)
+    }
+
+    private static var snapshotURL: URL? {
+        container?.appendingPathComponent("widget-snapshot.json")
+    }
+
+    private static var actionsURL: URL? {
+        container?.appendingPathComponent("pending-actions.json")
+    }
+
+    static func writeSnapshot(_ json: String) throws {
+        guard let url = snapshotURL else { return }
+        if json.isEmpty {
+            try? FileManager.default.removeItem(at: url)
+        } else {
+            try json.write(to: url, atomically: true, encoding: .utf8)
+        }
+    }
+
+    static func readSnapshot() -> WidgetSnapshot? {
+        guard let url = snapshotURL,
+              let data = try? Data(contentsOf: url) else { return nil }
+        let snapshot = try? JSONDecoder.timeBlock.decode(WidgetSnapshot.self, from: data)
+        // Unknown schema versions are treated as absent rather than crash.
+        guard snapshot?.version == 1 else { return nil }
+        return snapshot
+    }
+
+    // MARK: - Pending actions FIFO
+
+    static func enqueueAction(_ action: PendingAction) {
+        var actions = pendingActions()
+        actions.append(action)
+        writeActions(actions)
+    }
+
+    static func pendingActions() -> [PendingAction] {
+        guard let url = actionsURL,
+              let data = try? Data(contentsOf: url),
+              let actions = try? JSONDecoder.timeBlock.decode([PendingAction].self, from: data)
+        else { return [] }
+        return actions
+    }
+
+    /// Read all queued actions and clear the queue.
+    static func drainPendingActions() -> [[String: Any]] {
+        let actions = pendingActions()
+        writeActions([])
+        return actions.map { $0.jsObject }
+    }
+
+    private static func writeActions(_ actions: [PendingAction]) {
+        guard let url = actionsURL else { return }
+        if actions.isEmpty {
+            try? FileManager.default.removeItem(at: url)
+        } else if let data = try? JSONEncoder.timeBlock.encode(actions) {
+            try? data.write(to: url, options: .atomic)
+        }
+    }
+}
+
+struct PendingAction: Codable {
+    var type: String // "done" | "delay" | "skip"
+    var groupId: String
+    var taskId: String?
+
+    var jsObject: [String: Any] {
+        var obj: [String: Any] = ["type": type, "groupId": groupId]
+        if let taskId { obj["taskId"] = taskId }
+        return obj
+    }
+}
+
+// MARK: - Snapshot contract v1 (mirror of src/lib/widgetSnapshot.ts)
+
+struct WidgetSnapshot: Codable {
+    var version: Int
+    var generatedAt: Date
+    var groups: [Group]
+
+    struct Group: Codable {
+        var id: String
+        var name: String
+        var color: String
+        var executing: Bool
+        var blocks: [Block]
+    }
+
+    struct Block: Codable {
+        var id: String
+        var title: String
+        var startAt: Date
+        var endAt: Date
+        var kind: String // "normal" | "empty" | "delay"
+        var done: Bool
+    }
+}
+
+extension JSONDecoder {
+    static let timeBlock: JSONDecoder = {
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .iso8601
+        return d
+    }()
+}
+
+extension JSONEncoder {
+    static let timeBlock: JSONEncoder = {
+        let e = JSONEncoder()
+        e.dateEncodingStrategy = .iso8601
+        return e
+    }()
+}

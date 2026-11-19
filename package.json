@@ -10,12 +10,20 @@
     "test": "npm run test:unit && npm run test:e2e",
     "test:unit": "vitest run",
     "test:e2e": "playwright test",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "ios:sync": "npm run build && npx cap sync ios",
+    "ios": "npm run ios:sync && npx cap open ios"
   },
   "dependencies": {
     "@atlaskit/pragmatic-drag-and-drop": "^3.0.0",
     "@atlaskit/pragmatic-drag-and-drop-auto-scroll": "^3.1.0",
     "@atlaskit/pragmatic-drag-and-drop-hitbox": "^1.2.0",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/core": "8.6.0",
+    "@capacitor/ios": "8.6.0",
+    "@capacitor/local-notifications": "8.3.1",
+    "@capacitor/status-bar": "8.0.4",
+    "@capgo/capacitor-social-login": "8.7.6",
     "@fullcalendar/core": "^6.1.21",
     "@fullcalendar/interaction": "^6.1.21",
     "@fullcalendar/react": "^6.1.21",
@@ -26,6 +34,7 @@
   },
   "devDependencies": {
     "@atlaskit/pragmatic-drag-and-drop-unit-testing": "^2.0.0",
+    "@capacitor/cli": "8.6.0",
     "@playwright/test": "^1.62.1",
     "@types/gapi": "^0.0.47",
     "@types/gapi.client": "^1.0.8",

@@ -1,0 +1,170 @@
+import { describe, expect, it } from 'vitest'
+import { buildWidgetSnapshot } from './widgetSnapshot'
+import {
+  computeBlockNotifications,
+  notificationId,
+  reconcileBlockNotifications,
+} from './blockNotifications'
+import { createBlockGroup, type StackAnchor, type Task } from './tasks'
+
+const NOW = new Date()
+const TODAY_9AM = startOfDayAt(9)
+
+function startOfDayAt(hours: number): Date {
+  const d = new Date(NOW)
+  d.setHours(hours, 0, 0, 0)
+  return d
+}
+
+function anchorAt(d: Date, kind: StackAnchor['kind'] = 'start'): StackAnchor {
+  return { kind, at: d.toISOString() }
+}
+
+const baseTasks: Task[] = [
+  { id: 'a', title: 'Email', durationMinutes: 30 },
+  { id: 'b', title: 'Deep work', durationMinutes: 60 },
+]
+
+describe('buildWidgetSnapshot', () => {
+  it('resolves enabled groups onto today with absolute times', () => {
+    // Anchor is stored on some other day — the snapshot shows today's occurrence.
+    const otherDay = new Date(TODAY_9AM)
+    otherDay.setDate(otherDay.getDate() - 3)
+    const group = createBlockGroup({ tasks: baseTasks, anchor: anchorAt(otherDay) })
+    const snapshot = buildWidgetSnapshot([group], null, NOW)
+    expect(snapshot.version).toBe(1)
+    expect(snapshot.groups).toHaveLength(1)
+    const g = snapshot.groups[0]!
+    expect(g.executing).toBe(false)
+    expect(g.blocks.map((b) => b.id)).toEqual(['a', 'b'])
+    expect(new Date(g.blocks[0]!.startAt)).toEqual(TODAY_9AM)
+    expect(new Date(g.blocks[1]!.startAt).getTime()).toBe(
+      TODAY_9AM.getTime() + 30 * 60_000,
+    )
+    expect(new Date(g.blocks[1]!.endAt).getTime()).toBe(
+      TODAY_9AM.getTime() + 90 * 60_000,
+    )
+    expect(g.blocks.every((b) => b.kind === 'normal' && !b.done)).toBe(true)
+  })
+
+  it('omits disabled groups, disabled tasks, and empty groups', () => {
+    const off = createBlockGroup({ tasks: baseTasks, anchor: anchorAt(TODAY_9AM) })
+    const withDisabled = createBlockGroup({
+      tasks: [...baseTasks, { id: 'd', title: 'Skip me', durationMinutes: 10, disabled: true }],
+      anchor: anchorAt(TODAY_9AM),
+    })
+    const empty = createBlockGroup({ tasks: [], anchor: anchorAt(TODAY_9AM) })
+    const snapshot = buildWidgetSnapshot(
+      [{ ...off, enabled: false }, withDisabled, empty],
+      null,
+      NOW,
+    )
+    expect(snapshot.groups).toHaveLength(1)
+    expect(snapshot.groups[0]!.blocks.map((b) => b.id)).toEqual(['a', 'b'])
+  })
+
+  it('marks empty and delay blocks by kind', () => {
+    const group = createBlockGroup({
+      tasks: [
+        { id: 'a', title: 'A', durationMinutes: 10 },
+        { id: 's', title: 'Lunch', durationMinutes: 30, empty: true },
+        { id: 'd', title: 'Running late', durationMinutes: 10, delay: true },
+      ],
+      anchor: anchorAt(TODAY_9AM),
+    })
+    const kinds = buildWidgetSnapshot([group], null, NOW).groups[0]!.blocks.map(
+      (b) => b.kind,
+    )
+    expect(kinds).toEqual(['normal', 'empty', 'delay'])
+  })
+
+  it('keeps the stored anchor for the executing group', () => {
+    // A run pinned to yesterday that spans midnight must not re-anchor.
+    const yesterday = new Date(TODAY_9AM)
+    yesterday.setDate(yesterday.getDate() - 1)
+    const group = createBlockGroup({ tasks: baseTasks, anchor: anchorAt(yesterday) })
+    const snapshot = buildWidgetSnapshot([group], group.id, NOW)
+    const g = snapshot.groups[0]!
+    expect(g.executing).toBe(true)
+    expect(new Date(g.blocks[0]!.startAt)).toEqual(yesterday)
+  })
+
+  it('resolves Ends anchors backward', () => {
+    const fivePm = startOfDayAt(17)
+    const group = createBlockGroup({
+      tasks: baseTasks,
+      anchor: anchorAt(fivePm, 'end'),
+    })
+    const blocks = buildWidgetSnapshot([group], null, NOW).groups[0]!.blocks
+    expect(new Date(blocks.at(-1)!.endAt)).toEqual(fivePm)
+    expect(new Date(blocks[0]!.startAt).getTime()).toBe(
+      fivePm.getTime() - 90 * 60_000,
+    )
+  })
+})
+
+describe('computeBlockNotifications', () => {
+  const anchor = anchorAt(new Date(NOW.getTime() + 60 * 60_000))
+  const group = createBlockGroup({ tasks: baseTasks, anchor })
+  const snapshot = buildWidgetSnapshot([group], null, NOW)
+
+  it('schedules a start alert per block plus a finish alert per group', () => {
+    const notices = computeBlockNotifications(snapshot, NOW.getTime())
+    expect(notices.map((n) => n.kind)).toEqual(['start', 'start', 'finish'])
+    expect(notices[0]!.at).toBe(+new Date(snapshot.groups[0]!.blocks[0]!.startAt))
+    expect(notices[2]!.at).toBe(+new Date(snapshot.groups[0]!.blocks.at(-1)!.endAt))
+  })
+
+  it('skips delay and done blocks, and past starts', () => {
+    const tasks: Task[] = [
+      { id: 'past', title: 'Past', durationMinutes: 10 },
+      { id: 'd', title: 'Late', durationMinutes: 10, delay: true },
+      { id: 'done', title: 'Done', durationMinutes: 10, done: true },
+      { id: 'up', title: 'Upcoming', durationMinutes: 10 },
+    ]
+    // first block started 25 min ago so earlier starts are in the past but
+    // the 'up' block still starts in the future
+    const pastAnchor = anchorAt(new Date(NOW.getTime() - 25 * 60_000))
+    const g = createBlockGroup({ tasks, anchor: pastAnchor })
+    const notices = computeBlockNotifications(
+      buildWidgetSnapshot([g], null, NOW),
+      NOW.getTime(),
+    )
+    expect(notices.filter((n) => n.kind === 'start').map((n) => n.taskId)).toEqual([
+      'up',
+    ])
+  })
+
+  it('produces stable notification ids', () => {
+    expect(notificationId('g:t:start')).toBe(notificationId('g:t:start'))
+    expect(notificationId('g:t:start')).not.toBe(notificationId('g:t2:start'))
+  })
+})
+
+describe('reconcileBlockNotifications', () => {
+  const desired = computeBlockNotifications(
+    buildWidgetSnapshot(
+      [createBlockGroup({ tasks: baseTasks, anchor: anchorAt(new Date(NOW.getTime() + 60 * 60_000)) })],
+      null,
+      NOW,
+    ),
+    NOW.getTime(),
+  )
+
+  it('schedules everything when nothing is pending', () => {
+    const { cancel, schedule } = reconcileBlockNotifications([], desired)
+    expect(cancel).toEqual([])
+    expect(schedule).toEqual(desired)
+  })
+
+  it('cancels stale entries, reschedules new only', () => {
+    const pending = [
+      { id: desired[0]!.id, extra: { key: desired[0]!.key } },
+      { id: 999, extra: { key: 'stale:key' } },
+      { id: 555 }, // not ours — no key
+    ]
+    const { cancel, schedule } = reconcileBlockNotifications(pending, desired)
+    expect(cancel).toEqual([999, 555])
+    expect(schedule.map((n) => n.id)).toEqual(desired.slice(1).map((n) => n.id))
+  })
+})

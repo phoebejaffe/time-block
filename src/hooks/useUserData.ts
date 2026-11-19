@@ -46,6 +46,14 @@ import {
   normalizeUserSettings,
   type UserSettings,
 } from '../lib/userSettings'
+import {
+  emptyUsage,
+  incrementUsage,
+  normalizeBilling,
+  normalizeUsage,
+  type BillingEntitlement,
+  type UsageMeter,
+} from '../lib/billing'
 
 /** Wait for a pause in edits before pushing — most edits arrive in bursts. */
 const PUSH_DEBOUNCE_MS = 2_000
@@ -93,6 +101,8 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
   const [settings, setSettings] = useState<UserSettings>(() =>
     defaultUserSettings(),
   )
+  const [usage, setUsage] = useState<UsageMeter>(() => emptyUsage(new Date()))
+  const [billing, setBilling] = useState<BillingEntitlement>({})
   const [loading, setLoading] = useState(false)
   const [status, setStatus] = useState<SyncStatus>('idle')
   const [syncError, setSyncError] = useState<string | null>(null)
@@ -130,6 +140,8 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     executingGroupId,
     savedCalendarUsers,
     settings,
+    usage,
+    billing,
   })
   stateRef.current = {
     plan,
@@ -141,6 +153,8 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     executingGroupId,
     savedCalendarUsers,
     settings,
+    usage,
+    billing,
   }
 
   const onRemotePlanRef = useRef(onRemotePlan)
@@ -225,6 +239,8 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       executingGroupId?: unknown
       savedCalendarUsers?: unknown
       settings?: unknown
+      usage?: unknown
+      billing?: unknown
     }) => {
       skipNextPushRef.current = true
       const migrated = migratePlan(remote.plan)
@@ -268,6 +284,8 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
           ? normalizeUserSettings(remote.settings)
           : defaultUserSettings(),
       )
+      setUsage(normalizeUsage(remote.usage))
+      setBilling(normalizeBilling(remote.billing))
       if (legacyEvents.length > 0 || legacySnapshots.length > 0) {
         skipNextPushRef.current = false
       }
@@ -289,6 +307,8 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       executingGroupId: eg,
       savedCalendarUsers: su,
       settings: st,
+      usage: us,
+      billing: bi,
     } = stateRef.current
     const updatedAt = new Date().toISOString()
     await saveUserState(uid, {
@@ -301,6 +321,8 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       executingGroupId: eg,
       savedCalendarUsers: su,
       settings: st,
+      usage: us,
+      billing: bi,
     })
     lastSyncedAtRef.current = updatedAt
   }, [])
@@ -505,7 +527,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     return () => {
       if (pushTimerRef.current) clearTimeout(pushTimerRef.current)
     }
-  }, [plan, blockLibrary, targetCalendarId, pushedEvents, pushSnapshots, executingGroupId, savedCalendarUsers, settings, signedIn, firebaseUser, loading, pushNow])
+  }, [plan, blockLibrary, targetCalendarId, pushedEvents, pushSnapshots, executingGroupId, savedCalendarUsers, settings, usage, billing, signedIn, firebaseUser, loading, pushNow])
 
   // Debounced push when archived plans change (after first load).
   useEffect(() => {
@@ -581,6 +603,11 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     setSettings((prev) => normalizeUserSettings({ ...prev, ...patch }))
   }, [])
 
+  /** Count one execution run against this month's free-tier meter. */
+  const recordRun = useCallback(() => {
+    setUsage((prev) => incrementUsage(prev, new Date()))
+  }, [])
+
   const applyCalendarSync = useCallback(
     (
       events: PushedEvent[],
@@ -652,6 +679,8 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     setExecutingGroupIdState(null)
     setSavedCalendarUsers([])
     setSettings(defaultUserSettings())
+    setUsage(emptyUsage(new Date()))
+    setBilling({})
     setStatus('idle')
     setSyncError(null)
     setFirebaseLinkFailed(false)
@@ -670,6 +699,9 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     executingGroupId,
     savedCalendarUsers,
     settings,
+    usage,
+    billing,
+    recordRun,
     firebaseUser,
     loading:
       loading ||

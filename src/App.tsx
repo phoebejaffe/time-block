@@ -11,6 +11,8 @@ import { TaskSidebar } from './components/TaskSidebar'
 import { useCalendarEvents } from './hooks/useCalendarEvents'
 import { useGoogleSession } from './hooks/useGoogleSession'
 import { useMobileSplit } from './hooks/useMobileSplit'
+import { useNativeBridge } from './hooks/useNativeBridge'
+import { billingCheckoutUrl, shouldPromptUpgrade } from './lib/billing'
 import { useNotice } from './hooks/useNotice'
 import { usePlan } from './hooks/usePlan'
 import { useSidebarWidth } from './hooks/useSidebarWidth'
@@ -74,7 +76,8 @@ export default function App() {
     [userData.settings],
   )
   const calendars = useCalendarEvents({
-    signedIn: session.signedIn,
+    // Offline sessions stay signed in for the cached plan but can't call gapi.
+    signedIn: session.signedIn && !session.offline,
     onError: (message) => session.setError(message),
     hiddenIds,
     storedVisibleIds: userData.settings.visibleCalendarIds,
@@ -109,6 +112,8 @@ export default function App() {
   const [taskEditPreview, setTaskEditPreview] = useState<TaskEditPreview | null>(
     null,
   )
+  const [paywallDismissed, setPaywallDismissed] = useState(false)
+  const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null)
   const appBodyRef = useRef<HTMLDivElement>(null)
   const { setSplitPercent, splitStyle } = useMobileSplit()
   const { setSidebarWidth, sidebarStyle } = useSidebarWidth()
@@ -164,6 +169,46 @@ export default function App() {
     () => (executingPreviewGroup ? [executingPreviewGroup] : []),
     [executingPreviewGroup],
   )
+
+  // Native bridge: widget snapshot, block notifications, Live Activity, and
+  // actions queued by native surfaces. No-op off iOS.
+  useNativeBridge({
+    groups: plan.plan.groups,
+    executingGroupId,
+    signedIn: session.signedIn,
+    onAction: (action) => {
+      const group = plan.plan.groups.find((g) => g.id === action.groupId)
+      if (!group) return
+      const task = action.taskId
+        ? group.tasks.find((t) => t.id === action.taskId)
+        : undefined
+      if (action.type === 'delay') {
+        handleGotDelayed(group.id)
+      } else if (task) {
+        if (action.type === 'done' && !task.done) {
+          plan.updateTask(group.id, { ...task, done: true })
+        } else if (action.type === 'skip' && !task.disabled) {
+          plan.updateTask(group.id, { ...task, disabled: true })
+        }
+      }
+    },
+  })
+
+  // Soft paywall: informational only — never gates starting or ending a run.
+  const showPaywall =
+    session.signedIn &&
+    shouldPromptUpgrade(userData.usage, userData.billing) &&
+    !paywallDismissed
+  useEffect(() => {
+    if (!showPaywall) return
+    let cancelled = false
+    void billingCheckoutUrl().then((url) => {
+      if (!cancelled) setCheckoutUrl(url)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [showPaywall])
 
   // Drop stale execution if the group was deleted remotely / locally.
   useEffect(() => {
@@ -328,6 +373,7 @@ export default function App() {
     }
     plan.beginExecution(groupId)
     setExecutingGroupId(groupId)
+    userData.recordRun()
     setExecutionModalOpen(true)
     clear()
   }
@@ -546,6 +592,10 @@ export default function App() {
   ): Promise<boolean> {
     const group = plan.plan.groups.find((g) => g.id === groupId)
     if (!group) return false
+    if (session.offline) {
+      show('info', "You're offline — reconnect to sync to Google Calendar.")
+      return false
+    }
     const anchor =
       executingGroupId === groupId
         ? group.anchor
@@ -656,6 +706,10 @@ export default function App() {
   async function handleDeleteFromCalendar(groupId: string) {
     const group = plan.plan.groups.find((g) => g.id === groupId)
     if (!group) return
+    if (session.offline) {
+      show('info', "You're offline — reconnect to manage calendar events.")
+      return
+    }
     const anchor =
       executingGroupId === groupId
         ? group.anchor
@@ -799,6 +853,30 @@ export default function App() {
             : missingFirebase
               ? 'Set VITE_FIREBASE_* vars in .env (see README), then restart the dev server.'
               : session.error || userData.syncError}
+        </div>
+      )}
+
+      {session.offline && (
+        <div className="banner banner-offline" role="status">
+          Offline — showing your last synced plan. Calendar overlay and push
+          resume on reconnect.
+        </div>
+      )}
+
+      {showPaywall && (
+        <div className="banner banner-paywall" role="status">
+          <span>
+            {userData.usage.runs} runs this month — Time Block stays free
+            either way, but if it's earning its keep, consider supporting it.
+          </span>
+          {checkoutUrl && (
+            <a href={checkoutUrl} target="_blank" rel="noreferrer">
+              Become a supporter
+            </a>
+          )}
+          <button type="button" onClick={() => setPaywallDismissed(true)}>
+            Not now
+          </button>
         </div>
       )}
 

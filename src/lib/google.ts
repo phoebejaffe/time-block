@@ -1,5 +1,12 @@
 import { GoogleAuthProvider, signInWithCredential, signOut as firebaseSignOut } from 'firebase/auth'
 import { getFirebaseAuth, isFirebaseConfigured } from './firebase'
+import { isIOS } from './platform'
+import {
+  ensureIosAuth,
+  iosSignIn,
+  iosRefreshSession,
+  iosSignOut,
+} from './googleIos'
 
 const READ_SCOPES = 'https://www.googleapis.com/auth/calendar.readonly'
 const WRITE_SCOPE = 'https://www.googleapis.com/auth/calendar.events'
@@ -113,6 +120,12 @@ let lastFocusCheckAt = 0
 let restoreAttempted = false
 let restoreSucceeded = false
 let restoreDetail: string | null = null
+/**
+ * A stored session exists but the last refresh failed for a non-auth reason
+ * (offline, timeout, cold backend). The plan should still render — Google
+ * calls are what fails, not the account.
+ */
+let sessionDegraded = false
 let lastRefresh: {
   at: string
   source: RefreshAttemptSource
@@ -132,6 +145,8 @@ export type SessionDiagnostics = {
   hasStoredSession: boolean
   hasRefreshToken: boolean
   hasAccessToken: boolean
+  /** Session exists but refresh failed transiently — run in offline mode. */
+  degraded: boolean
   /** True when a refresh token is stored but restore failed — recoverable without full OAuth. */
   canRecoverWithoutOauth: boolean
   accessExpiresAt: number | null
@@ -181,6 +196,7 @@ export function getSessionDiagnostics(): SessionDiagnostics {
     hasStoredSession: Boolean(session),
     hasRefreshToken,
     hasAccessToken: hasAccessToken(),
+    degraded: sessionDegraded,
     canRecoverWithoutOauth:
       hasRefreshToken && restoreAttempted && !restoreSucceeded,
     accessExpiresAt: expiresAt,
@@ -357,7 +373,11 @@ async function ensureGis(): Promise<void> {
 export function initGoogle(): Promise<void> {
   if (!initPromise) {
     initPromise = (async () => {
-      await Promise.all([ensureGapi(), ensureGis()])
+      // iOS uses the native GoogleSignIn SDK — no GIS script to load.
+      await Promise.all([
+        ensureGapi(),
+        isIOS() ? ensureIosAuth() : ensureGis(),
+      ])
     })().catch((err) => {
       initPromise = null
       throw err
@@ -479,18 +499,23 @@ async function postAuth(
   }
 }
 
-/** Exchange a popup auth code for tokens via the backend. */
-async function exchangeCode(code: string): Promise<StoredSession> {
-  const payload = await postAuth('/exchange', { code })
+/** Persist a fresh interactive sign-in result and link Firebase. */
+async function persistSignInPayload(payload: TokenPayload): Promise<StoredSession> {
   if (!payload.access_token) {
-    throw new Error('Token exchange returned no access token')
+    throw new Error('Sign-in returned no access token')
   }
+  sessionDegraded = false
   const session = persistTokenPayload(payload)
   setGapiToken(session.access_token)
   await signInToFirebase(payload.id_token, session.access_token, {
     requireIdToken: true,
   })
   return session
+}
+
+/** Exchange a popup auth code for tokens via the backend. */
+async function exchangeCode(code: string): Promise<StoredSession> {
+  return persistSignInPayload(await postAuth('/exchange', { code }))
 }
 
 function sleep(ms: number): Promise<void> {
@@ -516,6 +541,8 @@ export async function refreshAccessToken(
 ): Promise<boolean> {
   const session = readStoredSession()
   const refreshToken = session?.refresh_token
+  // iOS stores the 'native-sdk' sentinel — the SDK owns the real refresh
+  // token, so the same presence check works on both platforms.
   if (!refreshToken) {
     recordRefreshAttempt(source, false, 'No refresh token stored', 0)
     return false
@@ -536,11 +563,13 @@ export async function refreshAccessToken(
 
     for (let attempt = 1; attempt <= attempts; attempt++) {
       try {
-        const payload = await postAuth(
-          '/refresh',
-          { refresh_token: refreshToken },
-          timeoutMs,
-        )
+        const payload = isIOS()
+          ? await iosRefreshSession()
+          : await postAuth(
+              '/refresh',
+              { refresh_token: refreshToken },
+              timeoutMs,
+            )
         if (!payload.access_token) {
           lastError = 'Backend returned no access token'
           recordRefreshAttempt(
@@ -566,6 +595,7 @@ export async function refreshAccessToken(
           ...payload,
           refresh_token: refreshToken,
         })
+        sessionDegraded = false
         setGapiToken(next.access_token)
         void ensureFirebaseSession(next.access_token)
         recordRefreshAttempt(source, true, null, Date.now() - started)
@@ -579,6 +609,7 @@ export async function refreshAccessToken(
         // 401 → refresh token revoked or expired; require a fresh sign-in.
         if ((err as { status?: number }).status === 401) {
           clearStoredSession()
+          sessionDegraded = false
           recordRefreshAttempt(
             source,
             false,
@@ -593,6 +624,9 @@ export async function refreshAccessToken(
           continue
         }
 
+        // Non-auth failure (offline, timeout, cold backend) with a stored
+        // session → degrade instead of signing out.
+        sessionDegraded = Boolean(readStoredSession())
         recordRefreshAttempt(
           source,
           false,
@@ -605,6 +639,7 @@ export async function refreshAccessToken(
       }
     }
 
+    sessionDegraded = Boolean(readStoredSession())
     recordRefreshAttempt(source, false, lastError, Date.now() - started)
     return false
   })()
@@ -677,6 +712,7 @@ async function activateRestoredSession(
   session: StoredSession,
   detail: string,
 ): Promise<true> {
+  sessionDegraded = false
   setGapiToken(session.access_token)
   applyScopes(session.scope)
   void ensureFirebaseSession(session.access_token)
@@ -717,6 +753,15 @@ export function restoreSession(): Promise<boolean> {
         }
       }
 
+      // Degraded: session survived but refresh failed transiently — sign in
+      // "offline" so the cached plan renders instead of the sign-in gate.
+      if (sessionDegraded && readStoredSession()) {
+        restoreDetail =
+          'Offline — showing saved session; calendar sync resumes on reconnect'
+        restoreSucceeded = true
+        return true
+      }
+
       restoreDetail =
         lastRefresh?.error ||
         (session.refresh_token
@@ -755,8 +800,17 @@ export async function testRefreshNow(): Promise<boolean> {
  */
 export async function signIn(): Promise<void> {
   await initGoogle()
-  const code = await requestAuthCode(`${READ_SCOPES} ${OPENID_SCOPES}`)
-  await exchangeCode(code)
+  if (isIOS()) {
+    // iOS requests the write scope up front — a second native consent
+    // prompt later would be worse UX than a slightly wider first grant.
+    const payload = await iosSignIn(
+      `${READ_SCOPES} ${WRITE_SCOPE} ${OPENID_SCOPES}`,
+    )
+    await persistSignInPayload(payload)
+  } else {
+    const code = await requestAuthCode(`${READ_SCOPES} ${OPENID_SCOPES}`)
+    await exchangeCode(code)
+  }
   restoreAttempted = true
   restoreSucceeded = true
   restoreDetail = 'Signed in with Google'
@@ -768,8 +822,17 @@ export async function signIn(): Promise<void> {
 export async function ensureWriteScope(): Promise<void> {
   await initGoogle()
   if (grantedScopes.has(WRITE_SCOPE)) return
-  const code = await requestAuthCode(`${READ_SCOPES} ${WRITE_SCOPE} ${OPENID_SCOPES}`)
-  await exchangeCode(code)
+  if (isIOS()) {
+    const payload = await iosSignIn(
+      `${READ_SCOPES} ${WRITE_SCOPE} ${OPENID_SCOPES}`,
+    )
+    await persistSignInPayload(payload)
+  } else {
+    const code = await requestAuthCode(
+      `${READ_SCOPES} ${WRITE_SCOPE} ${OPENID_SCOPES}`,
+    )
+    await exchangeCode(code)
+  }
   startTokenRefreshLoop()
 }
 
@@ -778,12 +841,15 @@ export function signOut(): void {
   restoreAttempted = false
   restoreSucceeded = false
   restoreDetail = null
+  sessionDegraded = false
   lastRefresh = null
   lastFocusCheckAt = 0
   refreshInFlight = null
 
   const session = readStoredSession()
-  if (session?.refresh_token) {
+  if (isIOS()) {
+    void iosSignOut()
+  } else if (session?.refresh_token) {
     // Revoking the refresh token also invalidates its access tokens.
     void postAuth('/revoke', { token: session.refresh_token }).catch(() => {})
   } else {

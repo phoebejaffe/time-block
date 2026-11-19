@@ -1,0 +1,84 @@
+# Wires the Swift sources + TimeBlockWidget extension target into
+# App.xcodeproj. Idempotent — safe to re-run (e.g. after `npx cap add ios`
+# regenerates the project). Requires `gem install xcodeproj`.
+#   ruby ios/setup-targets.rb
+require 'xcodeproj'
+
+ROOT = File.expand_path('App', __dir__)
+PROJECT = File.join(ROOT, 'App.xcodeproj')
+APP_BUNDLE_ID = 'app.timeblock.ios'
+WIDGET_NAME = 'TimeBlockWidget'
+
+project = Xcodeproj::Project.open(PROJECT)
+app = project.targets.find { |t| t.name == 'App' } or abort 'App target missing'
+app_group = project.main_group['App']
+
+def add_source(target, group, file)
+  ref = group.files.find { |f| f.display_name == file } || group.new_file(file)
+  target.source_build_phase.add_file_reference(ref) unless
+    target.source_build_phase.files_references.include?(ref)
+  ref
+end
+
+# --- app target: plugin + shared sources -------------------------------------
+add_source(app, app_group, 'TimeBlockBridgePlugin.swift')
+shared = project.main_group.find_subpath('Shared') ||
+         project.main_group.new_group('Shared', 'Shared')
+shared_refs = %w[WidgetSnapshotStore.swift TimeBlockActivityAttributes.swift].map do |f|
+  add_source(app, shared, f)
+end
+app_group.new_file('App.entitlements') unless
+  app_group.files.any? { |f| f.display_name == 'App.entitlements' }
+app.build_configurations.each do |c|
+  c.build_settings['CODE_SIGN_ENTITLEMENTS'] = 'App/App.entitlements'
+end
+
+# --- widget extension target --------------------------------------------------
+widget = project.targets.find { |t| t.name == WIDGET_NAME }
+unless widget
+  widget = project.new_target(:app_extension, WIDGET_NAME, :ios, '18.0')
+end
+wg = project.main_group.find_subpath(WIDGET_NAME) ||
+     project.main_group.new_group(WIDGET_NAME, WIDGET_NAME)
+%w[
+  TimeBlockWidgetBundle.swift
+  TimeBlockWidget.swift
+  TimeBlockIntents.swift
+  TimeBlockLiveActivity.swift
+].each { |f| add_source(widget, wg, f) }
+shared_refs.each do |ref|
+  widget.source_build_phase.add_file_reference(ref) unless
+    widget.source_build_phase.files_references.include?(ref)
+end
+%w[Info.plist TimeBlockWidget.entitlements].each do |f|
+  wg.new_file(f) unless wg.files.any? { |r| r.display_name == f }
+end
+widget.build_configurations.each do |c|
+  c.build_settings.merge!(
+    'INFOPLIST_FILE' => "#{WIDGET_NAME}/Info.plist",
+    'PRODUCT_BUNDLE_IDENTIFIER' => "#{APP_BUNDLE_ID}.widget",
+    'IPHONEOS_DEPLOYMENT_TARGET' => '18.0',
+    'SWIFT_VERSION' => '5.0',
+    'TARGETED_DEVICE_FAMILY' => '1',
+    'CODE_SIGN_STYLE' => 'Automatic',
+    'CODE_SIGN_ENTITLEMENTS' => "#{WIDGET_NAME}/#{WIDGET_NAME}.entitlements",
+    'CURRENT_PROJECT_VERSION' => '1',
+    'MARKETING_VERSION' => '1.0',
+    'GENERATE_INFOPLIST_FILE' => 'NO',
+    'SKIP_INSTALL' => 'YES',
+  )
+end
+
+# --- embed + dependency -------------------------------------------------------
+unless app.copy_files_build_phases.any? { |p|
+         p.symbol_dst_subfolder_spec == :plug_ins ||
+         p.files.any? { |f| f.file_ref == widget.product_reference } }
+  embed = app.new_copy_files_build_phase('Embed App Extensions')
+  embed.symbol_dst_subfolder_spec = :plug_ins
+  bf = embed.add_file_reference(widget.product_reference)
+  bf.settings = { 'ATTRIBUTES' => ['RemoveHeadersOnCopy'] }
+end
+app.add_dependency(widget) unless app.dependencies.any? { |d| d.target == widget }
+
+project.save
+puts 'OK — App target + TimeBlockWidget extension wired.'
