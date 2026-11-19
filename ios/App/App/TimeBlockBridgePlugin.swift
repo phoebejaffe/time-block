@@ -6,6 +6,9 @@ import ActivityKit
 #if canImport(StoreKit)
 import StoreKit
 #endif
+#if canImport(WidgetKit)
+import WidgetKit
+#endif
 
 /// JS↔native channel for the widget extension, pending actions, and the
 /// execution Live Activity. Snapshot + pending actions live in the App Group
@@ -42,8 +45,9 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func getStorefrontCountry(_ call: CAPPluginCall) {
         #if canImport(StoreKit)
-        // Deployment target is iOS 18 — Storefront.current is synchronous.
-        call.resolve(["country": Storefront.current?.countryCode ?? ""])
+        Task {
+            call.resolve(["country": await Storefront.current?.countryCode ?? ""])
+        }
         #else
         call.resolve(["country": ""])
         #endif
@@ -78,7 +82,9 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
                 let attributes = TimeBlockActivityAttributes(
                     groupName: state.group.name, groupColor: state.group.color)
                 _ = try Activity<TimeBlockActivityAttributes>.request(
-                    attributes: attributes, contentState: state, pushType: nil)
+                    attributes: attributes,
+                    content: ActivityContent(state: state, staleDate: nil),
+                    pushType: nil)
                 call.resolve()
             } catch {
                 call.reject("Failed to start Live Activity", nil, error)
@@ -96,7 +102,10 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
                 call.resolve()
                 return
             }
-            Task { await activity.update(using: state) }
+            Task {
+                await activity.update(
+                    ActivityContent(state: state, staleDate: nil))
+            }
         }
         #endif
         call.resolve()
@@ -113,7 +122,7 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
     @available(iOS 16.2, *)
     private func endLiveActivityNow() {
         if let activity {
-            Task { await activity.end(dismissalPolicy: .immediate) }
+            Task { await activity.end(nil, dismissalPolicy: .immediate) }
         }
     }
     #endif

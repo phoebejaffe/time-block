@@ -57,8 +57,10 @@ widget.build_configurations.each do |c|
   c.build_settings.merge!(
     'INFOPLIST_FILE' => "#{WIDGET_NAME}/Info.plist",
     'PRODUCT_BUNDLE_IDENTIFIER' => "#{APP_BUNDLE_ID}.widget",
+    'PRODUCT_NAME' => '$(TARGET_NAME)',
     'IPHONEOS_DEPLOYMENT_TARGET' => '18.0',
     'SWIFT_VERSION' => '5.0',
+    'SWIFT_EMIT_LOC_STRINGS' => 'YES',
     'TARGETED_DEVICE_FAMILY' => '1',
     'CODE_SIGN_STYLE' => 'Automatic',
     'CODE_SIGN_ENTITLEMENTS' => "#{WIDGET_NAME}/#{WIDGET_NAME}.entitlements",
@@ -66,6 +68,11 @@ widget.build_configurations.each do |c|
     'MARKETING_VERSION' => '1.0',
     'GENERATE_INFOPLIST_FILE' => 'NO',
     'SKIP_INSTALL' => 'YES',
+    'LD_RUNPATH_SEARCH_PATHS' => [
+      '$(inherited)',
+      '@executable_path/Frameworks',
+      '@executable_path/../../Frameworks',
+    ],
   )
 end
 
