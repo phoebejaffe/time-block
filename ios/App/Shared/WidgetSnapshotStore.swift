@@ -91,12 +91,13 @@ struct PendingAction: Codable {
 
 // MARK: - Snapshot contract v1 (mirror of src/lib/widgetSnapshot.ts)
 
-struct WidgetSnapshot: Codable {
+// Hashable: ActivityAttributes.ContentState requires it.
+struct WidgetSnapshot: Codable, Hashable {
     var version: Int
     var generatedAt: Date
     var groups: [Group]
 
-    struct Group: Codable {
+    struct Group: Codable, Hashable {
         var id: String
         var name: String
         var color: String
@@ -104,7 +105,7 @@ struct WidgetSnapshot: Codable {
         var blocks: [Block]
     }
 
-    struct Block: Codable {
+    struct Block: Codable, Hashable {
         var id: String
         var title: String
         var startAt: Date
