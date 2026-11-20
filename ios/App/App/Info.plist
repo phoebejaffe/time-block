@@ -75,10 +75,7 @@
 			<string>Editor</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<!-- Reversed iOS OAuth client id — replace YOUR-IOS-CLIENT-ID with the
-				     id from console.cloud.google.com/apis/credentials (matches
-				     VITE_GOOGLE_IOS_CLIENT_ID). -->
-				<string>com.googleusercontent.apps.YOUR-IOS-CLIENT-ID</string>
+				<string>com.googleusercontent.apps.597708660954-sbgdrk7hgsuc88g6nvd0l380gui0ogck</string>
 			</array>
 		</dict>
 	</array>

@@ -31,7 +31,7 @@ export type IosTokenPayload = {
 
 /** Fill in after creating the iOS OAuth client in the Google Cloud console. */
 const PRODUCTION_IOS_CLIENT_ID =
-  'YOUR-IOS-CLIENT-ID.apps.googleusercontent.com'
+  '597708660954-sbgdrk7hgsuc88g6nvd0l380gui0ogck.apps.googleusercontent.com'
 
 function getIosClientId(): string {
   const envId = import.meta.env.VITE_GOOGLE_IOS_CLIENT_ID as string | undefined
