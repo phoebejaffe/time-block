@@ -940,7 +940,7 @@ export default function App() {
             <h2>Time blindness is real!</h2>
             <p>
               {session.diagnostics.canRecoverWithoutOauth
-                ? 'Silent sign-in failed after reopen (often a cold auth backend). Try Recover session below — you usually do not need the full Google consent popup.'
+                ? 'Silent sign-in failed after reopen (often a cold auth backend). Try Recover session below — you usually do not need the full Google consent screen.'
                 : 'Time Block lets you draft plans that end when you need to leave, and compensate for delays as you go so you stay on time. Your plan syncs to your Google account.'}
             </p>
             {session.diagnostics.canRecoverWithoutOauth ? (
@@ -974,7 +974,7 @@ export default function App() {
                 disabled={busy || session.testRefreshBusy}
                 onClick={() => void handleSignIn()}
               >
-                Sign in with Google instead
+                Try Google sign-in again
               </button>
             )}
           </div>

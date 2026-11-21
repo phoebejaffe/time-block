@@ -1,4 +1,5 @@
 import { formatError } from './errors'
+import { gcalCalendar } from './gcal'
 import { refreshAccessToken } from './google'
 import {
   calendarEventDescription,
@@ -94,7 +95,7 @@ async function withAuthRetry<T>(call: () => Promise<T>): Promise<T> {
 
 export async function listCalendars(): Promise<GoogleCalendar[]> {
   const res = await withAuthRetry(() =>
-    gapi.client.calendar.calendarList.list({
+    gcalCalendar.calendarList.list({
       minAccessRole: 'reader',
     }),
   )
@@ -146,7 +147,7 @@ export async function listEvents(
   color: string,
 ): Promise<CalendarEvent[]> {
   const res = await withAuthRetry(() =>
-    gapi.client.calendar.events.list({
+    gcalCalendar.events.list({
       calendarId,
       timeMin: timeMin.toISOString(),
       timeMax: timeMax.toISOString(),
@@ -428,7 +429,7 @@ async function getActiveCalendarEvent(
 ): Promise<gapi.client.calendar.Event | null> {
   try {
     const res = await withAuthRetry(() =>
-      gapi.client.calendar.events.get({
+      gcalCalendar.events.get({
         calendarId,
         eventId,
       }),
@@ -713,7 +714,7 @@ export async function syncTasksToCalendar(
             )
             if (stillThere) {
               await withAuthRetry(() =>
-                gapi.client.calendar.events.delete({
+                gcalCalendar.events.delete({
                   calendarId,
                   eventId: op.event.eventId,
                   sendUpdates: 'none',
@@ -748,7 +749,7 @@ export async function syncTasksToCalendar(
               try {
                 // update replaces attendees; patch can leave removed guests.
                 await withAuthRetry(() =>
-                  gapi.client.calendar.events.update({
+                  gcalCalendar.events.update({
                     calendarId,
                     eventId: match.eventId,
                     sendUpdates: 'none',
@@ -800,7 +801,7 @@ export async function syncTasksToCalendar(
 
         try {
           const res = await withAuthRetry(() =>
-            gapi.client.calendar.events.insert({
+            gcalCalendar.events.insert({
               calendarId,
               sendUpdates: 'none',
               resource,
@@ -1125,7 +1126,7 @@ export async function deleteGroupFromCalendarOnCalendar(
         )
         if (stillThere) {
           await withAuthRetry(() =>
-            gapi.client.calendar.events.delete({
+            gcalCalendar.events.delete({
               calendarId: event.calendarId,
               eventId: event.eventId,
               sendUpdates: 'none',
@@ -1208,7 +1209,7 @@ export async function deleteGroupFromCalendar(
         )
         if (stillThere) {
           await withAuthRetry(() =>
-            gapi.client.calendar.events.delete({
+            gcalCalendar.events.delete({
               calendarId: event.calendarId,
               eventId: event.eventId,
               sendUpdates: 'none',

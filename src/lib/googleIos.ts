@@ -56,6 +56,7 @@ export function ensureIosAuth(): Promise<void> {
       .then((sl) =>
         sl.initialize({ google: { iOSClientId: getIosClientId() } }),
       )
+      .then(() => undefined)
       .catch((err) => {
         initPromise = null
         throw err

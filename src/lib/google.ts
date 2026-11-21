@@ -1,4 +1,5 @@
 import { GoogleAuthProvider, signInWithCredential, signOut as firebaseSignOut } from 'firebase/auth'
+import type { AuthCredential } from 'firebase/auth'
 import { getFirebaseAuth, isFirebaseConfigured } from './firebase'
 import { isIOS } from './platform'
 import {
@@ -37,6 +38,11 @@ const BOOT_REFRESH_ATTEMPTS = 3
 const BOOT_REFRESH_RETRY_DELAY_MS = 1_500
 /** Interactive login can wait for the popup. */
 const INTERACTIVE_AUTH_TIMEOUT_MS = 5 * 60_000
+/**
+ * Firebase credential linking normally takes a second — a hung call would
+ * otherwise leave the sign-in gate's busy flag set forever.
+ */
+const FIREBASE_LINK_TIMEOUT_MS = 30_000
 
 type StoredSession = {
   access_token: string
@@ -274,8 +280,12 @@ function clearStoredSession(): void {
   localStorage.removeItem(REMEMBER_KEY)
 }
 
-function setGapiToken(accessToken: string): void {
-  gapi.client.setToken({ access_token: accessToken })
+function setGapiToken(accessToken: string | null): void {
+  // iOS never loads gapi — the REST client reads the stored session instead.
+  if (isIOS() || typeof gapi === 'undefined') return
+  gapi.client.setToken(
+    accessToken === null ? null : { access_token: accessToken },
+  )
 }
 
 /**
@@ -301,10 +311,34 @@ async function signInToFirebase(
     idToken || null,
     accessToken || null,
   )
-  await signInWithCredential(getFirebaseAuth(), credential)
+  await linkFirebase(credential)
 }
 
-function readGoogleAccessToken(): string | undefined {
+/**
+ * Restore and interactive paths can race a concurrent link (boot restore's
+ * fire-and-forget `ensureFirebaseSession` vs. `useUserData`'s link attempt) —
+ * concurrent `signInWithCredential` calls confuse the SDK, so share one
+ * in-flight promise. Both callers link the same Google account anyway.
+ */
+let firebaseLinkInFlight: Promise<void> | null = null
+function linkFirebase(credential: AuthCredential): Promise<void> {
+  if (!firebaseLinkInFlight) {
+    firebaseLinkInFlight = Promise.race([
+      signInWithCredential(getFirebaseAuth(), credential).then(() => undefined),
+      new Promise<never>((_, reject) =>
+        setTimeout(
+          () => reject(new Error('Firebase sign-in timed out')),
+          FIREBASE_LINK_TIMEOUT_MS,
+        ),
+      ),
+    ]).finally(() => {
+      firebaseLinkInFlight = null
+    })
+  }
+  return firebaseLinkInFlight
+}
+
+export function readGoogleAccessToken(): string | undefined {
   const session = readStoredSession()
   if (session?.access_token && Date.now() < session.expires_at) {
     return session.access_token
@@ -373,11 +407,13 @@ async function ensureGis(): Promise<void> {
 export function initGoogle(): Promise<void> {
   if (!initPromise) {
     initPromise = (async () => {
-      // iOS uses the native GoogleSignIn SDK — no GIS script to load.
-      await Promise.all([
-        ensureGapi(),
-        isIOS() ? ensureIosAuth() : ensureGis(),
-      ])
+      // iOS uses the native GoogleSignIn SDK and REST Calendar calls — gapi
+      // and GIS are web-only (gapi.client hangs inside WKWebView).
+      if (isIOS()) {
+        await ensureIosAuth()
+      } else {
+        await Promise.all([ensureGapi(), ensureGis()])
+      }
     })().catch((err) => {
       initPromise = null
       throw err
@@ -387,6 +423,7 @@ export function initGoogle(): Promise<void> {
 }
 
 export function isGoogleReady(): boolean {
+  if (isIOS()) return true
   return gapiReady && gisReady
 }
 
@@ -861,7 +898,7 @@ export function signOut(): void {
 
   void signOutFirebase()
 
-  gapi.client.setToken(null)
+  setGapiToken(null)
   grantedScopes.clear()
   clearStoredSession()
   restorePromise = Promise.resolve(false)

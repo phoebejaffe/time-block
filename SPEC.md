@@ -525,11 +525,19 @@ Cross-cutting behavior:
 - If Firebase env vars are absent, the app still works for calendar
   browsing/pushing, but cross-device sync is unavailable (all sync hooks
   become no-ops); a dev-mode banner flags misconfiguration.
+- Credential linking (`signInWithCredential`) shares a single in-flight
+  call — concurrent link attempts (interactive sign-in, boot restore, the
+  sync hook's retry) dedupe onto it — and rejects after 30s so a stalled
+  call can't leave the sign-in gate's controls disabled.
 
 ## 6. Google Calendar integration
 
 Implemented via `gapi.client.calendar` (Calendar API v3) once an access
-token is applied.
+token is applied — on web. All calls go through the `src/lib/gcal.ts`
+facade: it delegates to `gapi.client` on web, and calls the same Calendar
+REST endpoints via `fetch` with the session's Bearer token on iOS (gapi is
+unsupported inside WKWebView — see §12.1). Both paths return the same
+`{result, status}` envelope so error handling below applies identically.
 
 - **List calendars**: `calendarList.list({ minAccessRole: 'reader' })`.
   Normalize into `{ id, summary (prefer summaryOverride), backgroundColor,
@@ -1475,6 +1483,9 @@ platform-specific work lives behind it:
   SDK session surfaces as a 401 (same "signed out" path as a revoked web
   refresh token). The iOS OAuth client id comes from
   `VITE_GOOGLE_IOS_CLIENT_ID` (dev) / `PRODUCTION_IOS_CLIENT_ID` (release).
+  gapi and GIS are never loaded on iOS — `gapi.load`/`client.init` hang
+  silently inside WKWebView — so `initGoogle()` only initializes the native
+  SDK, and Calendar access uses the REST path in `src/lib/gcal.ts` (§6).
 
 ### 12.2 Offline cold launch
 
@@ -1482,7 +1493,7 @@ A refresh failure is classified, never fatal:
 
 - HTTP 401 → session cleared → sign-in gate.
 - Network/timeout/other → **degraded**: `session.offline` stays signed in,
-  `App.tsx` shows an "Offline" banner, `useCalendarEvents` skips gapi calls,
+  `App.tsx` shows an "Offline" banner, `useCalendarEvents` skips Calendar API calls,
   and commit/delete-to-calendar actions show a notice instead of running.
   The plan renders from Firestore's persistent cache (the SDK default);
   edits queue and sync on reconnect. A successful focus/timer refresh
