@@ -106,7 +106,10 @@ describe('buildWidgetSnapshot', () => {
 describe('computeBlockNotifications', () => {
   const anchor = anchorAt(new Date(NOW.getTime() + 60 * 60_000))
   const group = createBlockGroup({ tasks: baseTasks, anchor })
-  const snapshot = buildWidgetSnapshot([group], null, NOW)
+  // Executing groups keep absolute stored times — non-executing ones resolve
+  // by clock time onto today, which lands in the past when NOW+60min crosses
+  // midnight.
+  const snapshot = buildWidgetSnapshot([group], group.id, NOW)
 
   it('schedules a start alert per block plus a finish alert per group', () => {
     const notices = computeBlockNotifications(snapshot, NOW.getTime())
@@ -127,7 +130,7 @@ describe('computeBlockNotifications', () => {
     const pastAnchor = anchorAt(new Date(NOW.getTime() - 25 * 60_000))
     const g = createBlockGroup({ tasks, anchor: pastAnchor })
     const notices = computeBlockNotifications(
-      buildWidgetSnapshot([g], null, NOW),
+      buildWidgetSnapshot([g], g.id, NOW),
       NOW.getTime(),
     )
     expect(notices.filter((n) => n.kind === 'start').map((n) => n.taskId)).toEqual([
@@ -142,12 +145,12 @@ describe('computeBlockNotifications', () => {
 })
 
 describe('reconcileBlockNotifications', () => {
+  const desiredGroup = createBlockGroup({
+    tasks: baseTasks,
+    anchor: anchorAt(new Date(NOW.getTime() + 60 * 60_000)),
+  })
   const desired = computeBlockNotifications(
-    buildWidgetSnapshot(
-      [createBlockGroup({ tasks: baseTasks, anchor: anchorAt(new Date(NOW.getTime() + 60 * 60_000)) })],
-      null,
-      NOW,
-    ),
+    buildWidgetSnapshot([desiredGroup], desiredGroup.id, NOW),
     NOW.getTime(),
   )
 

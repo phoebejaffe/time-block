@@ -1486,6 +1486,9 @@ platform-specific work lives behind it:
   gapi and GIS are never loaded on iOS — `gapi.load`/`client.init` hang
   silently inside WKWebView — so `initGoogle()` only initializes the native
   SDK, and Calendar access uses the REST path in `src/lib/gcal.ts` (§6).
+  For the same reason Firebase Auth uses `initializeAuth` without
+  `popupRedirectResolver` on iOS (its proactive `gapi.iframes` init would
+  stall the whole auth queue); popup/redirect auth is unused there.
 
 ### 12.2 Offline cold launch
 
