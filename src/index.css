@@ -4421,13 +4421,15 @@ body.is-task-reordering .block-library-body {
   }
 }
 
-/* ----- Landing page (preview route, /adhd) ----- */
+/* ----- Landing page (signed-out web home) ----- */
 
 .landing {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 .landing .btn {

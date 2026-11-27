@@ -3,6 +3,7 @@ import { AuthButton } from './components/AuthButton'
 import { AuthSessionDiagnostics } from './components/AuthSessionDiagnostics'
 import { CalendarView } from './components/CalendarView'
 import { ExecutionModal } from './components/ExecutionModal'
+import { LandingPage } from './components/LandingPage'
 import { MobileSplitHandle } from './components/MobileSplitHandle'
 import { NoticeToast } from './components/NoticeToast'
 import { SidebarResizeHandle } from './components/SidebarResizeHandle'
@@ -22,6 +23,7 @@ import { isFirebaseConfigured } from './lib/firebase'
 import { formatError } from './lib/errors'
 import { undoNoticeOptions } from './lib/notice'
 import { ensureWriteScope } from './lib/google'
+import { isIOS } from './lib/platform'
 import { hasPushedGroupOnDay } from './lib/pushedEvents'
 import {
   addArchivedPlan,
@@ -935,6 +937,10 @@ export default function App() {
           </div>
         </div>
       ) : !session.signedIn ? (
+        // Web visitors land on the public marketing page (OAuth verification
+        // requires a homepage that isn't a login wall); iOS and the
+        // recover-session path keep the compact sign-in gate.
+        isIOS() || session.diagnostics.canRecoverWithoutOauth ? (
         <div className="app-gate">
           <div className="empty-state">
             <h2>Time blindness is real!</h2>
@@ -989,6 +995,12 @@ export default function App() {
             />
           </div>
         </div>
+        ) : (
+          <LandingPage
+            onSignIn={() => void handleSignIn()}
+            signInBusy={busy || missingClientId || missingFirebase}
+          />
+        )
       ) : (
         <div className="app-body" ref={appBodyRef} style={bodyStyle}>
           <TaskSidebar

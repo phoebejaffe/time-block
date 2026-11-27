@@ -579,13 +579,16 @@ Three states, chosen by session/auth status:
    visits), or once signed in while cross-device data is still loading from
    Firestore. **Not** shown for first-time or signed-out visitors while
    Google API scripts load — they see the sign-in gate immediately instead.
-2. **Signed-out gate** — centered card: heading **"Time blindness is real!"**,
-   then **"Time Block lets you draft plans that end when you need to leave, and
-   compensate for delays as you go so you stay on time. Your plan syncs to
-   your Google account."**, and a single "Sign in with
-   Google" button. Anchored to the bottom-right of the viewport (muted and
-   unboxed): build timestamp, then a low-key collapsible **"Session
-   diagnostics"** control (sentence case, no border/card chrome). (A dev-only
+2. **Signed-out home** — on the web this is the public **landing page**
+   (`LandingPage.tsx`): marketing copy explaining the app, a mock of the
+   plan/calendar, "Sign in"/"Sign in with Google" CTAs wired to the OAuth
+   flow, and a footer with Privacy/Terms links — the homepage is publicly
+   viewable because Google OAuth verification requires it. The compact
+   centered **sign-in gate** remains for iOS and for returning users whose
+   silent sign-in failed (`canRecoverWithoutOauth`): heading **"Time
+   blindness is real!"**, a "Sign in with Google" or "Recover session"
+   button, build timestamp, and a low-key collapsible **"Session
+   diagnostics"** control anchored to the bottom-right. (A dev-only
    banner appears above this if required env vars are missing, explaining
    which ones and to restart the dev server.)
 3. **Main app body** — a two-pane layout:

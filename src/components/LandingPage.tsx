@@ -1,6 +1,9 @@
 import { useEffect } from 'react'
 
-const APP_PATH = '/'
+type LandingPageProps = {
+  onSignIn: () => void
+  signInBusy?: boolean
+}
 
 const FEATURES = [
   {
@@ -60,7 +63,7 @@ const DETAILS = [
   },
 ]
 
-export function LandingPage() {
+export function LandingPage({ onSignIn, signInBusy }: LandingPageProps) {
   useEffect(() => {
     const previous = document.title
     document.title = 'Time Block — time-blocking for ADHD brains'
@@ -72,13 +75,18 @@ export function LandingPage() {
   return (
     <div className="landing">
       <header className="landing-nav">
-        <a className="landing-brand" href={APP_PATH}>
+        <span className="landing-brand">
           <img src="./favicon.svg" alt="" width="26" height="26" />
           <span>Time Block</span>
-        </a>
-        <a className="btn btn-ghost btn-sm" href={APP_PATH}>
+        </span>
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          disabled={signInBusy}
+          onClick={onSignIn}
+        >
           Sign in
-        </a>
+        </button>
       </header>
 
       <main className="landing-main">
@@ -94,9 +102,14 @@ export function LandingPage() {
               the plan bends instead of breaking.
             </p>
             <div className="landing-cta-row">
-              <a className="btn btn-primary" href={APP_PATH}>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={signInBusy}
+                onClick={onSignIn}
+              >
                 Sign in with Google
-              </a>
+              </button>
               <a className="btn btn-ghost" href="#how">
                 See how it works
               </a>
@@ -161,9 +174,14 @@ export function LandingPage() {
             Sign in with Google to start — your plans, block library, and
             settings sync across devices.
           </p>
-          <a className="btn btn-primary" href={APP_PATH}>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={signInBusy}
+            onClick={onSignIn}
+          >
             Sign in with Google
-          </a>
+          </button>
         </section>
       </main>
 
@@ -172,7 +190,6 @@ export function LandingPage() {
         <span>Built for brains that can&rsquo;t feel time.</span>
         <a href="./privacy.html">Privacy</a>
         <a href="./terms.html">Terms</a>
-        <a href={APP_PATH}>Open the app</a>
       </footer>
     </div>
   )
