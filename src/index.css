@@ -3364,6 +3364,7 @@ body.is-task-reordering .block-library-body {
   font-size: 0.9rem;
   text-align: left;
   white-space: nowrap;
+  text-decoration: none;
   cursor: pointer;
 }
 

@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=Fraunces:opsz,wght@9..144,500;9..144,560&display=swap"
+      rel="stylesheet"
+    />
+    <title>Privacy policy — Time Block</title>
+    <style>
+      :root {
+        --ink: #1a1f1c;
+        --ink-muted: #5c6b63;
+        --accent: #0f6e56;
+        --line: rgba(26, 31, 28, 0.12);
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        font-family: 'DM Sans', 'Segoe UI', sans-serif;
+        line-height: 1.55;
+        color: var(--ink);
+        background:
+          radial-gradient(1200px 600px at 10% -10%, #d7ece3 0%, transparent 55%),
+          radial-gradient(900px 500px at 100% 0%, #f0e0c8 0%, transparent 50%),
+          linear-gradient(160deg, #f7f3ea 0%, #ebe4d6 100%);
+        min-height: 100vh;
+      }
+      .wrap { max-width: 44rem; margin: 0 auto; padding: 2rem 1.25rem 4rem; }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 0.55rem;
+        font-weight: 600;
+        text-decoration: none;
+        color: var(--ink);
+      }
+      .brand img { width: 26px; height: 26px; }
+      h1 {
+        font-family: 'Fraunces', Georgia, serif;
+        font-weight: 560;
+        font-size: clamp(1.9rem, 4vw, 2.6rem);
+        margin: 2rem 0 0.25rem;
+      }
+      h2 {
+        font-family: 'Fraunces', Georgia, serif;
+        font-weight: 560;
+        font-size: 1.3rem;
+        margin: 2.25rem 0 0.5rem;
+      }
+      h3 { font-size: 1rem; margin: 1.4rem 0 0.3rem; }
+      p, li { font-size: 0.97rem; }
+      p { margin: 0.5rem 0; }
+      ul { padding-left: 1.3rem; margin: 0.5rem 0; }
+      li { margin: 0.25rem 0; }
+      a { color: var(--accent); font-weight: 600; }
+      .updated { color: var(--ink-muted); font-size: 0.85rem; font-style: italic; }
+      .toc {
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: rgba(255, 252, 246, 0.6);
+        padding: 0.9rem 1.1rem;
+        margin-top: 1.25rem;
+        font-size: 0.9rem;
+      }
+      .toc a { font-weight: 500; }
+      .toc ul { list-style: none; padding: 0; margin: 0; columns: 2; }
+      .footer {
+        margin-top: 3rem;
+        padding-top: 1rem;
+        border-top: 1px solid var(--line);
+        font-size: 0.8rem;
+        color: var(--ink-muted);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <a class="brand" href="./"><img src="./favicon.svg" alt="" /> Time Block</a>
+
+      <h1>Privacy policy</h1>
+      <p class="updated">Last updated: November 27, 2026</p>
+
+      <p>
+        Time Block is a small independent time-blocking app: you sign in with
+        Google, see your real Google Calendar events on a grid, and draft
+        ordered lists of blocks that you can push to your calendar as real
+        events. Your data is yours. We don't sell it, we don't run ads, we
+        don't share it with partners, and we don't run analytics — this policy
+        explains what the app actually touches and why.
+      </p>
+
+      <nav class="toc">
+        <ul>
+          <li><a href="#collect">What we collect and why</a></li>
+          <li><a href="#google-data">How we use Google data</a></li>
+          <li><a href="#share">When we share information</a></li>
+          <li><a href="#rights">Your rights</a></li>
+          <li><a href="#retention">Data retention</a></li>
+          <li><a href="#security">How we secure data</a></li>
+          <li><a href="#location">Location of data</a></li>
+          <li><a href="#changes">Changes &amp; questions</a></li>
+        </ul>
+      </nav>
+
+      <h2 id="collect">What we collect and why</h2>
+      <p>Our guiding principle is to collect only what the app needs to work:</p>
+
+      <h3>Identity and access</h3>
+      <p>
+        Time Block has no accounts of its own — you sign in with Google. We
+        receive your basic Google profile (name, email address, profile
+        photo) and use it to identify your account and sync your data across
+        devices. Signing out removes the session from the device.
+      </p>
+
+      <h3>Google Calendar data</h3>
+      <ul>
+        <li>
+          <strong>Read access</strong> (<code>calendar.readonly</code>): the
+          app reads your calendar list and events so it can draw them next to
+          your plans. This data travels between your browser/device and
+          Google — it is displayed in the app, not stored on our side.
+        </li>
+        <li>
+          <strong>Write access</strong> (<code>calendar.events</code>,
+          requested separately the first time you push a plan): the app
+          creates, updates, and deletes the events it created, on the
+          calendars you pick. It tracks which events it created so updates
+          stay in sync; it does not modify events it didn't create. Guests
+          you add to a push are written onto those Google Calendar events —
+          no invitation email is sent.
+        </li>
+      </ul>
+
+      <h3>Your content and settings</h3>
+      <p>
+        So your plans sync across devices, we store them in Google Cloud
+        Firestore under your account: plan blocks (titles, durations, anchors,
+        notes), saved defaults, your block library, archived plans, settings
+        (default plan blocks, time step, undo windows, auto-end, hidden and
+        visible calendars, target calendar), contact names and emails you
+        enter as guests, a record of the calendar events the app created for
+        each plan and day, which plan is currently running, a monthly run
+        counter, and a supporter flag.
+      </p>
+
+      <h3>On-device data</h3>
+      <p>
+        Sign-in tokens and interface preferences are stored on your device
+        (browser storage, or the app's storage on iOS). On iOS, a snapshot of
+        your current and next block is written to an on-device App Group so
+        the widget and Live Activity can show it, and block alerts are
+        scheduled as local notifications. This stays on the device.
+      </p>
+
+      <h3>Voluntary correspondence</h3>
+      <p>
+        If you file an issue on GitHub or write to us, we keep that
+        correspondence so we can respond and refer back to it.
+      </p>
+
+      <h3>What we don't collect</h3>
+      <p>
+        No analytics, no usage tracking, no ad pixels, no third-party
+        cookies. We don't log your IP address for tracking. The web app loads
+        fonts from Google Fonts; Google sees that request like any web
+        request, under
+        <a href="https://policies.google.com/privacy">Google's privacy policy</a>.
+      </p>
+
+      <h2 id="google-data">How we use Google user data</h2>
+      <p>
+        Time Block's use and transfer of information received from Google
+        APIs adheres to the
+        <a href="https://developers.google.com/terms/api-services-user-data-policy"
+          >Google API Services User Data Policy</a
+        >, including the Limited Use requirements. In plain terms:
+      </p>
+      <ul>
+        <li>
+          Google account data is used only to sign you in and identify your
+          account.
+        </li>
+        <li>
+          Google Calendar data is used only to display your events in the app
+          and to create, update, or delete events at your explicit request.
+        </li>
+        <li>
+          We never use Google user data for advertising, never sell it, never
+          share it with third parties for their own purposes, and never let
+          humans read it — except with your consent for support, for
+          security or abuse prevention, or as required by law.
+        </li>
+      </ul>
+
+      <h2 id="share">When we share or disclose information</h2>
+      <p>
+        We don't share your data with partners — there are none. The
+        services that make the app run are:
+      </p>
+      <ul>
+        <li>
+          <strong>Google</strong> — sign-in and the Calendar API (under
+          Google's terms), Firebase Authentication and Cloud Firestore (where
+          your synced data lives), a small stateless Google Cloud Function
+          that performs the OAuth token exchange and stores nothing, and
+          Google Fonts.
+        </li>
+        <li>
+          <strong>GitHub Pages</strong> — hosts the web app and this page.
+        </li>
+        <li>
+          <strong>A payment provider</strong> — if an optional supporter
+          purchase is offered, checkout happens on the provider's site (for
+          example, a Stripe payment link). We never see your card details; we
+          only record that your account is a supporter.
+        </li>
+      </ul>
+      <p>
+        Otherwise we disclose information only if legally required, or to
+        investigate and prevent abuse of the service.
+      </p>
+
+      <h2 id="rights">Your rights with respect to your information</h2>
+      <ul>
+        <li>
+          <strong>Access &amp; export:</strong> your plans and block library
+          can be exported to a file from inside the app.
+        </li>
+        <li>
+          <strong>Correction:</strong> everything you store can be edited or
+          deleted in the app.
+        </li>
+        <li>
+          <strong>Deletion:</strong> you can delete your synced data by
+          asking us (see contact below). Events the app created stay on your
+          Google Calendar and can be deleted there.
+        </li>
+        <li>
+          <strong>Revocation:</strong> you can revoke Time Block's access to
+          your Google account at any time in your
+          <a href="https://myaccount.google.com/permissions"
+            >Google account permissions</a
+          >. The app can't function without it.
+        </li>
+      </ul>
+
+      <h2 id="retention">Data retention</h2>
+      <p>
+        We keep your synced data while your account is active. If you ask us
+        to delete it, we'll remove it from Firestore within 30 days.
+        Uninstalling the app or clearing browser storage removes only the
+        on-device copy — ask us to remove the synced copy too.
+      </p>
+
+      <h2 id="security">How we secure your data</h2>
+      <p>
+        All traffic is encrypted over TLS. Your synced data and your sign-in
+        live on Google's infrastructure (Firebase Auth, Firestore); your
+        OAuth tokens are stored only on your devices. The token-exchange
+        backend stores nothing.
+      </p>
+
+      <h2 id="location">Location of site and data</h2>
+      <p>
+        The app and its infrastructure are operated from the United States.
+        Your data is stored in Google Cloud, which may process it in the
+        United States or other regions where Google operates.
+      </p>
+
+      <h2 id="changes">Changes &amp; questions</h2>
+      <p>
+        We may update this policy as the app changes; the current version is
+        always at this page and its history is public in the project's
+        <a href="https://github.com/phoebejaffe/time-block">GitHub repository</a>.
+        Significant changes will refresh the date at the top.
+      </p>
+      <p>
+        Questions, requests, or concerns — including data deletion requests —
+        are welcome on the
+        <a href="https://github.com/phoebejaffe/time-block/issues"
+          >GitHub issue tracker</a
+        >.
+      </p>
+
+      <p class="footer">
+        Adapted from the Basecamp open-source policies / CC BY 4.0.
+      </p>
+    </div>
+  </body>
+</html>

@@ -170,6 +170,8 @@ export function LandingPage() {
       <footer className="landing-footer">
         <span>Time Block</span>
         <span>Built for brains that can&rsquo;t feel time.</span>
+        <a href="./privacy.html">Privacy</a>
+        <a href="./terms.html">Terms</a>
         <a href={APP_PATH}>Open the app</a>
       </footer>
     </div>

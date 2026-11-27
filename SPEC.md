@@ -889,6 +889,10 @@ archive modal), "Settings" (opens the Settings modal, §7.4), — separator — 
 Cache Storage / service workers if any, then navigates to the same URL with
 a cache-busting query so `index.html` and its hashed JS/CSS are fetched
 fresh — plain `location.reload()` is not enough on GitHub Pages / Safari),
+"Privacy policy" and "Terms of service" (external links to the standalone
+`public/privacy.html` and `public/terms.html` pages on the deployed site,
+opened in a new tab — these exist for the OAuth consent screen and App
+Store listing),
 then either "Log out" or "Log in" depending on session state, — separator — /
 a small non-interactive line showing the app's build timestamp (for diagnosing
 which deployed version is running). Session diagnostics live under

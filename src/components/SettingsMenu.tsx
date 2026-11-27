@@ -199,6 +199,26 @@ export function SettingsMenu({
         >
           Reload app
         </button>
+        <a
+          role="menuitem"
+          className="calendar-menu-item"
+          href={`${SHARE_APP_URL}privacy.html`}
+          target="_blank"
+          rel="noreferrer"
+          onClick={() => setOpen(false)}
+        >
+          Privacy policy
+        </a>
+        <a
+          role="menuitem"
+          className="calendar-menu-item"
+          href={`${SHARE_APP_URL}terms.html`}
+          target="_blank"
+          rel="noreferrer"
+          onClick={() => setOpen(false)}
+        >
+          Terms of service
+        </a>
         {signedIn
           ? onSignOut && (
               <button
