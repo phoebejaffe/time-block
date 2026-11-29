@@ -27,7 +27,18 @@
     <title>Time Block</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- Crawler/no-JS fallback; React replaces this on mount. -->
+      <h1>Time Block</h1>
+      <p>
+        Time Block is a time-blocking app: sign in with Google, see your real
+        Google Calendar events on a day grid, draft ordered lists of blocks
+        anchored to a start or end time, and push plans to Google Calendar as
+        real events.
+      </p>
+      <a href="./privacy.html">Privacy policy</a>
+      <a href="./terms.html">Terms of service</a>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
