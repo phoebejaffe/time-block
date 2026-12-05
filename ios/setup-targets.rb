@@ -1,8 +1,11 @@
 # Wires the Swift sources + TimeBlockWidget extension target into
-# App.xcodeproj. Idempotent — safe to re-run (e.g. after `npx cap add ios`
-# regenerates the project). Requires `gem install xcodeproj`.
+# App.xcodeproj, and registers TimeBlockBridgePlugin in capacitor.config.json
+# (`cap sync`/`cap update` regenerate packageClassList from node_modules
+# plugins only, wiping the entry). Idempotent — safe to re-run (e.g. after
+# `npx cap add ios` regenerates the project). Requires `gem install xcodeproj`.
 #   ruby ios/setup-targets.rb
 require 'xcodeproj'
+require 'json'
 
 ROOT = File.expand_path('App', __dir__)
 PROJECT = File.join(ROOT, 'App.xcodeproj')
@@ -86,6 +89,15 @@ unless app.copy_files_build_phases.any? { |p|
   bf.settings = { 'ATTRIBUTES' => ['RemoveHeadersOnCopy'] }
 end
 app.add_dependency(widget) unless app.dependencies.any? { |d| d.target == widget }
+
+# --- capacitor.config.json: register the app-target plugin -------------------
+config_json = File.join(ROOT, 'App', 'capacitor.config.json')
+cap_config = JSON.parse(File.read(config_json))
+cap_config['packageClassList'] ||= []
+unless cap_config['packageClassList'].include?('TimeBlockBridgePlugin')
+  cap_config['packageClassList'] << 'TimeBlockBridgePlugin'
+  File.write(config_json, JSON.pretty_generate(cap_config, indent: "\t") + "\n")
+end
 
 project.save
 puts 'OK — App target + TimeBlockWidget extension wired.'

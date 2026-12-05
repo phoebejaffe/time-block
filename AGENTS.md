@@ -197,7 +197,11 @@ testing.
   compiled into **both** the app and widget targets — keep it dependency-free.
 - `App/TimeBlockWidget/` — WidgetKit extension: widget (current/next block,
   small/medium/rectangular/inline → StandBy), Live Activity, AppIntents.
-- `setup-targets.rb` — re-adds all of the above to `App.xcodeproj`
+- `setup-targets.rb` — re-adds all of the above to `App.xcodeproj` and
+  re-adds `TimeBlockBridgePlugin` to `capacitor.config.json`'s
+  `packageClassList` (Capacitor only auto-registers classes listed there;
+  `cap sync`/`cap update` regenerate the list from node_modules plugins and
+  drop it — calls then fail with `UNIMPLEMENTED`)
   (idempotent). The App Group `group.<bundleId>.snapshot` must exist in the
   developer portal; both `.entitlements` files reference it.
 
