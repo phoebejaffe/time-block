@@ -48,7 +48,7 @@ type SettingsMenuProps = {
   writableCalendars: GoogleCalendar[]
 }
 
-const SHARE_APP_URL = 'https://phoebejaffe.github.io/time-block/'
+const SHARE_APP_URL = 'https://timeblock.day/'
 
 function formatBuildTime(iso: string): string {
   const d = new Date(iso)

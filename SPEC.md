@@ -887,7 +887,7 @@ An icon-button dropdown (hamburger, labeled "Menu") containing, top to
 bottom: "Block library" (opens that modal), "Archived plans" (opens the
 archive modal), "Settings" (opens the Settings modal, §7.4), — separator — /
 "How Time Block works" (opens the help modal), "Share app" (copies
-`https://phoebejaffe.github.io/time-block/` to the clipboard and toasts
+`https://timeblock.day/` to the clipboard and toasts
 "Link copied."), "Reload app" (clears
 Cache Storage / service workers if any, then navigates to the same URL with
 a cache-busting query so `index.html` and its hashed JS/CSS are fetched

@@ -39,7 +39,7 @@ Open [http://localhost:3410](http://localhost:3410).
 5. Under **Authorized JavaScript origins**, add:
    - `http://localhost:3410`
    - `http://127.0.0.1:3410`
-   - Your GitHub Pages origin (e.g. `https://<user>.github.io`)
+   - Your production origin (e.g. `https://timeblock.day`; before a custom domain, `https://<user>.github.io`)
 6. Copy the client ID into `.env`:
 
 ```env
