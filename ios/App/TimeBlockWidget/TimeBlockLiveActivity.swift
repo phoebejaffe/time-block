@@ -18,6 +18,13 @@ private func nextBlock(_ state: TimeBlockActivityAttributes.ContentState)
     return state.group.blocks.first { $0.startAt > now && !$0.done }
 }
 
+private func upcomingBlocks(_ state: TimeBlockActivityAttributes.ContentState)
+    -> [WidgetSnapshot.Block]
+{
+    let now = Date()
+    return Array(state.group.blocks.filter { $0.startAt > now && !$0.done }.prefix(2))
+}
+
 /// Whole-plan span (first block start → last block end) for the bottom
 /// progress bar.
 private func planInterval(_ state: TimeBlockActivityAttributes.ContentState)
@@ -33,17 +40,25 @@ private func accent(_ context: LAContext) -> Color {
     Color(hex: context.attributes.groupColor) ?? .green
 }
 
-private struct ActionRow: View {
-    let context: LAContext
+/// Mini-agenda row: "NOW  Pack bag!" for the current block, "11:35 AM  Out
+/// the door" for upcoming ones. The label column is fixed-width so times
+/// and the NOW badge line up.
+private struct AgendaRow: View {
+    let label: String
+    let title: String
+    var emphasized = false
 
     var body: some View {
-        HStack(spacing: 12) {
-            Button(intent: DelayBlockIntent(groupId: context.state.group.id)) {
-                Label("I'm Delayed", systemImage: "clock.badge.exclamationmark")
-            }
-            .tint(.secondary)
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(label)
+                .font(emphasized ? .caption.weight(.bold) : .subheadline.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .frame(minWidth: 54, alignment: .leading)
+            Text(title)
+                .font(emphasized ? .headline : .subheadline)
+                .foregroundStyle(emphasized ? .primary : .secondary)
+                .lineLimit(1)
         }
-        .buttonStyle(.bordered)
     }
 }
 
@@ -110,23 +125,18 @@ private struct LockScreenView: View {
                         Spacer()
                     }
                     if let current = currentBlock(context.state) {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(current.title).font(.headline).lineLimit(1)
-                            Spacer()
-                            Text(current.endAt, style: .timer)
-                                .font(.title3.monospacedDigit())
-                        }
-                    } else if let next = nextBlock(context.state) {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text("Next: \(next.title)").font(.headline).lineLimit(1)
-                            Spacer()
-                            Text(next.startAt, style: .timer)
-                                .font(.title3.monospacedDigit())
-                        }
-                    } else {
+                        AgendaRow(label: "NOW", title: current.title, emphasized: true)
+                    }
+                    ForEach(upcomingBlocks(context.state), id: \.id) { block in
+                        AgendaRow(
+                            label: block.startAt.formatted(
+                                date: .omitted, time: .shortened),
+                            title: block.title)
+                    }
+                    if currentBlock(context.state) == nil
+                        && upcomingBlocks(context.state).isEmpty {
                         Text("Plan complete").font(.headline)
                     }
-                    ActionRow(context: context)
                 }
                 Spacer()
                 BlockPie(context: context)
@@ -176,7 +186,19 @@ struct TimeBlockLiveActivity: Widget {
                     }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    ActionRow(context: context)
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(upcomingBlocks(context.state), id: \.id) { block in
+                            HStack(spacing: 6) {
+                                Text(
+                                    block.startAt.formatted(
+                                        date: .omitted, time: .shortened))
+                                    .monospacedDigit()
+                                Text(block.title).lineLimit(1)
+                            }
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        }
+                    }
                 }
             } compactLeading: {
                 Image(systemName: "timer")

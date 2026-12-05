@@ -1568,9 +1568,10 @@ requested on first execution start — never on cold launch.
   activities can't hit the system limit); an update that finds zero live
   activities (dismissed/expired) triggers a restart. Content state bakes the whole group, so current-block + countdown
   derive from `Date()` vs. block times — no periodic JS updates. Renders
-  lock-screen and Dynamic Island compact/expanded UIs with an
-  I'm Delayed button (inserts a delay block and opens the app into run
-  mode). The lock-screen UI shows a clock-style
+  lock-screen and Dynamic Island compact/expanded UIs — a read-only
+  mini-agenda, no buttons. The lock-screen UI lists the
+  current block ("NOW" label) plus the next two upcoming blocks with their
+  start times in a smaller font, a clock-style
   filling ring (circular `ProgressView`) on the right with the block
   countdown inside, and a whole-plan progress bar along the bottom. If the
   plan changes on another device while the app is dead, the Activity goes
