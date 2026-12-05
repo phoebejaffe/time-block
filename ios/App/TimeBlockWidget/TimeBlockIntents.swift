@@ -26,7 +26,7 @@ struct MarkDoneIntent: AppIntent {
 }
 
 struct DelayBlockIntent: AppIntent {
-    static var title: LocalizedStringResource = "Delay by 10 minutes"
+    static var title: LocalizedStringResource = "I got delayed"
     static var openAppWhenRun: Bool = true
 
     @Parameter(title: "Group") var groupId: String
@@ -41,22 +41,4 @@ struct DelayBlockIntent: AppIntent {
     }
 }
 
-struct SkipBlockIntent: AppIntent {
-    static var title: LocalizedStringResource = "Skip block"
-    static var openAppWhenRun: Bool = true
 
-    @Parameter(title: "Group") var groupId: String
-    @Parameter(title: "Block") var taskId: String
-
-    init() { groupId = ""; taskId = "" }
-    init(groupId: String, taskId: String) {
-        self.groupId = groupId
-        self.taskId = taskId
-    }
-
-    func perform() async throws -> some IntentResult {
-        WidgetSnapshotStore.enqueueAction(
-            PendingAction(type: "skip", groupId: groupId, taskId: taskId))
-        return .result()
-    }
-}

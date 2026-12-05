@@ -34,8 +34,8 @@ private func resolveEntry(
     guard let group else {
         return BlockEntry(date: date, group: nil, current: nil, next: nil)
     }
-    let current = group.blocks.first { $0.startAt <= date && $0.endAt > date }
-    let next = group.blocks.first { $0.startAt > date }
+    let current = group.blocks.first { $0.startAt <= date && $0.endAt > date && !$0.done }
+    let next = group.blocks.first { $0.startAt > date && !$0.done }
     return BlockEntry(date: date, group: group, current: current, next: next)
 }
 

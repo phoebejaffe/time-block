@@ -8,14 +8,25 @@ private func currentBlock(_ state: TimeBlockActivityAttributes.ContentState)
     -> WidgetSnapshot.Block?
 {
     let now = Date()
-    return state.group.blocks.first { $0.startAt <= now && $0.endAt > now }
+    return state.group.blocks.first { $0.startAt <= now && $0.endAt > now && !$0.done }
 }
 
 private func nextBlock(_ state: TimeBlockActivityAttributes.ContentState)
     -> WidgetSnapshot.Block?
 {
     let now = Date()
-    return state.group.blocks.first { $0.startAt > now }
+    return state.group.blocks.first { $0.startAt > now && !$0.done }
+}
+
+/// Whole-plan span (first block start → last block end) for the bottom
+/// progress bar.
+private func planInterval(_ state: TimeBlockActivityAttributes.ContentState)
+    -> ClosedRange<Date>?
+{
+    guard let start = state.group.blocks.first?.startAt,
+          let end = state.group.blocks.last?.endAt, start < end
+    else { return nil }
+    return start...end
 }
 
 private func accent(_ context: LAContext) -> Color {
@@ -33,14 +44,9 @@ private struct ActionRow: View {
                     Label("Done", systemImage: "checkmark.circle.fill")
                         .frame(maxWidth: .infinity)
                 }
-                Button(intent: SkipBlockIntent(
-                    groupId: context.state.group.id, taskId: current.id)) {
-                    Label("Skip", systemImage: "forward.fill")
-                        .frame(maxWidth: .infinity)
-                }
             }
             Button(intent: DelayBlockIntent(groupId: context.state.group.id)) {
-                Label("Delay 10m", systemImage: "clock.badge.plus")
+                Label("I Got Delayed", systemImage: "clock.badge.exclamationmark")
                     .frame(maxWidth: .infinity)
             }
         }
@@ -75,14 +81,20 @@ private struct LockScreenView: View {
                 )
                 .tint(accent(context))
             } else if let next = nextBlock(context.state) {
-                Text("Next: \(next.title)")
-                    .font(.headline).lineLimit(1)
-                Text(next.startAt.formatted(date: .omitted, time: .shortened))
-                    .font(.caption).foregroundStyle(.secondary)
+                HStack(alignment: .firstTextBaseline) {
+                    Text("Next: \(next.title)").font(.headline).lineLimit(1)
+                    Spacer()
+                    Text(next.startAt, style: .timer)
+                        .font(.title3.monospacedDigit())
+                }
             } else {
                 Text("Plan complete").font(.headline)
             }
             ActionRow(context: context)
+            if let interval = planInterval(context.state) {
+                ProgressView(timerInterval: interval, countsDown: false)
+                    .tint(.secondary)
+            }
         }
         .padding()
         .activityBackgroundTint(.black.opacity(0.75))
@@ -103,8 +115,9 @@ struct TimeBlockLiveActivity: Widget {
                         .font(.caption)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    if let current = currentBlock(context.state) {
-                        Text(current.endAt, style: .timer)
+                    if let date = currentBlock(context.state)?.endAt
+                        ?? nextBlock(context.state)?.startAt {
+                        Text(date, style: .timer)
                             .font(.caption.monospacedDigit())
                             .multilineTextAlignment(.trailing)
                     }
@@ -112,8 +125,10 @@ struct TimeBlockLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.center) {
                     if let current = currentBlock(context.state) {
                         Text(current.title).font(.headline).lineLimit(1)
+                    } else if let next = nextBlock(context.state) {
+                        Text("Next: \(next.title)").font(.subheadline).lineLimit(1)
                     } else {
-                        Text("Between blocks").font(.subheadline)
+                        Text("Plan complete").font(.subheadline)
                     }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
@@ -122,8 +137,9 @@ struct TimeBlockLiveActivity: Widget {
             } compactLeading: {
                 Image(systemName: "timer")
             } compactTrailing: {
-                if let current = currentBlock(context.state) {
-                    Text(current.endAt, style: .timer)
+                if let date = currentBlock(context.state)?.endAt
+                    ?? nextBlock(context.state)?.startAt {
+                    Text(date, style: .timer)
                         .font(.caption2.monospacedDigit())
                         .frame(maxWidth: 44)
                 }
