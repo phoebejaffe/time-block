@@ -149,25 +149,15 @@ private struct BlockPie: View {
     }
 }
 
-/// Every block start/end remaining in the baked schedule — the LA re-renders
-/// at each of these via TimelineView, so the agenda advances on its own even
-/// when no update pushes arrive (app suspended/killed, no widget installed).
-private func boundaries(_ state: TimeBlockActivityAttributes.ContentState) -> [Date] {
-    let now = Date()
-    return state.group.blocks
-        .flatMap { [$0.startAt, $0.endAt] }
-        .filter { $0 > now }
-        .sorted()
-}
-
-/// Re-render the wrapped content at each block boundary — Live Activity
-/// views only re-evaluate Date()-driven logic on a tick or an update push.
+/// Re-render the wrapped content periodically — Live Activity views only
+/// re-evaluate Date()-driven logic on a tick or an update push, and the
+/// .explicit boundary schedule proved unreliable on-device.
 private struct BoundaryTick<Content: View>: View {
     let state: TimeBlockActivityAttributes.ContentState
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        TimelineView(.explicit(boundaries(state))) { _ in content() }
+        TimelineView(.periodic(from: Date(), by: 15)) { _ in content() }
     }
 }
 

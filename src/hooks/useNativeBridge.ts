@@ -47,6 +47,8 @@ export function useNativeBridge({
 }): void {
   const onActionRef = useRef(onAction)
   onActionRef.current = onAction
+  const executingRef = useRef(executingGroupId)
+  executingRef.current = executingGroupId
   const liveActivityGroupId = useRef<string | null>(null)
   const laRetries = useRef(0)
   const boundaryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -87,6 +89,14 @@ export function useNativeBridge({
     // foreground — no appStateChange fires in that case, so poll too.
     const drainPoll = setInterval(drainPendingActions, 4_000)
     cleanups.push(() => clearInterval(drainPoll))
+    // Heartbeat repush while a run is live: the Live Activity only
+    // re-renders on real updates (boundary timers can starve to a busy
+    // push stream, and LA TimelineView ticks proved unreliable), so every
+    // 15s forces a fresh snapshot → update → seam rollover within ≤15s.
+    const repushPoll = setInterval(() => {
+      if (executingRef.current) setLaRetryTick((t) => t + 1)
+    }, 15_000)
+    cleanups.push(() => clearInterval(repushPoll))
 
     return () => {
       cancelled = true

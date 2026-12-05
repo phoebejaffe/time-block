@@ -1571,11 +1571,11 @@ requested on first execution start — never on cold launch.
   ends. Failed starts retry up to 4× (end→request is serialized so stale
   activities can't hit the system limit); an update that finds zero live
   activities (dismissed/expired) triggers a restart. Content state bakes the whole group, so current-block + countdown
-  derive from `Date()` vs. block times, and a `TimelineView(.explicit)`
-  schedule ticks at every remaining block boundary so the view re-renders
-  and advances on its own. Belt-and-suspenders on top: the app repushes
-  just past the next boundary while open, and the widget extension's
-  boundary wakes re-push while dead. Renders
+  derive from `Date()` vs. block times. Two re-render drives: while the app
+  is open it repushes every 15s during a run (and just past each block
+  boundary); the LA surfaces also wrap in a `TimelineView(.periodic)`
+  15s tick as a self-driven fallback; the widget extension's boundary
+  wakes re-push while dead. Renders
   lock-screen and Dynamic Island compact/expanded UIs — a read-only
   mini-agenda, no buttons. The lock-screen UI lists the
   current block (title + countdown) plus the next two upcoming blocks with
