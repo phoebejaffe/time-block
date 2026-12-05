@@ -194,7 +194,7 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
                 // activityState reveals a dismissed/ended/stale shell that
                 // still appears in `activities` and swallows updates.
                 WidgetSnapshotStore.diag(
-                    "app update → \(activity.id) state=\(activity.activityState.rawValue)")
+                    "app update → \(activity.id) state=\(activity.activityState)")
                 Task {
                     await activity.update(
                         ActivityContent(state: state, staleDate: nil, relevanceScore: 100))
