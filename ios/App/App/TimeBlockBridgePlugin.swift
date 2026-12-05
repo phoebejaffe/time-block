@@ -77,6 +77,10 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
                 call.reject("Missing or invalid activity payload")
                 return
             }
+            guard ActivityAuthorizationInfo().areActivitiesEnabled else {
+                call.reject("Live Activities are disabled for this app")
+                return
+            }
             // End-then-request must be serialized: requesting while a stale
             // activity is still ending can hit the system activity limit.
             Task {
@@ -90,7 +94,9 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
                         pushType: nil)
                     call.resolve()
                 } catch {
-                    call.reject("Failed to start Live Activity", nil, error)
+                    call.reject(
+                        "Failed to start Live Activity: \(error.localizedDescription)",
+                        nil, error)
                 }
             }
             return
