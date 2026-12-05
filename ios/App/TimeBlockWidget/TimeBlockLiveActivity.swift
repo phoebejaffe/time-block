@@ -42,17 +42,57 @@ private struct ActionRow: View {
                 Button(intent: MarkDoneIntent(
                     groupId: context.state.group.id, taskId: current.id)) {
                     Label("Done", systemImage: "checkmark.circle.fill")
-                        .frame(maxWidth: .infinity)
                 }
                 .tint(accent(context))
             }
             Button(intent: DelayBlockIntent(groupId: context.state.group.id)) {
-                Label("I Got Delayed", systemImage: "clock.badge.exclamationmark")
-                    .frame(maxWidth: .infinity)
+                Label("I'm Delayed", systemImage: "clock.badge.exclamationmark")
             }
             .tint(.secondary)
         }
         .buttonStyle(.bordered)
+    }
+}
+
+/// Clock-style fill of the current block's elapsed time (right column), with
+/// the countdown rendered inside the ring. `ProgressView(timerInterval:)` is
+/// the only Live Activity primitive that animates on its own — that's what
+/// drives the rotational fill. Between blocks the ring stays empty and the
+/// text counts down to the next block's start.
+private struct BlockPie: View {
+    let context: LAContext
+
+    var body: some View {
+        if let current = currentBlock(context.state) {
+            ZStack {
+                ProgressView(
+                    timerInterval: current.startAt...current.endAt,
+                    countsDown: false
+                ) {
+                    EmptyView()
+                } currentValueLabel: {
+                    EmptyView()
+                }
+                .progressViewStyle(.circular)
+                .tint(accent(context))
+                pieTimer(current.endAt)
+            }
+            .frame(width: 52, height: 52)
+        } else if let next = nextBlock(context.state) {
+            ZStack {
+                Circle().stroke(Color.secondary.opacity(0.35), lineWidth: 5)
+                pieTimer(next.startAt)
+            }
+            .frame(width: 52, height: 52)
+        }
+    }
+
+    private func pieTimer(_ date: Date) -> some View {
+        Text(date, style: .timer)
+            .font(.caption.monospacedDigit().weight(.semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .shadow(color: .black.opacity(0.7), radius: 2)
     }
 }
 
@@ -67,37 +107,31 @@ private struct LockScreenView: View {
                     .frame(width: 8, height: 8)
                 Text(context.attributes.groupName).font(.caption.weight(.semibold))
                 Spacer()
-                Text("RUNNING").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
             }
-            if let current = currentBlock(context.state) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(current.title).font(.headline).lineLimit(1)
-                    Spacer()
-                    Text(current.endAt, style: .timer)
-                        .font(.title3.monospacedDigit())
+            HStack {
+                VStack(alignment: .leading, spacing: 8) {
+                    if let current = currentBlock(context.state) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(current.title).font(.headline).lineLimit(1)
+                            Spacer()
+                            Text(current.endAt, style: .timer)
+                                .font(.title3.monospacedDigit())
+                        }
+                    } else if let next = nextBlock(context.state) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text("Next: \(next.title)").font(.headline).lineLimit(1)
+                            Spacer()
+                            Text(next.startAt, style: .timer)
+                                .font(.title3.monospacedDigit())
+                        }
+                    } else {
+                        Text("Plan complete").font(.headline)
+                    }
+                    ActionRow(context: context)
                 }
-                ProgressView(
-                    timerInterval: current.startAt...current.endAt,
-                    countsDown: false
-                ) {
-                    EmptyView()
-                } currentValueLabel: {
-                    // EmptyView suppresses the auto counting text —
-                    // ProgressView(timerInterval:) renders one otherwise.
-                    EmptyView()
-                }
-                .tint(accent(context))
-            } else if let next = nextBlock(context.state) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("Next: \(next.title)").font(.headline).lineLimit(1)
-                    Spacer()
-                    Text(next.startAt, style: .timer)
-                        .font(.title3.monospacedDigit())
-                }
-            } else {
-                Text("Plan complete").font(.headline)
+                Spacer()
+                BlockPie(context: context)
             }
-            ActionRow(context: context)
             if let interval = planInterval(context.state) {
                 ProgressView(timerInterval: interval, countsDown: false) {
                     EmptyView()

@@ -1566,12 +1566,13 @@ requested on first execution start — never on cold launch.
   ends. Content state bakes the whole group, so current-block + countdown
   derive from `Date()` vs. block times — no periodic JS updates. Renders
   lock-screen and Dynamic Island compact/expanded UIs with Done and
-  I Got Delayed buttons (Done marks the block done and the Activity shows
-  the next task with a countdown to its start; I Got Delayed inserts a
-  delay block and opens the app). A whole-plan progress bar runs along the
-  bottom of the lock-screen UI under the current-block bar. If the plan
-  changes on another device while the app is dead, the Activity goes stale
-  until relaunch (accepted for v1; no APNs ActivityKit push
+  I'm Delayed buttons (Done marks the block done and the Activity shows
+  the next task with a countdown to its start; I'm Delayed inserts a
+  delay block and opens the app). The lock-screen UI shows a clock-style
+  filling ring (circular `ProgressView`) on the right with the block
+  countdown inside, and a whole-plan progress bar along the bottom. If the
+  plan changes on another device while the app is dead, the Activity goes
+  stale until relaunch (accepted for v1; no APNs ActivityKit push
   infrastructure).
 
 ### 12.7 Soft paywall (supporter prompt)

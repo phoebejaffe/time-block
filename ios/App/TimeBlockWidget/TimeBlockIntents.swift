@@ -42,7 +42,7 @@ struct MarkDoneIntent: AppIntent {
 }
 
 struct DelayBlockIntent: AppIntent {
-    static var title: LocalizedStringResource = "I got delayed"
+    static var title: LocalizedStringResource = "I'm delayed"
     static var openAppWhenRun: Bool = true
 
     @Parameter(title: "Group") var groupId: String
