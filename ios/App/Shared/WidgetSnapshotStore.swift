@@ -26,6 +26,46 @@ enum WidgetSnapshotStore {
         container?.appendingPathComponent("pending-actions.json")
     }
 
+    private static var diagURL: URL? {
+        container?.appendingPathComponent("diag.log")
+    }
+
+    // MARK: - Cross-process diagnostics
+    //
+    // The widget extension can't NSLog into the app's Xcode console — it
+    // appends lines here instead, and the app's drain poll forwards them to
+    // JS so they surface next to the app-side [TimeBlock] logs.
+
+    static func diag(_ line: String) {
+        guard let url = diagURL else { return }
+        let stamp = ISO8601DateFormatter().string(from: Date())
+        let entry = "\(stamp) \(line)\n"
+        if let handle = try? FileHandle(forWritingTo: url) {
+            handle.seekToEndOfFile()
+            handle.write(Data(entry.utf8))
+            try? handle.close()
+        } else {
+            try? entry.write(to: url, atomically: true, encoding: .utf8)
+        }
+        // Trim when it grows so a dead app can't fill the container.
+        if let size = try? FileManager.default
+            .attributesOfItem(atPath: url.path)[.size] as? Int,
+           size > 65_536,
+           let data = try? Data(contentsOf: url) {
+            try? data.suffix(32_768).write(to: url, options: .atomic)
+        }
+    }
+
+    /// Read all logged lines and clear the file.
+    static func drainDiag() -> [String] {
+        guard let url = diagURL,
+              let data = try? Data(contentsOf: url),
+              let text = String(data: data, encoding: .utf8)
+        else { return [] }
+        try? FileManager.default.removeItem(at: url)
+        return text.split(separator: "\n").map(String.init)
+    }
+
     static func writeSnapshot(_ json: String) throws {
         guard let url = snapshotURL else {
             throw NSError(

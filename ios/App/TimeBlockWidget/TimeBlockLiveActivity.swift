@@ -157,7 +157,10 @@ private struct BoundaryTick<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        TimelineView(.periodic(from: Date(), by: 15)) { _ in content() }
+        TimelineView(.periodic(from: Date(), by: 15)) { _ in
+            let _ = WidgetSnapshotStore.diag("LA periodic tick")
+            content()
+        }
     }
 }
 
@@ -165,7 +168,12 @@ private struct LockScreenView: View {
     let context: LAContext
 
     var body: some View {
-        BoundaryTick(state: context.state) {
+        // Diag: each render pass logs which block currentBlock resolved —
+        // distinguishes "no frames produced" from "frames with stale data".
+        let _ = WidgetSnapshotStore.diag(
+            "LA render cur=\(currentBlock(context.state)?.title ?? "-") "
+                + "nxt=\(nextBlock(context.state)?.title ?? "-")")
+        return BoundaryTick(state: context.state) {
             VStack(alignment: .leading, spacing: 8) {
             HStack {
                 VStack(alignment: .leading, spacing: 8) {

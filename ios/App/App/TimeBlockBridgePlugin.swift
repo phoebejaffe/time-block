@@ -25,6 +25,7 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "startLiveActivity", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "updateLiveActivity", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "endLiveActivity", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "drainDiag", returnType: CAPPluginReturnPromise),
     ]
 
     @objc func pushSnapshot(_ call: CAPPluginCall) {
@@ -42,6 +43,10 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func consumePendingActions(_ call: CAPPluginCall) {
         call.resolve(["actions": WidgetSnapshotStore.drainPendingActions()])
+    }
+
+    @objc func drainDiag(_ call: CAPPluginCall) {
+        call.resolve(["lines": WidgetSnapshotStore.drainDiag()])
     }
 
     @objc func getStorefrontCountry(_ call: CAPPluginCall) {
@@ -180,6 +185,10 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
             let live = activities
             NSLog("[TimeBlock] updateLiveActivity: %d activities", live.count)
             for activity in live {
+                // activityState reveals a dismissed/ended/stale shell that
+                // still appears in `activities` and swallows updates.
+                WidgetSnapshotStore.diag(
+                    "app update → \(activity.id) state=\(activity.activityState.rawValue)")
                 Task {
                     await activity.update(
                         ActivityContent(state: state, staleDate: nil, relevanceScore: 100))

@@ -62,11 +62,20 @@ export function useNativeBridge({
     const drainPendingActions = async () => {
       try {
         const { actions } = await TimeBlockBridge.consumePendingActions()
-        if (cancelled || actions.length === 0) return
-        console.log(`[TimeBlock] drained ${actions.length} pending action(s)`, actions)
-        actions.forEach((a) => onActionRef.current(a))
+        if (!cancelled && actions.length > 0) {
+          console.log(`[TimeBlock] drained ${actions.length} pending action(s)`, actions)
+          actions.forEach((a) => onActionRef.current(a))
+        }
       } catch {
         // bridge absent (web dev) — nothing to drain
+      }
+      try {
+        const { lines } = await TimeBlockBridge.drainDiag()
+        if (!cancelled) {
+          lines.forEach((line) => console.log(`[TimeBlock:ext] ${line}`))
+        }
+      } catch {
+        // older native builds lack drainDiag — skip silently
       }
     }
 

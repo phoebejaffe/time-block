@@ -49,7 +49,10 @@ struct TimeBlockProvider: TimelineProvider {
 
     func getSnapshot(in context: Context, completion: @escaping (BlockEntry) -> Void) {
         let snapshot = WidgetSnapshotStore.readSnapshot()
-        if !context.isPreview { syncLiveActivities(snapshot) }
+        if !context.isPreview {
+            WidgetSnapshotStore.diag("widget getSnapshot")
+            syncLiveActivities(snapshot)
+        }
         completion(
             context.isPreview
                 ? sampleEntry()
@@ -58,6 +61,7 @@ struct TimeBlockProvider: TimelineProvider {
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<BlockEntry>) -> Void) {
         let snapshot = WidgetSnapshotStore.readSnapshot()
+        WidgetSnapshotStore.diag("widget getTimeline")
         syncLiveActivities(snapshot)
         let now = Date()
         var dates: Set<Date> = [now]
@@ -94,7 +98,10 @@ struct TimeBlockProvider: TimelineProvider {
                 group: $0, startedAt: snapshot.generatedAt)
         }
         Task {
-            for activity in Activity<TimeBlockActivityAttributes>.activities {
+            let live = Activity<TimeBlockActivityAttributes>.activities
+            WidgetSnapshotStore.diag(
+                "widget syncLiveActivities: \(live.count) activities")
+            for activity in live {
                 if let state {
                     await activity.update(
                         ActivityContent(state: state, staleDate: nil, relevanceScore: 100))

@@ -15,6 +15,8 @@ export type PendingAction = {
 export interface TimeBlockBridgePlugin {
   pushSnapshot(options: { snapshot: string }): Promise<void>
   consumePendingActions(): Promise<{ actions: PendingAction[] }>
+  /** Extension/native diagnostic lines appended to the shared diag file. */
+  drainDiag(): Promise<{ lines: string[] }>
   getStorefrontCountry(): Promise<{ country: string }>
   startLiveActivity(options: { activity: string }): Promise<void>
   /** count = activities updated; 0 means none alive (restart), -1 N/A. */
