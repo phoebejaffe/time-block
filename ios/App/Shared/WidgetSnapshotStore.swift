@@ -27,7 +27,12 @@ enum WidgetSnapshotStore {
     }
 
     static func writeSnapshot(_ json: String) throws {
-        guard let url = snapshotURL else { return }
+        guard let url = snapshotURL else {
+            throw NSError(
+                domain: "WidgetSnapshotStore", code: 1,
+                userInfo: [NSLocalizedDescriptionKey:
+                    "App Group container unavailable — group.day.timeblock.app.snapshot"])
+        }
         if json.isEmpty {
             try? FileManager.default.removeItem(at: url)
         } else {
