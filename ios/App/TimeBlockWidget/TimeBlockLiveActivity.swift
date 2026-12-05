@@ -187,7 +187,7 @@ private struct LockScreenView: View {
                         // Diagnostic: the last-applied update's timestamp.
                         // Advances only if update pushes produce new frames.
                         Text(context.state.startedAt.formatted(
-                            date: .omitted, time: .standard))
+                            date: .omitted, time: .shortened))
                             .font(.caption2.monospacedDigit())
                             .foregroundStyle(.secondary)
                         Spacer()
