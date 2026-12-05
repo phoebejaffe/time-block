@@ -54,9 +54,12 @@ npm run ios:sync # build web bundle + copy into ios/
 npm run ios      # sync + open in Xcode
 ```
 
-The iOS app (Capacitor, iOS 18+) wraps the same SPA. After `cap add`/`cap
-sync` regenerates `ios/`, re-run `ruby ios/setup-targets.rb` to re-wire the
-bridge + widget extension into the pbxproj.
+The iOS app (Capacitor, iOS 18+) wraps the same SPA. `npm run ios:sync`
+already chains `ruby ios/setup-targets.rb` — `cap sync` regenerates
+`capacitor.config.json`'s `packageClassList` from node_modules and silently
+drops `TimeBlockBridgePlugin`, leaving every bridge method `UNIMPLEMENTED`.
+After a bare `cap sync`/`cap update`, re-run `ruby ios/setup-targets.rb`
+manually to re-wire the bridge + widget extension into the pbxproj.
 
 The SPA deploys to GitHub Pages automatically: deploying is as simple as
 pushing to `main`, which triggers `.github/workflows/deploy.yml`.
