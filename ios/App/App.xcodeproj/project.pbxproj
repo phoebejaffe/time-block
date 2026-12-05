@@ -156,7 +156,6 @@
 				2FF44193567E71D471CC86DA /* TimeBlockWidget.entitlements */,
 				A99DA9E5A7D10B4FEA154314 /* Info.plist */,
 			);
-			name = TimeBlockWidget;
 			path = TimeBlockWidget;
 			sourceTree = "<group>";
 		};
@@ -174,7 +173,6 @@
 				96A82F556825532ED4A9B519 /* WidgetSnapshotStore.swift */,
 				5E473A4222009987E649C517 /* TimeBlockActivityAttributes.swift */,
 			);
-			name = Shared;
 			path = Shared;
 			sourceTree = "<group>";
 		};
@@ -455,6 +453,7 @@
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = AT9QCL772G;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -478,6 +477,7 @@
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = AT9QCL772G;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -500,6 +500,7 @@
 				CODE_SIGN_ENTITLEMENTS = TimeBlockWidget/TimeBlockWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = AT9QCL772G;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = TimeBlockWidget/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = TimeBlockWidget;
@@ -529,6 +530,7 @@
 				CODE_SIGN_ENTITLEMENTS = TimeBlockWidget/TimeBlockWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = AT9QCL772G;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = TimeBlockWidget/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = TimeBlockWidget;
