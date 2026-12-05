@@ -8,7 +8,7 @@ enum WidgetSnapshotStore {
     /// Derived from the app bundle id — the extension's bundle id appends
     /// ".widget", which must be stripped so both targets share one group.
     static var appGroupId: String {
-        let appBundleId = (Bundle.main.bundleIdentifier ?? "app.timeblock.ios")
+        let appBundleId = (Bundle.main.bundleIdentifier ?? "day.timeblock.app")
             .replacingOccurrences(of: ".widget", with: "")
         return "group.\(appBundleId).snapshot"
     }

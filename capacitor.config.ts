@@ -1,8 +1,7 @@
 import type { CapacitorConfig } from '@capacitor/cli'
 
 const config: CapacitorConfig = {
-  // Placeholder until the final bundle id is chosen for App Store Connect.
-  appId: 'app.timeblock.ios',
+  appId: 'day.timeblock.app',
   appName: 'Time Block',
   webDir: 'dist',
   ios: {

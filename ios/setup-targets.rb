@@ -6,7 +6,7 @@ require 'xcodeproj'
 
 ROOT = File.expand_path('App', __dir__)
 PROJECT = File.join(ROOT, 'App.xcodeproj')
-APP_BUNDLE_ID = 'app.timeblock.ios'
+APP_BUNDLE_ID = 'day.timeblock.app'
 WIDGET_NAME = 'TimeBlockWidget'
 
 project = Xcodeproj::Project.open(PROJECT)

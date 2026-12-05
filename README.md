@@ -106,17 +106,19 @@ Before first run on device:
    `PRODUCTION_IOS_CLIENT_ID` in `src/lib/googleIos.ts`. Add the reversed
    client id to the `CFBundleURLSchemes` entry in `ios/App/App/Info.plist`
    (placeholder `YOUR-IOS-CLIENT-ID` is marked).
-2. **Bundle id + signing** — `capacitor.config.ts` uses the placeholder
-   `app.timeblock.ios`; pick the final id, update it, re-run
-   `ruby ios/setup-targets.rb` (bundle ids + the App Group
-   `group.<bundleId>.snapshot` in both `.entitlements` files derive from
-   it), then set the team in Xcode.
-3. **GoogleService-Info.plist** — the native auth plugin needs the Firebase
-   iOS app's plist (register an iOS app in the Firebase console, drop the
-   file into `ios/App/App/`).
-4. **App Group** — enable `group.<bundleId>.snapshot` on both the app and
-   widget targets in your Apple Developer portal.
-5. **Privacy policy URL** — required for App Store Connect.
+2. **Bundle id + signing** — the bundle id is `day.timeblock.app`
+   (`capacitor.config.ts`; the widget is `day.timeblock.app.widget`). If it
+   ever changes, update it, re-run `ruby ios/setup-targets.rb` (bundle ids
+   + the App Group `group.<bundleId>.snapshot` in both `.entitlements`
+   files derive from it), then set the team in Xcode.
+3. **GoogleService-Info.plist** — not needed: there's no native Firebase
+   SDK in the project (Firebase runs through the JS SDK + REST). The
+   social-login plugin takes the iOS client ID directly.
+4. **App Group** — enable `group.day.timeblock.app.snapshot` on both the
+   app and widget targets (Xcode automatic signing can create it once
+   you're enrolled in the paid developer program).
+5. **Privacy policy URL** — required for App Store Connect:
+   `https://timeblock.day/privacy.html`.
 
 Native layout: `ios/App/App/TimeBlockBridgePlugin.swift` is the JS↔native
 bridge (snapshot push, pending-action queue, storefront, Live Activity);
