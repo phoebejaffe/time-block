@@ -48,10 +48,12 @@ struct TimeBlockProvider: TimelineProvider {
     }
 
     func getSnapshot(in context: Context, completion: @escaping (BlockEntry) -> Void) {
+        let snapshot = WidgetSnapshotStore.readSnapshot()
+        if !context.isPreview { syncLiveActivities(snapshot) }
         completion(
             context.isPreview
                 ? sampleEntry()
-                : resolveEntry(WidgetSnapshotStore.readSnapshot(), at: Date()))
+                : resolveEntry(snapshot, at: Date()))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<BlockEntry>) -> Void) {
