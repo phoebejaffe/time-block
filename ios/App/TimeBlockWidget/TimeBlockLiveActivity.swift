@@ -149,11 +149,23 @@ private struct BlockPie: View {
     }
 }
 
+/// Every block start/end remaining in the baked schedule — the LA re-renders
+/// at each of these via TimelineView, so the agenda advances on its own even
+/// when no update pushes arrive (app suspended/killed, no widget installed).
+private func boundaries(_ state: TimeBlockActivityAttributes.ContentState) -> [Date] {
+    let now = Date()
+    return state.group.blocks
+        .flatMap { [$0.startAt, $0.endAt] }
+        .filter { $0 > now }
+        .sorted()
+}
+
 private struct LockScreenView: View {
     let context: LAContext
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        TimelineView(.explicit(boundaries(context.state))) { _ in
+            VStack(alignment: .leading, spacing: 8) {
             HStack {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
@@ -193,9 +205,10 @@ private struct LockScreenView: View {
                 BlockPie(context: context)
             }
             PlanBar(state: context.state)
+            }
+            .padding()
+            .activityBackgroundTint(.black.opacity(0.75))
         }
-        .padding()
-        .activityBackgroundTint(.black.opacity(0.75))
     }
 }
 
