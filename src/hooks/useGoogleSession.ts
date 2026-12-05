@@ -117,7 +117,7 @@ export function useGoogleSession() {
 
   /** Returns false if the user cancelled the confirm dialog. */
   const signOut = useCallback((): boolean => {
-    if (!window.confirm('Sign out of Google?')) return false
+    if (!window.confirm('Sign out of Time Block?')) return false
     googleSignOut()
     refreshDiagnostics()
     setSignedIn(false)
