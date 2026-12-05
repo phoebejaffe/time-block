@@ -65,8 +65,8 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @available(iOS 16.2, *)
-    private var activity: Activity<TimeBlockActivityAttributes>? {
-        Activity<TimeBlockActivityAttributes>.activities.first
+    private var activities: [Activity<TimeBlockActivityAttributes>] {
+        Activity<TimeBlockActivityAttributes>.activities
     }
     #endif
 
@@ -98,13 +98,15 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func updateLiveActivity(_ call: CAPPluginCall) {
         #if canImport(ActivityKit)
         if #available(iOS 16.2, *) {
-            guard let state = decodeActivity(call), let activity else {
+            guard let state = decodeActivity(call) else {
                 call.resolve()
                 return
             }
-            Task {
-                await activity.update(
-                    ActivityContent(state: state, staleDate: nil))
+            for activity in activities {
+                Task {
+                    await activity.update(
+                        ActivityContent(state: state, staleDate: nil))
+                }
             }
         }
         #endif
@@ -121,7 +123,7 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
     #if canImport(ActivityKit)
     @available(iOS 16.2, *)
     private func endLiveActivityNow() {
-        if let activity {
+        for activity in activities {
             Task { await activity.end(nil, dismissalPolicy: .immediate) }
         }
     }

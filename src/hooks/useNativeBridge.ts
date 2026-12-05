@@ -57,7 +57,9 @@ export function useNativeBridge({
     const drainPendingActions = async () => {
       try {
         const { actions } = await TimeBlockBridge.consumePendingActions()
-        if (!cancelled) actions.forEach((a) => onActionRef.current(a))
+        if (cancelled || actions.length === 0) return
+        console.log(`[TimeBlock] drained ${actions.length} pending action(s)`, actions)
+        actions.forEach((a) => onActionRef.current(a))
       } catch {
         // bridge absent (web dev) — nothing to drain
       }
@@ -71,6 +73,10 @@ export function useNativeBridge({
       if (isActive) void drainPendingActions()
     }).then((h) => cleanups.push(() => void h.remove()))
     void drainPendingActions()
+    // Widget/Live-Activity buttons can enqueue while the app is already
+    // foreground — no appStateChange fires in that case, so poll too.
+    const drainPoll = setInterval(drainPendingActions, 4_000)
+    cleanups.push(() => clearInterval(drainPoll))
 
     return () => {
       cancelled = true

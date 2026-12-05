@@ -1526,10 +1526,14 @@ timelines. Swift decodes `version: 1`; unknown versions read as absent.
 ### 12.4 Pending actions
 
 Native surfaces can't run plan logic, so widget/Live-Activity buttons
-(`MarkDoneIntent`, `DelayBlockIntent`, `SkipBlockIntent` — iOS 18
-`openAppWhenRun` AppIntents) append `{type, groupId, taskId?}` to
-`pending-actions.json` in the App Group and open the app. The bridge drains
-the FIFO on mount and on `appStateChange`; `App.tsx` dispatches:
+(`MarkDoneIntent`, `DelayBlockIntent` — iOS 18 `openAppWhenRun`
+AppIntents) append `{type, groupId, taskId?}` to `pending-actions.json`
+in the App Group and open the app. `MarkDoneIntent` also mutates the
+snapshot and any running Activity state optimistically, so Done visibly
+applies even when the app never comes to the foreground. The bridge drains
+the FIFO on mount, on `appStateChange`, and on a 4s poll — an action
+enqueued while the app is already foreground produces no state change;
+`App.tsx` dispatches:
 
 - `done` → mark the block `done`
 - `delay` → same path as the in-app "I got delayed" (insert delay spacer)

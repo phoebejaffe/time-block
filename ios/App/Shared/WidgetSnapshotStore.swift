@@ -80,6 +80,20 @@ enum WidgetSnapshotStore {
             try? data.write(to: url, options: .atomic)
         }
     }
+
+    /// Optimistic local mutation so native surfaces re-render before the JS
+    /// app drains the pending action and repushes authoritative state.
+    static func markDone(groupId: String, taskId: String) {
+        guard var snapshot = readSnapshot(),
+              let gi = snapshot.groups.firstIndex(where: { $0.id == groupId }),
+              let bi = snapshot.groups[gi].blocks.firstIndex(where: { $0.id == taskId })
+        else { return }
+        snapshot.groups[gi].blocks[bi].done = true
+        guard let data = try? JSONEncoder.timeBlock.encode(snapshot),
+              let json = String(data: data, encoding: .utf8)
+        else { return }
+        try? writeSnapshot(json)
+    }
 }
 
 struct PendingAction: Codable {

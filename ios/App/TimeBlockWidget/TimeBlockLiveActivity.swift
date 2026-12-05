@@ -44,14 +44,15 @@ private struct ActionRow: View {
                     Label("Done", systemImage: "checkmark.circle.fill")
                         .frame(maxWidth: .infinity)
                 }
+                .tint(accent(context))
             }
             Button(intent: DelayBlockIntent(groupId: context.state.group.id)) {
                 Label("I Got Delayed", systemImage: "clock.badge.exclamationmark")
                     .frame(maxWidth: .infinity)
             }
+            .tint(.secondary)
         }
         .buttonStyle(.bordered)
-        .tint(accent(context))
     }
 }
 
