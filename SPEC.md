@@ -1561,7 +1561,11 @@ requested on first execution start — never on cold launch.
   boundary for ~24h; shows current + next block, prefers the executing
   group. Families: small, medium, accessory rectangular, accessory inline —
   which also gives StandBy for free. Medium adds interactive Done/Delay
-  buttons.
+  buttons. The reload policy is `.after(nextBlockBoundary)` so the
+  extension wakes at each boundary and re-pushes the snapshot into any
+  running Live Activity — that's what advances the Activity's current block
+  while the app is dead (Live Activities have no local re-render schedule;
+  requires at least one installed TimeBlock widget to get the wakes).
 - **Live Activity** (`TimeBlockActivityAttributes`): started when execution
   begins, updated on each snapshot push while running, ended when execution
   ends. Failed starts retry up to 4× (end→request is serialized so stale
@@ -1573,7 +1577,9 @@ requested on first execution start — never on cold launch.
   current block ("NOW" label) plus the next two upcoming blocks with their
   start times in a smaller font, a clock-style
   filling ring (circular `ProgressView`) on the right with the block
-  countdown inside, and a whole-plan progress bar along the bottom. If the
+  countdown inside, and a whole-plan progress bar along the bottom. All
+  countdown texts use `timerInterval` so they clamp at 0:00 rather than
+  counting up past a boundary when no update is available. If the
   plan changes on another device while the app is dead, the Activity goes
   stale until relaunch (accepted for v1; no APNs ActivityKit push
   infrastructure).

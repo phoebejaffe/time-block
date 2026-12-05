@@ -1,5 +1,8 @@
 import SwiftUI
 import WidgetKit
+#if canImport(ActivityKit)
+import ActivityKit
+#endif
 
 /// Current/next-block widget. The JS app pushes a resolved snapshot to the
 /// App Group; the timeline is built entirely from baked block times — entries
@@ -53,6 +56,7 @@ struct TimeBlockProvider: TimelineProvider {
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<BlockEntry>) -> Void) {
         let snapshot = WidgetSnapshotStore.readSnapshot()
+        syncLiveActivities(snapshot)
         let now = Date()
         var dates: Set<Date> = [now]
         // Entries at every block boundary across all groups for the next 24h.
@@ -67,7 +71,37 @@ struct TimeBlockProvider: TimelineProvider {
             .filter { $0 <= horizon }
             .sorted()
             .map { resolveEntry(snapshot, at: $0) }
-        completion(Timeline(entries: entries, policy: .after(horizon)))
+        // Wake again at the next block boundary: the reload runs this
+        // provider, which re-pushes the snapshot into any running Live
+        // Activity — that's what advances the Activity's current block while
+        // the app is dead (Live Activities have no local re-render schedule).
+        let nextBoundary = dates.filter { $0 > now }.min() ?? horizon
+        completion(Timeline(entries: entries, policy: .after(nextBoundary)))
+    }
+
+    /// Re-push the snapshot into running Live Activities so they advance
+    /// blocks at each boundary wake — and end any lingering Activity when
+    /// the snapshot no longer has an executing group (app quit mid-run).
+    /// No-op when nothing is executing or no widget is installed (this
+    /// provider only runs while a TimeBlock widget exists somewhere).
+    private func syncLiveActivities(_ snapshot: WidgetSnapshot?) {
+        #if canImport(ActivityKit)
+        guard #available(iOS 16.2, *), let snapshot else { return }
+        let state = snapshot.groups.first(where: { $0.executing }).map {
+            TimeBlockActivityAttributes.ContentState(
+                group: $0, startedAt: snapshot.generatedAt)
+        }
+        Task {
+            for activity in Activity<TimeBlockActivityAttributes>.activities {
+                if let state {
+                    await activity.update(
+                        ActivityContent(state: state, staleDate: nil))
+                } else {
+                    await activity.end(nil, dismissalPolicy: .immediate)
+                }
+            }
+        }
+        #endif
     }
 
     private func sampleEntry() -> BlockEntry {
