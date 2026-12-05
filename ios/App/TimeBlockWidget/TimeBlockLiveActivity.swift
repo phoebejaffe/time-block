@@ -85,21 +85,21 @@ private struct BlockPie: View {
                 .tint(accent(context))
                 // timerInterval text clamps at 0:00 — unlike .timer, it never
                 // counts UP past the boundary when the view can't re-render.
-                pieTimer(DateInterval(start: current.startAt, end: current.endAt))
+                pieTimer(current.startAt...current.endAt)
             }
             .frame(width: 74, height: 74)
             .offset(x: 6)
         } else if let next = nextBlock(context.state) {
             ZStack {
                 Circle().stroke(Color.secondary.opacity(0.35), lineWidth: 5)
-                pieTimer(DateInterval(start: Date(), end: next.startAt))
+                pieTimer(Date()...next.startAt)
             }
             .frame(width: 74, height: 74)
             .offset(x: 6)
         }
     }
 
-    private func pieTimer(_ interval: DateInterval) -> some View {
+    private func pieTimer(_ interval: ClosedRange<Date>) -> some View {
         Text(timerInterval: interval)
             .font(.callout.monospacedDigit().weight(.semibold))
             .multilineTextAlignment(.center)
@@ -172,13 +172,11 @@ struct TimeBlockLiveActivity: Widget {
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     if let current = currentBlock(context.state) {
-                        Text(timerInterval: DateInterval(
-                            start: current.startAt, end: current.endAt))
+                        Text(timerInterval: current.startAt...current.endAt)
                             .font(.caption.monospacedDigit())
                             .multilineTextAlignment(.trailing)
                     } else if let next = nextBlock(context.state) {
-                        Text(timerInterval: DateInterval(
-                            start: Date(), end: next.startAt))
+                        Text(timerInterval: Date()...next.startAt)
                             .font(.caption.monospacedDigit())
                             .multilineTextAlignment(.trailing)
                     }
@@ -211,13 +209,11 @@ struct TimeBlockLiveActivity: Widget {
                 Image(systemName: "timer")
             } compactTrailing: {
                 if let current = currentBlock(context.state) {
-                    Text(timerInterval: DateInterval(
-                        start: current.startAt, end: current.endAt))
+                    Text(timerInterval: current.startAt...current.endAt)
                         .font(.caption2.monospacedDigit())
                         .frame(maxWidth: 44)
                 } else if let next = nextBlock(context.state) {
-                    Text(timerInterval: DateInterval(
-                        start: Date(), end: next.startAt))
+                    Text(timerInterval: Date()...next.startAt)
                         .font(.caption2.monospacedDigit())
                         .frame(maxWidth: 44)
                 }
