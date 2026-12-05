@@ -167,10 +167,15 @@ private struct LockScreenView: View {
                     }
                     if let current = currentBlock(context.state) {
                         HStack(alignment: .firstTextBaseline) {
-                            Text(current.title).font(.headline).lineLimit(1)
+                            Text(current.title).font(.title3).lineLimit(1)
                             Spacer()
-                            Text(timerInterval: current.startAt...current.endAt)
-                                .font(.title3.monospacedDigit())
+                            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                                Text(timerInterval: current.startAt...current.endAt)
+                                    .font(.title3.monospacedDigit())
+                                Text("left")
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(.secondary)
+                            }
                         }
                     }
                     ForEach(upcomingBlocks(context.state), id: \.id) { block in
