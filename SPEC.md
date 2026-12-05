@@ -1571,7 +1571,9 @@ requested on first execution start — never on cold launch.
   ends. Failed starts retry up to 4× (end→request is serialized so stale
   activities can't hit the system limit); an update that finds zero live
   activities (dismissed/expired) triggers a restart. Content state bakes the whole group, so current-block + countdown
-  derive from `Date()` vs. block times — no periodic JS updates. Renders
+  derive from `Date()` vs. block times — while the app is open it schedules
+  a repush just past the next block boundary so the Activity advances;
+  while dead, the widget extension's boundary wakes do it instead. Renders
   lock-screen and Dynamic Island compact/expanded UIs — a read-only
   mini-agenda, no buttons. The lock-screen UI lists the
   current block (title + countdown) plus the next two upcoming blocks with

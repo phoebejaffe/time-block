@@ -40,22 +40,23 @@ private func accent(_ context: LAContext) -> Color {
     Color(hex: context.attributes.groupColor) ?? .green
 }
 
-/// Mini-agenda row for an upcoming block: "11:35 AM  Out the door". The
-/// label column is fixed-width so times line up.
+/// Mini-agenda row for an upcoming block: "Out the door … 11:35 AM". The
+/// time keeps layout priority so a long title ellipsizes instead.
 private struct AgendaRow: View {
-    let label: String
     let title: String
+    let time: String
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(label)
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .frame(minWidth: 44, alignment: .leading)
             Text(title)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
+            Spacer(minLength: 4)
+            Text(time)
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .layoutPriority(1)
         }
     }
 }
@@ -174,9 +175,9 @@ private struct LockScreenView: View {
                     }
                     ForEach(upcomingBlocks(context.state), id: \.id) { block in
                         AgendaRow(
-                            label: block.startAt.formatted(
-                                date: .omitted, time: .shortened),
-                            title: block.title)
+                            title: block.title,
+                            time: block.startAt.formatted(
+                                date: .omitted, time: .shortened))
                     }
                     if currentBlock(context.state) == nil
                         && upcomingBlocks(context.state).isEmpty {
@@ -230,11 +231,12 @@ struct TimeBlockLiveActivity: Widget {
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(upcomingBlocks(context.state), id: \.id) { block in
                             HStack(spacing: 6) {
+                                Text(block.title).lineLimit(1)
+                                Spacer()
                                 Text(
                                     block.startAt.formatted(
                                         date: .omitted, time: .shortened))
                                     .monospacedDigit()
-                                Text(block.title).lineLimit(1)
                             }
                             .font(.caption)
                             .foregroundStyle(.secondary)

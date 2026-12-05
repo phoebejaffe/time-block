@@ -49,6 +49,7 @@ export function useNativeBridge({
   onActionRef.current = onAction
   const liveActivityGroupId = useRef<string | null>(null)
   const laRetries = useRef(0)
+  const boundaryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [laRetryTick, setLaRetryTick] = useState(0)
 
   useEffect(() => {
@@ -160,7 +161,28 @@ export function useNativeBridge({
         liveActivityGroupId.current = null
         void TimeBlockBridge.endLiveActivity().catch(warn('endLiveActivity'))
       }
+
+      // Repush just past the next block boundary so the Live Activity
+      // re-renders onto the next block while the app is open — the view's
+      // Date()-based current/next logic is otherwise frozen between updates.
+      // (While the app is dead the widget extension's boundary wakes do this,
+      // but those only fire when a TimeBlock widget is installed.)
+      const nextBoundary = snapshot.groups
+        .flatMap((g) => g.blocks)
+        .flatMap((b) => [Date.parse(b.startAt), Date.parse(b.endAt)])
+        .filter((t) => t > now.getTime())
+        .sort((a, b) => a - b)[0]
+      if (boundaryTimer.current) clearTimeout(boundaryTimer.current)
+      boundaryTimer.current = nextBoundary
+        ? setTimeout(
+            () => setLaRetryTick((t) => t + 1),
+            nextBoundary - now.getTime() + 1_500,
+          )
+        : null
     }, PUSH_DEBOUNCE_MS)
-    return () => clearTimeout(timer)
+    return () => {
+      clearTimeout(timer)
+      if (boundaryTimer.current) clearTimeout(boundaryTimer.current)
+    }
   }, [groups, executingGroupId, signedIn, laRetryTick])
 }
