@@ -160,12 +160,25 @@ export function useNativeBridge({
       }
       if (executing) {
         const activity = serializeActivity(executing, now)
-        // When the rendered content changes (a seam, an edit), replace the
-        // activity instead of updating it: iOS can permanently brick an
-        // activity's update-render channel, while Activity.request always
-        // renders. Identical content still takes the cheap update path
-        // (keep-alive + zombie detection via count=0).
-        const signature = JSON.stringify(executing)
+        // When the rendered content changes, replace the activity instead
+        // of updating it: iOS can permanently brick an activity's
+        // update-render channel, while Activity.request always renders.
+        // The signature covers the payload AND which blocks the view
+        // resolves as current/up-next — a block seam changes what the
+        // view draws without changing the baked payload itself.
+        const nowMs = now.getTime()
+        const curBlock = executing.blocks.find(
+          (b) =>
+            !b.done && Date.parse(b.startAt) <= nowMs && Date.parse(b.endAt) > nowMs,
+        )
+        const nextBlock = executing.blocks.find(
+          (b) => !b.done && Date.parse(b.startAt) > nowMs,
+        )
+        const signature = JSON.stringify({
+          g: executing,
+          cur: curBlock?.id ?? null,
+          nxt: nextBlock?.id ?? null,
+        })
         if (
           liveActivityGroupId.current === executing.id &&
           signature === laSignature.current
