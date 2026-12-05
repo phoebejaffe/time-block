@@ -40,7 +40,7 @@ private func accent(_ context: LAContext) -> Color {
     Color(hex: context.attributes.groupColor) ?? .green
 }
 
-/// Mini-agenda row for an upcoming block: "Out the door … 11:35 AM". The
+/// Mini-agenda row for an upcoming block: "Out the door  11:35 AM". The
 /// time keeps layout priority so a long title ellipsizes instead.
 private struct AgendaRow: View {
     let title: String
@@ -52,11 +52,11 @@ private struct AgendaRow: View {
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-            Spacer(minLength: 4)
             Text(time)
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
                 .layoutPriority(1)
+            Spacer(minLength: 0)
         }
     }
 }
@@ -232,11 +232,12 @@ struct TimeBlockLiveActivity: Widget {
                         ForEach(upcomingBlocks(context.state), id: \.id) { block in
                             HStack(spacing: 6) {
                                 Text(block.title).lineLimit(1)
-                                Spacer()
                                 Text(
                                     block.startAt.formatted(
                                         date: .omitted, time: .shortened))
                                     .monospacedDigit()
+                                    .layoutPriority(1)
+                                Spacer(minLength: 0)
                             }
                             .font(.caption)
                             .foregroundStyle(.secondary)
