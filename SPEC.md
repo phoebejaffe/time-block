@@ -1574,8 +1574,8 @@ requested on first execution start — never on cold launch.
   derive from `Date()` vs. block times — no periodic JS updates. Renders
   lock-screen and Dynamic Island compact/expanded UIs — a read-only
   mini-agenda, no buttons. The lock-screen UI lists the
-  current block ("NOW" label) plus the next two upcoming blocks with their
-  start times in a smaller font, a clock-style
+  current block (title + countdown) plus the next two upcoming blocks with
+  their start times in a smaller font, a clock-style
   filling ring (circular `ProgressView`) on the right with the block
   countdown inside, and a whole-plan progress bar along the bottom. All
   countdown texts use `timerInterval` so they clamp at 0:00 rather than

@@ -40,23 +40,21 @@ private func accent(_ context: LAContext) -> Color {
     Color(hex: context.attributes.groupColor) ?? .green
 }
 
-/// Mini-agenda row: "NOW  Pack bag!" for the current block, "11:35 AM  Out
-/// the door" for upcoming ones. The label column is fixed-width so times
-/// and the NOW badge line up.
+/// Mini-agenda row for an upcoming block: "11:35 AM  Out the door". The
+/// label column is fixed-width so times line up.
 private struct AgendaRow: View {
     let label: String
     let title: String
-    var emphasized = false
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(label)
-                .font(emphasized ? .caption.weight(.bold) : .subheadline.monospacedDigit())
+                .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
-                .frame(minWidth: 54, alignment: .leading)
+                .frame(minWidth: 44, alignment: .leading)
             Text(title)
-                .font(emphasized ? .headline : .subheadline)
-                .foregroundStyle(emphasized ? .primary : .secondary)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
     }
@@ -127,7 +125,12 @@ private struct LockScreenView: View {
                         Spacer()
                     }
                     if let current = currentBlock(context.state) {
-                        AgendaRow(label: "NOW", title: current.title, emphasized: true)
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(current.title).font(.headline).lineLimit(1)
+                            Spacer()
+                            Text(timerInterval: current.startAt...current.endAt)
+                                .font(.title3.monospacedDigit())
+                        }
                     }
                     ForEach(upcomingBlocks(context.state), id: \.id) { block in
                         AgendaRow(
