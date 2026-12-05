@@ -110,6 +110,41 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
     private var pendingStartState: TimeBlockActivityAttributes.ContentState?
 
     @available(iOS 16.2, *)
+    private func requestActivity(
+        _ state: TimeBlockActivityAttributes.ContentState
+    ) throws -> Activity<TimeBlockActivityAttributes> {
+        let attributes = TimeBlockActivityAttributes(
+            groupName: state.group.name, groupColor: state.group.color)
+        return try Activity<TimeBlockActivityAttributes>.request(
+            attributes: attributes,
+            content: ActivityContent(state: state, staleDate: nil, relevanceScore: 100),
+            pushType: nil)
+    }
+
+    @available(iOS 16.2, *)
+    @MainActor private func waitForActive() async {
+        guard UIApplication.shared.applicationState != .active else { return }
+        await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+            var finished = false
+            var obs: NSObjectProtocol?
+            let finish = {
+                guard !finished else { return }
+                finished = true
+                if let o = obs { NotificationCenter.default.removeObserver(o) }
+                cont.resume()
+            }
+            obs = NotificationCenter.default.addObserver(
+                forName: UIApplication.didBecomeActiveNotification,
+                object: nil, queue: .main
+            ) { _ in finish() }
+            // The app may have gone active between the check and
+            // subscribing — without this recheck we'd wait for a
+            // notification that already fired and never refires.
+            if UIApplication.shared.applicationState == .active { finish() }
+        }
+    }
+
+    @available(iOS 16.2, *)
     @MainActor private func enqueueStart(
         state: TimeBlockActivityAttributes.ContentState, call: CAPPluginCall
     ) {
@@ -117,62 +152,59 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
         pendingStartCalls.append(call)
         guard startCoordinator == nil else { return }
         startCoordinator = Task { @MainActor in
-            while UIApplication.shared.applicationState != .active {
-                await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
-                    var finished = false
-                    var obs: NSObjectProtocol?
-                    let finish = {
-                        guard !finished else { return }
-                        finished = true
-                        if let o = obs { NotificationCenter.default.removeObserver(o) }
-                        cont.resume()
+            // Request as soon as the app isn't .background: a seam
+            // replacement while Notification Center is up (.inactive)
+            // swaps live in front of the user if iOS accepts the request;
+            // if it throws there, wait for .active and try again.
+            var fresh: Activity<TimeBlockActivityAttributes>?
+            var requestedState: TimeBlockActivityAttributes.ContentState?
+            var lastError: Error?
+            while fresh == nil, let state = pendingStartState {
+                if UIApplication.shared.applicationState == .background {
+                    await waitForActive()
+                    continue
+                }
+                do {
+                    fresh = try requestActivity(state)
+                    requestedState = state
+                } catch {
+                    lastError = error
+                    if UIApplication.shared.applicationState == .active {
+                        // A real failure — stale copies can briefly still
+                        // count toward the system limit. Retire them and
+                        // try once more before giving up.
+                        await endAllNow()
+                        fresh = try? requestActivity(state)
+                        requestedState = fresh == nil ? nil : state
+                        break
                     }
-                    obs = NotificationCenter.default.addObserver(
-                        forName: UIApplication.didBecomeActiveNotification,
-                        object: nil, queue: .main
-                    ) { _ in finish() }
-                    // The app may have gone active between the while-check
-                    // and subscribing — without this recheck we'd wait for a
-                    // notification that already fired and never refires.
-                    if UIApplication.shared.applicationState == .active { finish() }
+                    await waitForActive()
                 }
             }
             let calls = pendingStartCalls
-            guard let state = pendingStartState else {
-                startCoordinator = nil
-                calls.forEach { $0.resolve() }
-                return
-            }
             pendingStartCalls = []
             pendingStartState = nil
             startCoordinator = nil
-            do {
-                let attributes = TimeBlockActivityAttributes(
-                    groupName: state.group.name, groupColor: state.group.color)
-                let fresh = try Activity<TimeBlockActivityAttributes>.request(
-                    attributes: attributes,
-                    content: ActivityContent(state: state, staleDate: nil, relevanceScore: 100),
-                    pushType: nil)
-                // Prime the render channel while still .active: an iOS bug
-                // bricks the activity's rendering for its whole lifetime
-                // when the FIRST update lands while the app is backgrounded.
+            if let fresh, let requestedState {
+                // Prime the render channel while still foreground: an iOS
+                // bug bricks the activity's rendering for its whole
+                // lifetime when the FIRST update lands while the app is
+                // backgrounded.
                 WidgetSnapshotStore.diag("primed activity \(fresh.id)")
                 await fresh.update(
-                    ActivityContent(state: state, staleDate: nil, relevanceScore: 100))
-                // Request first, then retire the stale ones. Reversing this
-                // is racy: a just-ended activity can briefly still count
-                // toward the system activity limit and make request throw.
+                    ActivityContent(
+                        state: requestedState, staleDate: nil, relevanceScore: 100))
+                // Request first, then retire the stale ones — ending first
+                // leaves a gap with no activity up at all.
                 for old in activities where old.id != fresh.id {
                     await old.end(nil, dismissalPolicy: .immediate)
                 }
                 calls.forEach { $0.resolve() }
-            } catch {
-                // Still retire stale copies rather than leaving them up.
-                await endAllNow()
+            } else {
                 calls.forEach {
                     $0.reject(
-                        "Failed to start Live Activity: \(error.localizedDescription)",
-                        nil, error)
+                        "Failed to start Live Activity: \(lastError?.localizedDescription ?? "request cancelled")",
+                        nil, lastError)
                 }
             }
         }

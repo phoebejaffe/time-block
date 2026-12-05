@@ -48,6 +48,7 @@ export function useNativeBridge({
   const executingRef = useRef(executingGroupId)
   executingRef.current = executingGroupId
   const liveActivityGroupId = useRef<string | null>(null)
+  const laSignature = useRef<string | null>(null)
   const laRetries = useRef(0)
   const boundaryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [laRetryTick, setLaRetryTick] = useState(0)
@@ -96,10 +97,9 @@ export function useNativeBridge({
     // foreground — no appStateChange fires in that case, so poll too.
     const drainPoll = setInterval(drainPendingActions, 4_000)
     cleanups.push(() => clearInterval(drainPoll))
-    // Heartbeat repush while a run is live: the Live Activity only
-    // re-renders on real updates (boundary timers can starve to a busy
-    // push stream, and LA TimelineView ticks proved unreliable), so every
-    // 15s forces a fresh snapshot → update → seam rollover within ≤15s.
+    // Heartbeat repush while a run is live: re-runs the push effect every
+    // 15s so a boundary timer that fired late/early still catches the seam
+    // (the signature check then swaps in a fresh activity).
     const repushPoll = setInterval(() => {
       if (executingRef.current) setLaRetryTick((t) => t + 1)
     }, 15_000)
@@ -124,6 +124,7 @@ export function useNativeBridge({
         void cancelAllBlockNotifications().catch(warn('cancelAllBlockNotifications'))
         if (liveActivityGroupId.current) {
           liveActivityGroupId.current = null
+          laSignature.current = null
           void TimeBlockBridge.endLiveActivity().catch(warn('endLiveActivity'))
         }
         return
@@ -142,11 +143,12 @@ export function useNativeBridge({
       // The ref is set only after start resolves — a failed start retries on
       // the next push (and via a short retry loop), otherwise the activity
       // would be silently skipped for the whole session.
-      const startLiveActivity = (activity: string, groupId: string) => {
+      const startLiveActivity = (activity: string, groupId: string, signature: string) => {
         void TimeBlockBridge.startLiveActivity({ activity })
           .then(() => {
             console.log(`[TimeBlock] live activity started for ${groupId}`)
             liveActivityGroupId.current = groupId
+            laSignature.current = signature
             laRetries.current = 0
           })
           .catch((e) => {
@@ -158,30 +160,39 @@ export function useNativeBridge({
       }
       if (executing) {
         const activity = serializeActivity(executing, now)
-        if (liveActivityGroupId.current === executing.id) {
+        // When the rendered content changes (a seam, an edit), replace the
+        // activity instead of updating it: iOS can permanently brick an
+        // activity's update-render channel, while Activity.request always
+        // renders. Identical content still takes the cheap update path
+        // (keep-alive + zombie detection via count=0).
+        const signature = JSON.stringify(executing)
+        if (
+          liveActivityGroupId.current === executing.id &&
+          signature === laSignature.current
+        ) {
           void TimeBlockBridge.updateLiveActivity({ activity })
             .then(({ count }) => {
               console.log(`[TimeBlock] updateLiveActivity count=${count}`)
               // 0 = the activity is gone (dismissed/expired) — restart it.
               if (count === 0) {
                 liveActivityGroupId.current = null
-                startLiveActivity(activity, executing.id)
+                startLiveActivity(activity, executing.id, signature)
               }
             })
             .catch(warn('updateLiveActivity'))
         } else {
-          startLiveActivity(activity, executing.id)
+          startLiveActivity(activity, executing.id, signature)
         }
       } else if (liveActivityGroupId.current) {
         liveActivityGroupId.current = null
+        laSignature.current = null
         void TimeBlockBridge.endLiveActivity().catch(warn('endLiveActivity'))
       }
 
-      // Repush just past the next block boundary so the Live Activity
-      // re-renders onto the next block while the app is open — the view's
-      // Date()-based current/next logic is otherwise frozen between updates.
-      // (While the app is dead the widget extension's boundary wakes do this,
-      // but those only fire when a TimeBlock widget is installed.)
+      // Repush just past the next block boundary so the signature check
+      // swaps the Live Activity onto the next block while the app is open.
+      // (While the app is dead the widget extension's boundary wakes do
+      // this, but those only fire when a TimeBlock widget is installed.)
       const nextBoundary = snapshot.groups
         .flatMap((g) => g.blocks)
         .flatMap((b) => [Date.parse(b.startAt), Date.parse(b.endAt)])
