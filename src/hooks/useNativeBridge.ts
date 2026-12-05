@@ -72,7 +72,14 @@ export function useNativeBridge({
       cleanups.push(() => void h.remove())
     })
     void App.addListener('appStateChange', ({ isActive }) => {
-      if (isActive) void drainPendingActions()
+      if (isActive) {
+        void drainPendingActions()
+        // Re-run the push effect on every activate: an LA start deferred
+        // natively may have been lost with a suspended process, and this
+        // re-issues it when the app comes forward again.
+        laRetries.current = 0
+        setLaRetryTick((t) => t + 1)
+      }
     }).then((h) => cleanups.push(() => void h.remove()))
     void drainPendingActions()
     // Widget/Live-Activity buttons can enqueue while the app is already

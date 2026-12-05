@@ -114,14 +114,22 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
         startCoordinator = Task { @MainActor in
             while UIApplication.shared.applicationState != .active {
                 await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+                    var finished = false
                     var obs: NSObjectProtocol?
-                    obs = NotificationCenter.default.addObserver(
-                        forName: UIApplication.didBecomeActiveNotification,
-                        object: nil, queue: .main
-                    ) { _ in
+                    let finish = {
+                        guard !finished else { return }
+                        finished = true
                         if let o = obs { NotificationCenter.default.removeObserver(o) }
                         cont.resume()
                     }
+                    obs = NotificationCenter.default.addObserver(
+                        forName: UIApplication.didBecomeActiveNotification,
+                        object: nil, queue: .main
+                    ) { _ in finish() }
+                    // The app may have gone active between the while-check
+                    // and subscribing — without this recheck we'd wait for a
+                    // notification that already fired and never refires.
+                    if UIApplication.shared.applicationState == .active { finish() }
                 }
             }
             let calls = pendingStartCalls
