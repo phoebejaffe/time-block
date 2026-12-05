@@ -1577,7 +1577,8 @@ requested on first execution start — never on cold launch.
   current block (title + countdown) plus the next two upcoming blocks with
   their start times in a smaller font, a clock-style
   filling ring (circular `ProgressView`) on the right with the block
-  countdown inside, and a whole-plan progress bar along the bottom. All
+  countdown inside, and a whole-plan progress bar along the bottom with
+  tick marks at each block start. All
   countdown texts use `timerInterval` so they clamp at 0:00 rather than
   counting up past a boundary when no update is available. If the
   plan changes on another device while the app is dead, the Activity goes

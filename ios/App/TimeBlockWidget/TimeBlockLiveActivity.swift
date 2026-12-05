@@ -60,6 +60,46 @@ private struct AgendaRow: View {
     }
 }
 
+/// Whole-plan progress bar with tick marks at each block boundary.
+private struct PlanBar: View {
+    let state: TimeBlockActivityAttributes.ContentState
+
+    var body: some View {
+        if let interval = planInterval(state) {
+            GeometryReader { geo in
+                ZStack {
+                    ProgressView(timerInterval: interval, countsDown: false) {
+                        EmptyView()
+                    } currentValueLabel: {
+                        EmptyView()
+                    }
+                    .tint(.secondary)
+                    ForEach(tickFractions(state), id: \.self) { f in
+                        Rectangle()
+                            .fill(.white.opacity(0.55))
+                            .frame(width: 1.5, height: 9)
+                            .position(x: geo.size.width * f, y: geo.size.height / 2)
+                    }
+                }
+            }
+            .frame(height: 10)
+        }
+    }
+
+    /// Block starts as fractions of the plan span; the first/last edge (0/1)
+    /// is dropped so only interior ticks render.
+    private func tickFractions(_ state: TimeBlockActivityAttributes.ContentState)
+        -> [CGFloat]
+    {
+        guard let interval = planInterval(state) else { return [] }
+        let total = interval.upperBound.timeIntervalSince(interval.lowerBound)
+        return state.group.blocks.compactMap { block in
+            let f = block.startAt.timeIntervalSince(interval.lowerBound) / total
+            return f > 0 && f < 1 ? f : nil
+        }
+    }
+}
+
 /// Clock-style fill of the current block's elapsed time (right column), with
 /// the countdown rendered inside the ring. `ProgressView(timerInterval:)` is
 /// the only Live Activity primitive that animates on its own — that's what
@@ -146,14 +186,7 @@ private struct LockScreenView: View {
                 Spacer()
                 BlockPie(context: context)
             }
-            if let interval = planInterval(context.state) {
-                ProgressView(timerInterval: interval, countsDown: false) {
-                    EmptyView()
-                } currentValueLabel: {
-                    EmptyView()
-                }
-                .tint(.secondary)
-            }
+            PlanBar(state: context.state)
         }
         .padding()
         .activityBackgroundTint(.black.opacity(0.75))
