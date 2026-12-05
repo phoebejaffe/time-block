@@ -140,7 +140,7 @@ struct TimeBlockWidgetEntryView: View {
     }
 
     private var homeView: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Circle().fill(blockColor(entry.group?.color ?? "")).frame(width: 8, height: 8)
                 Text(entry.group?.name ?? "Time Block")
@@ -153,25 +153,18 @@ struct TimeBlockWidgetEntryView: View {
                 Spacer()
             }
             if let current = entry.current {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("NOW").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
-                    Text(current.title).font(.headline).lineLimit(1)
+                labeledTime("NOW") {
                     Text(current.endAt, style: .timer)
-                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                 }
+                Text(current.title).font(.headline).lineLimit(1)
             } else {
                 Text("No block in progress").font(.subheadline).foregroundStyle(.secondary)
             }
             if let next = entry.next {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("NEXT").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
-                        Text(next.title).font(.subheadline).lineLimit(1)
-                        Text(next.startAt.formatted(date: .omitted, time: .shortened))
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
+                labeledTime("NEXT") {
+                    Text(next.startAt.formatted(date: .omitted, time: .shortened))
                 }
+                Text(next.title).font(.subheadline).lineLimit(1)
             }
             Spacer(minLength: 0)
             if family == .systemMedium, let current = entry.current {
@@ -188,6 +181,21 @@ struct TimeBlockWidgetEntryView: View {
                 .tint(blockColor(entry.group?.color ?? ""))
             }
         }
+    }
+
+    /// "NOW  0:37" / "NEXT  11:35 AM" — label and time on one baseline, with a
+    /// fixed-width label so the time columns line up between rows.
+    private func labeledTime<V: View>(
+        _ label: String, @ViewBuilder value: () -> V
+    ) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(label)
+                .font(.caption2.weight(.bold))
+                .frame(minWidth: 30, alignment: .leading)
+            value()
+                .font(.caption.monospacedDigit())
+        }
+        .foregroundStyle(.secondary)
     }
 }
 
