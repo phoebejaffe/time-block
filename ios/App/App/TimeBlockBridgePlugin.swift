@@ -178,6 +178,7 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
             // Report how many activities took the update — 0 tells JS the
             // activity is gone (dismissed/expired) and it should restart.
             let live = activities
+            NSLog("[TimeBlock] updateLiveActivity: %d activities", live.count)
             for activity in live {
                 Task {
                     await activity.update(
