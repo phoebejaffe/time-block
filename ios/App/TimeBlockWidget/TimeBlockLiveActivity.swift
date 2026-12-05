@@ -176,6 +176,12 @@ private struct LockScreenView: View {
                         Text(context.attributes.groupName)
                             .font(.caption.weight(.semibold))
                             .lineLimit(1)
+                        // Diagnostic: the last-applied update's timestamp.
+                        // Advances only if update pushes produce new frames.
+                        Text(context.state.startedAt.formatted(
+                            date: .omitted, time: .standard))
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
                         Spacer()
                     }
                     if let current = currentBlock(context.state) {
