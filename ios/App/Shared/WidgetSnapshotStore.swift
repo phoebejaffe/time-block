@@ -118,7 +118,20 @@ struct WidgetSnapshot: Codable, Hashable {
 extension JSONDecoder {
     static let timeBlock: JSONDecoder = {
         let d = JSONDecoder()
-        d.dateDecodingStrategy = .iso8601
+        // JS toISOString() always emits millis ("...T18:30:00.000Z"), which
+        // the plain .iso8601 strategy rejects — accept both forms.
+        let withMillis = ISO8601DateFormatter()
+        withMillis.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let plain = ISO8601DateFormatter()
+        d.dateDecodingStrategy = .custom { decoder in
+            let container = try decoder.singleValueContainer()
+            let s = try container.decode(String.self)
+            guard let date = withMillis.date(from: s) ?? plain.date(from: s) else {
+                throw DecodingError.dataCorruptedError(
+                    in: container, debugDescription: "Invalid ISO-8601 date: \(s)")
+            }
+            return date
+        }
         return d
     }()
 }

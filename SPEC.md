@@ -1545,7 +1545,9 @@ snapshot (pure, tested): one alert at each non-done, non-delay block start
 and a "plan complete" alert at the last block's end, over the next 24h.
 `src/lib/iosNotifications.ts` registers the `TIMEBLOCK_BLOCK` action type
 (Done / Delay 10 min / Skip), reconciles pending alerts against the desired
-set on every snapshot push, and cancels all on sign-out. Permission is
+set on every snapshot push, clears delivered alerts whose block ended, was
+done, or vanished (a "plan complete" alert clears once the group has no live
+blocks left), and cancels all on sign-out. Permission is
 requested on first execution start — never on cold launch.
 
 ### 12.6 Widget + Live Activity

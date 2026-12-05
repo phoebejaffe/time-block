@@ -19,6 +19,11 @@ import type { BlockGroup } from '../lib/tasks'
 
 const PUSH_DEBOUNCE_MS = 2_000
 
+// iOS bridge calls should never fail on-device — surface the reason when
+// they do instead of swallowing silently.
+const warn = (what: string) => (e: unknown) =>
+  console.warn(`[TimeBlock] ${what} failed`, e)
+
 /**
  * Owns the JS↔native channel on iOS: pushes the resolved widget snapshot on
  * every plan/execution change, keeps block notifications reconciled to the
@@ -85,32 +90,32 @@ export function useNativeBridge({
     const timer = setTimeout(() => {
       const now = new Date()
       if (!signedIn) {
-        void TimeBlockBridge.pushSnapshot({ snapshot: '' }).catch(() => {})
-        void cancelAllBlockNotifications().catch(() => {})
+        void TimeBlockBridge.pushSnapshot({ snapshot: '' }).catch(warn('pushSnapshot'))
+        void cancelAllBlockNotifications().catch(warn('cancelAllBlockNotifications'))
         if (liveActivityGroupId.current) {
           liveActivityGroupId.current = null
-          void TimeBlockBridge.endLiveActivity().catch(() => {})
+          void TimeBlockBridge.endLiveActivity().catch(warn('endLiveActivity'))
         }
         return
       }
       const snapshot = buildWidgetSnapshot(groups, executingGroupId, now)
       void TimeBlockBridge.pushSnapshot({
         snapshot: serializeSnapshot(snapshot),
-      }).catch(() => {})
-      void syncBlockNotifications(snapshot, now.getTime()).catch(() => {})
+      }).catch(warn('pushSnapshot'))
+      void syncBlockNotifications(snapshot, now.getTime()).catch(warn('syncBlockNotifications'))
 
       const executing = snapshot.groups.find((g) => g.executing)
       if (executing) {
         const activity = serializeActivity(executing, now)
         if (liveActivityGroupId.current === executing.id) {
-          void TimeBlockBridge.updateLiveActivity({ activity }).catch(() => {})
+          void TimeBlockBridge.updateLiveActivity({ activity }).catch(warn('updateLiveActivity'))
         } else {
           liveActivityGroupId.current = executing.id
-          void TimeBlockBridge.startLiveActivity({ activity }).catch(() => {})
+          void TimeBlockBridge.startLiveActivity({ activity }).catch(warn('startLiveActivity'))
         }
       } else if (liveActivityGroupId.current) {
         liveActivityGroupId.current = null
-        void TimeBlockBridge.endLiveActivity().catch(() => {})
+        void TimeBlockBridge.endLiveActivity().catch(warn('endLiveActivity'))
       }
     }, PUSH_DEBOUNCE_MS)
     return () => clearTimeout(timer)

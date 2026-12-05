@@ -6,6 +6,7 @@ import type { PluginListenerHandle } from '@capacitor/core'
 import {
   computeBlockNotifications,
   reconcileBlockNotifications,
+  staleDeliveredIds,
   type BlockNotification,
 } from './blockNotifications'
 import type { PendingAction } from './nativeBridge'
@@ -66,6 +67,15 @@ export async function syncBlockNotifications(
   }
   if (schedule.length) {
     await LocalNotifications.schedule({ notifications: schedule.map(toSchema) })
+  }
+  const { notifications: delivered } = await LocalNotifications.getDeliveredNotifications()
+  const stale = staleDeliveredIds(
+    delivered.filter((n) => typeof n.extra?.key === 'string'),
+    snapshot,
+    nowMs,
+  )
+  if (stale.length) {
+    await LocalNotifications.removeDeliveredNotificationsById({ ids: stale })
   }
 }
 

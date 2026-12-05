@@ -107,3 +107,37 @@ export function reconcileBlockNotifications(
   const schedule = desired.filter((n) => !pendingIds.has(n.id))
   return { cancel, schedule }
 }
+
+/**
+ * Already-delivered alerts that are stale: their block ended, is done, or
+ * no longer exists in the snapshot (a 'finish' alert goes stale when the
+ * group has no live blocks left or its last block ended). A delivered alert
+ * for a block still in flight stays.
+ */
+export function staleDeliveredIds(
+  delivered: {
+    id: number
+    extra?: { groupId?: string; taskId?: string; kind?: string }
+  }[],
+  snapshot: WidgetSnapshot,
+  nowMs: number,
+): number[] {
+  const out: number[] = []
+  for (const n of delivered) {
+    const group = snapshot.groups.find((g) => g.id === n.extra?.groupId)
+    if (!group) {
+      out.push(n.id)
+      continue
+    }
+    if (n.extra?.kind === 'finish') {
+      const lastEnd = Math.max(
+        ...group.blocks.filter((b) => !b.done).map((b) => +new Date(b.endAt)),
+      )
+      if (!Number.isFinite(lastEnd) || lastEnd <= nowMs) out.push(n.id)
+      continue
+    }
+    const block = group.blocks.find((b) => b.id === n.extra?.taskId)
+    if (!block || block.done || +new Date(block.endAt) <= nowMs) out.push(n.id)
+  }
+  return out
+}
