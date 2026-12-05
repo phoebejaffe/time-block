@@ -153,6 +153,12 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
                     attributes: attributes,
                     content: ActivityContent(state: state, staleDate: nil, relevanceScore: 100),
                     pushType: nil)
+                // Prime the render channel while still .active: an iOS bug
+                // bricks the activity's rendering for its whole lifetime
+                // when the FIRST update lands while the app is backgrounded.
+                WidgetSnapshotStore.diag("primed activity \(fresh.id)")
+                await fresh.update(
+                    ActivityContent(state: state, staleDate: nil, relevanceScore: 100))
                 // Request first, then retire the stale ones. Reversing this
                 // is racy: a just-ended activity can briefly still count
                 // toward the system activity limit and make request throw.
