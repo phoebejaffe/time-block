@@ -38,13 +38,6 @@ private struct ActionRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            if let current = currentBlock(context.state) {
-                Button(intent: MarkDoneIntent(
-                    groupId: context.state.group.id, taskId: current.id)) {
-                    Label("Done", systemImage: "checkmark.circle.fill")
-                }
-                .tint(accent(context))
-            }
             Button(intent: DelayBlockIntent(groupId: context.state.group.id)) {
                 Label("I'm Delayed", systemImage: "clock.badge.exclamationmark")
             }

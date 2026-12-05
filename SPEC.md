@@ -1536,7 +1536,8 @@ enqueued while the app is already foreground produces no state change;
 `App.tsx` dispatches:
 
 - `done` → mark the block `done`
-- `delay` → same path as the in-app "I got delayed" (insert delay spacer)
+- `delay` → same path as the in-app "I got delayed" (insert delay spacer);
+  when the group is executing it also opens the execution view
 - `skip` → mark the block `disabled`
 
 Notification actions arrive through the LocalNotifications event channel
@@ -1567,10 +1568,9 @@ requested on first execution start — never on cold launch.
   activities can't hit the system limit); an update that finds zero live
   activities (dismissed/expired) triggers a restart. Content state bakes the whole group, so current-block + countdown
   derive from `Date()` vs. block times — no periodic JS updates. Renders
-  lock-screen and Dynamic Island compact/expanded UIs with Done and
-  I'm Delayed buttons (Done marks the block done and the Activity shows
-  the next task with a countdown to its start; I'm Delayed inserts a
-  delay block and opens the app). The lock-screen UI shows a clock-style
+  lock-screen and Dynamic Island compact/expanded UIs with an
+  I'm Delayed button (inserts a delay block and opens the app into run
+  mode). The lock-screen UI shows a clock-style
   filling ring (circular `ProgressView`) on the right with the block
   countdown inside, and a whole-plan progress bar along the bottom. If the
   plan changes on another device while the app is dead, the Activity goes

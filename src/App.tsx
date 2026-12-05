@@ -186,6 +186,10 @@ export default function App() {
         : undefined
       if (action.type === 'delay') {
         handleGotDelayed(group.id)
+        // LA/notification delay taps should land in run mode.
+        if (executingGroupId === group.id) {
+          setExecutionModalOpen(true)
+        }
       } else if (task) {
         if (action.type === 'done' && !task.done) {
           plan.updateTask(group.id, { ...task, done: true })
