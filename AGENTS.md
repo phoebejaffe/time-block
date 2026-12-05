@@ -203,10 +203,11 @@ testing.
   of relying on updates: `useNativeBridge` signs each push with the group
   payload + resolved current/next block ids (a seam changes the render
   without changing the payload), and `startLiveActivity` requests a fresh
-  activity *then* retires the old one. `Activity.request` also throws
-  "Target is not foreground" while `.background`, so the plugin queues
-  starts until `.active` — `.inactive` requests are attempted (Notification
-  Center open) and fall back to the queue on failure.
+  activity *then* retires the old one. `Activity.request` throws
+  "Target is not foreground" only while `.background`; the plugin requests
+  whenever the app isn't backgrounded, but holds the priming update until
+  `.active` and drops any update addressed to an un-primed activity in the
+  meantime — a first update while `.inactive` can brick it at birth.
 - `App/Shared/` — `WidgetSnapshotStore.swift` (App Group files + Codable
   mirror of the v1 snapshot) and `TimeBlockActivityAttributes.swift`;
   compiled into **both** the app and widget targets — keep it dependency-free.

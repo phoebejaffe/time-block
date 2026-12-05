@@ -108,6 +108,12 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
     private var pendingStartCalls: [CAPPluginCall] = []
     @available(iOS 16.2, *)
     private var pendingStartState: TimeBlockActivityAttributes.ContentState?
+    // Activities whose first update hasn't landed yet. An iOS bug bricks an
+    // activity's update-render channel for life when its FIRST update
+    // arrives while the app isn't .active, so updates to these are dropped
+    // until the deferred prime fires.
+    @available(iOS 16.2, *)
+    private var unprimedActivityIds = Set<String>()
 
     @available(iOS 16.2, *)
     private func requestActivity(
@@ -188,16 +194,18 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
             pendingStartState = nil
             startCoordinator = nil
             if let fresh, let requestedState {
-                // Prime the render channel while still foreground: an iOS
-                // bug bricks the activity's rendering for its whole
-                // lifetime when the FIRST update lands while the app is
-                // backgrounded.
+                // The request can succeed while .inactive (drawer open),
+                // but the FIRST update must land .active or the channel
+                // bricks at birth. Hold the prime — and keep the old
+                // activity alive meanwhile, since it stays the displayed,
+                // primed-healthy surface for seam updates.
+                unprimedActivityIds.insert(fresh.id)
+                await waitForActive()
                 WidgetSnapshotStore.diag("primed activity \(fresh.id)")
                 await fresh.update(
                     ActivityContent(
                         state: requestedState, staleDate: nil, relevanceScore: 100))
-                // Request first, then retire the stale ones — ending first
-                // leaves a gap with no activity up at all.
+                unprimedActivityIds.remove(fresh.id)
                 for old in activities where old.id != fresh.id {
                     await old.end(nil, dismissalPolicy: .immediate)
                 }
@@ -234,19 +242,29 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
                         stringLiteral: call.getString("alertBody") ?? ""),
                     sound: .default)
             }
-            for activity in live {
-                // activityState reveals a dismissed/ended/stale shell that
-                // still appears in `activities` and swallows updates.
-                WidgetSnapshotStore.diag(
-                    "app update → \(activity.id) state=\(activity.activityState)")
-                Task {
-                    await activity.update(
-                        ActivityContent(
-                            state: state, staleDate: nil, relevanceScore: 100),
-                        alertConfiguration: alertConfig)
+            Task { @MainActor in
+                let appActive = UIApplication.shared.applicationState == .active
+                for activity in live {
+                    // An update landing on an un-primed activity while the
+                    // app isn't .active could become its bricking "first
+                    // update" — drop it; the deferred prime is the safe
+                    // first touch.
+                    if !appActive && unprimedActivityIds.contains(activity.id) {
+                        WidgetSnapshotStore.diag(
+                            "update suppressed (unprimed) \(activity.id)")
+                        continue
+                    }
+                    WidgetSnapshotStore.diag(
+                        "app update → \(activity.id) state=\(activity.activityState)")
+                    Task {
+                        await activity.update(
+                            ActivityContent(
+                                state: state, staleDate: nil, relevanceScore: 100),
+                            alertConfiguration: alertConfig)
+                    }
                 }
+                call.resolve(["count": live.count])
             }
-            call.resolve(["count": live.count])
             return
         }
         #endif
