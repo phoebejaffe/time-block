@@ -204,6 +204,14 @@ private struct LockScreenView: View {
                                     .foregroundStyle(.secondary)
                             }
                         }
+                    } else if let next = nextBlock(context.state) {
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
+                            Text("Plan starts in")
+                                .font(.title3).lineLimit(1)
+                            Text(timerInterval: Date()...next.startAt)
+                                .font(.title3.monospacedDigit())
+                            Spacer()
+                        }
                     }
                     ForEach(upcomingBlocks(context.state), id: \.id) { block in
                         AgendaRow(
