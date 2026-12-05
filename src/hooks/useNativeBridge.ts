@@ -11,8 +11,6 @@ import {
   cancelAllBlockNotifications,
   listenBlockActions,
   registerBlockActionType,
-  requestBlockNotificationPermission,
-  syncBlockNotifications,
 } from '../lib/iosNotifications'
 import { buildWidgetSnapshot } from '../lib/widgetSnapshot'
 import type { BlockGroup } from '../lib/tasks'
@@ -113,12 +111,9 @@ export function useNativeBridge({
     }
   }, [])
 
-  // Notification permission on first execution start — not cold launch.
-  useEffect(() => {
-    if (isIOS() && signedIn && executingGroupId) {
-      void requestBlockNotificationPermission()
-    }
-  }, [signedIn, executingGroupId])
+  // Block-start/finish notifications are disabled — the Live Activity is
+  // the surface. Re-enabling = request permission here + swap
+  // cancelAllBlockNotifications for syncBlockNotifications below.
 
   useEffect(() => {
     if (!isIOS()) return
@@ -137,7 +132,8 @@ export function useNativeBridge({
       void TimeBlockBridge.pushSnapshot({
         snapshot: serializeSnapshot(snapshot),
       }).catch(warn('pushSnapshot'))
-      void syncBlockNotifications(snapshot, now.getTime()).catch(warn('syncBlockNotifications'))
+      // Fallback block notifications disabled — cancel anything pending.
+      void cancelAllBlockNotifications().catch(warn('cancelAllBlockNotifications'))
 
       const executing = snapshot.groups.find((g) => g.executing)
       console.log(
