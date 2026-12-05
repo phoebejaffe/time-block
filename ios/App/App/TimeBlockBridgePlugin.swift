@@ -77,17 +77,21 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
                 call.reject("Missing or invalid activity payload")
                 return
             }
-            endLiveActivityNow()
-            do {
-                let attributes = TimeBlockActivityAttributes(
-                    groupName: state.group.name, groupColor: state.group.color)
-                _ = try Activity<TimeBlockActivityAttributes>.request(
-                    attributes: attributes,
-                    content: ActivityContent(state: state, staleDate: nil),
-                    pushType: nil)
-                call.resolve()
-            } catch {
-                call.reject("Failed to start Live Activity", nil, error)
+            // End-then-request must be serialized: requesting while a stale
+            // activity is still ending can hit the system activity limit.
+            Task {
+                await endAllNow()
+                do {
+                    let attributes = TimeBlockActivityAttributes(
+                        groupName: state.group.name, groupColor: state.group.color)
+                    _ = try Activity<TimeBlockActivityAttributes>.request(
+                        attributes: attributes,
+                        content: ActivityContent(state: state, staleDate: nil),
+                        pushType: nil)
+                    call.resolve()
+                } catch {
+                    call.reject("Failed to start Live Activity", nil, error)
+                }
             }
             return
         }
@@ -99,18 +103,23 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
         #if canImport(ActivityKit)
         if #available(iOS 16.2, *) {
             guard let state = decodeActivity(call) else {
-                call.resolve()
+                call.resolve(["count": -1])
                 return
             }
-            for activity in activities {
+            // Report how many activities took the update — 0 tells JS the
+            // activity is gone (dismissed/expired) and it should restart.
+            let live = activities
+            for activity in live {
                 Task {
                     await activity.update(
                         ActivityContent(state: state, staleDate: nil))
                 }
             }
+            call.resolve(["count": live.count])
+            return
         }
         #endif
-        call.resolve()
+        call.resolve(["count": -1])
     }
 
     @objc func endLiveActivity(_ call: CAPPluginCall) {
@@ -122,10 +131,15 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
 
     #if canImport(ActivityKit)
     @available(iOS 16.2, *)
-    private func endLiveActivityNow() {
+    private func endAllNow() async {
         for activity in activities {
-            Task { await activity.end(nil, dismissalPolicy: .immediate) }
+            await activity.end(nil, dismissalPolicy: .immediate)
         }
+    }
+
+    @available(iOS 16.2, *)
+    private func endLiveActivityNow() {
+        Task { await endAllNow() }
     }
     #endif
 }

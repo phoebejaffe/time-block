@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { App } from '@capacitor/app'
 import { isIOS } from '../lib/platform'
 import {
@@ -48,6 +48,8 @@ export function useNativeBridge({
   const onActionRef = useRef(onAction)
   onActionRef.current = onAction
   const liveActivityGroupId = useRef<string | null>(null)
+  const laRetries = useRef(0)
+  const [laRetryTick, setLaRetryTick] = useState(0)
 
   useEffect(() => {
     if (!isIOS()) return
@@ -111,13 +113,36 @@ export function useNativeBridge({
       void syncBlockNotifications(snapshot, now.getTime()).catch(warn('syncBlockNotifications'))
 
       const executing = snapshot.groups.find((g) => g.executing)
+      // The ref is set only after start resolves — a failed start retries on
+      // the next push (and via a short retry loop), otherwise the activity
+      // would be silently skipped for the whole session.
+      const startLiveActivity = (activity: string, groupId: string) => {
+        void TimeBlockBridge.startLiveActivity({ activity })
+          .then(() => {
+            liveActivityGroupId.current = groupId
+            laRetries.current = 0
+          })
+          .catch((e) => {
+            warn('startLiveActivity')(e)
+            if (laRetries.current++ < 4) {
+              setTimeout(() => setLaRetryTick((t) => t + 1), 4_000)
+            }
+          })
+      }
       if (executing) {
         const activity = serializeActivity(executing, now)
         if (liveActivityGroupId.current === executing.id) {
-          void TimeBlockBridge.updateLiveActivity({ activity }).catch(warn('updateLiveActivity'))
+          void TimeBlockBridge.updateLiveActivity({ activity })
+            .then(({ count }) => {
+              // 0 = the activity is gone (dismissed/expired) — restart it.
+              if (count === 0) {
+                liveActivityGroupId.current = null
+                startLiveActivity(activity, executing.id)
+              }
+            })
+            .catch(warn('updateLiveActivity'))
         } else {
-          liveActivityGroupId.current = executing.id
-          void TimeBlockBridge.startLiveActivity({ activity }).catch(warn('startLiveActivity'))
+          startLiveActivity(activity, executing.id)
         }
       } else if (liveActivityGroupId.current) {
         liveActivityGroupId.current = null
@@ -125,5 +150,5 @@ export function useNativeBridge({
       }
     }, PUSH_DEBOUNCE_MS)
     return () => clearTimeout(timer)
-  }, [groups, executingGroupId, signedIn])
+  }, [groups, executingGroupId, signedIn, laRetryTick])
 }

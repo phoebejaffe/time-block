@@ -1563,7 +1563,9 @@ requested on first execution start — never on cold launch.
   buttons.
 - **Live Activity** (`TimeBlockActivityAttributes`): started when execution
   begins, updated on each snapshot push while running, ended when execution
-  ends. Content state bakes the whole group, so current-block + countdown
+  ends. Failed starts retry up to 4× (end→request is serialized so stale
+  activities can't hit the system limit); an update that finds zero live
+  activities (dismissed/expired) triggers a restart. Content state bakes the whole group, so current-block + countdown
   derive from `Date()` vs. block times — no periodic JS updates. Renders
   lock-screen and Dynamic Island compact/expanded UIs with Done and
   I'm Delayed buttons (Done marks the block done and the Activity shows
