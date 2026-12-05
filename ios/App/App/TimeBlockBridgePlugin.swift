@@ -1,5 +1,6 @@
 import Capacitor
 import Foundation
+import UIKit
 #if canImport(ActivityKit)
 import ActivityKit
 #endif
@@ -81,34 +82,83 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
                 call.reject("Live Activities are disabled for this app")
                 return
             }
-            Task {
-                do {
-                    let attributes = TimeBlockActivityAttributes(
-                        groupName: state.group.name, groupColor: state.group.color)
-                    let fresh = try Activity<TimeBlockActivityAttributes>.request(
-                        attributes: attributes,
-                        content: ActivityContent(state: state, staleDate: nil),
-                        pushType: nil)
-                    // Request first, then retire the stale ones. Reversing this
-                    // is racy: a just-ended activity can briefly still count
-                    // toward the system activity limit and make request throw.
-                    for old in activities where old.id != fresh.id {
-                        await old.end(nil, dismissalPolicy: .immediate)
-                    }
-                    call.resolve()
-                } catch {
-                    // Still retire stale copies rather than leaving them up.
-                    await endAllNow()
-                    call.reject(
-                        "Failed to start Live Activity: \(error.localizedDescription)",
-                        nil, error)
-                }
-            }
+            Task { @MainActor in self.enqueueStart(state: state, call: call) }
             return
         }
         #endif
         call.resolve()
     }
+
+    // MARK: Foreground-gated start
+    // Activity.request throws "Target is not foreground" unless the app is
+    // .active — during the launch transition (or when the user jumps to the
+    // lock screen right away) it isn't. Queue the call and fire the request
+    // on didBecomeActive instead of failing. Calls arriving while one is
+    // already queued collapse into a single request using the latest state.
+
+    #if canImport(ActivityKit)
+    @available(iOS 16.2, *)
+    private var startCoordinator: Task<Void, Never>?
+    @available(iOS 16.2, *)
+    private var pendingStartCalls: [CAPPluginCall] = []
+    @available(iOS 16.2, *)
+    private var pendingStartState: TimeBlockActivityAttributes.ContentState?
+
+    @available(iOS 16.2, *)
+    @MainActor private func enqueueStart(
+        state: TimeBlockActivityAttributes.ContentState, call: CAPPluginCall
+    ) {
+        pendingStartState = state
+        pendingStartCalls.append(call)
+        guard startCoordinator == nil else { return }
+        startCoordinator = Task { @MainActor in
+            while UIApplication.shared.applicationState != .active {
+                await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+                    var obs: NSObjectProtocol?
+                    obs = NotificationCenter.default.addObserver(
+                        forName: UIApplication.didBecomeActiveNotification,
+                        object: nil, queue: .main
+                    ) { _ in
+                        if let o = obs { NotificationCenter.default.removeObserver(o) }
+                        cont.resume()
+                    }
+                }
+            }
+            let calls = pendingStartCalls
+            guard let state = pendingStartState else {
+                startCoordinator = nil
+                calls.forEach { $0.resolve() }
+                return
+            }
+            pendingStartCalls = []
+            pendingStartState = nil
+            startCoordinator = nil
+            do {
+                let attributes = TimeBlockActivityAttributes(
+                    groupName: state.group.name, groupColor: state.group.color)
+                let fresh = try Activity<TimeBlockActivityAttributes>.request(
+                    attributes: attributes,
+                    content: ActivityContent(state: state, staleDate: nil),
+                    pushType: nil)
+                // Request first, then retire the stale ones. Reversing this
+                // is racy: a just-ended activity can briefly still count
+                // toward the system activity limit and make request throw.
+                for old in activities where old.id != fresh.id {
+                    await old.end(nil, dismissalPolicy: .immediate)
+                }
+                calls.forEach { $0.resolve() }
+            } catch {
+                // Still retire stale copies rather than leaving them up.
+                await endAllNow()
+                calls.forEach {
+                    $0.reject(
+                        "Failed to start Live Activity: \(error.localizedDescription)",
+                        nil, error)
+                }
+            }
+        }
+    }
+    #endif
 
     @objc func updateLiveActivity(_ call: CAPPluginCall) {
         #if canImport(ActivityKit)
