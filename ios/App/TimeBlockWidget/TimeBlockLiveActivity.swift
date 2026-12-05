@@ -78,7 +78,13 @@ private struct LockScreenView: View {
                 ProgressView(
                     timerInterval: current.startAt...current.endAt,
                     countsDown: false
-                )
+                ) {
+                    EmptyView()
+                } currentValueLabel: {
+                    // EmptyView suppresses the auto counting text —
+                    // ProgressView(timerInterval:) renders one otherwise.
+                    EmptyView()
+                }
                 .tint(accent(context))
             } else if let next = nextBlock(context.state) {
                 HStack(alignment: .firstTextBaseline) {
@@ -92,8 +98,12 @@ private struct LockScreenView: View {
             }
             ActionRow(context: context)
             if let interval = planInterval(context.state) {
-                ProgressView(timerInterval: interval, countsDown: false)
-                    .tint(.secondary)
+                ProgressView(timerInterval: interval, countsDown: false) {
+                    EmptyView()
+                } currentValueLabel: {
+                    EmptyView()
+                }
+                .tint(.secondary)
             }
         }
         .padding()
