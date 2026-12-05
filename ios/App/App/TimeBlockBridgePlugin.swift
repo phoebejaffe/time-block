@@ -169,6 +169,8 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
                     requestedState = state
                 } catch {
                     lastError = error
+                    WidgetSnapshotStore.diag(
+                        "request failed state=\(UIApplication.shared.applicationState.rawValue): \(error.localizedDescription)")
                     if UIApplication.shared.applicationState == .active {
                         // A real failure — stale copies can briefly still
                         // count toward the system limit. Retire them and
@@ -222,6 +224,16 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
             // activity is gone (dismissed/expired) and it should restart.
             let live = activities
             NSLog("[TimeBlock] updateLiveActivity: %d activities", live.count)
+            // Optional alert presentation — a different render path than a
+            // plain update; JS attaches it when the request path may be
+            // foreground-blocked (Notification Center open = .inactive).
+            let alertConfig = call.getString("alertTitle").map {
+                AlertConfiguration(
+                    title: LocalizedStringResource(stringLiteral: $0),
+                    body: LocalizedStringResource(
+                        stringLiteral: call.getString("alertBody") ?? ""),
+                    sound: .default)
+            }
             for activity in live {
                 // activityState reveals a dismissed/ended/stale shell that
                 // still appears in `activities` and swallows updates.
@@ -229,7 +241,9 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
                     "app update → \(activity.id) state=\(activity.activityState)")
                 Task {
                     await activity.update(
-                        ActivityContent(state: state, staleDate: nil, relevanceScore: 100))
+                        ActivityContent(
+                            state: state, staleDate: nil, relevanceScore: 100),
+                        alertConfiguration: alertConfig)
                 }
             }
             call.resolve(["count": live.count])

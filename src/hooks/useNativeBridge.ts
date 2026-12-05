@@ -194,6 +194,19 @@ export function useNativeBridge({
             })
             .catch(warn('updateLiveActivity'))
         } else {
+          // While the request path is foreground-blocked (drawer open =
+          // .inactive), the old activity still displays. An alert-
+          // configured update takes a different presentation path and
+          // may force a live re-render — only attach it while the app
+          // isn't active, where the recreate can't run.
+          void App.getState().then(({ isActive }) => {
+            if (isActive) return
+            void TimeBlockBridge.updateLiveActivity({
+              activity,
+              alertTitle: curBlock ? `Now: ${curBlock.title}` : 'Plan update',
+              alertBody: nextBlock ? `Next: ${nextBlock.title}` : '',
+            }).catch(() => {})
+          })
           startLiveActivity(activity, executing.id, signature)
         }
       } else if (liveActivityGroupId.current) {
