@@ -75,23 +75,27 @@ private struct BlockPie: View {
                 }
                 .progressViewStyle(.circular)
                 .tint(accent(context))
+                // iOS gives no stroke-width control on the circular style —
+                // scale it up and clip to the frame circle for a thicker rim.
+                .scaleEffect(1.5)
                 pieTimer(current.endAt)
             }
-            .frame(maxHeight: .infinity)
-            .aspectRatio(1, contentMode: .fit)
+            .frame(width: 74, height: 74)
+            .clipShape(Circle())
+            .offset(x: 6)
         } else if let next = nextBlock(context.state) {
             ZStack {
-                Circle().stroke(Color.secondary.opacity(0.35), lineWidth: 5)
+                Circle().stroke(Color.secondary.opacity(0.35), lineWidth: 7.5)
                 pieTimer(next.startAt)
             }
-            .frame(maxHeight: .infinity)
-            .aspectRatio(1, contentMode: .fit)
+            .frame(width: 74, height: 74)
+            .offset(x: 6)
         }
     }
 
     private func pieTimer(_ date: Date) -> some View {
         Text(date, style: .timer)
-            .font(.caption.monospacedDigit().weight(.semibold))
+            .font(.callout.monospacedDigit().weight(.semibold))
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
             .lineLimit(1)
