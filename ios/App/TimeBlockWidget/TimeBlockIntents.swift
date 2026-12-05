@@ -35,7 +35,7 @@ struct MarkDoneIntent: AppIntent {
             else { continue }
             state.group.blocks[i].done = true
             await activity.update(
-                ActivityContent(state: state, staleDate: nil))
+                ActivityContent(state: state, staleDate: nil, relevanceScore: 100))
         }
         return .result()
     }

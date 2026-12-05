@@ -97,7 +97,7 @@ struct TimeBlockProvider: TimelineProvider {
             for activity in Activity<TimeBlockActivityAttributes>.activities {
                 if let state {
                     await activity.update(
-                        ActivityContent(state: state, staleDate: nil))
+                        ActivityContent(state: state, staleDate: nil, relevanceScore: 100))
                 } else {
                     await activity.end(nil, dismissalPolicy: .immediate)
                 }

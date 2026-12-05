@@ -146,7 +146,7 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
                     groupName: state.group.name, groupColor: state.group.color)
                 let fresh = try Activity<TimeBlockActivityAttributes>.request(
                     attributes: attributes,
-                    content: ActivityContent(state: state, staleDate: nil),
+                    content: ActivityContent(state: state, staleDate: nil, relevanceScore: 100),
                     pushType: nil)
                 // Request first, then retire the stale ones. Reversing this
                 // is racy: a just-ended activity can briefly still count
@@ -182,7 +182,7 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
             for activity in live {
                 Task {
                     await activity.update(
-                        ActivityContent(state: state, staleDate: nil))
+                        ActivityContent(state: state, staleDate: nil, relevanceScore: 100))
                 }
             }
             call.resolve(["count": live.count])

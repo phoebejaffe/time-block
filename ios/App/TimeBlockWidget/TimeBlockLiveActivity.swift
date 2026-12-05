@@ -228,12 +228,9 @@ struct TimeBlockLiveActivity: Widget {
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     BoundaryTick(state: context.state) {
-                        if let current = currentBlock(context.state) {
-                            Text(timerInterval: current.startAt...current.endAt)
-                                .font(.caption.monospacedDigit())
-                                .multilineTextAlignment(.trailing)
-                        } else if let next = nextBlock(context.state) {
-                            Text(timerInterval: Date()...next.startAt)
+                        if let date = currentBlock(context.state)?.endAt
+                            ?? nextBlock(context.state)?.startAt {
+                            Text(date, style: .timer)
                                 .font(.caption.monospacedDigit())
                                 .multilineTextAlignment(.trailing)
                         }
@@ -273,12 +270,9 @@ struct TimeBlockLiveActivity: Widget {
                 Image(systemName: "timer")
             } compactTrailing: {
                 BoundaryTick(state: context.state) {
-                    if let current = currentBlock(context.state) {
-                        Text(timerInterval: current.startAt...current.endAt)
-                            .font(.caption2.monospacedDigit())
-                            .frame(maxWidth: 44)
-                    } else if let next = nextBlock(context.state) {
-                        Text(timerInterval: Date()...next.startAt)
+                    if let date = currentBlock(context.state)?.endAt
+                        ?? nextBlock(context.state)?.startAt {
+                        Text(date, style: .timer)
                             .font(.caption2.monospacedDigit())
                             .frame(maxWidth: 44)
                     }
