@@ -77,19 +77,23 @@ private struct BlockPie: View {
                 .tint(accent(context))
                 pieTimer(current.endAt)
             }
-            .frame(width: 52, height: 52)
+            .frame(maxHeight: .infinity)
+            .aspectRatio(1, contentMode: .fit)
         } else if let next = nextBlock(context.state) {
             ZStack {
                 Circle().stroke(Color.secondary.opacity(0.35), lineWidth: 5)
                 pieTimer(next.startAt)
             }
-            .frame(width: 52, height: 52)
+            .frame(maxHeight: .infinity)
+            .aspectRatio(1, contentMode: .fit)
         }
     }
 
     private func pieTimer(_ date: Date) -> some View {
         Text(date, style: .timer)
             .font(.caption.monospacedDigit().weight(.semibold))
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
             .lineLimit(1)
             .minimumScaleFactor(0.6)
             .shadow(color: .black.opacity(0.7), radius: 2)
@@ -102,14 +106,16 @@ private struct LockScreenView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Circle()
-                    .fill(accent(context))
-                    .frame(width: 8, height: 8)
-                Text(context.attributes.groupName).font(.caption.weight(.semibold))
-                Spacer()
-            }
-            HStack {
                 VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Circle()
+                            .fill(accent(context))
+                            .frame(width: 8, height: 8)
+                        Text(context.attributes.groupName)
+                            .font(.caption.weight(.semibold))
+                            .lineLimit(1)
+                        Spacer()
+                    }
                     if let current = currentBlock(context.state) {
                         HStack(alignment: .firstTextBaseline) {
                             Text(current.title).font(.headline).lineLimit(1)
