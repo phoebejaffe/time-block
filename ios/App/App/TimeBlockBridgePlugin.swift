@@ -81,19 +81,24 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
                 call.reject("Live Activities are disabled for this app")
                 return
             }
-            // End-then-request must be serialized: requesting while a stale
-            // activity is still ending can hit the system activity limit.
             Task {
-                await endAllNow()
                 do {
                     let attributes = TimeBlockActivityAttributes(
                         groupName: state.group.name, groupColor: state.group.color)
-                    _ = try Activity<TimeBlockActivityAttributes>.request(
+                    let fresh = try Activity<TimeBlockActivityAttributes>.request(
                         attributes: attributes,
                         content: ActivityContent(state: state, staleDate: nil),
                         pushType: nil)
+                    // Request first, then retire the stale ones. Reversing this
+                    // is racy: a just-ended activity can briefly still count
+                    // toward the system activity limit and make request throw.
+                    for old in activities where old.id != fresh.id {
+                        await old.end(nil, dismissalPolicy: .immediate)
+                    }
                     call.resolve()
                 } catch {
+                    // Still retire stale copies rather than leaving them up.
+                    await endAllNow()
                     call.reject(
                         "Failed to start Live Activity: \(error.localizedDescription)",
                         nil, error)
