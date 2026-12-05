@@ -113,12 +113,16 @@ export function useNativeBridge({
       void syncBlockNotifications(snapshot, now.getTime()).catch(warn('syncBlockNotifications'))
 
       const executing = snapshot.groups.find((g) => g.executing)
+      console.log(
+        `[TimeBlock] push: groups=${snapshot.groups.length} executing=${executing?.id ?? '-'} la=${liveActivityGroupId.current ?? '-'}`,
+      )
       // The ref is set only after start resolves — a failed start retries on
       // the next push (and via a short retry loop), otherwise the activity
       // would be silently skipped for the whole session.
       const startLiveActivity = (activity: string, groupId: string) => {
         void TimeBlockBridge.startLiveActivity({ activity })
           .then(() => {
+            console.log(`[TimeBlock] live activity started for ${groupId}`)
             liveActivityGroupId.current = groupId
             laRetries.current = 0
           })
@@ -134,6 +138,7 @@ export function useNativeBridge({
         if (liveActivityGroupId.current === executing.id) {
           void TimeBlockBridge.updateLiveActivity({ activity })
             .then(({ count }) => {
+              console.log(`[TimeBlock] updateLiveActivity count=${count}`)
               // 0 = the activity is gone (dismissed/expired) — restart it.
               if (count === 0) {
                 liveActivityGroupId.current = null
