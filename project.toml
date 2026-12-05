@@ -1,4 +1,4 @@
-name = "time-blocking"
+name = "time-block"
 description = "Google Calendar time-blocking planner with local task stacks"
 icon = "🗓️"
 category = "tools"
