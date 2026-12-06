@@ -193,6 +193,7 @@ private struct PlanBar: View {
                 }
             }
             .frame(height: 10)
+            .offset(y: 2)
         }
     }
 
