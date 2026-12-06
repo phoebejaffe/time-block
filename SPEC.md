@@ -1583,13 +1583,12 @@ requested on first execution start — never on cold launch.
   or unconfigured → legacy replace-on-visible-change fallback. Renders
   lock-screen and Dynamic Island compact/expanded UIs — a read-only
   mini-agenda, no buttons. The lock-screen UI lists the previous block when
-  one exists, the current block (title + start time + a right arrow
-  pointing toward the progress ring), and the next two upcoming blocks;
-  block rows show their start times in a smaller grey font. It also has
-  a clock-style filling ring (circular `ProgressView`) on the right with
-  the block countdown
-  inside, and a whole-plan progress bar along the bottom with tick marks at
-  each block start. The expanded Dynamic Island left-aligns the plan name
+  one exists, the current block, and the next two upcoming blocks. Block
+  rows lead with their start times in a smaller grey fixed-width column.
+  It also has a clock-style filling ring (circular `ProgressView`) on the
+  right with the block countdown inside, and a whole-plan progress bar
+  along the bottom with tick marks at each block start. The expanded
+  Dynamic Island left-aligns the plan name
   beside the camera, places the current row and up to two next rows at the
   left and a smaller clock-style ring with the block countdown inside at
   the right, and insets the whole-plan progress bar below them. Next rows

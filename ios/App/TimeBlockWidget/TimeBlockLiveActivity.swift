@@ -57,22 +57,23 @@ private func accent(_ context: LAContext) -> Color {
     Color(hex: context.attributes.groupColor) ?? .green
 }
 
-/// Mini-agenda row for an upcoming block: "Out the door  11:35 AM". The
-/// time keeps layout priority so a long title ellipsizes instead.
+/// Mini-agenda row for a non-current block: "11:35 AM  Out the door".
+/// The fixed-width time column keeps block titles aligned.
 private struct AgendaRow: View {
     let title: String
     let time: String
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(time)
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .frame(width: 56, alignment: .leading)
+                .lineLimit(1)
             Text(title)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
-            Text(time)
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .layoutPriority(1)
             Spacer(minLength: 0)
         }
     }
@@ -243,6 +244,11 @@ private struct LockScreenView: View {
                             .font(.caption.weight(.semibold))
                             .lineLimit(1)
                         Spacer()
+                        if context.isStale {
+                            Text("Out of date")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                     if let previous = previousBlock(context.state) {
                         AgendaRow(
@@ -251,16 +257,13 @@ private struct LockScreenView: View {
                                 date: .omitted, time: .shortened))
                     }
                     if let current = currentBlock(context.state) {
-                        HStack(alignment: .firstTextBaseline, spacing: 5) {
-                            Text(current.title).font(.title3).lineLimit(1)
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Text(current.startAt.formatted(date: .omitted, time: .shortened))
                                 .font(.caption.monospacedDigit())
                                 .foregroundStyle(.secondary)
-                                .layoutPriority(1)
-                            Image(systemName: "arrow.right")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                                .layoutPriority(1)
+                                .frame(width: 56, alignment: .leading)
+                                .lineLimit(1)
+                            Text(current.title).font(.title3).lineLimit(1)
                             Spacer()
                         }
                     } else if let next = nextBlock(context.state) {
