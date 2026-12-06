@@ -152,9 +152,6 @@ private struct PlanBar: View {
         if !segments.isEmpty {
             GeometryReader { geo in
                 ZStack {
-                    Capsule()
-                        .fill(.gray.opacity(0.4))
-                        .frame(height: barHeight)
                     HStack(spacing: 0) {
                         ForEach(segments) { segment in
                             fill(for: segment)
@@ -194,10 +191,12 @@ private struct PlanBar: View {
     /// elapsed blocks are statically full and upcoming blocks statically
     /// empty. Correctness across seams comes from the activity replacement
     /// every other element already depends on — and a 30-block plan costs
-    /// one live element instead of thirty. Everything uses the stock linear
-    /// style: a custom `ProgressViewStyle` is not a system primitive, so
-    /// the render server evaluates it once at archive time and the fill
-    /// freezes — it can never animate in a Live Activity.
+    /// one live element instead of thirty. Every segment uses the stock
+    /// linear style (value 1/0 or timerInterval) so the system draws one
+    /// uniform track gray across the whole bar. The stock style is also
+    /// required for animation: a custom `ProgressViewStyle` is not a
+    /// system primitive, so the render server evaluates it once at archive
+    /// time and the fill freezes — it can never animate in a Live Activity.
     @ViewBuilder
     private func fill(for segment: PlanBarSegment) -> some View {
         switch segment.fillState {
@@ -212,7 +211,8 @@ private struct PlanBar: View {
             }
             .tint(accent)
         case .upcoming:
-            Color.clear
+            ProgressView(value: 0)
+                .tint(accent)
         }
     }
 
