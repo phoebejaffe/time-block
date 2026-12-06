@@ -255,16 +255,6 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
             // activity is gone (dismissed/expired) and it should restart.
             let live = activities
             NSLog("[TimeBlock] updateLiveActivity: %d activities", live.count)
-            // Optional alert presentation — a different render path than a
-            // plain update; JS attaches it when the request path may be
-            // foreground-blocked (Notification Center open = .inactive).
-            let alertConfig = call.getString("alertTitle").map {
-                AlertConfiguration(
-                    title: LocalizedStringResource(stringLiteral: $0),
-                    body: LocalizedStringResource(
-                        stringLiteral: call.getString("alertBody") ?? ""),
-                    sound: .default)
-            }
             Task { @MainActor in
                 let appActive = UIApplication.shared.applicationState == .active
                 for activity in live {
@@ -282,8 +272,7 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
                     Task {
                         await activity.update(
                             ActivityContent(
-                                state: state, staleDate: nil, relevanceScore: 100),
-                            alertConfiguration: alertConfig)
+                                state: state, staleDate: nil, relevanceScore: 100))
                     }
                 }
                 call.resolve(["count": live.count])

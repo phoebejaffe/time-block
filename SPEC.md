@@ -1561,21 +1561,23 @@ requested on first execution start — never on cold launch.
   boundary for ~24h; shows current + next block, prefers the executing
   group. Families: small, medium, accessory rectangular, accessory inline —
   which also gives StandBy for free. Medium adds interactive Done/Delay
-  buttons. The reload policy is `.after(nextBlockBoundary)` so the
-  extension wakes at each boundary and re-pushes the snapshot into any
-  running Live Activity — that's what advances the Activity's current block
-  while the app is dead (Live Activities have no local re-render schedule;
-  requires at least one installed TimeBlock widget to get the wakes).
+  buttons. The reload policy is `.after(nextBlockBoundary)` so the widget
+  rolls onto the next block without needing the app open.
 - **Live Activity** (`TimeBlockActivityAttributes`): started when execution
-  begins, updated on each snapshot push while running, ended when execution
-  ends. Failed starts retry up to 4× (end→request is serialized so stale
-  activities can't hit the system limit); an update that finds zero live
-  activities (dismissed/expired) triggers a restart. Content state bakes the whole group, so current-block + countdown
-  derive from `Date()` vs. block times. Two re-render drives: while the app
-  is open it repushes every 15s during a run (and just past each block
-  boundary); the LA surfaces also wrap in a `TimelineView(.periodic)`
-  15s tick as a self-driven fallback; the widget extension's boundary
-  wakes re-push while dead. Renders
+  begins (`pushType: .token`), updated on each snapshot push while running,
+  ended when execution ends. Failed starts retry up to 4× (end→request is
+  serialized so stale activities can't hit the system limit); an update
+  that finds zero live activities (dismissed/expired) triggers a restart.
+  Content state bakes the whole group, so current-block + countdown derive
+  from `Date()` vs. block times.
+- **Seam renders via APNs** (the `la` backend — see `server/README.md`):
+  iOS delivers app-side updates but doesn't draw them on continuously-
+  presented surfaces; a priority-10 APNs update push forces the render.
+  The app publishes the activity's push token + state to `/schedule`;
+  a Cloud Tasks queue fires `/send` at each block boundary with the latest
+  state, so seams roll on lock screen, drawer, and Dynamic Island even
+  with the app dead. Signed-out or unconfigured → legacy
+  replace-on-visible-change fallback. Renders
   lock-screen and Dynamic Island compact/expanded UIs — a read-only
   mini-agenda, no buttons. The lock-screen UI lists the
   current block (title + countdown) plus the next two upcoming blocks with
@@ -1584,10 +1586,7 @@ requested on first execution start — never on cold launch.
   countdown inside, and a whole-plan progress bar along the bottom with
   tick marks at each block start. All
   countdown texts use `timerInterval` so they clamp at 0:00 rather than
-  counting up past a boundary when no update is available. If the
-  plan changes on another device while the app is dead, the Activity goes
-  stale until relaunch (accepted for v1; no APNs ActivityKit push
-  infrastructure).
+  counting up past a boundary when no update is available.
 
 ### 12.7 Supporter prompt scaffolding (prompt currently disabled)
 

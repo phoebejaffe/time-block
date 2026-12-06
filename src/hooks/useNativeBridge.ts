@@ -212,11 +212,15 @@ export function useNativeBridge({
           cur: curBlock?.id ?? null,
           nxt: nextBlock?.id ?? null,
         })
-        // APNs seam-push experiment (localStorage.tbSeamPush='1'): instead
-        // of replacing the activity at a seam — which rotates its push
-        // token — keep it and let a scheduled APNs update push render the
-        // boundary. The update still delivers the new state either way.
-        const seamPush = localStorage.getItem('tbSeamPush') === '1'
+        // When the seam-push backend is reachable (signed-in + endpoint
+        // configured) one activity holds the whole run: app-side updates
+        // keep its state fresh and scheduled APNs pushes render each
+        // boundary — replacing would rotate the push token every seam.
+        // localStorage.tbSeamPush='0' reverts to replace-on-change.
+        const seamPush =
+          signedIn &&
+          Boolean(import.meta.env.VITE_LA_ENDPOINT) &&
+          localStorage.getItem('tbSeamPush') !== '0'
         if (
           liveActivityGroupId.current === executing.id &&
           (signature === laSignature.current || seamPush)
@@ -233,19 +237,6 @@ export function useNativeBridge({
             })
             .catch(warn('updateLiveActivity'))
         } else {
-          // While the request path is foreground-blocked (drawer open =
-          // .inactive), the old activity still displays. An alert-
-          // configured update takes a different presentation path and
-          // may force a live re-render — only attach it while the app
-          // isn't active, where the recreate can't run.
-          void App.getState().then(({ isActive }) => {
-            if (isActive) return
-            void TimeBlockBridge.updateLiveActivity({
-              activity,
-              alertTitle: curBlock ? `Now: ${curBlock.title}` : 'Plan update',
-              alertBody: nextBlock ? `Next: ${nextBlock.title}` : '',
-            }).catch(() => {})
-          })
           startLiveActivity(activity, executing.id, signature)
         }
 

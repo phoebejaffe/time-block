@@ -149,32 +149,11 @@ private struct BlockPie: View {
     }
 }
 
-/// Re-render the wrapped content periodically — Live Activity views only
-/// re-evaluate Date()-driven logic on a tick or an update push, and the
-/// .explicit boundary schedule proved unreliable on-device.
-private struct BoundaryTick<Content: View>: View {
-    let state: TimeBlockActivityAttributes.ContentState
-    @ViewBuilder let content: () -> Content
-
-    var body: some View {
-        TimelineView(.periodic(from: Date(), by: 15)) { _ in
-            let _ = WidgetSnapshotStore.diag("LA periodic tick")
-            content()
-        }
-    }
-}
-
 private struct LockScreenView: View {
     let context: LAContext
 
     var body: some View {
-        // Diag: each render pass logs which block currentBlock resolved —
-        // distinguishes "no frames produced" from "frames with stale data".
-        let _ = WidgetSnapshotStore.diag(
-            "LA render cur=\(currentBlock(context.state)?.title ?? "-") "
-                + "nxt=\(nextBlock(context.state)?.title ?? "-")")
-        return BoundaryTick(state: context.state) {
-            VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
@@ -184,12 +163,6 @@ private struct LockScreenView: View {
                         Text(context.attributes.groupName)
                             .font(.caption.weight(.semibold))
                             .lineLimit(1)
-                        // Diagnostic: the last-applied update's timestamp.
-                        // Advances only if update pushes produce new frames.
-                        Text(context.state.startedAt.formatted(
-                            date: .omitted, time: .shortened))
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.secondary)
                         Spacer()
                     }
                     if let current = currentBlock(context.state) {
@@ -228,10 +201,9 @@ private struct LockScreenView: View {
                 BlockPie(context: context)
             }
             PlanBar(state: context.state)
-            }
-            .padding()
-            .activityBackgroundTint(.black.opacity(0.75))
         }
+        .padding()
+        .activityBackgroundTint(.black.opacity(0.75))
     }
 }
 
@@ -249,28 +221,23 @@ struct TimeBlockLiveActivity: Widget {
                         .font(.caption)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    BoundaryTick(state: context.state) {
-                        if let date = currentBlock(context.state)?.endAt
-                            ?? nextBlock(context.state)?.startAt {
-                            Text(date, style: .timer)
-                                .font(.caption.monospacedDigit())
-                                .multilineTextAlignment(.trailing)
-                        }
+                    if let date = currentBlock(context.state)?.endAt
+                        ?? nextBlock(context.state)?.startAt {
+                        Text(date, style: .timer)
+                            .font(.caption.monospacedDigit())
+                            .multilineTextAlignment(.trailing)
                     }
                 }
                 DynamicIslandExpandedRegion(.center) {
-                    BoundaryTick(state: context.state) {
-                        if let current = currentBlock(context.state) {
-                            Text(current.title).font(.headline).lineLimit(1)
-                        } else if let next = nextBlock(context.state) {
-                            Text("Next: \(next.title)").font(.subheadline).lineLimit(1)
-                        } else {
-                            Text("Plan complete").font(.subheadline)
-                        }
+                    if let current = currentBlock(context.state) {
+                        Text(current.title).font(.headline).lineLimit(1)
+                    } else if let next = nextBlock(context.state) {
+                        Text("Next: \(next.title)").font(.subheadline).lineLimit(1)
+                    } else {
+                        Text("Plan complete").font(.subheadline)
                     }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    BoundaryTick(state: context.state) {
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(upcomingBlocks(context.state), id: \.id) { block in
                             HStack(spacing: 6) {
@@ -286,18 +253,15 @@ struct TimeBlockLiveActivity: Widget {
                             .foregroundStyle(.secondary)
                         }
                     }
-                    }
                 }
             } compactLeading: {
                 Image(systemName: "timer")
             } compactTrailing: {
-                BoundaryTick(state: context.state) {
-                    if let date = currentBlock(context.state)?.endAt
-                        ?? nextBlock(context.state)?.startAt {
-                        Text(date, style: .timer)
-                            .font(.caption2.monospacedDigit())
-                            .frame(maxWidth: 44)
-                    }
+                if let date = currentBlock(context.state)?.endAt
+                    ?? nextBlock(context.state)?.startAt {
+                    Text(date, style: .timer)
+                        .font(.caption2.monospacedDigit())
+                        .frame(maxWidth: 44)
                 }
             } minimal: {
                 Image(systemName: "timer")

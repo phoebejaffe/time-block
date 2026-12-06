@@ -195,19 +195,31 @@ testing.
 - `App/App/TimeBlockBridgePlugin.swift` — Capacitor plugin: App Group
   snapshot write, pending-action FIFO drain, StoreKit storefront, Live
   Activity start/update/end. Auto-registered via `CAPBridgedPlugin`.
-- **Known iOS Live Activity bug:** an activity's update-render channel can
-  brick for its entire lifetime (first `update()` landing while the app is
-  backgrounded — expo/expo#53273, physical devices only). `update()` still
-  resolves and `Text(.timer)` keeps counting, but the frame never swaps.
-  We therefore **replace the activity on visible-content changes** instead
-  of relying on updates: `useNativeBridge` signs each push with the group
-  payload + resolved current/next block ids (a seam changes the render
-  without changing the payload), and `startLiveActivity` requests a fresh
-  activity *then* retires the old one. `Activity.request` throws
-  "Target is not foreground" only while `.background`; the plugin requests
+- **Live Activity seam renders come from APNs pushes** (`la` function in
+  `server/`): iOS 26/27 delivers app-side `update()` calls (liveactivitiesd
+  logs show clean delivery) but never *draws* them on continuously-presented
+  surfaces — drawer or lock screen — and ended activities' presentations
+  linger as zombies. A priority-10 APNs update push is the one transport
+  that forces a re-render (verified on-device). The app publishes
+  `{pushToken, env, state}` to `/schedule` (plugin emits `laPushToken` on
+  issue + rotation); the function stores `laPush/{activityId}` in Firestore
+  and schedules one Cloud Task per future block boundary; `/send` reads the
+  doc at fire time (mid-run edits propagate) and pushes. Dead tokens
+  (410/BadDeviceToken) delete the doc; stale-seam tasks no-op.
+- **Update mode is the default while the backend is configured** (signed-in
+  + `VITE_LA_ENDPOINT`): one activity per run keeps a stable push token.
+  Otherwise the fallback is replace-on-visible-change (`useNativeBridge`
+  signs each push with the group payload + resolved current/next block ids —
+  a seam changes the render without changing the payload; `startLiveActivity`
+  requests fresh *then* retires the old). `localStorage.tbSeamPush='0'`
+  forces the legacy path for debugging.
+- **Still-true platform quirks:** `Activity.request` throws
+  "Target is not foreground" while `.background`; the plugin requests
   whenever the app isn't backgrounded, but holds the priming update until
-  `.active` and drops any update addressed to an un-primed activity in the
-  meantime — a first update while `.inactive` can brick it at birth.
+  `.active` and drops updates addressed to un-primed activities — a first
+  update while `.inactive` can brick an activity's update channel at birth.
+  The widget extension's `Activity.activities` sees only extension-owned
+  activities (never app-created ones) — extension→LA sync was removed.
 - `App/Shared/` — `WidgetSnapshotStore.swift` (App Group files + Codable
   mirror of the v1 snapshot) and `TimeBlockActivityAttributes.swift`;
   compiled into **both** the app and widget targets — keep it dependency-free.

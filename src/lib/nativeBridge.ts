@@ -21,11 +21,7 @@ export interface TimeBlockBridgePlugin {
   getStorefrontCountry(): Promise<{ country: string }>
   startLiveActivity(options: { activity: string }): Promise<void>
   /** count = activities updated; 0 means none alive (restart), -1 N/A. */
-  updateLiveActivity(options: {
-    activity: string
-    alertTitle?: string
-    alertBody?: string
-  }): Promise<{ count: number }>
+  updateLiveActivity(options: { activity: string }): Promise<{ count: number }>
   endLiveActivity(): Promise<void>
   /** Fires on first issue and every rotation of an activity's APNs token. */
   addListener(
