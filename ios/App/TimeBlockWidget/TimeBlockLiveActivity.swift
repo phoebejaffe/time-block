@@ -2,15 +2,6 @@ import ActivityKit
 import SwiftUI
 import WidgetKit
 
-/// "1h 5m"-style countdown format. Live-updating text in a Live Activity
-/// must use a system/Foundation format style — a custom one fails to decode
-/// in the render server and the text silently redacts.
-extension FormatStyle where Self == Date.ComponentsFormatStyle {
-    static var hoursMinutesNarrow: Date.ComponentsFormatStyle {
-        .components(style: .narrow, fields: [.hour, .minute])
-    }
-}
-
 private typealias LAContext = ActivityViewContext<TimeBlockActivityAttributes>
 
 private func currentBlock(_ state: TimeBlockActivityAttributes.ContentState)
@@ -215,7 +206,7 @@ private struct PlanBar: View {
                     }
                     ForEach(tickFractions(state), id: \.self) { f in
                         Rectangle()
-                            .fill(.black.opacity(0.85))
+                            .fill(.white.opacity(0.55))
                             .frame(width: 1.5, height: 9)
                             .position(x: geo.size.width * f, y: geo.size.height / 2)
                     }
@@ -490,14 +481,7 @@ struct TimeBlockLiveActivity: Widget {
                     Image(systemName: "timer")
                 }
             } compactTrailing: {
-                if let current = currentBlock(context.state),
-                   current.endAt.timeIntervalSince(current.startAt) >= 3600 {
-                    Text(.dateRange(endingAt: current.endAt), format: .hoursMinutesNarrow)
-                        .font(.caption2.monospacedDigit())
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                        .frame(width: 34, alignment: .trailing)
-                } else if let date = currentBlock(context.state)?.endAt
+                if let date = currentBlock(context.state)?.endAt
                     ?? nextBlock(context.state)?.startAt {
                     Text(date, style: .timer)
                         .font(.caption2.monospacedDigit())
