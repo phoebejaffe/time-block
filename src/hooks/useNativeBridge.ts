@@ -54,6 +54,7 @@ export function useNativeBridge({
   executingRef.current = executingGroupId
   const liveActivityGroupId = useRef<string | null>(null)
   const laSignature = useRef<string | null>(null)
+  const laAttributes = useRef<string | null>(null)
   const laRetries = useRef(0)
   const laPushRegistration = useRef<LaPushRegistration | null>(null)
   const laLastActivityId = useRef<string | null>(null)
@@ -157,6 +158,7 @@ export function useNativeBridge({
         if (liveActivityGroupId.current) {
           liveActivityGroupId.current = null
           laSignature.current = null
+          laAttributes.current = null
           void TimeBlockBridge.endLiveActivity().catch(warn('endLiveActivity'))
           publishEnd()
         }
@@ -176,12 +178,18 @@ export function useNativeBridge({
       // The ref is set only after start resolves — a failed start retries on
       // the next push (and via a short retry loop), otherwise the activity
       // would be silently skipped for the whole session.
-      const startLiveActivity = (activity: string, groupId: string, signature: string) => {
+      const startLiveActivity = (
+        activity: string,
+        groupId: string,
+        signature: string,
+        attrSig: string,
+      ) => {
         void TimeBlockBridge.startLiveActivity({ activity })
           .then(() => {
             console.log(`[TimeBlock] live activity started for ${groupId}`)
             liveActivityGroupId.current = groupId
             laSignature.current = signature
+            laAttributes.current = attrSig
             laRetries.current = 0
           })
           .catch((e) => {
@@ -223,8 +231,13 @@ export function useNativeBridge({
           Boolean(import.meta.env.VITE_LA_ENDPOINT) &&
           laPushRegistration.current != null &&
           localStorage.getItem('tbSeamPush') !== '0'
+        // groupName/groupColor are immutable Activity attributes — a push
+        // can't change them, so a rename/recolor must replace the activity
+        // even in seam-push mode (which otherwise always updates).
+        const attrSig = JSON.stringify([executing.name, executing.color])
         if (
           liveActivityGroupId.current === executing.id &&
+          attrSig === laAttributes.current &&
           (signature === laSignature.current || seamPush)
         ) {
           laSignature.current = signature
@@ -234,12 +247,24 @@ export function useNativeBridge({
               // 0 = the activity is gone (dismissed/expired) — restart it.
               if (count === 0) {
                 liveActivityGroupId.current = null
-                startLiveActivity(activity, executing.id, signature)
+                const deadId = laLastActivityId.current
+                startLiveActivity(activity, executing.id, signature, attrSig)
+                if (deadId) void endLiveActivityPush(deadId).catch(() => {})
               }
             })
             .catch(warn('updateLiveActivity'))
         } else {
-          startLiveActivity(activity, executing.id, signature)
+          // Any prior activity gets retired by the plugin once the fresh
+          // one primes — an end push is what actually dismisses its card
+          // (app-side end leaves zombie presentations bound to surfaces).
+          const retiringId = laLastActivityId.current
+          startLiveActivity(activity, executing.id, signature, attrSig)
+          if (retiringId) {
+            // If the start fails, the next tick republishes whichever
+            // registration survives instead of leaving the old doc dead.
+            laPublishedGroup.current = null
+            void endLiveActivityPush(retiringId).catch(() => {})
+          }
         }
 
         // Publish the push registration whenever the rendered group content
@@ -263,6 +288,7 @@ export function useNativeBridge({
       } else if (liveActivityGroupId.current) {
         liveActivityGroupId.current = null
         laSignature.current = null
+        laAttributes.current = null
         void TimeBlockBridge.endLiveActivity().catch(warn('endLiveActivity'))
         publishEnd()
       }
