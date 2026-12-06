@@ -157,8 +157,10 @@ private struct PlanBar: View {
                     // without a solid surface behind the bar the track gray
                     // composits unpredictably — sometimes into invisibility.
                     Capsule()
-                        .fill(.gray)
-                        .frame(height: barHeight)
+                        .fill(Color(white: 0.3))
+                        // slightly shorter than the stock fill so it doesn't
+                        // peek out above/below the green
+                        .frame(height: barHeight - 1.5)
                     HStack(spacing: 0) {
                         ForEach(segments) { segment in
                             fill(for: segment)
