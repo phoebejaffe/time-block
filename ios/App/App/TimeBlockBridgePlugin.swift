@@ -124,7 +124,7 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
         return try Activity<TimeBlockActivityAttributes>.request(
             attributes: attributes,
             content: ActivityContent(state: state, staleDate: nil, relevanceScore: 100),
-            pushType: .token)
+            pushType: nil)
     }
 
     @available(iOS 16.2, *)
@@ -200,23 +200,6 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
                 // activity alive meanwhile, since it stays the displayed,
                 // primed-healthy surface for seam updates.
                 unprimedActivityIds.insert(fresh.id)
-                // APNs test support: log the per-activity push token (and
-                // rotations) plus a default-encoded content-state blob the
-                // tools/apns-push sender can wrap and fire.
-                Task {
-                    if let token = fresh.pushToken {
-                        WidgetSnapshotStore.diag(
-                            "LA \(fresh.id) push token \(token.map { String(format: "%02x", $0) }.joined())")
-                    }
-                    for await token in fresh.pushTokenUpdates {
-                        WidgetSnapshotStore.diag(
-                            "LA \(fresh.id) push token \(token.map { String(format: "%02x", $0) }.joined())")
-                    }
-                }
-                if let data = try? JSONEncoder().encode(requestedState),
-                   let json = String(data: data, encoding: .utf8) {
-                    WidgetSnapshotStore.diag("LA \(fresh.id) apns state \(json)")
-                }
                 await waitForActive()
                 WidgetSnapshotStore.diag("primed activity \(fresh.id)")
                 await fresh.update(
