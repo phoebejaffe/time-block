@@ -101,13 +101,14 @@ private struct PlanBar: View {
     }
 }
 
-/// Clock-style fill of the current block's elapsed time (right column), with
-/// the countdown rendered inside the ring. `ProgressView(timerInterval:)` is
-/// the only Live Activity primitive that animates on its own — that's what
+/// Clock-style fill of the current block's elapsed time. `ProgressView(timerInterval:)`
+/// is the only Live Activity primitive that animates on its own — that's what
 /// drives the rotational fill. Between blocks the ring stays empty and the
-/// text counts down to the next block's start.
-private struct BlockPie: View {
+/// optional text counts down to the next block's start.
+private struct BlockRing: View {
     let context: LAContext
+    let diameter: CGFloat
+    let showsTimer: Bool
 
     var body: some View {
         if let current = currentBlock(context.state) {
@@ -122,19 +123,23 @@ private struct BlockPie: View {
                 }
                 .progressViewStyle(.circular)
                 .tint(accent(context))
-                // timerInterval text clamps at 0:00 — unlike .timer, it never
-                // counts UP past the boundary when the view can't re-render.
-                pieTimer(current.startAt...current.endAt)
+                if showsTimer {
+                    // timerInterval text clamps at 0:00 — unlike .timer, it never
+                    // counts UP past the boundary when the view can't re-render.
+                    pieTimer(current.startAt...current.endAt)
+                }
             }
-            .frame(width: 74, height: 74)
-            .offset(x: 6)
+            .frame(width: diameter, height: diameter)
         } else if let next = nextBlock(context.state) {
             ZStack {
-                Circle().stroke(Color.secondary.opacity(0.35), lineWidth: 5)
-                pieTimer(Date()...next.startAt)
+                Circle().stroke(
+                    Color.secondary.opacity(0.35),
+                    lineWidth: max(2, diameter / 15))
+                if showsTimer {
+                    pieTimer(Date()...next.startAt)
+                }
             }
-            .frame(width: 74, height: 74)
-            .offset(x: 6)
+            .frame(width: diameter, height: diameter)
         }
     }
 
@@ -146,6 +151,62 @@ private struct BlockPie: View {
             .lineLimit(1)
             .minimumScaleFactor(0.6)
             .shadow(color: .black.opacity(0.7), radius: 2)
+    }
+}
+
+/// Lock-screen-sized ring, nudged right to balance the agenda column.
+private struct BlockPie: View {
+    let context: LAContext
+
+    var body: some View {
+        BlockRing(context: context, diameter: 74, showsTimer: true)
+            .offset(x: 6)
+    }
+}
+
+private struct IslandBlockRow: View {
+    let marker: String
+    let title: String
+    let prominent: Bool
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(marker)
+                .font(.caption2.monospacedDigit().weight(.bold))
+                .foregroundStyle(.secondary)
+                .frame(width: 50, alignment: .leading)
+                .lineLimit(1)
+            Text(title)
+                .font(prominent ? .subheadline.weight(.semibold) : .caption.weight(.medium))
+                .lineLimit(1)
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+/// Current and next blocks for the expanded island's left column.
+private struct IslandBlockRows: View {
+    let state: TimeBlockActivityAttributes.ContentState
+
+    var body: some View {
+        let current = currentBlock(state)
+        let next = nextBlock(state)
+        VStack(alignment: .leading, spacing: 5) {
+            if let current {
+                IslandBlockRow(marker: "NOW", title: current.title, prominent: true)
+            }
+            if let next {
+                IslandBlockRow(
+                    marker: next.startAt.formatted(date: .omitted, time: .shortened),
+                    title: next.title,
+                    prominent: current == nil)
+            }
+            if current == nil && next == nil {
+                Text("Plan complete")
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+            }
+        }
     }
 }
 
@@ -217,55 +278,41 @@ struct TimeBlockLiveActivity: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Label(context.attributes.groupName, systemImage: "timer")
-                        .font(.caption)
+                    Text(context.attributes.groupName)
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
                 }
-                DynamicIslandExpandedRegion(.trailing) {
-                    if let date = currentBlock(context.state)?.endAt
-                        ?? nextBlock(context.state)?.startAt {
-                        Text(date, style: .timer)
-                            .font(.caption.monospacedDigit())
-                            .multilineTextAlignment(.trailing)
-                    }
-                }
-                DynamicIslandExpandedRegion(.center) {
-                    if let current = currentBlock(context.state) {
-                        Text(current.title).font(.headline).lineLimit(1)
-                    } else if let next = nextBlock(context.state) {
-                        Text("Next: \(next.title)").font(.subheadline).lineLimit(1)
-                    } else {
-                        Text("Plan complete").font(.subheadline)
-                    }
-                }
-                DynamicIslandExpandedRegion(.bottom) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        ForEach(upcomingBlocks(context.state), id: \.id) { block in
-                            HStack(spacing: 6) {
-                                Text(block.title).lineLimit(1)
-                                Text(
-                                    block.startAt.formatted(
-                                        date: .omitted, time: .shortened))
-                                    .monospacedDigit()
-                                    .layoutPriority(1)
-                                Spacer(minLength: 0)
-                            }
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                DynamicIslandExpandedRegion(.bottom, priority: 1) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(alignment: .center, spacing: 12) {
+                            IslandBlockRows(state: context.state)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            BlockRing(context: context, diameter: 64, showsTimer: true)
                         }
+                        PlanBar(state: context.state)
+                            .padding(.horizontal, 2)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             } compactLeading: {
-                Image(systemName: "timer")
+                if currentBlock(context.state) != nil || nextBlock(context.state) != nil {
+                    BlockRing(context: context, diameter: 22, showsTimer: false)
+                } else {
+                    Image(systemName: "timer")
+                }
             } compactTrailing: {
                 if let date = currentBlock(context.state)?.endAt
                     ?? nextBlock(context.state)?.startAt {
                     Text(date, style: .timer)
                         .font(.caption2.monospacedDigit())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                         .frame(maxWidth: 44)
                 }
             } minimal: {
                 Image(systemName: "timer")
             }
+            .contentMargins([.leading, .trailing], 22, for: .expanded)
         }
     }
 }
