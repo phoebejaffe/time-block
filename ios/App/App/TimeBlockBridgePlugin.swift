@@ -121,10 +121,17 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
     ) throws -> Activity<TimeBlockActivityAttributes> {
         let attributes = TimeBlockActivityAttributes(
             groupName: state.group.name, groupColor: state.group.color)
+        // Per-activity APNs push tokens require iOS 17.2+ — older devices
+        // request without one and fall back to app-side updates only.
+        if #available(iOS 17.2, *) {
+            return try Activity<TimeBlockActivityAttributes>.request(
+                attributes: attributes,
+                content: ActivityContent(state: state, staleDate: nil, relevanceScore: 100),
+                pushType: .token)
+        }
         return try Activity<TimeBlockActivityAttributes>.request(
             attributes: attributes,
-            content: ActivityContent(state: state, staleDate: nil, relevanceScore: 100),
-            pushType: .token)
+            content: ActivityContent(state: state, staleDate: nil, relevanceScore: 100))
     }
 
     @available(iOS 16.2, *)
@@ -203,21 +210,24 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
                 // Publish the per-activity APNs push token (and rotations)
                 // to the web layer — seam pushes are sent by the backend
                 // (server/ `la` function) and need the live token.
+                // pushToken/pushTokenUpdates are iOS 17.2+.
                 #if DEBUG
                 let apnsEnv = "sandbox"
                 #else
                 let apnsEnv = "production"
                 #endif
-                Task { [weak self] in
-                    func emit(_ token: Data) {
-                        let hex = token.map { String(format: "%02x", $0) }.joined()
-                        WidgetSnapshotStore.diag("LA \(fresh.id) push token \(hex)")
-                        self?.notifyListeners("laPushToken", data: [
-                            "activityId": fresh.id, "token": hex, "env": apnsEnv,
-                        ])
+                if #available(iOS 17.2, *) {
+                    Task { [weak self] in
+                        func emit(_ token: Data) {
+                            let hex = token.map { String(format: "%02x", $0) }.joined()
+                            WidgetSnapshotStore.diag("LA \(fresh.id) push token \(hex)")
+                            self?.notifyListeners("laPushToken", data: [
+                                "activityId": fresh.id, "token": hex, "env": apnsEnv,
+                            ])
+                        }
+                        if let token = fresh.pushToken { emit(token) }
+                        for await token in fresh.pushTokenUpdates { emit(token) }
                     }
-                    if let token = fresh.pushToken { emit(token) }
-                    for await token in fresh.pushTokenUpdates { emit(token) }
                 }
                 if let data = try? JSONEncoder().encode(requestedState),
                    let json = String(data: data, encoding: .utf8) {

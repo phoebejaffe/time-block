@@ -213,13 +213,15 @@ export function useNativeBridge({
           nxt: nextBlock?.id ?? null,
         })
         // When the seam-push backend is reachable (signed-in + endpoint
-        // configured) one activity holds the whole run: app-side updates
-        // keep its state fresh and scheduled APNs pushes render each
-        // boundary — replacing would rotate the push token every seam.
+        // configured + a push token was issued — iOS 17.2+ only) one
+        // activity holds the whole run: app-side updates keep its state
+        // fresh and scheduled APNs pushes render each boundary — replacing
+        // would rotate the push token every seam.
         // localStorage.tbSeamPush='0' reverts to replace-on-change.
         const seamPush =
           signedIn &&
           Boolean(import.meta.env.VITE_LA_ENDPOINT) &&
+          laPushRegistration.current != null &&
           localStorage.getItem('tbSeamPush') !== '0'
         if (
           liveActivityGroupId.current === executing.id &&
