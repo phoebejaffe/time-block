@@ -34,6 +34,7 @@ import { OAuth2Client } from 'google-auth-library'
 import { http } from '@google-cloud/functions-framework'
 
 const REF_EPOCH_S = 978307200 // 2001-01-01 → unix; APNs content-state Dates are offsets from this
+const DISMISS_AFTER_S = 600 // plan-complete cards linger 10min, then self-dismiss via event:end
 
 admin.initializeApp({
   credential: admin.credential.applicationDefault(),
@@ -295,6 +296,38 @@ async function handleSchedule(req, res) {
   console.log(
     `schedule ${activityId} uid=${uid} env=${env} seams=${seams.length} created=${created}`,
   )
+
+  // State changes (block marked done, plan edited, delays) must render
+  // now — seam tasks only cover time-driven boundaries, and an all-done
+  // plan has no future seams left. First publish also pushes: the extra
+  // render is harmless and confirms pipeline liveness.
+  const stateChanged = !existing.exists || existing.data().state !== state
+  if (stateChanged) {
+    const wire = toWireState(state)
+    wire.startedAt = Date.now() / 1000 - REF_EPOCH_S
+    const nowS = Math.floor(Date.now() / 1000)
+    // No remaining seams = plan complete (all blocks done/past): end-push
+    // renders the completed state and self-dismisses in 10min.
+    const r = await sendLaPush(
+      { token, env },
+      seams.length
+        ? { timestamp: nowS, event: 'update', 'content-state': wire }
+        : {
+            timestamp: nowS,
+            event: 'end',
+            'dismissal-date': nowS + DISMISS_AFTER_S,
+            'content-state': wire,
+          },
+    )
+    console.log(`immediate push ${activityId} → ${r.status} ${r.resp}`)
+    const dead = r.status === 410 || (r.status === 400 && r.resp.includes('BadDeviceToken'))
+    // Terminal push delivered (or token dead) → nothing left to schedule.
+    if (dead || (seams.length === 0 && r.status === 200)) {
+      await ref.delete()
+      res.json({ ok: true, seams: 0, created: 0, deadToken: dead })
+      return
+    }
+  }
   res.json({ ok: true, seams: seams.length, created })
 }
 
@@ -326,13 +359,24 @@ async function handleSend(req, res) {
   // Stamp send-time: every push's content-state is unique, and the LA's
   // header timestamp proves the render landed.
   wire.startedAt = Date.now() / 1000 - REF_EPOCH_S
-  const r = await sendLaPush(d, {
-    timestamp: Math.floor(Date.now() / 1000),
-    event: 'update',
-    'content-state': wire,
-  })
+  const nowS = Math.floor(Date.now() / 1000)
+  // The final seam is plan completion: an end-push renders the completed
+  // state and schedules its own dismissal 10min later — works app-dead.
+  const isLast = d.seams[d.seams.length - 1] === seam
+  const r = await sendLaPush(
+    d,
+    isLast
+      ? {
+          timestamp: nowS,
+          event: 'end',
+          'dismissal-date': seam + DISMISS_AFTER_S,
+          'content-state': wire,
+        }
+      : { timestamp: nowS, event: 'update', 'content-state': wire },
+  )
   console.log(`seam push ${activityId}@${seam} → ${r.status} ${r.resp}`)
   if (r.status === 200) {
+    if (isLast) await ref.delete() // terminal push delivered; nothing left to schedule
     res.status(200).send('')
     return
   }
