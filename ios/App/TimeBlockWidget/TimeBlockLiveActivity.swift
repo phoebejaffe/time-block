@@ -79,20 +79,96 @@ private struct AgendaRow: View {
     }
 }
 
-/// Whole-plan progress bar with tick marks at each block boundary.
+private struct PlanBarSegment: Identifiable {
+    let id: String
+    let interval: ClosedRange<Date>
+    let startFraction: CGFloat
+    let widthFraction: CGFloat
+    let compressed: Bool
+}
+
+/// Rectangular fill driven by a system `ProgressView`; clipping the row of
+/// fills into one capsule avoids rounded seams at block boundaries.
+private struct SegmentFillProgressStyle: ProgressViewStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        GeometryReader { geo in
+            Rectangle()
+                .fill(.secondary)
+                .frame(
+                    width: geo.size.width * CGFloat(configuration.fractionCompleted ?? 0),
+                    height: geo.size.height)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// Zigzag compression mark, drawn as a dark interruption with a light center.
+private struct CompressionBreakShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.width * 0.75, y: 0))
+        path.addLine(to: CGPoint(x: rect.width * 0.25, y: rect.height * 0.34))
+        path.addLine(to: CGPoint(x: rect.width * 0.75, y: rect.height * 0.67))
+        path.addLine(to: CGPoint(x: rect.width * 0.25, y: rect.height))
+        return path
+    }
+}
+
+private struct CompressionBreakMark: View {
+    var body: some View {
+        ZStack {
+            CompressionBreakShape()
+                .stroke(
+                    Color.black.opacity(0.95),
+                    style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+            CompressionBreakShape()
+                .stroke(
+                    Color.white.opacity(0.7),
+                    style: StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round))
+        }
+        .frame(width: 8, height: 11)
+    }
+}
+
+/// Whole-plan progress bar with tick marks at each block boundary. Blocks
+/// longer than 30 minutes are allotted a fixed 45-minute visual duration and
+/// carry a compression mark, so an overnight block cannot dominate the bar.
 private struct PlanBar: View {
     let state: TimeBlockActivityAttributes.ContentState
+    private let barHeight: CGFloat = 5
 
     var body: some View {
-        if let interval = planInterval(state) {
+        let segments = segmentLayouts(state)
+        if !segments.isEmpty {
             GeometryReader { geo in
                 ZStack {
-                    ProgressView(timerInterval: interval, countsDown: false) {
-                        EmptyView()
-                    } currentValueLabel: {
-                        EmptyView()
+                    Capsule()
+                        .fill(.white.opacity(0.14))
+                        .frame(width: geo.size.width, height: barHeight)
+                        .position(x: geo.size.width / 2, y: geo.size.height / 2)
+                    HStack(spacing: 0) {
+                        ForEach(segments) { segment in
+                            ProgressView(timerInterval: segment.interval, countsDown: false) {
+                                EmptyView()
+                            } currentValueLabel: {
+                                EmptyView()
+                            }
+                            .progressViewStyle(SegmentFillProgressStyle())
+                            .frame(
+                                width: geo.size.width * segment.widthFraction,
+                                height: barHeight)
+                        }
                     }
-                    .tint(.secondary)
+                    .frame(width: geo.size.width, height: barHeight)
+                    .clipShape(Capsule())
+                    .position(x: geo.size.width / 2, y: geo.size.height / 2)
+                    ForEach(segments.filter(\.compressed)) { segment in
+                        CompressionBreakMark()
+                            .position(
+                                x: geo.size.width
+                                    * (segment.startFraction + segment.widthFraction / 2),
+                                y: geo.size.height / 2)
+                    }
                     ForEach(tickFractions(state), id: \.self) { f in
                         Rectangle()
                             .fill(.white.opacity(0.55))
@@ -105,16 +181,40 @@ private struct PlanBar: View {
         }
     }
 
-    /// Block starts as fractions of the plan span; the first/last edge (0/1)
-    /// is dropped so only interior ticks render.
+    private func visualDuration(of block: WidgetSnapshot.Block) -> TimeInterval {
+        let duration = block.endAt.timeIntervalSince(block.startAt)
+        return duration > 30 * 60 ? 45 * 60 : duration
+    }
+
+    private func segmentLayouts(_ state: TimeBlockActivityAttributes.ContentState)
+        -> [PlanBarSegment]
+    {
+        let blocks = state.group.blocks.filter { $0.endAt > $0.startAt }
+        let total = blocks.reduce(0) { $0 + visualDuration(of: $1) }
+        guard total > 0 else { return [] }
+        var cursor: CGFloat = 0
+        return blocks.map { block in
+            let width = CGFloat(visualDuration(of: block) / total)
+            let segment = PlanBarSegment(
+                id: block.id,
+                interval: block.startAt...block.endAt,
+                startFraction: cursor,
+                widthFraction: width,
+                compressed: block.endAt.timeIntervalSince(block.startAt) > 30 * 60)
+            cursor += width
+            return segment
+        }
+    }
+
+    /// Block starts as fractions of the compressed visual span; the first/last
+    /// edge (0/1) is dropped so only interior ticks render.
     private func tickFractions(_ state: TimeBlockActivityAttributes.ContentState)
         -> [CGFloat]
     {
-        guard let interval = planInterval(state) else { return [] }
-        let total = interval.upperBound.timeIntervalSince(interval.lowerBound)
-        return state.group.blocks.compactMap { block in
-            let f = block.startAt.timeIntervalSince(interval.lowerBound) / total
-            return f > 0 && f < 1 ? f : nil
+        segmentLayouts(state).compactMap { segment in
+            segment.startFraction > 0 && segment.startFraction < 1
+                ? segment.startFraction
+                : nil
         }
     }
 }

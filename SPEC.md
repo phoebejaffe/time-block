@@ -1587,11 +1587,16 @@ requested on first execution start — never on cold launch.
   rows lead with their start times in a smaller grey fixed-width column.
   It also has a clock-style filling ring (circular `ProgressView`) on the
   right with the block countdown inside, and a whole-plan progress bar
-  along the bottom with tick marks at each block start. The expanded
-  Dynamic Island left-aligns the plan name
-  beside the camera, places the current row and up to two next rows at the
-  left and a smaller clock-style ring with the block countdown inside at
-  the right, and insets the whole-plan progress bar below them. Next rows
+  along the bottom with tick marks at each block start. The progress bar
+  uses a compressed visual time scale: blocks longer than 30 minutes are
+  allotted exactly 45 minutes of visual width and interrupted at their
+  midpoint by a zigzag compression mark. Block ticks use the same
+  compressed scale, while per-segment system progress fills keep elapsed
+  time accurate across the nonlinear scale. The expanded Dynamic Island
+  left-aligns the plan name beside the camera, places the current row and
+  up to two next rows at the left and a smaller clock-style ring with the
+  block countdown inside at the right, and insets the whole-plan progress
+  bar below them. Next rows
   are labeled by their start times rather than `NEXT`, with a fixed-width
   time column so current and next titles share the same left edge. The
   trailing expanded region is intentionally empty and horizontal margins
