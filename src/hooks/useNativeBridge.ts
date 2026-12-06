@@ -122,6 +122,10 @@ export function useNativeBridge({
         // natively may have been lost with a suspended process, and this
         // re-issues it when the app comes forward again.
         laRetries.current = 0
+        // Force a republish too — a push token rotated while the app was
+        // suspended never reaches the backend (pushTokenUpdates is
+        // unreliable off-foreground), leaving pushes aimed at a dead token.
+        laPublishedGroup.current = null
         setLaRetryTick((t) => t + 1)
       }
     }).then((h) => cleanups.push(() => void h.remove()))

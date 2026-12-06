@@ -205,12 +205,20 @@ testing.
   issue + rotation); the function stores `laPush/{activityId}` in Firestore
   and schedules one Cloud Task per future block boundary; `/send` reads the
   doc at fire time (mid-run edits propagate) and pushes. State changes push
-  immediately from `/schedule`. The last seam — or a publish with no seams
-  left — sends `event: end` + `dismissal-date` (+10min), so the card shows
-  "Plan complete" then removes itself; docs self-delete after a terminal
-  push. Dead tokens (410/BadDeviceToken) delete the doc; stale-seam tasks
-  no-op; a Firestore TTL on `laPush.expiresAt` (= last seam) sweeps
-  orphaned docs whose tasks never got created.
+  immediately from `/schedule` — always `event: update`, never `end`
+  (seams=0 can be transient; ended activities can't be revived). The last
+  seam sends `event: end` + `dismissal-date` (+10min); a publish with no
+  seams schedules a deferred end-check task (+75s) that re-reads the doc
+  and only ends a plan that's still boundary-free. Update pushes carry
+  `stale-date` (next seam + 90s) so a card whose updates stop arriving
+  marks itself "Out of date" (`context.isStale` → header indicator).
+  Docs self-delete after terminal pushes; dead tokens (410/
+  BadDeviceToken) delete the doc; stale-seam tasks no-op; a Firestore TTL
+  on `laPush.expiresAt` (= last seam) sweeps orphaned docs whose tasks
+  never got created. Activity push tokens rotate for the activity's life
+  and `pushTokenUpdates` is unreliable off-foreground — the app
+  republishes on every activation so a rotated token re-reaches the
+  backend.
 - **Update mode is the default while the backend is configured** (signed-in
   + `VITE_LA_ENDPOINT`): one activity per run keeps a stable push token.
   Otherwise the fallback is replace-on-visible-change (`useNativeBridge`

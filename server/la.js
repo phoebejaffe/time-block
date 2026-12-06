@@ -35,6 +35,8 @@ import { http } from '@google-cloud/functions-framework'
 
 const REF_EPOCH_S = 978307200 // 2001-01-01 → unix; APNs content-state Dates are offsets from this
 const DISMISS_AFTER_S = 600 // plan-complete cards linger 10min, then self-dismiss via event:end
+const STALE_GRACE_S = 90 // pushes declare stale-date = next expected render + grace
+const END_CHECK_DELAY_S = 75 // seams=0 publishes get a deferred end-check task
 
 admin.initializeApp({
   credential: admin.credential.applicationDefault(),
@@ -201,6 +203,35 @@ async function scheduleSeamTasks(activityId, seams) {
   return created
 }
 
+// Deferred "is the plan really over?" check — fires END_CHECK_DELAY_S
+// after a seams=0 publish; /send re-reads the doc and decides then.
+async function scheduleEndCheck(activityId) {
+  const queue = process.env.TASKS_QUEUE
+  const base = process.env.LA_BASE_URL
+  const sa = process.env.TASKS_SA
+  const checkAt = Math.floor(Date.now() / 1000) + END_CHECK_DELAY_S
+  try {
+    await tasksClient.createTask({
+      parent: queue,
+      task: {
+        name: `${queue}/tasks/la-${activityId}-endcheck-${checkAt}`,
+        scheduleTime: { seconds: checkAt },
+        httpRequest: {
+          httpMethod: 'POST',
+          url: `${base}/send`,
+          headers: { 'Content-Type': 'application/json' },
+          oidcToken: { serviceAccountEmail: sa, audience: base },
+          body: Buffer.from(
+            JSON.stringify({ activityId, endCheck: checkAt }),
+          ).toString('base64'),
+        },
+      },
+    })
+  } catch (e) {
+    if (e.code !== 6) throw e
+  }
+}
+
 async function verifyTasksOidc(req) {
   const m = /^Bearer (.+)$/.exec(req.get('authorization') || '')
   if (!m) return false
@@ -302,36 +333,37 @@ async function handleSchedule(req, res) {
   )
 
   // State changes (block marked done, plan edited, delays) must render
-  // now — seam tasks only cover time-driven boundaries, and an all-done
-  // plan has no future seams left. First publish also pushes: the extra
-  // render is harmless and confirms pipeline liveness.
+  // now — seam tasks only cover time-driven boundaries. Publishes always
+  // send `update`, never `end`: seams=0 can be transient (mid-edit gap,
+  // all-done-then-undone, plan started after its times) and an ended
+  // activity can't be revived — it would freeze on its last frame.
   const stateChanged = !existing.exists || existing.data().state !== state
   if (stateChanged) {
     const wire = toWireState(state)
     wire.startedAt = Date.now() / 1000 - REF_EPOCH_S
     const nowS = Math.floor(Date.now() / 1000)
-    // No remaining seams = plan complete (all blocks done/past): end-push
-    // renders the completed state and self-dismisses in 10min.
     const r = await sendLaPush(
       { token, env },
-      seams.length
-        ? { timestamp: nowS, event: 'update', 'content-state': wire }
-        : {
-            timestamp: nowS,
-            event: 'end',
-            'dismissal-date': nowS + DISMISS_AFTER_S,
-            'content-state': wire,
-          },
+      {
+        timestamp: nowS,
+        event: 'update',
+        'stale-date': (seams[0] ?? nowS) + STALE_GRACE_S,
+        'content-state': wire,
+      },
     )
     console.log(`immediate push ${activityId} → ${r.status} ${r.resp}`)
-    const dead = r.status === 410 || (r.status === 400 && r.resp.includes('BadDeviceToken'))
-    // Terminal push delivered (or token dead) → nothing left to schedule.
-    if (dead || (seams.length === 0 && r.status === 200)) {
+    if (r.status === 410 || (r.status === 400 && r.resp.includes('BadDeviceToken'))) {
       await ref.delete()
-      res.json({ ok: true, seams: 0, created: 0, deadToken: dead })
+      res.json({ ok: true, seams: 0, created: 0, deadToken: true })
       return
     }
   }
+
+  // A publish with no future seams might be plan completion — or a
+  // transient mid-edit state. Defer the end decision to a check task:
+  // at fire time it re-reads the doc, so a plan that gained blocks back
+  // is left alone while a genuinely finished one gets ended + dismissed.
+  if (seams.length === 0) await scheduleEndCheck(activityId)
   res.json({ ok: true, seams: seams.length, created })
 }
 
@@ -340,7 +372,7 @@ async function handleSend(req, res) {
     res.status(403).json({ error: 'forbidden' })
     return
   }
-  const { activityId, seam } = req.body ?? {}
+  const { activityId, seam, endCheck } = req.body ?? {}
   const ref = db.doc(`laPush/${activityId}`)
   const snap = await ref.get()
   if (!snap.exists) {
@@ -348,6 +380,35 @@ async function handleSend(req, res) {
     return
   }
   const d = snap.data()
+
+  // Deferred completion check from a seams=0 publish: end only if the
+  // plan STILL has no future boundaries — blocks re-added in between
+  // mean the publish was a transient state, not completion.
+  if (endCheck) {
+    const stillDone =
+      !d.ended && Array.isArray(d.seams) && !d.seams.some((s) => s > Date.now() / 1000)
+    if (stillDone) {
+      let wire = null
+      try {
+        wire = toWireState(d.state)
+      } catch { /* leave wire null — skip push, still clean up */ }
+      if (wire) {
+        wire.startedAt = Date.now() / 1000 - REF_EPOCH_S
+        const nowS = Math.floor(Date.now() / 1000)
+        const r = await sendLaPush(d, {
+          timestamp: nowS,
+          event: 'end',
+          'dismissal-date': nowS + DISMISS_AFTER_S,
+          'content-state': wire,
+        })
+        console.log(`endcheck push ${activityId} → ${r.status} ${r.resp}`)
+      }
+      await ref.delete()
+    }
+    res.status(204).send('')
+    return
+  }
+
   // Stale task (seam edited away or run ended) → no-op.
   if (d.ended || !Array.isArray(d.seams) || !d.seams.includes(seam)) {
     res.status(204).send('')
@@ -367,6 +428,10 @@ async function handleSend(req, res) {
   // The final seam is plan completion: an end-push renders the completed
   // state and schedules its own dismissal 10min later — works app-dead.
   const isLast = d.seams[d.seams.length - 1] === seam
+  // stale-date marks the card out-of-date if the next expected render
+  // never lands (missed push, dead token, suspended app) — Apple's
+  // designed answer for exactly this failure mode.
+  const nextSeam = d.seams.find((s) => s > seam)
   const r = await sendLaPush(
     d,
     isLast
@@ -376,7 +441,12 @@ async function handleSend(req, res) {
           'dismissal-date': seam + DISMISS_AFTER_S,
           'content-state': wire,
         }
-      : { timestamp: nowS, event: 'update', 'content-state': wire },
+      : {
+          timestamp: nowS,
+          event: 'update',
+          'stale-date': (nextSeam ?? seam) + STALE_GRACE_S,
+          'content-state': wire,
+        },
   )
   console.log(`seam push ${activityId}@${seam} → ${r.status} ${r.resp}`)
   if (r.status === 200) {
