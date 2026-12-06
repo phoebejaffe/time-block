@@ -131,7 +131,7 @@ private struct CompressionBreakMark: View {
 }
 
 /// Whole-plan progress bar with tick marks at each block boundary. Blocks
-/// longer than 30 minutes are allotted a fixed 45-minute visual duration and
+/// longer than 45 minutes are allotted a fixed 45-minute visual duration and
 /// carry a compression mark, so an overnight block cannot dominate the bar.
 private struct PlanBar: View {
     let state: TimeBlockActivityAttributes.ContentState
@@ -183,7 +183,7 @@ private struct PlanBar: View {
 
     private func visualDuration(of block: WidgetSnapshot.Block) -> TimeInterval {
         let duration = block.endAt.timeIntervalSince(block.startAt)
-        return duration > 30 * 60 ? 45 * 60 : duration
+        return duration > 45 * 60 ? 45 * 60 : duration
     }
 
     private func segmentLayouts(_ state: TimeBlockActivityAttributes.ContentState)
@@ -200,7 +200,7 @@ private struct PlanBar: View {
                 interval: block.startAt...block.endAt,
                 startFraction: cursor,
                 widthFraction: width,
-                compressed: block.endAt.timeIntervalSince(block.startAt) > 30 * 60)
+                compressed: block.endAt.timeIntervalSince(block.startAt) > 45 * 60)
             cursor += width
             return segment
         }

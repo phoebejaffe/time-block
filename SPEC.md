@@ -1588,7 +1588,7 @@ requested on first execution start — never on cold launch.
   It also has a clock-style filling ring (circular `ProgressView`) on the
   right with the block countdown inside, and a whole-plan progress bar
   along the bottom with tick marks at each block start. The progress bar
-  uses a compressed visual time scale: blocks longer than 30 minutes are
+  uses a compressed visual time scale: blocks longer than 45 minutes are
   allotted exactly 45 minutes of visual width and interrupted at their
   midpoint by a zigzag compression mark. Block ticks use the same
   compressed scale, while per-segment system progress fills keep elapsed
