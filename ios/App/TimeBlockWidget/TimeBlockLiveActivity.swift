@@ -106,23 +106,6 @@ private struct PlanBarSegment: Identifiable {
     let fillState: FillState
 }
 
-/// Rectangular fill driven by a system `ProgressView`; clipping the row of
-/// fills into one capsule avoids rounded seams at block boundaries.
-private struct SegmentFillProgressStyle: ProgressViewStyle {
-    let tint: Color
-
-    func makeBody(configuration: Configuration) -> some View {
-        GeometryReader { geo in
-            Rectangle()
-                .fill(tint)
-                .frame(
-                    width: geo.size.width * CGFloat(configuration.fractionCompleted ?? 0),
-                    height: geo.size.height)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-}
-
 /// Zigzag compression mark, drawn as a dark interruption with a light center.
 private struct CompressionBreakShape: Shape {
     func path(in rect: CGRect) -> Path {
@@ -211,19 +194,23 @@ private struct PlanBar: View {
     /// elapsed blocks are statically full and upcoming blocks statically
     /// empty. Correctness across seams comes from the activity replacement
     /// every other element already depends on — and a 30-block plan costs
-    /// one live element instead of thirty.
+    /// one live element instead of thirty. Everything uses the stock linear
+    /// style: a custom `ProgressViewStyle` is not a system primitive, so
+    /// the render server evaluates it once at archive time and the fill
+    /// freezes — it can never animate in a Live Activity.
     @ViewBuilder
     private func fill(for segment: PlanBarSegment) -> some View {
         switch segment.fillState {
         case .elapsed:
-            Rectangle().fill(accent)
+            ProgressView(value: 1)
+                .tint(accent)
         case .current:
             ProgressView(timerInterval: segment.interval, countsDown: false) {
                 EmptyView()
             } currentValueLabel: {
                 EmptyView()
             }
-            .progressViewStyle(SegmentFillProgressStyle(tint: accent))
+            .tint(accent)
         case .upcoming:
             Color.clear
         }

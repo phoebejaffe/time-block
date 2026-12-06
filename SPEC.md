@@ -1591,8 +1591,13 @@ requested on first execution start — never on cold launch.
   uses a compressed visual time scale: blocks longer than 45 minutes are
   allotted exactly 45 minutes of visual width and interrupted at their
   midpoint by a zigzag compression mark. Block ticks use the same
-  compressed scale, while a single system progress fill in the current
-  block's segment keeps elapsed time accurate across the nonlinear scale.
+  compressed scale, while a single stock linear `ProgressView` in the
+  current block's segment keeps elapsed time accurate across the nonlinear
+  scale. The stock style is load-bearing: a custom `ProgressViewStyle` is
+  not a system primitive, so the out-of-process render server evaluates it
+  once at archive time and the fill freezes — it cannot animate in a Live
+  Activity. Elapsed segments use determinate `ProgressView(value: 1)` so
+  every segment shares the same stock metrics.
   Only that one segment animates: elapsed segments render statically full
   and upcoming segments statically empty, with correctness across seams
   coming from the activity replacement everything else already depends
