@@ -2,6 +2,15 @@ import ActivityKit
 import SwiftUI
 import WidgetKit
 
+/// "1h 5m"-style countdown format. Live-updating text in a Live Activity
+/// must use a system/Foundation format style — a custom one fails to decode
+/// in the render server and the text silently redacts.
+extension FormatStyle where Self == Date.ComponentsFormatStyle {
+    static var hoursMinutesNarrow: Date.ComponentsFormatStyle {
+        .components(style: .narrow, fields: [.hour, .minute])
+    }
+}
+
 private typealias LAContext = ActivityViewContext<TimeBlockActivityAttributes>
 
 private func currentBlock(_ state: TimeBlockActivityAttributes.ContentState)
@@ -16,6 +25,17 @@ private func nextBlock(_ state: TimeBlockActivityAttributes.ContentState)
 {
     let now = Date()
     return state.group.blocks.first { $0.startAt > now && !$0.done }
+}
+
+
+private func nextUpcomingAlarm(_ state: TimeBlockActivityAttributes.ContentState)
+    -> TimeBlockActivityAttributes.UpcomingAlarm?
+{
+    let now = Date()
+    return state.upcomingAlarms?
+        .filter { $0.fireAt > now }
+        .sorted { $0.fireAt < $1.fireAt }
+        .first
 }
 
 private func upcomingBlocks(_ state: TimeBlockActivityAttributes.ContentState)
@@ -55,6 +75,30 @@ private func planSummary(_ state: TimeBlockActivityAttributes.ContentState) -> S
 
 private func accent(_ context: LAContext) -> Color {
     Color(hex: context.attributes.groupColor) ?? .green
+}
+
+/// Compact red-accented row for the next armed run alarm.
+private struct UpcomingAlarmRow: View {
+    let alarm: TimeBlockActivityAttributes.UpcomingAlarm
+    var prominent: Bool = false
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Image(systemName: "bell.fill")
+                .font(.caption2)
+                .foregroundStyle(.red.opacity(0.85))
+                .frame(width: 12, alignment: .leading)
+            Text(alarm.fireAt.formatted(date: .omitted, time: .shortened))
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            Text(alarm.blockTitle)
+                .font(prominent ? .subheadline.weight(.medium) : .caption)
+                .foregroundStyle(prominent ? .primary : .secondary)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+        }
+    }
 }
 
 /// Mini-agenda row for a non-current block: "11:35 AM  Out the door".
@@ -171,7 +215,7 @@ private struct PlanBar: View {
                     }
                     ForEach(tickFractions(state), id: \.self) { f in
                         Rectangle()
-                            .fill(.white.opacity(0.55))
+                            .fill(.black.opacity(0.85))
                             .frame(width: 1.5, height: 9)
                             .position(x: geo.size.width * f, y: geo.size.height / 2)
                     }
@@ -375,6 +419,9 @@ private struct LockScreenView: View {
                             Spacer()
                         }
                     }
+                    if let alarm = nextUpcomingAlarm(context.state) {
+                        UpcomingAlarmRow(alarm: alarm, prominent: true)
+                    }
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(upcomingBlocks(context.state), id: \.id) { block in
                             AgendaRow(
@@ -412,10 +459,15 @@ struct TimeBlockLiveActivity: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Text(context.attributes.groupName)
-                        .font(.caption.weight(.semibold))
-                        .lineLimit(1)
-                        .padding(.top, 1)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(context.attributes.groupName)
+                            .font(.caption.weight(.semibold))
+                            .lineLimit(1)
+                            .padding(.top, 1)
+                        if let alarm = nextUpcomingAlarm(context.state) {
+                            UpcomingAlarmRow(alarm: alarm)
+                        }
+                    }
                 }
                 DynamicIslandExpandedRegion(.bottom, priority: 1) {
                     VStack(alignment: .leading, spacing: 6) {
@@ -438,7 +490,14 @@ struct TimeBlockLiveActivity: Widget {
                     Image(systemName: "timer")
                 }
             } compactTrailing: {
-                if let date = currentBlock(context.state)?.endAt
+                if let current = currentBlock(context.state),
+                   current.endAt.timeIntervalSince(current.startAt) >= 3600 {
+                    Text(.dateRange(endingAt: current.endAt), format: .hoursMinutesNarrow)
+                        .font(.caption2.monospacedDigit())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        .frame(width: 34, alignment: .trailing)
+                } else if let date = currentBlock(context.state)?.endAt
                     ?? nextBlock(context.state)?.startAt {
                     Text(date, style: .timer)
                         .font(.caption2.monospacedDigit())
