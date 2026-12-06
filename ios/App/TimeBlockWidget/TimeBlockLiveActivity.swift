@@ -109,10 +109,12 @@ private struct PlanBarSegment: Identifiable {
 /// Rectangular fill driven by a system `ProgressView`; clipping the row of
 /// fills into one capsule avoids rounded seams at block boundaries.
 private struct SegmentFillProgressStyle: ProgressViewStyle {
+    let tint: Color
+
     func makeBody(configuration: Configuration) -> some View {
         GeometryReader { geo in
             Rectangle()
-                .fill(.secondary)
+                .fill(tint)
                 .frame(
                     width: geo.size.width * CGFloat(configuration.fractionCompleted ?? 0),
                     height: geo.size.height)
@@ -154,6 +156,7 @@ private struct CompressionBreakMark: View {
 /// carry a compression mark, so an overnight block cannot dominate the bar.
 private struct PlanBar: View {
     let state: TimeBlockActivityAttributes.ContentState
+    let accent: Color
     private let barHeight: CGFloat = 5
 
     /// The bar avoids `.position()` entirely: Live Activities render
@@ -167,7 +170,7 @@ private struct PlanBar: View {
             GeometryReader { geo in
                 ZStack {
                     Capsule()
-                        .fill(.white.opacity(0.14))
+                        .fill(.gray.opacity(0.4))
                         .frame(height: barHeight)
                     HStack(spacing: 0) {
                         ForEach(segments) { segment in
@@ -213,14 +216,14 @@ private struct PlanBar: View {
     private func fill(for segment: PlanBarSegment) -> some View {
         switch segment.fillState {
         case .elapsed:
-            Rectangle().fill(.secondary)
+            Rectangle().fill(accent)
         case .current:
             ProgressView(timerInterval: segment.interval, countsDown: false) {
                 EmptyView()
             } currentValueLabel: {
                 EmptyView()
             }
-            .progressViewStyle(SegmentFillProgressStyle())
+            .progressViewStyle(SegmentFillProgressStyle(tint: accent))
         case .upcoming:
             Color.clear
         }
@@ -434,7 +437,7 @@ private struct LockScreenView: View {
                 Spacer()
                 BlockPie(context: context)
             }
-            PlanBar(state: context.state)
+            PlanBar(state: context.state, accent: accent(context))
         }
         .padding(14)
         .activityBackgroundTint(.black.opacity(0.75))
@@ -465,7 +468,7 @@ struct TimeBlockLiveActivity: Widget {
                             BlockRing(context: context, diameter: 64, showsTimer: true)
                                 .offset(y: -8)
                         }
-                        PlanBar(state: context.state)
+                        PlanBar(state: context.state, accent: accent(context))
                             .padding(.horizontal, 2)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)

@@ -1596,7 +1596,8 @@ requested on first execution start — never on cold launch.
   Only that one segment animates: elapsed segments render statically full
   and upcoming segments statically empty, with correctness across seams
   coming from the activity replacement everything else already depends
-  on — so a 30-block plan costs one live element instead of thirty. Ticks
+  on — so a 30-block plan costs one live element instead of thirty. The
+  track is grey and the elapsed fill uses the group's accent color. Ticks
   and compression marks are edge/center overlays inside each segment's
   own frame rather than geometry-positioned layers, because Live
   Activities render out-of-process from an archived view tree and
