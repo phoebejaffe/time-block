@@ -259,8 +259,13 @@ export function useNativeBridge({
           groupJson !== laPublishedGroup.current
         ) {
           const reg = laPushRegistration.current
-          laPublishedGroup.current = groupJson
-          void publishLiveActivityPush(reg, activity).catch(warn('laPublish'))
+          void publishLiveActivityPush(reg, activity)
+            .then(() => {
+              // Mark only on success — a failed publish retries on the next
+              // repush tick rather than silently skipping the whole run.
+              laPublishedGroup.current = groupJson
+            })
+            .catch(warn('laPublish'))
         }
       } else if (liveActivityGroupId.current) {
         liveActivityGroupId.current = null
