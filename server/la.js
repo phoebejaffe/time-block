@@ -288,6 +288,10 @@ async function handleSchedule(req, res) {
       state,
       seams,
       ended: false,
+      // Firestore TTL sweeps docs once expiresAt passes — the catch-all for
+      // orphans whose tasks never got created (normal docs self-delete at
+      // their terminal push). Live docs always hold a future last seam.
+      expiresAt: new Date((seams[seams.length - 1] ?? 0) * 1000),
       updatedAt: admin.firestore.FieldValue.serverTimestamp(),
     },
     { merge: true },

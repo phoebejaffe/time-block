@@ -209,7 +209,8 @@ testing.
   left — sends `event: end` + `dismissal-date` (+10min), so the card shows
   "Plan complete" then removes itself; docs self-delete after a terminal
   push. Dead tokens (410/BadDeviceToken) delete the doc; stale-seam tasks
-  no-op.
+  no-op; a Firestore TTL on `laPush.expiresAt` (= last seam) sweeps
+  orphaned docs whose tasks never got created.
 - **Update mode is the default while the backend is configured** (signed-in
   + `VITE_LA_ENDPOINT`): one activity per run keeps a stable push token.
   Otherwise the fallback is replace-on-visible-change (`useNativeBridge`
