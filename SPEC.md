@@ -1591,18 +1591,31 @@ requested on first execution start — never on cold launch.
   uses a compressed visual time scale: blocks longer than 45 minutes are
   allotted exactly 45 minutes of visual width and interrupted at their
   midpoint by a zigzag compression mark. Block ticks use the same
-  compressed scale, while per-segment system progress fills keep elapsed
-  time accurate across the nonlinear scale. The expanded Dynamic Island
+  compressed scale, while a single system progress fill in the current
+  block's segment keeps elapsed time accurate across the nonlinear scale.
+  Only that one segment animates: elapsed segments render statically full
+  and upcoming segments statically empty, with correctness across seams
+  coming from the activity replacement everything else already depends
+  on — so a 30-block plan costs one live element instead of thirty. Ticks
+  and compression marks are edge/center overlays inside each segment's
+  own frame rather than geometry-positioned layers, because Live
+  Activities render out-of-process from an archived view tree and
+  positioned overlays can silently drop on device. Ticks are dark
+  cut-through lines so they stay visible against the grey elapsed fill.
+  The expanded Dynamic Island
   left-aligns the plan name beside the camera, places the current row and
   up to two next rows at the left and a smaller clock-style ring with the
   block countdown inside at the right, and insets the whole-plan progress
-  bar below them. Next rows
-  are labeled by their start times rather than `NEXT`, with a fixed-width
-  time column so current and next titles share the same left edge. The
+  bar below them. Next rows are labeled by
+  their start times rather than `NEXT`, with a fixed-width time column so
+  current and next titles share the same left edge. The
   trailing expanded region is intentionally empty and horizontal margins
   are widened so content stays clear of the rounded shell. The compact
   island pairs a small block-progress ring on the leading side with a
-  numeric countdown on the trailing side; the minimal island remains a
+  numeric countdown on the trailing side — blocks an hour or longer count
+  down in narrow hour/minute components ("1h 5m", no seconds, the only
+  live-updating system format compact enough to fit) while shorter blocks
+  keep the seconds-precision timer; the minimal island remains a
   timer glyph. Ring countdowns use `timerInterval` so they clamp at 0:00
   rather than counting up past a boundary when no update is available.
 
