@@ -18,11 +18,11 @@
 // content-state.startedAt to send-time so the LA header visibly proves
 // the render (default-strategy Date = seconds since 2001-01-01).
 //
-// --schedule fires one update 1.5s after every future block boundary in
-// the blob (each startAt/endAt), which is what actually forces the LA to
-// re-render at seams — app-side updates deliver but don't draw. Keep it
-// running for the whole run. Note the blob is a snapshot: if the plan is
-// edited mid-run, restart with the newest `apns state` line.
+// --schedule fires one update at every future block boundary in the blob
+// (each startAt/endAt) — APNs transit latency lands the render just past
+// the seam, which is exactly when the view's Date()-derived block picks
+// up. Keep it running for the whole run. Note the blob is a snapshot: if
+// the plan is edited mid-run, restart with the newest `apns state` line.
 
 import { createPrivateKey, sign } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -128,7 +128,7 @@ async function main() {
     seams.map(
       (s) =>
         new Promise((resolve) => {
-          const delay = Math.max(0, (s + 1.5) * 1000 - Date.now())
+          const delay = Math.max(0, s * 1000 - Date.now())
           setTimeout(() => {
             sendPush()
               .then(({ status, resp }) => {

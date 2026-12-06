@@ -47,3 +47,51 @@ cd server && npm install
 GOOGLE_CLIENT_ID=... GOOGLE_CLIENT_SECRET=... \
 ALLOWED_ORIGINS=http://localhost:3410,http://127.0.0.1:3410 npm start
 ```
+
+## `la` — APNs Live Activity seam pushes
+
+A second function in this codebase (`la.js`, entry point `la`) that fires a
+priority-10 APNs update push at every block boundary — app-side updates get
+delivered but not drawn on continuously-presented surfaces, while pushes
+force a render. The app publishes `{pushToken, state}` to `/schedule`; a
+Cloud Tasks queue fires `/send` at each seam; `/send` reads the latest state
+from `laPush/{activityId}` in Firestore so mid-run edits propagate.
+
+### One-time setup
+
+```bash
+PROJECT=time-blocker-502417
+gcloud services enable cloudtasks.googleapis.com --project $PROJECT
+gcloud tasks queues create la-seams --location us-west1 --project $PROJECT
+
+# Cloud Tasks signs /send requests with an OIDC token minted for a service
+# account — grant its own service agent TokenCreator on that SA (here the
+# default compute SA):
+PROJECT_NUMBER=$(gcloud projects describe $PROJECT --format='value(projectNumber)')
+gcloud iam service-accounts add-iam-policy-binding \
+  $PROJECT_NUMBER-compute@developer.gserviceaccount.com \
+  --member=service-$PROJECT_NUMBER@gcp-sa-cloudtasks.iam.gserviceaccount.com \
+  --role=roles/iam.serviceAccountTokenCreator --project $PROJECT
+```
+
+The APNs auth key: [developer.apple.com → Keys](https://developer.apple.com/account/resources/authkeys/list),
+scope **Sandbox & Production** (chosen at creation, can't be changed later —
+a single-environment key gets `BadEnvironmentKeyInToken`).
+
+### Deploy
+
+```bash
+LA_URL=https://us-west1-time-blocker-502417.cloudfunctions.net/la
+gcloud functions deploy la \
+  --gen2 --project $PROJECT --region us-west1 --runtime nodejs22 \
+  --source server --entry-point la --trigger-http --allow-unauthenticated \
+  --set-env-vars "^@^APNS_KEY_B64=$(base64 -i AuthKey_KID.p8 | tr -d '\n')@APNS_KEY_ID=<key id>@APNS_TEAM_ID=<team id>@APNS_BUNDLE=day.timeblock.app@TASKS_QUEUE=projects/$PROJECT/locations/us-west1/queues/la-seams@LA_BASE_URL=$LA_URL@TASKS_SA=$PROJECT_NUMBER-compute@developer.gserviceaccount.com@FIREBASE_PROJECT_ID=$PROJECT"
+```
+
+`--allow-unauthenticated` is fine because both routes self-authenticate:
+`/schedule` verifies a Firebase ID token, `/send` verifies the OIDC token
+Cloud Tasks attaches. App-side, set `VITE_LA_ENDPOINT` to the function URL.
+
+`/schedule` with `ended: true` sends an `event: end` push (clears zombie
+presentations) and deletes the doc; `/send` no-ops on unknown/stale seams
+and deletes the doc on a permanently dead token.

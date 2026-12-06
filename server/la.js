@@ -1,0 +1,368 @@
+// APNs Live Activity seam-push scheduler.
+//
+// App-side Live Activity updates get delivered but never drawn on
+// continuously-presented surfaces (iOS 26/27 defect) — a priority-10 APNs
+// update push is the one transport that forces a re-render. This function
+// fires one at every block boundary, on the dot, even when the app is dead.
+//
+// Routes (both POST):
+//   /schedule — app publishes {idToken, activityId, token, env, state} (or
+//     {idToken, activityId, ended: true}). Stores laPush/{activityId} and
+//     creates one Cloud Task per future block boundary. Task names are
+//     deterministic, so republishes are idempotent; tasks firing for a
+//     seam no longer in the doc no-op.
+//   /send — invoked by Cloud Tasks at a seam (OIDC-verified). Reads the
+//     doc fresh — mid-run edits propagate automatically — and pushes the
+//     latest state. Dead tokens (410/BadDeviceToken on both envs) delete
+//     the doc.
+//
+// Required env (see server/README.md for the deploy command):
+//   APNS_KEY_B64   base64-encoded .p8 auth key ("Sandbox & Production" scope)
+//   APNS_KEY_ID    the key's 10-char ID
+//   APNS_TEAM_ID   Apple team ID
+//   APNS_BUNDLE    bundle id, e.g. day.timeblock.app
+//   TASKS_QUEUE    projects/<p>/locations/<l>/queues/<q>
+//   LA_BASE_URL    this function's URL — OIDC audience on /send
+//   TASKS_SA       service-account email Cloud Tasks signs OIDC tokens as
+//   FIREBASE_PROJECT_ID  Firebase/GCP project id
+
+import { createPrivateKey, sign } from 'node:crypto'
+import http2 from 'node:http2'
+import admin from 'firebase-admin'
+import { CloudTasksClient } from '@google-cloud/tasks'
+import { OAuth2Client } from 'google-auth-library'
+import { http } from '@google-cloud/functions-framework'
+
+const REF_EPOCH_S = 978307200 // 2001-01-01 → unix; APNs content-state Dates are offsets from this
+
+admin.initializeApp({
+  credential: admin.credential.applicationDefault(),
+  projectId: process.env.FIREBASE_PROJECT_ID || 'time-blocker-502417',
+})
+const db = admin.firestore()
+const tasksClient = new CloudTasksClient()
+const oidc = new OAuth2Client()
+
+const LA_ORIGINS = new Set([
+  'capacitor://localhost',
+  'ionic://localhost',
+  'http://localhost',
+  'http://localhost:3410',
+  'http://127.0.0.1:3410',
+  'https://timeblock.day',
+])
+
+function applyCors(req, res) {
+  const origin = req.get('origin')
+  if (origin && LA_ORIGINS.has(origin)) {
+    res.set('Access-Control-Allow-Origin', origin)
+    res.set('Vary', 'Origin')
+  }
+  res.set('Access-Control-Allow-Methods', 'POST, OPTIONS')
+  res.set('Access-Control-Allow-Headers', 'Content-Type')
+}
+
+// ---------- APNs sender (port of tools/apns-push.mjs) ----------
+
+let apnsKey = null
+function getApnsKey() {
+  if (!apnsKey) {
+    apnsKey = createPrivateKey(Buffer.from(process.env.APNS_KEY_B64, 'base64'))
+  }
+  return apnsKey
+}
+
+const b64u = (o) => Buffer.from(JSON.stringify(o)).toString('base64url')
+function makeApnsJwt() {
+  const unsigned = `${b64u({ alg: 'ES256', kid: process.env.APNS_KEY_ID })}.${b64u({ iss: process.env.APNS_TEAM_ID, iat: Math.floor(Date.now() / 1000) })}`
+  const sig = sign('sha256', Buffer.from(unsigned), {
+    key: getApnsKey(),
+    dsaEncoding: 'ieee-p1363',
+  }).toString('base64url')
+  return `${unsigned}.${sig}`
+}
+
+function postApns({ token, env, aps }) {
+  return new Promise((resolve, reject) => {
+    const host = env === 'production' ? 'api.push.apple.com' : 'api.sandbox.push.apple.com'
+    const client = http2.connect(`https://${host}`)
+    client.on('error', reject)
+    const req = client.request({
+      ':method': 'POST',
+      ':path': `/3/device/${token}`,
+      authorization: `bearer ${makeApnsJwt()}`,
+      'apns-topic': `${process.env.APNS_BUNDLE}.push-type.liveactivity`,
+      'apns-push-type': 'liveactivity',
+      'apns-priority': '10',
+      'content-type': 'application/json',
+    })
+    let status
+    let resp = ''
+    req.on('response', (h) => {
+      status = h[':status']
+    })
+    req.on('data', (c) => {
+      resp += c
+    })
+    req.on('end', () => {
+      client.close()
+      resolve({ status, resp })
+    })
+    req.on('error', reject)
+    req.end(JSON.stringify({ aps }))
+  })
+}
+
+// Debug builds hold sandbox tokens; store builds hold production ones. If
+// the reported env guesses wrong, the other host answers BadDeviceToken —
+// retry it once rather than trusting the flag.
+async function sendLaPush(doc, aps) {
+  let r = await postApns({ token: doc.token, env: doc.env, aps })
+  if (r.status === 400 && r.resp.includes('BadDeviceToken')) {
+    r = await postApns({
+      token: doc.token,
+      env: doc.env === 'sandbox' ? 'production' : 'sandbox',
+      aps,
+    })
+  }
+  return r
+}
+
+// ---------- state shape conversion ----------
+// The app ships serializeActivity()'s ISO-8601 JSON; APNs decodes
+// content-state with a default JSONDecoder, which wants Dates as Doubles
+// of seconds-since-2001-01-01.
+
+const toUnixS = (v) => (typeof v === 'number' ? v + REF_EPOCH_S : Date.parse(v) / 1000)
+const toRefS = (v) => (typeof v === 'number' ? v : Date.parse(v) / 1000 - REF_EPOCH_S)
+
+function toWireState(stateStr) {
+  const s = typeof stateStr === 'string' ? JSON.parse(stateStr) : stateStr
+  return {
+    ...s,
+    startedAt: toRefS(s.startedAt),
+    group: {
+      ...s.group,
+      blocks: (s.group?.blocks ?? []).map((b) => ({
+        ...b,
+        startAt: toRefS(b.startAt),
+        endAt: toRefS(b.endAt),
+      })),
+    },
+  }
+}
+
+// Every future non-done block boundary — matches the LA view's
+// currentBlock/nextBlock derivation (startAt <= now < endAt, !done).
+function seamTimes(stateStr) {
+  const s = typeof stateStr === 'string' ? JSON.parse(stateStr) : stateStr
+  const nowS = Date.now() / 1000
+  const times = new Set()
+  for (const b of s.group?.blocks ?? []) {
+    if (b.done) continue
+    for (const t of [b.startAt, b.endAt]) {
+      const sec = Math.round(toUnixS(t))
+      if (sec > nowS) times.add(sec)
+    }
+  }
+  return [...times].sort((a, b) => a - b)
+}
+
+// ---------- Cloud Tasks ----------
+
+async function scheduleSeamTasks(activityId, seams) {
+  const queue = process.env.TASKS_QUEUE
+  const base = process.env.LA_BASE_URL
+  const sa = process.env.TASKS_SA
+  let created = 0
+  for (const seam of seams) {
+    try {
+      await tasksClient.createTask({
+        parent: queue,
+        task: {
+          name: `${queue}/tasks/la-${activityId}-${seam}`,
+          scheduleTime: { seconds: seam },
+          httpRequest: {
+            httpMethod: 'POST',
+            url: `${base}/send`,
+            headers: { 'Content-Type': 'application/json' },
+            oidcToken: { serviceAccountEmail: sa, audience: base },
+            body: Buffer.from(JSON.stringify({ activityId, seam })).toString('base64'),
+          },
+        },
+      })
+      created++
+    } catch (e) {
+      // ALREADY_EXISTS → a task for this seam is already queued; keep it.
+      if (e.code !== 6) throw e
+    }
+  }
+  return created
+}
+
+async function verifyTasksOidc(req) {
+  const m = /^Bearer (.+)$/.exec(req.get('authorization') || '')
+  if (!m) return false
+  try {
+    const ticket = await oidc.verifyIdToken({
+      idToken: m[1],
+      audience: process.env.LA_BASE_URL,
+    })
+    return ticket.getPayload()?.email === process.env.TASKS_SA
+  } catch {
+    return false
+  }
+}
+
+// ---------- routes ----------
+
+async function handleSchedule(req, res) {
+  const { idToken, activityId, token, env, state, ended } = req.body ?? {}
+  if (typeof idToken !== 'string' || typeof activityId !== 'string' || !activityId) {
+    res.status(400).json({ error: 'bad_request' })
+    return
+  }
+  let uid
+  try {
+    uid = (await admin.auth().verifyIdToken(idToken)).uid
+  } catch {
+    res.status(401).json({ error: 'bad_token' })
+    return
+  }
+  const ref = db.doc(`laPush/${activityId}`)
+
+  if (ended) {
+    const snap = await ref.get()
+    const d = snap.data()
+    if (snap.exists && d.uid === uid) {
+      // End-push clears the card immediately — ended activities' frames
+      // otherwise linger on surfaces as zombies. Pending seam tasks see
+      // the doc gone and no-op.
+      let wire = null
+      try {
+        wire = toWireState(d.state)
+      } catch { /* unparseable stored state — skip the push */ }
+      if (wire) {
+        const nowS = Math.floor(Date.now() / 1000)
+        const r = await sendLaPush(d, {
+          timestamp: nowS,
+          event: 'end',
+          'dismissal-date': nowS,
+          'content-state': wire,
+        })
+        console.log(`end push ${activityId} → ${r.status} ${r.resp}`)
+      }
+      await ref.delete()
+    }
+    res.json({ ok: true })
+    return
+  }
+
+  if (
+    typeof token !== 'string' ||
+    typeof state !== 'string' ||
+    (env !== 'sandbox' && env !== 'production') ||
+    state.length > 100_000
+  ) {
+    res.status(400).json({ error: 'bad_request' })
+    return
+  }
+  const existing = await ref.get()
+  if (existing.exists && existing.data().uid !== uid) {
+    res.status(403).json({ error: 'forbidden' })
+    return
+  }
+  let seams
+  try {
+    seams = seamTimes(state)
+  } catch {
+    res.status(400).json({ error: 'bad_state' })
+    return
+  }
+  await ref.set(
+    {
+      uid,
+      token,
+      env,
+      state,
+      seams,
+      ended: false,
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    },
+    { merge: true },
+  )
+  const created = await scheduleSeamTasks(activityId, seams)
+  res.json({ ok: true, seams: seams.length, created })
+}
+
+async function handleSend(req, res) {
+  if (!(await verifyTasksOidc(req))) {
+    res.status(403).json({ error: 'forbidden' })
+    return
+  }
+  const { activityId, seam } = req.body ?? {}
+  const ref = db.doc(`laPush/${activityId}`)
+  const snap = await ref.get()
+  if (!snap.exists) {
+    res.status(204).send('')
+    return
+  }
+  const d = snap.data()
+  // Stale task (seam edited away or run ended) → no-op.
+  if (d.ended || !Array.isArray(d.seams) || !d.seams.includes(seam)) {
+    res.status(204).send('')
+    return
+  }
+  let wire
+  try {
+    wire = toWireState(d.state)
+  } catch {
+    res.status(204).send('')
+    return
+  }
+  // Stamp send-time: every push's content-state is unique, and the LA's
+  // header timestamp proves the render landed.
+  wire.startedAt = Date.now() / 1000 - REF_EPOCH_S
+  const r = await sendLaPush(d, {
+    timestamp: Math.floor(Date.now() / 1000),
+    event: 'update',
+    'content-state': wire,
+  })
+  console.log(`seam push ${activityId}@${seam} → ${r.status} ${r.resp}`)
+  if (r.status === 200) {
+    res.status(200).send('')
+    return
+  }
+  // Permanently dead token → retire the doc; don't let tasks retry it.
+  if (r.status === 410 || (r.status === 400 && r.resp.includes('BadDeviceToken'))) {
+    await ref.delete()
+    res.status(200).send('')
+    return
+  }
+  res.status(502).send(r.resp || 'apns_error') // 5xx → Cloud Tasks retries
+}
+
+http('la', async (req, res) => {
+  applyCors(req, res)
+  if (req.method === 'OPTIONS') {
+    res.status(204).send('')
+    return
+  }
+  if (req.method !== 'POST') {
+    res.status(405).json({ error: 'method_not_allowed' })
+    return
+  }
+  const path = (req.path || '/').replace(/\/+$/, '') || '/'
+  try {
+    if (path.endsWith('/schedule')) {
+      await handleSchedule(req, res)
+    } else if (path.endsWith('/send')) {
+      await handleSend(req, res)
+    } else {
+      res.status(404).json({ error: 'not_found' })
+    }
+  } catch (err) {
+    console.error('la function error:', err)
+    res.status(500).json({ error: 'internal_error' })
+  }
+})

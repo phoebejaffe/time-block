@@ -200,18 +200,24 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
                 // activity alive meanwhile, since it stays the displayed,
                 // primed-healthy surface for seam updates.
                 unprimedActivityIds.insert(fresh.id)
-                // APNs test support: log the per-activity push token (and
-                // rotations) plus a default-encoded content-state blob the
-                // tools/apns-push sender can wrap and fire.
-                Task {
-                    if let token = fresh.pushToken {
-                        WidgetSnapshotStore.diag(
-                            "LA \(fresh.id) push token \(token.map { String(format: "%02x", $0) }.joined())")
+                // Publish the per-activity APNs push token (and rotations)
+                // to the web layer — seam pushes are sent by the backend
+                // (server/ `la` function) and need the live token.
+                #if DEBUG
+                let apnsEnv = "sandbox"
+                #else
+                let apnsEnv = "production"
+                #endif
+                Task { [weak self] in
+                    func emit(_ token: Data) {
+                        let hex = token.map { String(format: "%02x", $0) }.joined()
+                        WidgetSnapshotStore.diag("LA \(fresh.id) push token \(hex)")
+                        self?.notifyListeners("laPushToken", data: [
+                            "activityId": fresh.id, "token": hex, "env": apnsEnv,
+                        ])
                     }
-                    for await token in fresh.pushTokenUpdates {
-                        WidgetSnapshotStore.diag(
-                            "LA \(fresh.id) push token \(token.map { String(format: "%02x", $0) }.joined())")
-                    }
+                    if let token = fresh.pushToken { emit(token) }
+                    for await token in fresh.pushTokenUpdates { emit(token) }
                 }
                 if let data = try? JSONEncoder().encode(requestedState),
                    let json = String(data: data, encoding: .utf8) {

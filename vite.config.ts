@@ -1,5 +1,5 @@
 /// <reference types="vitest/config" />
-import { defineConfig } from 'vite'
+import { configDefaults, defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 
 const port = Number(process.env.PORT) || 3410
@@ -17,6 +17,8 @@ export default defineConfig({
   test: {
     environment: 'happy-dom',
     setupFiles: ['./src/testSetup.ts'],
-    exclude: ['e2e/**'],
+    // Keep vitest's default excludes (node_modules, dist…) — a bare list
+    // would replace them and pick up tests inside server/node_modules.
+    exclude: [...configDefaults.exclude, 'e2e/**'],
   },
 })

@@ -13,6 +13,11 @@ import {
   registerBlockActionType,
 } from '../lib/iosNotifications'
 import { buildWidgetSnapshot } from '../lib/widgetSnapshot'
+import {
+  publishLiveActivityPush,
+  endLiveActivityPush,
+  type LaPushRegistration,
+} from '../lib/laPush'
 import type { BlockGroup } from '../lib/tasks'
 
 const PUSH_DEBOUNCE_MS = 2_000
@@ -50,8 +55,22 @@ export function useNativeBridge({
   const liveActivityGroupId = useRef<string | null>(null)
   const laSignature = useRef<string | null>(null)
   const laRetries = useRef(0)
+  const laPushRegistration = useRef<LaPushRegistration | null>(null)
+  const laLastActivityId = useRef<string | null>(null)
+  const laPublishedGroup = useRef<string | null>(null)
   const boundaryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [laRetryTick, setLaRetryTick] = useState(0)
+
+  // Tell the seam-push backend the activity ended — pending seam tasks
+  // no-op from then on and an `end` push clears any lingering presentation.
+  const publishEnd = () => {
+    const id = laLastActivityId.current
+    if (!id) return
+    laLastActivityId.current = null
+    laPushRegistration.current = null
+    laPublishedGroup.current = null
+    void endLiveActivityPush(id).catch(() => {})
+  }
 
   useEffect(() => {
     if (!isIOS()) return
@@ -82,6 +101,19 @@ export function useNativeBridge({
     void listenBlockActions((a) => onActionRef.current(a)).then((h) => {
       cleanups.push(() => void h.remove())
     })
+    // APNs seam pushes: the plugin emits the activity's push token on issue
+    // and every rotation — force a republish so the scheduler always aims
+    // at the live token.
+    void TimeBlockBridge.addListener('laPushToken', (e) => {
+      laPushRegistration.current = {
+        activityId: e.activityId,
+        token: e.token,
+        env: e.env,
+      }
+      laLastActivityId.current = e.activityId
+      laPublishedGroup.current = null
+      setLaRetryTick((t) => t + 1)
+    }).then((h) => cleanups.push(() => void h.remove()))
     void App.addListener('appStateChange', ({ isActive }) => {
       if (isActive) {
         void drainPendingActions()
@@ -126,6 +158,7 @@ export function useNativeBridge({
           liveActivityGroupId.current = null
           laSignature.current = null
           void TimeBlockBridge.endLiveActivity().catch(warn('endLiveActivity'))
+          publishEnd()
         }
         return
       }
@@ -215,10 +248,25 @@ export function useNativeBridge({
           })
           startLiveActivity(activity, executing.id, signature)
         }
+
+        // Publish the push registration whenever the rendered group content
+        // changes — the backend derives seam times from the baked blocks,
+        // so no per-seam publish is needed. Token events clear
+        // laPublishedGroup to force a republish.
+        const groupJson = JSON.stringify(executing)
+        if (
+          laPushRegistration.current &&
+          groupJson !== laPublishedGroup.current
+        ) {
+          const reg = laPushRegistration.current
+          laPublishedGroup.current = groupJson
+          void publishLiveActivityPush(reg, activity).catch(warn('laPublish'))
+        }
       } else if (liveActivityGroupId.current) {
         liveActivityGroupId.current = null
         laSignature.current = null
         void TimeBlockBridge.endLiveActivity().catch(warn('endLiveActivity'))
+        publishEnd()
       }
 
       // Repush just past the next block boundary so the signature check

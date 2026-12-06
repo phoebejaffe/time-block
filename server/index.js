@@ -142,3 +142,6 @@ http('auth', async (req, res) => {
     res.status(500).json({ error: 'internal_error' })
   }
 })
+
+// Registers the `la` (APNs seam-push scheduler) entry point alongside `auth`.
+import './la.js'

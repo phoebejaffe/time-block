@@ -11,6 +11,9 @@
     "start": "functions-framework --target=auth --port=8787"
   },
   "dependencies": {
-    "@google-cloud/functions-framework": "^4.0.0"
+    "@google-cloud/functions-framework": "^4.0.0",
+    "@google-cloud/tasks": "^6.2.0",
+    "firebase-admin": "^13.0.0",
+    "google-auth-library": "^10.0.0"
   }
 }
