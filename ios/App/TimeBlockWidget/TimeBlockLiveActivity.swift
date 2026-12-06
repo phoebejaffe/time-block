@@ -64,7 +64,7 @@ private struct AgendaRow: View {
     let time: String
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text(time)
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
@@ -357,7 +357,7 @@ private struct LockScreenView: View {
                                 date: .omitted, time: .shortened))
                     }
                     if let current = currentBlock(context.state) {
-                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        HStack(alignment: .firstTextBaseline, spacing: 4) {
                             Text(current.startAt.formatted(date: .omitted, time: .shortened))
                                 .font(.caption.monospacedDigit())
                                 .foregroundStyle(.secondary)
