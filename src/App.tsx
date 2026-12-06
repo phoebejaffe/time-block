@@ -17,7 +17,10 @@ import { useNotice } from './hooks/useNotice'
 import { usePlan } from './hooks/usePlan'
 import { useSidebarWidth } from './hooks/useSidebarWidth'
 import { useUserData } from './hooks/useUserData'
+import { useRunAlarms, groupHasAlarmRules } from './hooks/useRunAlarms'
 import { calendarNamesForPushedGroupDay, deleteGroupFromCalendar, syncGroupToCalendars, type SyncProgress } from './lib/calendarApi'
+import { getDeviceIdentity } from './lib/deviceIdentity'
+import { selectDelay5TargetId } from './lib/iosAlarms'
 import { isFirebaseConfigured } from './lib/firebase'
 import { formatError } from './lib/errors'
 import { undoNoticeOptions } from './lib/notice'
@@ -70,7 +73,7 @@ export default function App() {
     onRemotePlan: plan.replacePlan,
   })
   settingsRef.current = userData.settings
-  const { setExecutingGroupId } = userData
+  const { clearExecution } = userData
 
   const hiddenIds = useMemo(
     () => hiddenCalendarIdSet(userData.settings),
@@ -169,19 +172,65 @@ export default function App() {
     [executingPreviewGroup],
   )
 
+  const runAlarms = useRunAlarms({
+    group: executingGroup,
+    executingGroupId,
+    executionOwner: userData.executionOwner,
+    signedIn: session.signedIn,
+    syncLoading: userData.loading,
+    defaultSoundId: (
+      userData.settings as UserSettings & { defaultAlarmSoundId?: string }
+    ).defaultAlarmSoundId,
+    onDeliveryChange: userData.setExecutionAlarmDelivery,
+  })
+  const executionLiveActivityEnabled =
+    (
+      userData.settings as UserSettings & {
+        executionLiveActivityEnabled?: boolean
+      }
+    ).executionLiveActivityEnabled !== false
+  const liveActivityAlarms = useMemo(
+    () =>
+      runAlarms.isOwner
+        ? runAlarms.enabledUpcomingAlarms.map((alarm) => ({
+            key: alarm.key,
+            fireAt: new Date(alarm.fireAt).toISOString(),
+            blockTitle: alarm.taskTitle,
+          }))
+        : [],
+    [runAlarms.isOwner, runAlarms.enabledUpcomingAlarms],
+  )
+  const calendarExecutionAlarmState = useMemo(
+    () =>
+      executingGroupId
+        ? {
+            groupId: executingGroupId,
+            disabledAlarmKeys: runAlarms.disabledAlarmKeys,
+          }
+        : undefined,
+    [executingGroupId, runAlarms.disabledAlarmKeys],
+  )
+
   // Native bridge: widget snapshot, block notifications, Live Activity, and
   // actions queued by native surfaces. No-op off iOS.
   useNativeBridge({
     groups: plan.plan.groups,
     executingGroupId,
     signedIn: session.signedIn,
+    executionLiveActivityEnabled,
+    upcomingAlarms: liveActivityAlarms,
     onAction: (action) => {
       const group = plan.plan.groups.find((g) => g.id === action.groupId)
       if (!group) return
       const task = action.taskId
         ? group.tasks.find((t) => t.id === action.taskId)
         : undefined
-      if (action.type === 'delay') {
+      if (action.type === 'delay5') {
+        handleDelay5(
+          group.id,
+          action.alarmFireAt ? new Date(action.alarmFireAt) : undefined,
+        )
+      } else if (action.type === 'delay') {
         handleGotDelayed(group.id)
         // LA/notification delay taps should land in run mode.
         if (executingGroupId === group.id) {
@@ -200,10 +249,10 @@ export default function App() {
   // Drop stale execution if the group was deleted remotely / locally.
   useEffect(() => {
     if (executingGroupId && !executingGroup) {
-      setExecutingGroupId(null)
+      clearExecution()
       setExecutionModalOpen(false)
     }
-  }, [executingGroupId, executingGroup, setExecutingGroupId])
+  }, [executingGroupId, executingGroup, clearExecution])
 
   const handleTaskEditPreview = useCallback((preview: TaskEditPreview | null) => {
     setTaskEditPreview((prev) => {
@@ -283,6 +332,7 @@ export default function App() {
 
   function handleSignOut() {
     if (!session.signOut()) return
+    runAlarms.cancelNow()
     calendars.reset()
     plan.clear()
     userData.reset()
@@ -307,6 +357,41 @@ export default function App() {
     if (index == null) plan.addTasks(groupId, inputs)
     else plan.insertTasksAt(groupId, inputs, index)
     clear()
+  }
+
+  function handleDelay5(groupId: string, alarmFireAt?: Date) {
+    const group = plan.plan.groups.find((g) => g.id === groupId)
+    if (!group || executingGroupId !== groupId) {
+      show('info', 'No running plan block can be delayed right now.')
+      return
+    }
+    const targetId = selectDelay5TargetId(
+      group,
+      new Date(),
+      undefined,
+      alarmFireAt,
+    )
+    const task = targetId
+      ? group.tasks.find((candidate) => candidate.id === targetId)
+      : undefined
+    if (!task) {
+      show('info', 'No current or recently ended block can be delayed right now.')
+      return
+    }
+    const previousDuration = task.durationMinutes
+    plan.updateTask(groupId, {
+      ...task,
+      durationMinutes: previousDuration + 5,
+    })
+    if (executingGroupId === group.id) {
+      setExecutionModalOpen(true)
+    }
+    show('info', `Extended “${task.title}” by 5 minutes.`, {
+      ...undoNoticeOptions(userData.settings.quickUndoSeconds, () => {
+        plan.updateTask(groupId, { ...task, durationMinutes: previousDuration })
+        clear()
+      }),
+    })
   }
 
   function handleGotDelayed(groupId: string) {
@@ -348,7 +433,7 @@ export default function App() {
     }
   }
 
-  function handleBeginExecution(groupId: string) {
+  async function handleBeginExecution(groupId: string) {
     const group = plan.plan.groups.find((g) => g.id === groupId)
     if (group && !isGroupEnabled(group)) {
       plan.setGroupEnabled(groupId, true)
@@ -358,24 +443,51 @@ export default function App() {
       clear()
       return
     }
+
+    const identity = await getDeviceIdentity()
+    const owner = {
+      deviceId: identity.deviceId,
+      platform: identity.platform,
+      label: identity.platform === 'web' ? 'Web browser' : identity.label,
+      startedAt: new Date().toISOString(),
+      ...(identity.platform === 'ios'
+        ? { alarmDelivery: 'unknown' as const }
+        : {}),
+    }
+
     plan.beginExecution(groupId)
-    setExecutingGroupId(groupId)
+    userData.setExecution(groupId, owner)
+    runAlarms.armRun(groupId, owner)
     userData.recordRun()
     setExecutionModalOpen(true)
     clear()
   }
 
-  function handleEndExecution() {
+  function finishExecution(options: { confirmAlarms?: boolean } = {}) {
+    if (
+      options.confirmAlarms !== false &&
+      executingGroup &&
+      runAlarms.isOwner &&
+      groupHasAlarmRules(executingGroup) &&
+      !window.confirm('End this run? Alarms for this run will turn off.')
+    ) {
+      return
+    }
+    runAlarms.cancelNow()
     if (executingGroupId) {
       plan.clearIntendedEndAt(executingGroupId)
     }
-    setExecutingGroupId(null)
+    clearExecution()
     setExecutionModalOpen(false)
     clear()
   }
 
-  const handleEndExecutionRef = useRef(handleEndExecution)
-  handleEndExecutionRef.current = handleEndExecution
+  function handleEndExecution() {
+    finishExecution()
+  }
+
+  const finishExecutionRef = useRef(finishExecution)
+  finishExecutionRef.current = finishExecution
 
   useEffect(() => {
     if (!executingGroup) return
@@ -383,7 +495,7 @@ export default function App() {
     const afterMs = executionAutoEndAfterMs(userData.settings)
     const endIfStale = () => {
       if (shouldAutoEndExecution(executingGroup, new Date(), afterMs))
-        handleEndExecutionRef.current()
+        finishExecutionRef.current({ confirmAlarms: false })
     }
 
     endIfStale()
@@ -431,7 +543,8 @@ export default function App() {
     if (!group || index < 0) return
 
     if (executingGroupId === groupId) {
-      setExecutingGroupId(null)
+      runAlarms.cancelNow()
+      clearExecution()
       setExecutionModalOpen(false)
     }
     plan.removeGroup(groupId)
@@ -1074,6 +1187,7 @@ export default function App() {
               busy={busy}
               calendarsLoading={calendars.busy}
               focusDay={focusDay}
+              executionAlarmState={calendarExecutionAlarmState}
             />
           </main>
         </div>
@@ -1136,6 +1250,8 @@ export default function App() {
             onReplaceSavedCalendarUsers={userData.replaceSavedCalendarUsers}
             onClose={() => setExecutionModalOpen(false)}
             onEndExecution={handleEndExecution}
+            executionOwner={userData.executionOwner}
+            runAlarms={runAlarms}
             splitStyle={splitStyle}
             onSplitChange={setSplitPercent}
           />

@@ -13,7 +13,7 @@ import {
   touchBlockLibrary,
 } from '../lib/tasks'
 import { TaskFieldsForm } from './TaskFieldsForm'
-import { NoteIcon } from './icons'
+import { BellIcon, NoteIcon } from './icons'
 import { FixedMenuPortal } from './FixedMenuPortal'
 import type { NoticeOptions } from '../lib/notice'
 import { undoNoticeOptions } from '../lib/notice'
@@ -44,6 +44,8 @@ type BlockLibraryModalProps = {
   focusBlockId?: string
   quickUndoSeconds?: number
   majorUndoSeconds?: number
+  /** Synced default alarm sound — used for sound preview in block editor. */
+  defaultAlarmSoundId?: string
 }
 
 type LibraryDropTarget = {
@@ -70,6 +72,7 @@ export function BlockLibraryModal({
   focusBlockId,
   quickUndoSeconds = 5,
   majorUndoSeconds = 10,
+  defaultAlarmSoundId,
 }: BlockLibraryModalProps) {
   const [editingKey, setEditingKey] = useState<string | null>(null)
   const [creatingCategory, setCreatingCategory] = useState(false)
@@ -292,6 +295,9 @@ export function BlockLibraryModal({
       durationMinutes: sourceBlock.durationMinutes,
       empty: sourceBlock.empty,
       note: sourceBlock.note,
+      alarms: sourceBlock.alarms?.length
+        ? sourceBlock.alarms.map((a) => ({ ...a }))
+        : undefined,
     })
     const categories = libraryRef.current.categories.map((category) =>
       category.id === duplicateTargetCategoryId
@@ -370,6 +376,9 @@ export function BlockLibraryModal({
               durationMinutes: next.durationMinutes,
               empty: next.empty,
               note: next.note,
+              alarms: next.alarms?.length
+                ? next.alarms.map((a) => ({ ...a }))
+                : undefined,
             })
           : b,
       ),
@@ -492,6 +501,7 @@ export function BlockLibraryModal({
                 onRemoveBlock={(blockId) => removeBlock(category.id, blockId)}
                 onDiscardBlock={(blockId) => discardBlock(category.id, blockId)}
                 onDuplicateBlock={(blockId) => openDuplicate(category.id, blockId)}
+                defaultAlarmSoundId={defaultAlarmSoundId}
                 onTouchDragStart={beginTouchBlockDrag}
                 draggingBlockId={draggingBlockId}
                 dropTarget={dropTarget}
@@ -652,6 +662,7 @@ function CategorySection({
   onRemoveBlock,
   onDiscardBlock,
   onDuplicateBlock,
+  defaultAlarmSoundId,
   onTouchDragStart,
   draggingBlockId,
   dropTarget,
@@ -672,6 +683,7 @@ function CategorySection({
   onRemoveBlock: (blockId: string) => void
   onDiscardBlock: (blockId: string) => void
   onDuplicateBlock: (blockId: string) => void
+  defaultAlarmSoundId?: string
   onTouchDragStart: (
     event: React.PointerEvent<HTMLElement>,
     blockId: string,
@@ -817,6 +829,7 @@ function CategorySection({
             }}
             onRemove={() => onRemoveBlock(block.id)}
             onDuplicate={() => onDuplicateBlock(block.id)}
+            defaultAlarmSoundId={defaultAlarmSoundId}
             onTouchDragStart={onTouchDragStart}
             dragging={draggingBlockId === block.id}
             dropTarget={dropTarget}
@@ -847,6 +860,7 @@ function LibraryBlockRow({
   onCancel,
   onRemove,
   onDuplicate,
+  defaultAlarmSoundId,
   onTouchDragStart,
   dragging,
   dropTarget,
@@ -862,6 +876,7 @@ function LibraryBlockRow({
   onCancel: () => void
   onRemove: () => void
   onDuplicate: () => void
+  defaultAlarmSoundId?: string
   onTouchDragStart: (
     event: React.PointerEvent<HTMLElement>,
     blockId: string,
@@ -956,6 +971,8 @@ function LibraryBlockRow({
           initialDuration={block.durationMinutes}
           initialEmpty={block.empty === true}
           initialNote={block.note ?? ''}
+          initialAlarms={block.alarms}
+          defaultAlarmSoundId={defaultAlarmSoundId}
           submitLabel="Save"
           onCancel={onCancel}
           onSubmit={onUpdate}
@@ -981,6 +998,20 @@ function LibraryBlockRow({
                 {note && (
                   <span className="task-note-icon" title={note} aria-hidden>
                     <NoteIcon />
+                  </span>
+                )}
+                {block.alarms != null && block.alarms.length > 0 && (
+                  <span
+                    className="task-alarm-icon"
+                    title={`${block.alarms.length} alarm${block.alarms.length === 1 ? '' : 's'}`}
+                    aria-hidden
+                  >
+                    <BellIcon />
+                    {block.alarms.length > 1 && (
+                      <span className="task-alarm-count">
+                        {block.alarms.length}
+                      </span>
+                    )}
                   </span>
                 )}
               </span>

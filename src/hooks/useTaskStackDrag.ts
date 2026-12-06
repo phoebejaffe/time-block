@@ -5,6 +5,8 @@ import type {
 } from '@fullcalendar/interaction'
 
 const TASK_STACK_CLASS = 'task-event'
+/** Noninteractive 1-minute red line marking a configured block alarm. */
+const TASK_ALARM_LINE_CLASS = 'task-alarm-line'
 /** Must match FullCalendar `slotDuration` in CalendarView. */
 const SLOT_MS = 15 * 60_000
 
@@ -55,7 +57,9 @@ export function useTaskStackDrag({
 
   function clearStackDragTransforms() {
     shellRef.current
-      ?.querySelectorAll<HTMLElement>(`.${TASK_STACK_CLASS}`)
+      ?.querySelectorAll<HTMLElement>(
+        `.${TASK_STACK_CLASS}, .${TASK_ALARM_LINE_CLASS}`,
+      )
       .forEach((el) => {
         el.style.transform = ''
       })
@@ -121,12 +125,23 @@ export function useTaskStackDrag({
       mirror.style.transform = mirrorTransform
     }
 
-    shell.querySelectorAll<HTMLElement>(`.${TASK_STACK_CLASS}`).forEach((el) => {
-      if (el.classList.contains('fc-event-mirror')) return
-      if (el.dataset.groupId !== drag.groupId) return
-      if (el.dataset.taskId === drag.taskId) return
-      el.style.transform = siblingTransform
-    })
+    shell
+      .querySelectorAll<HTMLElement>(
+        `.${TASK_STACK_CLASS}, .${TASK_ALARM_LINE_CLASS}`,
+      )
+      .forEach((el) => {
+        if (el.classList.contains('fc-event-mirror')) return
+        if (el.dataset.groupId !== drag.groupId) return
+        // Alarm lines are never mirrored — even the dragged block's lines
+        // follow the stack shift. Only real task blocks skip the subject.
+        if (
+          !el.classList.contains(TASK_ALARM_LINE_CLASS) &&
+          el.dataset.taskId === drag.taskId
+        ) {
+          return
+        }
+        el.style.transform = siblingTransform
+      })
   }
 
   useEffect(() => {
@@ -138,7 +153,9 @@ export function useTaskStackDrag({
         rafRef.current = null
       }
       shell.current
-        ?.querySelectorAll<HTMLElement>(`.${TASK_STACK_CLASS}`)
+        ?.querySelectorAll<HTMLElement>(
+          `.${TASK_STACK_CLASS}, .${TASK_ALARM_LINE_CLASS}`,
+        )
         .forEach((el) => {
           el.style.transform = ''
         })
@@ -181,4 +198,4 @@ export function useTaskStackDrag({
   }
 }
 
-export { TASK_STACK_CLASS }
+export { TASK_STACK_CLASS, TASK_ALARM_LINE_CLASS }

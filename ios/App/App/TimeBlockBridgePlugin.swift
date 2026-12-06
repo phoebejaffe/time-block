@@ -10,6 +10,10 @@ import StoreKit
 #if canImport(WidgetKit)
 import WidgetKit
 #endif
+#if canImport(AlarmKit)
+import AlarmKit
+import SwiftUI
+#endif
 
 /// JS↔native channel for the widget extension, pending actions, and the
 /// execution Live Activity. Snapshot + pending actions live in the App Group
@@ -26,6 +30,11 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "updateLiveActivity", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "endLiveActivity", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "drainDiag", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "getDeviceIdentity", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "getAlarmCapabilities", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "requestAlarmAuthorization", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "syncAlarms", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "cancelAlarms", returnType: CAPPluginReturnPromise),
     ]
 
     @objc func pushSnapshot(_ call: CAPPluginCall) {
@@ -58,6 +67,305 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
         call.resolve(["country": ""])
         #endif
     }
+
+    // MARK: - Device identity + alarms
+
+    @objc func getDeviceIdentity(_ call: CAPPluginCall) {
+        let defaults = UserDefaults.standard
+        let key = "timeblock.installationDeviceId"
+        let deviceId: String
+        if let existing = defaults.string(forKey: key), !existing.isEmpty {
+            deviceId = existing
+        } else {
+            deviceId = UUID().uuidString
+            defaults.set(deviceId, forKey: key)
+        }
+        let deviceName = UIDevice.current.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        call.resolve([
+            "deviceId": deviceId,
+            "label": deviceName.isEmpty ? UIDevice.current.model : deviceName,
+            "platform": "ios",
+        ])
+    }
+
+    private var osVersionString: String {
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        return "\(version.majorVersion).\(version.minorVersion).\(version.patchVersion)"
+    }
+
+    private func alarmCapabilitiesPayload(
+        supported: Bool, authorization: String, delivery: String
+    ) -> [String: Any] {
+        [
+            "supported": supported,
+            "authorization": authorization,
+            "delivery": delivery,
+            "osVersion": osVersionString,
+        ]
+    }
+
+    private func currentAlarmCapabilities() -> [String: Any] {
+        #if canImport(AlarmKit)
+        if #available(iOS 26.0, *) {
+            let state = AlarmManager.shared.authorizationState
+            return alarmCapabilitiesPayload(
+                supported: true,
+                authorization: alarmAuthorizationString(state),
+                delivery: state == .denied ? "unavailable" : "alarmkit")
+        }
+        #endif
+        // The bridge itself remains a no-op here; TypeScript schedules the
+        // local-notification fallback so it can own notification permission
+        // and action registration consistently.
+        return alarmCapabilitiesPayload(
+            supported: true, authorization: "unsupported", delivery: "notifications")
+    }
+
+    @objc func getAlarmCapabilities(_ call: CAPPluginCall) {
+        call.resolve(currentAlarmCapabilities())
+    }
+
+    @objc func requestAlarmAuthorization(_ call: CAPPluginCall) {
+        #if canImport(AlarmKit)
+        if #available(iOS 26.0, *) {
+            Task {
+                do {
+                    let state = try await AlarmManager.shared.requestAuthorization()
+                    call.resolve(self.alarmCapabilitiesPayload(
+                        supported: true,
+                        authorization: self.alarmAuthorizationString(state),
+                        delivery: state == .denied ? "unavailable" : "alarmkit"))
+                } catch {
+                    var result = self.currentAlarmCapabilities()
+                    result["warning"] = error.localizedDescription
+                    call.resolve(result)
+                }
+            }
+            return
+        }
+        #endif
+        call.resolve(currentAlarmCapabilities())
+    }
+
+    @objc func syncAlarms(_ call: CAPPluginCall) {
+        guard let json = call.getString("alarms") else {
+            call.reject("Missing alarms payload")
+            return
+        }
+        let desired: [DesiredAlarm]
+        do {
+            desired = try TimeBlockAlarmStore.decodeDesiredAlarms(json)
+        } catch {
+            call.reject("Invalid alarms payload", nil, error)
+            return
+        }
+
+        #if canImport(AlarmKit)
+        if #available(iOS 26.0, *) {
+            Task {
+                let result = await self.synchronizeAlarmKit(desired)
+                call.resolve(result)
+            }
+            return
+        }
+        #endif
+        TimeBlockAlarmStore.clearState()
+        var result = currentAlarmCapabilities()
+        result["scheduled"] = 0
+        result["cancelled"] = 0
+        result["skipped"] = desired.count
+        result["active"] = 0
+        call.resolve(result)
+    }
+
+    @objc func cancelAlarms(_ call: CAPPluginCall) {
+        #if canImport(AlarmKit)
+        if #available(iOS 26.0, *) {
+            _ = cancelAllAlarmKit()
+            call.resolve()
+            return
+        }
+        #endif
+        TimeBlockAlarmStore.clearState()
+        call.resolve()
+    }
+
+    #if canImport(AlarmKit)
+    @available(iOS 26.0, *)
+    private func alarmAuthorizationString(_ state: AlarmManager.AuthorizationState) -> String {
+        switch state {
+        case .authorized: return "authorized"
+        case .denied: return "denied"
+        case .notDetermined: return "notDetermined"
+        @unknown default: return "unknown"
+        }
+    }
+
+    @available(iOS 26.0, *)
+    private func bundledAlarmSound(_ soundFile: String?) -> ActivityKit.AlertConfiguration.AlertSound {
+        guard let soundFile,
+              !soundFile.isEmpty,
+              soundFile == (soundFile as NSString).lastPathComponent,
+              Bundle.main.url(forResource: soundFile, withExtension: nil) != nil
+        else { return .default }
+        return .named(soundFile)
+    }
+
+    @available(iOS 26.0, *)
+    private func isoAlarmFireAtString(_ date: Date) -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.string(from: date)
+    }
+
+    @available(iOS 26.0, *)
+    private func makeAlarmConfiguration(
+        for desired: DesiredAlarm, id: UUID
+    ) -> AlarmManager.AlarmConfiguration<TimeBlockAlarmMetadata> {
+        // AlarmKit alerts have a single title surface (unlike fallback
+        // notifications, which also render body text), so carry the timing
+        // phrase there rather than leaving users with only the block name.
+        let alertTitleText = desired.body.isEmpty
+            ? desired.title
+            : "\(desired.title) — \(desired.body)"
+        let title = LocalizedStringResource(stringLiteral: alertTitleText)
+        let delayButton = AlarmButton(
+            text: "Delay 5 min", textColor: .white, systemImageName: "clock")
+        // The stopButton overload is the only alert initializer present in the
+        // original iOS 26.0 SDK. iOS 26.1 deprecates/ignores that button in
+        // favor of system Stop, but keeps the overload, so using it is the
+        // compile-compatible intersection across AlarmKit SDK minor versions.
+        let alert = AlarmPresentation.Alert(
+            title: title,
+            stopButton: AlarmButton(
+                text: "Stop", textColor: .white, systemImageName: "stop.fill"),
+            secondaryButton: delayButton,
+            secondaryButtonBehavior: .custom)
+        let attributes = AlarmAttributes<TimeBlockAlarmMetadata>(
+            presentation: AlarmPresentation(alert: alert),
+            metadata: TimeBlockAlarmMetadata(
+                key: desired.key,
+                groupId: desired.groupId,
+                taskId: desired.taskId,
+                body: desired.body),
+            tintColor: .orange)
+        return AlarmManager.AlarmConfiguration.alarm(
+            schedule: .fixed(desired.fireAt),
+            attributes: attributes,
+            secondaryIntent: DelayFiveMinutesIntent(
+                alarmId: id.uuidString,
+                groupId: desired.groupId,
+                taskId: desired.taskId,
+                alarmKey: desired.key,
+                alarmFireAt: isoAlarmFireAtString(desired.fireAt)),
+            sound: bundledAlarmSound(desired.soundFile))
+    }
+
+    @available(iOS 26.0, *)
+    private func synchronizeAlarmKit(_ desired: [DesiredAlarm]) async -> [String: Any] {
+        var result = currentAlarmCapabilities()
+        let manager = AlarmManager.shared
+        guard manager.authorizationState == .authorized else {
+            let cancelled = cancelAllAlarmKit()
+            result["scheduled"] = 0
+            result["cancelled"] = cancelled
+            result["skipped"] = desired.count
+            result["active"] = 0
+            result["warning"] = "Alarm authorization is not granted"
+            return result
+        }
+
+        let now = Date()
+        let future = desired
+            .filter { $0.fireAt > now }
+            .sorted { $0.fireAt < $1.fireAt }
+        let skipped = desired.count - future.count
+        var desiredByKey: [String: DesiredAlarm] = [:]
+        for alarm in future { desiredByKey[alarm.key] = alarm }
+        let desiredIds = Set(future.map { TimeBlockAlarmStore.uuid(forKey: $0.key) })
+
+        let stored = TimeBlockAlarmStore.readState()
+        let systemAlarms = (try? manager.alarms) ?? []
+        let systemIds = Set(systemAlarms.map { $0.id })
+        var cancelledIds = Set<UUID>()
+        let cancelAlarm = { (id: UUID) in
+            guard !cancelledIds.contains(id) else { return }
+            try? manager.stop(id: id)
+            try? manager.cancel(id: id)
+            cancelledIds.insert(id)
+        }
+
+        for (key, entry) in stored.alarms {
+            let stillCurrent = desiredByKey[key].map {
+                TimeBlockAlarmStore.signature(for: $0) == entry.signature
+            } ?? false
+            if !stillCurrent, let id = UUID(uuidString: entry.uuid) {
+                cancelAlarm(id)
+            }
+        }
+        // `syncAlarms` is a full desired-set reconciliation for this app's
+        // AlarmKit namespace, so system alarms absent from the desired set are stale.
+        for alarm in systemAlarms where !desiredIds.contains(alarm.id) {
+            cancelAlarm(alarm.id)
+        }
+
+        var nextState = AlarmSyncState()
+        var scheduled = 0
+        var warnings: [String] = []
+        for (index, alarm) in future.enumerated() {
+            let id = TimeBlockAlarmStore.uuid(forKey: alarm.key)
+            let signature = TimeBlockAlarmStore.signature(for: alarm)
+            if systemIds.contains(id), stored.alarms[alarm.key]?.signature == signature {
+                nextState.alarms[alarm.key] = AlarmSyncState.Entry(
+                    uuid: id.uuidString, signature: signature)
+                continue
+            }
+            if systemIds.contains(id) { cancelAlarm(id) }
+            do {
+                _ = try await manager.schedule(
+                    id: id,
+                    configuration: makeAlarmConfiguration(for: alarm, id: id))
+                scheduled += 1
+                nextState.alarms[alarm.key] = AlarmSyncState.Entry(
+                    uuid: id.uuidString, signature: signature)
+            } catch {
+                if let alarmError = error as? AlarmManager.AlarmError,
+                   alarmError == .maximumLimitReached {
+                    warnings.append(
+                        "AlarmKit system alarm limit reached; \(future.count - index) alarm(s) were not scheduled")
+                    break
+                }
+                warnings.append("\(alarm.title): \(error.localizedDescription)")
+            }
+        }
+        TimeBlockAlarmStore.writeState(nextState)
+
+        result["scheduled"] = nextState.alarms.count
+        result["newlyScheduled"] = scheduled
+        result["cancelled"] = cancelledIds.count
+        result["skipped"] = skipped
+        result["active"] = nextState.alarms.count
+        if !warnings.isEmpty {
+            result["warning"] = warnings.joined(separator: "; ")
+        }
+        return result
+    }
+
+    @available(iOS 26.0, *)
+    private func cancelAllAlarmKit() -> Int {
+        let manager = AlarmManager.shared
+        var ids = Set(((try? manager.alarms) ?? []).map { $0.id })
+        for entry in TimeBlockAlarmStore.readState().alarms.values {
+            if let id = UUID(uuidString: entry.uuid) { ids.insert(id) }
+        }
+        for id in ids {
+            try? manager.stop(id: id)
+            try? manager.cancel(id: id)
+        }
+        TimeBlockAlarmStore.clearState()
+        return ids.count
+    }
+    #endif
 
     // MARK: - Live Activity
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type CSSProperties } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import type { GoogleCalendar, CalendarEvent, SyncProgress } from '../lib/calendarApi'
 import type {
   BlockGroup,
@@ -17,9 +17,173 @@ import type {
 import type { NoticeOptions } from '../lib/notice'
 import type { PushedEvent, PushSnapshot } from '../lib/pushedEvents'
 import type { SavedCalendarUser } from '../lib/savedCalendarUsers'
+import { getAlarmSound } from '../lib/alarmSounds'
+import { isIOS } from '../lib/platform'
+import type { ExecutionOwner } from '../lib/userDataSync'
+import type { RunAlarmsController } from '../hooks/useRunAlarms'
+import type { RunAlarmView } from '../lib/iosAlarms'
 import { CalendarView } from './CalendarView'
 import { MobileSplitHandle } from './MobileSplitHandle'
 import { TaskSidebar } from './TaskSidebar'
+
+function groupHasAlarmRules(group: BlockGroup): boolean {
+  return group.tasks.some((task) => {
+    const alarms = (task as { alarms?: unknown }).alarms
+    return Array.isArray(alarms) && alarms.length > 0
+  })
+}
+
+function alarmSoundLabel(soundId: string): string {
+  if (!soundId) return 'Default sound'
+  return getAlarmSound(soundId)?.label ?? soundId
+}
+
+function formatAlarmTime(fireAt: number): string {
+  const date = new Date(fireAt)
+  const now = new Date()
+  const sameDay =
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate()
+  const time = new Intl.DateTimeFormat(undefined, {
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(date)
+  if (sameDay) return time
+  const day = new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    day: 'numeric',
+  }).format(date)
+  return `${day}, ${time}`
+}
+
+function nonOwnerAlarmCopy(owner: ExecutionOwner | null): string {
+  if (!owner) {
+    return 'Alarm ownership isn’t available for this run. If alarms were armed on an iPhone, manage them there.'
+  }
+  if (owner.platform === 'web') {
+    return `This run is owned by ${owner.label}. Runs started on the web do not schedule alarms in this version.`
+  }
+  const delivery = owner.alarmDelivery ?? 'unknown'
+  if (delivery === 'alarmkit') {
+    return `System alarms are active on ${owner.label}. Manage them there.`
+  }
+  if (delivery === 'notifications') {
+    return `Alarms are active as regular notifications on ${owner.label}. They may not break through Focus or Silent mode; manage them there.`
+  }
+  if (delivery === 'unavailable') {
+    return `Alarms are unavailable on ${owner.label}. Open Time Block there to check permission and scheduling.`
+  }
+  return `Alarms for this run are managed on ${owner.label}. Open Time Block there to manage them.`
+}
+
+function ownerAlarmCopy(runAlarms: RunAlarmsController): string {
+  if (runAlarms.upcomingAlarms.length === 0) {
+    return 'No upcoming alarms remain for this run.'
+  }
+  if (runAlarms.enabledUpcomingAlarms.length === 0) {
+    return 'All upcoming alarms are off for this run.'
+  }
+  if (runAlarms.delivery === 'alarmkit') {
+    return 'System alarms are active on this device.'
+  }
+  if (runAlarms.delivery === 'notifications') {
+    return 'Alarms use regular notifications on this device and may not break through Focus or Silent mode.'
+  }
+  if (runAlarms.delivery === 'unavailable') {
+    return 'Alarms are unavailable on this device. Check alarm or notification permission in Settings.'
+  }
+  return 'Preparing alarms on this device…'
+}
+
+
+function ExecutionAlarmsPanel({
+  runAlarms,
+  executionOwner,
+}: {
+  runAlarms: RunAlarmsController
+  executionOwner: ExecutionOwner | null
+}) {
+  const owner = runAlarms.isOwner
+  const webOwned = !owner && executionOwner?.platform === 'web'
+  const alarmsShown = !webOwned ? runAlarms.upcomingAlarms : []
+  const [open, setOpen] = useState(true)
+
+  return (
+    <details
+      className="execution-alarms"
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary>
+        <span>Alarms</span>
+        {alarmsShown.length > 0 && (
+          <span className="execution-alarms-count">{alarmsShown.length}</span>
+        )}
+      </summary>
+      <div className="execution-alarms-body">
+        <p className="execution-alarms-copy">
+          {owner ? ownerAlarmCopy(runAlarms) : nonOwnerAlarmCopy(executionOwner)}
+        </p>
+        {owner && runAlarms.schedulingWarning && (
+          <p className="execution-alarms-warning">{runAlarms.schedulingWarning}</p>
+        )}
+        {alarmsShown.length > 0 ? (
+          <ul className="execution-alarms-list">
+            {alarmsShown.map((alarm: RunAlarmView) => {
+              const disabled = runAlarms.disabledAlarmKeys.includes(alarm.key)
+              const content = (
+                <span className="execution-alarm-text">
+                  <span className={disabled ? 'execution-alarm-title is-disabled' : 'execution-alarm-title'}>
+                    {formatAlarmTime(alarm.fireAt)} · {alarm.taskTitle || 'Untitled block'}
+                  </span>
+                  <span className="execution-alarm-meta">
+                    {alarm.timingLabel} · {alarmSoundLabel(alarm.effectiveSoundId)}
+                  </span>
+                </span>
+              )
+              return (
+                <li key={alarm.key}>
+                  {owner ? (
+                    <label className="execution-alarm-row">
+                      <input
+                        type="checkbox"
+                        checked={!disabled}
+                        onChange={(event) =>
+                          runAlarms.setDisabledForRun(alarm.key, !event.target.checked)
+                        }
+                      />
+                      {content}
+                    </label>
+                  ) : (
+                    <div className="execution-alarm-row execution-alarm-row-readonly">
+                      {content}
+                    </div>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        ) : (
+          <p className="execution-alarms-empty">
+            {webOwned
+              ? 'Runs started on the web do not schedule alarms in this version.'
+              : 'No upcoming alarms — alarms already in the past are skipped.'}
+          </p>
+        )}
+        {owner ? (
+          <p className="execution-alarms-footnote">
+            Ending the run on this device turns these alarms off.
+          </p>
+        ) : executionOwner?.platform === 'ios' && isIOS() ? (
+          <p className="execution-alarms-footnote">
+            Alarm controls are available on the iPhone or iPad that started this run.
+          </p>
+        ) : null}
+      </div>
+    </details>
+  )
+}
 
 type ExecutionModalProps = {
   group: BlockGroup
@@ -83,6 +247,8 @@ type ExecutionModalProps = {
   onReplaceSavedCalendarUsers: (users: SavedCalendarUser[]) => void
   onClose: () => void
   onEndExecution: () => void
+  executionOwner?: ExecutionOwner | null
+  runAlarms?: RunAlarmsController | null
   /** Same mobile split CSS vars / setter as the main app body. */
   splitStyle?: CSSProperties
   onSplitChange?: (percent: number) => void
@@ -141,6 +307,8 @@ export function ExecutionModal({
   onReplaceSavedCalendarUsers,
   onClose,
   onEndExecution,
+  executionOwner = null,
+  runAlarms = null,
   splitStyle,
   onSplitChange,
 }: ExecutionModalProps) {
@@ -160,6 +328,10 @@ export function ExecutionModal({
     () => stackOccupiedLocalDays(group),
     [group],
   )
+  const executionAlarms =
+    runAlarms && groupHasAlarmRules(group) ? (
+      <ExecutionAlarmsPanel runAlarms={runAlarms} executionOwner={executionOwner} />
+    ) : null
 
   return (
     <div className="execution-modal" role="dialog" aria-modal="true" aria-label={titleText}>
@@ -187,6 +359,7 @@ export function ExecutionModal({
       <div className="execution-modal-body" ref={bodyRef} style={splitStyle}>
         <TaskSidebar
           mode="execution"
+          executionAlarms={executionAlarms}
           groups={groupsForSidebar}
           canDeleteGroup={false}
           writableCalendars={writableCalendars}
@@ -250,6 +423,10 @@ export function ExecutionModal({
             navDayBounds={navDayBounds}
             initialDate={startOfLocalDay(new Date(group.anchor.at))}
             scrollTasksIntoViewOnMount
+            executionAlarmState={{
+              groupId: group.id,
+              disabledAlarmKeys: runAlarms?.disabledAlarmKeys ?? [],
+            }}
           />
         </main>
       </div>

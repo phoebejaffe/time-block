@@ -23,6 +23,8 @@ describe('normalizeUserSettings', () => {
       quickUndoSeconds: 0,
       majorUndoSeconds: 60,
       executionAutoEndHours: 3,
+      defaultAlarmSoundId: 'future-custom-sound',
+      executionLiveActivityEnabled: false,
       hiddenCalendarIds: ['a', 'a', '', 1],
       visibleCalendarIds: ['x', 'x', '', 2],
     })
@@ -33,8 +35,28 @@ describe('normalizeUserSettings', () => {
     expect(next.quickUndoSeconds).toBe(0)
     expect(next.majorUndoSeconds).toBe(60)
     expect(next.executionAutoEndHours).toBe(3)
+    expect(next.defaultAlarmSoundId).toBe('future-custom-sound')
+    expect(next.executionLiveActivityEnabled).toBe(false)
     expect(next.hiddenCalendarIds).toEqual(['a'])
     expect(next.visibleCalendarIds).toEqual(['x'])
+  })
+
+  it('defaults alarm fields and preserves unknown sound ids opaquely', () => {
+    const defaults = defaultUserSettings()
+    expect(defaults.defaultAlarmSoundId).toBe('chime')
+    expect(defaults.executionLiveActivityEnabled).toBe(true)
+    expect(normalizeUserSettings({}).defaultAlarmSoundId).toBe('chime')
+    expect(
+      normalizeUserSettings({ defaultAlarmSoundId: 'not-a-built-in' })
+        .defaultAlarmSoundId,
+    ).toBe('not-a-built-in')
+    expect(
+      normalizeUserSettings({ defaultAlarmSoundId: '  ' }).defaultAlarmSoundId,
+    ).toBe('chime')
+    expect(
+      normalizeUserSettings({ executionLiveActivityEnabled: 'no' })
+        .executionLiveActivityEnabled,
+    ).toBe(true)
   })
 
   it('treats missing visible calendars as unset, not none', () => {

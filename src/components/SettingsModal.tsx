@@ -30,6 +30,8 @@ import {
   type TimeStepMinutes,
 } from '../lib/userSettings'
 import { TimeScrubInput } from './TimeScrubInput'
+import { SoundPreviewButton } from './SoundPreviewButton'
+import { ALARM_SOUNDS, DEFAULT_ALARM_SOUND_ID } from '../lib/alarmSounds'
 
 type SettingsSectionId =
   | 'planning'
@@ -623,6 +625,59 @@ export function SettingsModal({
                     />
                     <span className="muted">hours</span>
                   </div>
+                </label>
+
+                <h3 className="settings-section-title settings-section-title-spaced">
+                  Alarms
+                </h3>
+                <p className="muted settings-section-hint">
+                  Blocks can have alarms while a plan runs on iPhone. This is
+                  the sound they use unless an alarm overrides it.
+                </p>
+                <label className="settings-field">
+                  <span>Default alarm sound</span>
+                  <div className="settings-inline-input settings-sound-row">
+                    <select
+                      value={
+                        ALARM_SOUNDS.some(
+                          (sound) => sound.id === settings.defaultAlarmSoundId,
+                        )
+                          ? settings.defaultAlarmSoundId
+                          : DEFAULT_ALARM_SOUND_ID
+                      }
+                      onChange={(e) =>
+                        patch({ defaultAlarmSoundId: e.target.value })
+                      }
+                      aria-label="Default alarm sound"
+                    >
+                      {ALARM_SOUNDS.map((sound) => (
+                        <option key={sound.id} value={sound.id}>
+                          {sound.label}
+                        </option>
+                      ))}
+                    </select>
+                    <SoundPreviewButton
+                      soundId={settings.defaultAlarmSoundId}
+                    />
+                  </div>
+                </label>
+
+                <h3 className="settings-section-title settings-section-title-spaced">
+                  Live Activity
+                </h3>
+                <p className="muted settings-section-hint">
+                  Show the current block and upcoming alarms on your iPhone
+                  lock screen while a plan runs.
+                </p>
+                <label className="settings-field settings-checkbox-field">
+                  <input
+                    type="checkbox"
+                    checked={settings.executionLiveActivityEnabled !== false}
+                    onChange={(e) =>
+                      patch({ executionLiveActivityEnabled: e.target.checked })
+                    }
+                  />
+                  <span>Show Live Activity while a plan runs</span>
                 </label>
               </section>
             )}

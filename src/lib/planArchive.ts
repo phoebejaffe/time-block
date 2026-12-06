@@ -2,7 +2,10 @@ import {
   anchorOnDay,
   createBlockGroup,
   createTask,
+  cloneBlockAlarms,
+  normalizeBlockAlarms,
   optionalNote,
+  type BlockAlarm,
   type BlockGroup,
   type BlockGroupCheckpoint,
   type CalendarGuest,
@@ -18,6 +21,7 @@ export type ArchivedPlanTask = {
   delay?: boolean
   disabled?: boolean
   note?: string
+  alarms?: BlockAlarm[]
 }
 
 export type ArchivedPlan = {
@@ -58,29 +62,39 @@ function newId(): string {
   return crypto.randomUUID()
 }
 
-function snapshotTasks(tasks: Task[]): ArchivedPlanTask[] {
-  return tasks.map((t) => ({
+function cloneArchivedTask(t: ArchivedPlanTask): ArchivedPlanTask {
+  const alarms = cloneBlockAlarms(t.alarms)
+  return {
     title: t.title,
     durationMinutes: t.durationMinutes,
     ...(t.empty || t.delay ? { empty: true } : {}),
     ...(t.delay ? { delay: true } : {}),
     ...(t.disabled ? { disabled: true } : {}),
     ...(optionalNote(t.note) ? { note: optionalNote(t.note) } : {}),
-  }))
+    ...(alarms ? { alarms } : {}),
+  }
+}
+
+function snapshotTasks(tasks: Task[]): ArchivedPlanTask[] {
+  return tasks.map((t) => cloneArchivedTask(t))
 }
 
 function cloneCheckpoint(
   checkpoint: BlockGroupCheckpoint,
 ): BlockGroupCheckpoint {
   return {
-    tasks: checkpoint.tasks.map((t) => ({
-      title: t.title,
-      durationMinutes: t.durationMinutes,
-      ...(t.empty || t.delay ? { empty: true } : {}),
-      ...(t.delay ? { delay: true } : {}),
-      ...(t.disabled ? { disabled: true } : {}),
-      ...(optionalNote(t.note) ? { note: optionalNote(t.note) } : {}),
-    })),
+    tasks: checkpoint.tasks.map((t) => {
+      const alarms = cloneBlockAlarms(t.alarms)
+      return {
+        title: t.title,
+        durationMinutes: t.durationMinutes,
+        ...(t.empty || t.delay ? { empty: true } : {}),
+        ...(t.delay ? { delay: true } : {}),
+        ...(t.disabled ? { disabled: true } : {}),
+        ...(optionalNote(t.note) ? { note: optionalNote(t.note) } : {}),
+        ...(alarms ? { alarms } : {}),
+      }
+    }),
     savedAt: checkpoint.savedAt,
     ...(checkpoint.anchor
       ? { anchor: { kind: checkpoint.anchor.kind, at: checkpoint.anchor.at } }
@@ -110,16 +124,18 @@ export function blockGroupFromArchivedPlan(
   day: Date = new Date(),
 ): BlockGroup {
   const group = createBlockGroup({
-    tasks: archived.tasks.map((t) =>
-      createTask({
+    tasks: archived.tasks.map((t) => {
+      const alarms = cloneBlockAlarms(t.alarms)
+      return createTask({
         title: t.title,
         durationMinutes: t.durationMinutes,
         ...(t.empty || t.delay ? { empty: true } : {}),
         ...(t.delay ? { delay: true } : {}),
         ...(t.disabled ? { disabled: true } : {}),
         ...(optionalNote(t.note) ? { note: optionalNote(t.note) } : {}),
-      }),
-    ),
+        ...(alarms ? { alarms } : {}),
+      })
+    }),
     anchor: anchorOnDay(archived.anchor, day),
     ...(archived.name ? { name: archived.name } : {}),
     ...(archived.color ? { color: archived.color } : {}),
@@ -178,6 +194,7 @@ function normalizeArchivedTask(raw: unknown): ArchivedPlanTask | null {
   }
   const delay = t.delay === true
   const note = optionalNote(t.note)
+  const alarms = normalizeBlockAlarms(t.alarms)
   return {
     title: t.title,
     durationMinutes: Math.max(1, Math.round(t.durationMinutes) || 1),
@@ -185,6 +202,7 @@ function normalizeArchivedTask(raw: unknown): ArchivedPlanTask | null {
     ...(delay ? { delay: true } : {}),
     ...(t.disabled === true ? { disabled: true } : {}),
     ...(note ? { note } : {}),
+    ...(alarms ? { alarms } : {}),
   }
 }
 
@@ -396,6 +414,7 @@ export function duplicateArchivedPlan(
   const copy: ArchivedPlan = {
     ...found.plan,
     id: newId(),
+    tasks: found.plan.tasks.map(cloneArchivedTask),
     archivedAt: new Date().toISOString(),
     ...(found.plan.checkpoint
       ? { checkpoint: cloneCheckpoint(found.plan.checkpoint) }

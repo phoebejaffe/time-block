@@ -8,9 +8,32 @@ import type { LaPushRegistration } from './laPush'
  * @capacitor/local-notifications' own event channel instead.
  */
 export type PendingAction = {
-  type: 'done' | 'delay' | 'skip'
+  type: 'done' | 'delay' | 'delay5' | 'skip'
   groupId: string
   taskId?: string
+  /** Stable alarm key/fire time when the action came from a run alarm. */
+  alarmKey?: string
+  alarmFireAt?: string
+}
+
+export type NativeDeviceIdentity = {
+  deviceId: string
+  label: string
+  platform: 'ios'
+}
+
+export type AlarmDelivery = 'unknown' | 'alarmkit' | 'notifications' | 'unavailable'
+
+export type AlarmCapabilities = {
+  supported: boolean
+  authorization: string
+  delivery: AlarmDelivery
+  osVersion: string
+}
+
+export type SyncAlarmsResult = {
+  scheduled?: number
+  warning?: string
 }
 
 export interface TimeBlockBridgePlugin {
@@ -19,6 +42,12 @@ export interface TimeBlockBridgePlugin {
   /** Extension/native diagnostic lines appended to the shared diag file. */
   drainDiag(): Promise<{ lines: string[] }>
   getStorefrontCountry(): Promise<{ country: string }>
+  getDeviceIdentity(): Promise<NativeDeviceIdentity>
+  getAlarmCapabilities(): Promise<AlarmCapabilities>
+  requestAlarmAuthorization(): Promise<AlarmCapabilities>
+  /** Desired future run alarms, serialized as a JSON array by iosAlarms.ts. */
+  syncAlarms(options: { alarms: string }): Promise<SyncAlarmsResult | void>
+  cancelAlarms(): Promise<void>
   startLiveActivity(options: { activity: string }): Promise<void>
   /** count = activities updated; 0 means none alive (restart), -1 N/A. */
   updateLiveActivity(options: { activity: string }): Promise<{ count: number }>
@@ -30,9 +59,19 @@ export interface TimeBlockBridgePlugin {
   ): Promise<PluginListenerHandle>
 }
 
+export type LiveActivityUpcomingAlarm = {
+  key: string
+  /** Absolute alarm fire time. */
+  fireAt: string
+  /** Title of the block the alarm belongs to. */
+  blockTitle: string
+}
+
 export type LiveActivityState = {
   group: WidgetSnapshot['groups'][number]
   startedAt: string
+  /** Optional so older Swift decoders remain tolerant of the same contract. */
+  upcomingAlarms?: LiveActivityUpcomingAlarm[]
 }
 
 export function serializeSnapshot(snapshot: WidgetSnapshot): string {
@@ -42,8 +81,14 @@ export function serializeSnapshot(snapshot: WidgetSnapshot): string {
 export function serializeActivity(
   group: WidgetSnapshot['groups'][number],
   startedAt: Date,
+  upcomingAlarms: LiveActivityUpcomingAlarm[] = [],
 ): string {
-  return JSON.stringify({ group, startedAt: startedAt.toISOString() })
+  const state: LiveActivityState = {
+    group,
+    startedAt: startedAt.toISOString(),
+    ...(upcomingAlarms.length > 0 ? { upcomingAlarms } : {}),
+  }
+  return JSON.stringify(state)
 }
 
 export const TimeBlockBridge =

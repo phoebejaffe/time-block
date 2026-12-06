@@ -19,11 +19,13 @@ your real Google Calendar events overlaid on a day/week grid, and draft
 ordered lists of "blocks" (title + duration) in a sidebar. Each list
 ("plan") is anchored to a single time — "**starts** at 9am" or
 "**ends** at 5pm" — and blocks lay out back-to-back from that anchor. You
-can drag a whole stack around the calendar, reorder/edit blocks, save a
+can drag a whole stack around the calendar, reorder/edit blocks (including
+run-alarm rules), save a
 plan's blocks as a reusable "default" checkpoint, keep a personal library
 of reusable blocks, archive whole plans off Home and stamp them back as
 fresh copies, invite guests when pushing to Google Calendar, tune synced
-Settings (defaults, hidden calendars, time step, undo windows, auto-end),
+Settings (defaults, hidden calendars, time step, undo windows, auto-end,
+alarm sound, Live Activity),
 and push ("Add"/"Update") the resolved blocks as real events onto a chosen
 Google Calendar. Everything syncs across devices via Firestore, keyed by the
 signed-in user. Sign-in is mandatory — there's no local-only mode.
@@ -80,7 +82,8 @@ that's relevant to it.
 | `useGoogleSession` | `src/hooks/useGoogleSession.ts` | Google OAuth session (sign in/out, token refresh, ready/busy/error) |
 | `useCalendarEvents` | `src/hooks/useCalendarEvents.ts` | Google Calendar list + events for the visible date range, visible-calendar toggles |
 | `usePlan` | `src/hooks/usePlan.ts` | In-memory CRUD for the Plan (groups/tasks) — the local editing buffer |
-| `useUserData` | `src/hooks/useUserData.ts` | Everything synced via Firestore: plan (via a callback into `usePlan`), block library, archived plans, settings, saved calendar users, target calendar id, push history, executing group id |
+| `useUserData` | `src/hooks/useUserData.ts` | Everything synced via Firestore: plan (via a callback into `usePlan`), block library, archived plans, settings, saved calendar users, target calendar id, push history, executing group id + execution owner |
+| `useRunAlarms` | `src/hooks/useRunAlarms.ts` | Device-local owner state and scheduling lifecycle for per-block run alarms |
 | `useNotice` | `src/hooks/useNotice.ts` | Bottom-of-screen toast state |
 | `useSidebarWidth` / `useMobileSplit` | `src/hooks/*` | Persisted desktop sidebar width / mobile split percentage |
 | `useCalendarZoom` / `useFitEnabledPlans` / `useTaskStackDrag` | `src/hooks/*` | Calendar-only interaction helpers (pinch/scroll zoom; scroll/zoom-out to keep enabled stacks in view; drag-a-whole-stack visuals) |
@@ -89,8 +92,10 @@ Domain model + pure logic (no React) lives in `src/lib/`:
 
 | File | Contents |
 | --- | --- |
-| `src/lib/tasks.ts` | `Task`, `BlockGroup`, `BlockGroupCheckpoint`, `BlockLibrary` types; stack resolution (`resolveStack`); plan/group/task/checkpoint mutators; execution helpers (`prepareGroupForExecution`, `isGroupExecutableNow`, auto-end); date/formatting helpers |
-| `src/lib/userSettings.ts` | Synced `UserSettings` (`users/{uid}.settings`): defaults, time step (1/2/5/15 min), undo seconds, auto-end hours, hidden calendar ids |
+| `src/lib/tasks.ts` | `Task`, `BlockAlarm`, `BlockGroup`, `BlockGroupCheckpoint`, `BlockLibrary` types; stack resolution (`resolveStack`); plan/group/task/checkpoint mutators; execution helpers (`prepareGroupForExecution`, `isGroupExecutableNow`, auto-end); date/formatting helpers |
+| `src/lib/blockAlarms.ts` / `src/lib/alarmSounds.ts` | Pure alarm resolution/labels/filtering; bundled alarm sound catalog + default/override resolution |
+| `src/lib/iosAlarms.ts` / `src/lib/alarmRunStorage.ts` / `src/lib/deviceIdentity.ts` | iOS run-alarm payloads, AlarmKit/local-notification reconciliation, Delay 5 target selection; owner-local run record; installation/device identity |
+| `src/lib/userSettings.ts` | Synced `UserSettings` (`users/{uid}.settings`): defaults, time step (1/2/5/15 min), undo seconds, auto-end hours, default alarm sound, Live Activity toggle, hidden calendar ids |
 | `src/lib/planArchive.ts` | Archived plans + folders (`PlanArchive`); search, duplicate, move, reorder |
 | `src/lib/savedCalendarUsers.ts` | Address book (`SavedCalendarUser`) and per-calendar guests (`CalendarGuest`); normalize/merge/partition/label helpers |
 | `src/lib/calendarApi.ts` | Google Calendar API calls (list/create/update/delete), writable-calendar filter, and the push/sync algorithm (`syncTasksToCalendar`, `deleteGroupFromCalendar`) |
@@ -152,10 +157,16 @@ testing.
   N hours after the last non-disabled block (N from Settings, default 2).
   Opening or reopening a run expands the group; the execution sidebar never
   renders it collapsed.
+- **Block alarms are synced planning data; run alarms are owner-device
+  state.** `Task.alarms` travels with checkpoints/library/archive, but only
+  the iOS device that starts a new run schedules them. Web-started runs do
+  not fire alarms in v1. `executingGroupId` and `executionOwner` must be
+  set/cleared together, while per-run alarm disables stay local to the
+  owner device and must never be written into synced plan data.
 - **Checkpoints are per-group, inline, single-slot.** `BlockGroup.checkpoint`
   holds at most one saved snapshot (tasks + anchor); "drift" is computed by
-  comparing title/duration/empty/delay/disabled/note in order plus anchor
-  kind/clock time (ids don't count). UI label is **Save as default** until
+  comparing title/duration/empty/delay/disabled/note/alarm pin-offset-sound
+  in order plus anchor kind/clock time (task/alarm ids don't count). UI label is **Save as default** until
   one exists, then **Update default**. Toggling Starts/Ends shifts `anchor.at`
   by the stack duration so blocks keep their calendar position; when that
   lands the anchor on a neighboring local day (midnight-crossing stacks),
@@ -193,8 +204,9 @@ testing.
 ## iOS layout (`ios/`)
 
 - `App/App/TimeBlockBridgePlugin.swift` — Capacitor plugin: App Group
-  snapshot write, pending-action FIFO drain, StoreKit storefront, Live
-  Activity start/update/end. Auto-registered via `CAPBridgedPlugin`.
+  snapshot write, pending-action FIFO drain, StoreKit storefront, device
+  identity + AlarmKit sync/cancel, Live Activity start/update/end.
+  Auto-registered via `CAPBridgedPlugin`.
 - **Live Activity seam renders come from APNs pushes** (`la` function in
   `server/`): iOS 26/27 delivers app-side `update()` calls (liveactivitiesd
   logs show clean delivery) but never *draws* them on continuously-presented
@@ -234,8 +246,10 @@ testing.
   The widget extension's `Activity.activities` sees only extension-owned
   activities (never app-created ones) — extension→LA sync was removed.
 - `App/Shared/` — `WidgetSnapshotStore.swift` (App Group files + Codable
-  mirror of the v1 snapshot) and `TimeBlockActivityAttributes.swift`;
-  compiled into **both** the app and widget targets — keep it dependency-free.
+  mirror of the v1 snapshot), `TimeBlockActivityAttributes.swift`, and the
+  shared alarm store/intents; compiled into **both** the app and widget
+  targets — keep them dependency-free. Bundled `.caf` alarm sounds live in
+  `App/App/Sounds/` and must be wired as app-target resources.
 - `App/TimeBlockWidget/` — WidgetKit extension: widget (current/next block,
   small/medium/rectangular/inline → StandBy), Live Activity, AppIntents.
 - `setup-targets.rb` — re-adds all of the above to `App.xcodeproj` and

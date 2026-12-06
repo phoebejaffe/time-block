@@ -800,9 +800,10 @@ Top to bottom:
        the bottom when adding): a text input for the title, an optional note
        textarea (toggled by a notebook-icon button next to the empty
        toggle; shown automatically when the block already has a note, or
-       when opened via **Add note**), an alarms editor (toggled by the
-       adjacent bell button; opened automatically when alarms exist or when
-       opened via **Add alarm**), separate hours
+       when opened via **Add note**), an alarms editor (omitted on delay
+       spacers; otherwise toggled by the adjacent bell button and opened
+       automatically when alarms exist or when opened via **Add alarm**),
+       separate hours
        and minutes duration fields on the first row, then empty/note/alarm
        toggles plus Cancel/Save (or Cancel/Add) on the same action row — wrapping to
        a second line when the editor is narrow. The alarms editor allows any

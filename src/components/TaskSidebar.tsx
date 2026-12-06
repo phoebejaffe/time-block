@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from 'react'
 import type { GoogleCalendar, SyncProgress } from '../lib/calendarApi'
 import type {
@@ -62,6 +63,7 @@ import { CommitCalendarInvite } from './CommitCalendarInvite'
 import { BlockLibraryModal } from './BlockLibraryModal'
 import { TaskFieldsForm } from './TaskFieldsForm'
 import {
+  BellIcon,
   BlockIcon,
   DelayedIcon,
   DisableBlockIcon,
@@ -185,6 +187,8 @@ type TaskSidebarProps = {
   executingGroupId?: string | null
   /** Planning sidebar vs single-group execution panel. */
   mode?: 'planning' | 'execution'
+  /** Optional run-alarm status/controls rendered at the top in execution mode. */
+  executionAlarms?: ReactNode
   onAddGroup: () => void
   onSetGroupEnabled: (groupId: string, enabled: boolean) => void
   onSetGroupName: (groupId: string, name: string) => void
@@ -262,6 +266,7 @@ export function TaskSidebar({
   onIntendedEndChange,
   executingGroupId = null,
   mode = 'planning',
+  executionAlarms = null,
   onAddGroup,
   onSetGroupEnabled,
   onSetGroupName,
@@ -509,6 +514,8 @@ export function TaskSidebar({
         </div>
       )}
 
+      {mode === 'execution' && executionAlarms}
+
       <div className="block-groups" ref={blockGroupsRef}>
         {groups.map((group, index) => (
           <BlockGroupPanel
@@ -585,6 +592,7 @@ export function TaskSidebar({
             onOpenBlockLibrary={() => setBlockLibraryOpen(true)}
             timeStepMinutes={settings.timeStepMinutes}
             defaultBlockMinutes={settings.defaultBlockMinutes}
+            defaultAlarmSoundId={settings.defaultAlarmSoundId}
           />
         ))}
         {mode === 'planning' && (
@@ -780,6 +788,7 @@ export function TaskSidebar({
           focusBlockId={libraryFocusBlockId ?? undefined}
           quickUndoSeconds={settings.quickUndoSeconds}
           majorUndoSeconds={settings.majorUndoSeconds}
+          defaultAlarmSoundId={settings.defaultAlarmSoundId}
         />
       )}
 
@@ -885,6 +894,9 @@ export function TaskSidebar({
       durationMinutes: task.durationMinutes,
       empty: isTaskEmpty(task) || undefined,
       note: optionalNote(task.note),
+      alarms: task.alarms?.length
+        ? task.alarms.map((a) => ({ ...a }))
+        : undefined,
     })
     onReplaceBlockLibrary(
       touchBlockLibrary(
@@ -955,6 +967,7 @@ export type BlockGroupPanelProps = {
   onOpenBlockLibrary?: () => void
   timeStepMinutes?: number
   defaultBlockMinutes?: number
+  defaultAlarmSoundId?: string
 }
 
 function GroupColorMenuItem({
@@ -1041,6 +1054,7 @@ export function BlockGroupPanel({
   onAddToLibrary,
   onOpenBlockLibrary,
   timeStepMinutes = 5,
+  defaultAlarmSoundId,
   defaultBlockMinutes = 30,
 }: BlockGroupPanelProps) {
   const { tasks, anchor } = group
@@ -1073,6 +1087,7 @@ export function BlockGroupPanel({
   const [libraryHighlight, setLibraryHighlight] = useState<number | null>(null)
   const libraryFilterRef = useRef<HTMLInputElement>(null)
   const [focusNoteOnEdit, setFocusNoteOnEdit] = useState(false)
+  const [focusAlarmsOnEdit, setFocusAlarmsOnEdit] = useState(false)
 
   const listRef = useRef<HTMLUListElement>(null)
   const listMenuRef = useRef<HTMLDivElement>(null)
@@ -1402,6 +1417,9 @@ export function BlockGroupPanel({
         durationMinutes: b.durationMinutes,
         ...(b.empty ? { empty: true } : {}),
         ...(b.note ? { note: b.note } : {}),
+        ...(b.alarms?.length
+          ? { alarms: b.alarms.map((a) => ({ ...a })) }
+          : {}),
       })),
       pendingInsertIndex ?? tasks.length,
     )
@@ -1987,6 +2005,7 @@ export function BlockGroupPanel({
         initialTitle=""
         initialDuration={defaultBlockMinutes}
         stepMinutes={timeStepMinutes}
+        defaultAlarmSoundId={defaultAlarmSoundId}
         submitLabel="Add"
         busy={busy}
         onCancel={clearCustomAdd}
@@ -1997,6 +2016,9 @@ export function BlockGroupPanel({
               durationMinutes: next.durationMinutes,
               ...(next.empty ? { empty: true } : {}),
               ...(next.note ? { note: next.note } : {}),
+              ...(next.alarms?.length
+                ? { alarms: next.alarms.map((a) => ({ ...a })) }
+                : {}),
             },
             customInsertIndex ?? tasks.length,
           )
@@ -2362,9 +2384,13 @@ export function BlockGroupPanel({
                   initialDuration={task.durationMinutes}
                   initialEmpty={task.empty === true}
                   initialNote={task.note ?? ''}
+                  initialAlarms={task.alarms}
+                  allowAlarms={!isTaskDelay(task)}
                   autoFocusNote={focusNoteOnEdit}
+                  autoFocusAlarms={focusAlarmsOnEdit}
                   autoFocusDuration={!focusNoteOnEdit}
                   stepMinutes={timeStepMinutes}
+                  defaultAlarmSoundId={defaultAlarmSoundId}
                   submitLabel="Save"
                   busy={busy}
                   previewGroupId={group.id}
@@ -2372,6 +2398,7 @@ export function BlockGroupPanel({
                   onTaskEditPreview={onTaskEditPreview}
                   onCancel={() => {
                     setFocusNoteOnEdit(false)
+                    setFocusAlarmsOnEdit(false)
                     onEditingIdChange(null)
                   }}
                   onSubmit={(next) => {
@@ -2384,8 +2411,12 @@ export function BlockGroupPanel({
                     else delete updated.empty
                     if (next.note) updated.note = next.note
                     else delete updated.note
+                    if (next.alarms?.length) {
+                      updated.alarms = next.alarms.map((a) => ({ ...a }))
+                    } else delete updated.alarms
                     onUpdate(updated)
                     setFocusNoteOnEdit(false)
+                    setFocusAlarmsOnEdit(false)
                     onEditingIdChange(null)
                   }}
                 />
@@ -2422,6 +2453,7 @@ export function BlockGroupPanel({
                     onClick={() => {
                       if (consumeReorderClickSuppression(suppressClickRef)) return
                       setFocusNoteOnEdit(false)
+                      setFocusAlarmsOnEdit(false)
                       onEditingIdChange(task.id)
                     }}
                   >
@@ -2437,6 +2469,20 @@ export function BlockGroupPanel({
                           aria-hidden
                         >
                           <NoteIcon />
+                        </span>
+                      )}
+                      {task.alarms && task.alarms.length > 0 && (
+                        <span
+                          className="task-alarm-icon"
+                          title={`${task.alarms.length} alarm${task.alarms.length === 1 ? '' : 's'}`}
+                          aria-hidden
+                        >
+                          <BellIcon />
+                          {task.alarms.length > 1 && (
+                            <span className="task-alarm-count">
+                              {task.alarms.length}
+                            </span>
+                          )}
                         </span>
                       )}
                       {pushed &&
@@ -2492,10 +2538,17 @@ export function BlockGroupPanel({
                       }
                       onEdit={() => {
                         setFocusNoteOnEdit(false)
+                        setFocusAlarmsOnEdit(false)
                         onEditingIdChange(task.id)
                       }}
                       onAddNote={() => {
                         setFocusNoteOnEdit(true)
+                        setFocusAlarmsOnEdit(false)
+                        onEditingIdChange(task.id)
+                      }}
+                      onEditAlarms={() => {
+                        setFocusNoteOnEdit(false)
+                        setFocusAlarmsOnEdit(true)
                         onEditingIdChange(task.id)
                       }}
                       onAddToLibrary={() => onAddToLibrary(task)}
@@ -2641,6 +2694,21 @@ export function BlockGroupPanel({
                                             <NoteIcon />
                                           </span>
                                         )}
+                                        {block.alarms != null &&
+                                          block.alarms.length > 0 && (
+                                            <span
+                                              className="task-alarm-icon"
+                                              title={`${block.alarms.length} alarm${block.alarms.length === 1 ? '' : 's'}`}
+                                              aria-hidden
+                                            >
+                                              <BellIcon />
+                                              {block.alarms.length > 1 && (
+                                                <span className="task-alarm-count">
+                                                  {block.alarms.length}
+                                                </span>
+                                              )}
+                                            </span>
+                                          )}
                                         <span className="muted block-library-picker-duration">
                                           {formatDurationMinutes(
                                             block.durationMinutes,
@@ -2791,6 +2859,7 @@ function TaskBlockMenu({
   showAddToLibrary,
   onEdit,
   onAddNote,
+  onEditAlarms,
   onAddToLibrary,
   onRemove,
   onOpen,
@@ -2800,6 +2869,7 @@ function TaskBlockMenu({
   showAddToLibrary: boolean
   onEdit: () => void
   onAddNote: () => void
+  onEditAlarms: () => void
   onAddToLibrary: () => void
   onRemove: () => void
   onOpen?: () => void
@@ -2862,6 +2932,17 @@ function TaskBlockMenu({
           }}
         >
           {optionalNote(task.note) ? 'Edit note' : 'Add note'}
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          className="calendar-menu-item"
+          onClick={() => {
+            setMenuOpen(false)
+            onEditAlarms()
+          }}
+        >
+          {task.alarms?.length ? 'Edit alarms' : 'Add alarm'}
         </button>
         {showAddToLibrary && (
           <button

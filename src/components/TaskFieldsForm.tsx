@@ -1,12 +1,40 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Task } from '../lib/tasks'
+import type { BlockAlarm, Task } from '../lib/tasks'
 import {
   combineDurationMinutes,
   optionalNote,
   splitDurationMinutes,
   stepDurationMinutes,
 } from '../lib/tasks'
-import { NoteIcon } from './icons'
+import { ALARM_SOUNDS } from '../lib/alarmSounds'
+import { BellIcon, NoteIcon, TrashIcon } from './icons'
+import { SoundPreviewButton } from './SoundPreviewButton'
+
+const MAX_ALARM_OFFSET_MINUTES = 24 * 60
+
+function newAlarmId(): string {
+  try {
+    return crypto.randomUUID()
+  } catch {
+    return `alarm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+  }
+}
+
+function clampAlarmOffset(minutes: number): number {
+  if (!Number.isFinite(minutes)) return 0
+  return Math.max(
+    -MAX_ALARM_OFFSET_MINUTES,
+    Math.min(MAX_ALARM_OFFSET_MINUTES, Math.round(minutes)),
+  )
+}
+
+type AlarmRelation = 'at' | 'before' | 'after'
+
+function alarmRelation(offsetMinutes: number): AlarmRelation {
+  if (offsetMinutes < 0) return 'before'
+  if (offsetMinutes > 0) return 'after'
+  return 'at'
+}
 
 const SCRUB_PX = 25
 const SCRUB_ACTIVATE_PX = 8
@@ -95,7 +123,11 @@ export function TaskFieldsForm({
   initialDuration,
   initialEmpty = false,
   initialNote = '',
+  initialAlarms,
+  allowAlarms = true,
+  defaultAlarmSoundId,
   autoFocusNote = false,
+  autoFocusAlarms = false,
   autoFocusDuration = false,
   submitLabel,
   busy,
@@ -110,7 +142,14 @@ export function TaskFieldsForm({
   initialDuration: number
   initialEmpty?: boolean
   initialNote?: string
+  initialAlarms?: BlockAlarm[]
+  /** Delay spacers omit alarm editing; existing inert rules are preserved unchanged. */
+  allowAlarms?: boolean
+  /** Synced default sound — "Default sound" rows preview this sound. */
+  defaultAlarmSoundId?: string
   autoFocusNote?: boolean
+  /** Open the alarms section when the editor mounts (e.g. Alarms menu item). */
+  autoFocusAlarms?: boolean
   /** Focus duration minutes when opening the editor (e.g. row tap on an existing block). */
   autoFocusDuration?: boolean
   submitLabel: string
@@ -138,6 +177,12 @@ export function TaskFieldsForm({
   const [note, setNote] = useState(initialNote)
   const [noteOpen, setNoteOpen] = useState(
     () => autoFocusNote || Boolean(initialNote.trim()),
+  )
+  const [alarms, setAlarms] = useState<BlockAlarm[]>(() =>
+    (initialAlarms ?? []).map((alarm) => ({ ...alarm })),
+  )
+  const [alarmsOpen, setAlarmsOpen] = useState(
+    () => autoFocusAlarms || (initialAlarms?.length ?? 0) > 0,
   )
   const noteRef = useRef<HTMLTextAreaElement>(null)
   const minutesRef = useRef<HTMLInputElement>(null)
@@ -275,10 +320,50 @@ export function TaskFieldsForm({
     setHours(Math.max(0, current - 1))
   }
 
+  function updateAlarm(id: string, patch: Partial<Omit<BlockAlarm, 'id'>>) {
+    setAlarms((current) =>
+      current.map((alarm) =>
+        alarm.id === id ? { ...alarm, ...patch } : alarm,
+      ),
+    )
+  }
+
+  function setAlarmOffset(id: string, relation: AlarmRelation, minutes: number) {
+    const magnitude = clampAlarmOffset(Math.abs(minutes))
+    const signed =
+      relation === 'at'
+        ? 0
+        : relation === 'before'
+          ? -magnitude
+          : magnitude
+    updateAlarm(id, { offsetMinutes: signed })
+  }
+
+  function addAlarm() {
+    setAlarms((current) => [
+      ...current,
+      {
+        id: newAlarmId(),
+        pin: 'start',
+        offsetMinutes: 0,
+      },
+    ])
+    setAlarmsOpen(true)
+  }
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (!title.trim()) return
     const normalized = normalizeDurationFields(hours, minutes)
+    const cleanAlarms = alarms
+      .map((alarm) => ({
+        ...alarm,
+        offsetMinutes: clampAlarmOffset(alarm.offsetMinutes),
+      }))
+      .filter(
+        (alarm) =>
+          alarm.pin === 'start' || alarm.pin === 'middle' || alarm.pin === 'end',
+      )
     onSubmit({
       title: title.trim(),
       durationMinutes: combineDurationMinutes(
@@ -287,6 +372,7 @@ export function TaskFieldsForm({
       ),
       ...(empty ? { empty: true } : {}),
       ...(optionalNote(note) ? { note: optionalNote(note) } : {}),
+      ...(cleanAlarms.length > 0 ? { alarms: cleanAlarms } : {}),
     })
   }
 
@@ -311,6 +397,114 @@ export function TaskFieldsForm({
           aria-label="Note"
           rows={3}
         />
+      )}
+      {allowAlarms && alarmsOpen && (
+        <div className="task-form-alarms">
+          {alarms.map((alarm) => {
+            const relation = alarmRelation(alarm.offsetMinutes)
+            const minutesAbs = Math.abs(alarm.offsetMinutes)
+            return (
+              <div className="task-form-alarm-row" key={alarm.id}>
+                {relation !== 'at' && (
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    min={0}
+                    max={MAX_ALARM_OFFSET_MINUTES}
+                    value={minutesAbs}
+                    aria-label="Alarm offset minutes"
+                    onChange={(e) => {
+                      const next = Number(e.target.value)
+                      if (!Number.isFinite(next)) return
+                      setAlarmOffset(alarm.id, relation, next)
+                    }}
+                  />
+                )}
+                <select
+                  value={relation}
+                  aria-label="Alarm timing relative to pin"
+                  onChange={(e) => {
+                    const next = e.target.value as AlarmRelation
+                    // Switching off "at" with zero minutes — default to a
+                    // sensible 5 so the alarm actually moves off the pin.
+                    const minutes =
+                      next !== 'at' && minutesAbs === 0 ? 5 : minutesAbs
+                    setAlarmOffset(alarm.id, next, minutes)
+                  }}
+                >
+                  <option value="before">min before</option>
+                  <option value="after">min after</option>
+                  <option value="at">at</option>
+                </select>
+                <select
+                  value={alarm.pin}
+                  aria-label="Alarm pin"
+                  onChange={(e) => {
+                    const pin = e.target.value
+                    if (pin === 'start' || pin === 'middle' || pin === 'end') {
+                      updateAlarm(alarm.id, { pin })
+                    }
+                  }}
+                >
+                  <option value="start">start</option>
+                  <option value="middle">middle</option>
+                  <option value="end">end</option>
+                </select>
+                <span className="task-form-alarm-sound">
+                  <select
+                    value={alarm.soundId ?? ''}
+                    aria-label="Alarm sound"
+                    onChange={(e) => {
+                      const soundId = e.target.value
+                      if (!soundId) {
+                        setAlarms((current) =>
+                          current.map((a) => {
+                            if (a.id !== alarm.id) return a
+                            const next = { ...a }
+                            delete next.soundId
+                            return next
+                          }),
+                        )
+                        return
+                      }
+                      updateAlarm(alarm.id, { soundId })
+                    }}
+                  >
+                    <option value="">Default sound</option>
+                    {ALARM_SOUNDS.map((sound) => (
+                      <option key={sound.id} value={sound.id}>
+                        {sound.label}
+                      </option>
+                    ))}
+                  </select>
+                  <SoundPreviewButton
+                    soundId={alarm.soundId ?? defaultAlarmSoundId}
+                  />
+                </span>
+                <button
+                  type="button"
+                  className="icon-btn task-form-alarm-delete"
+                  aria-label="Delete alarm"
+                  title="Delete alarm"
+                  onClick={() =>
+                    setAlarms((current) =>
+                      current.filter((a) => a.id !== alarm.id),
+                    )
+                  }
+                >
+                  <TrashIcon />
+                </button>
+              </div>
+            )
+          })}
+          <button
+            type="button"
+            className="settings-text-link task-form-alarm-add"
+            onClick={addAlarm}
+          >
+            + Add alarm
+          </button>
+        </div>
       )}
       <div className="task-form-row">
         <div className="task-form-duration">
@@ -419,6 +613,36 @@ export function TaskFieldsForm({
           >
             <NoteIcon />
           </button>
+          {allowAlarms && (
+            <button
+              type="button"
+              className={[
+                'btn',
+                'btn-ghost',
+                'btn-sm',
+                'task-note-toggle',
+                'task-alarm-toggle',
+                alarmsOpen || alarms.length > 0 ? 'is-active' : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+              aria-pressed={alarmsOpen}
+              aria-label={alarms.length > 0 ? 'Edit alarms' : 'Add alarm'}
+              title={
+                alarms.length > 0
+                  ? `${alarms.length} alarm${alarms.length === 1 ? '' : 's'}`
+                  : 'Add alarm'
+              }
+              onClick={() => setAlarmsOpen((open) => !open)}
+            >
+              <BellIcon />
+              {alarms.length > 0 && (
+                <span className="task-alarm-toggle-count" aria-hidden>
+                  {alarms.length}
+                </span>
+              )}
+            </button>
+          )}
           <button
             type="button"
             className="btn btn-ghost btn-sm"

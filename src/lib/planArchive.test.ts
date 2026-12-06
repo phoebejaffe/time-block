@@ -74,6 +74,85 @@ describe('plan archive', () => {
     expect(restored.tasks[1]!).not.toHaveProperty('note')
   })
 
+  it('copies alarms through archive, checkpoint, restore, and duplicate', () => {
+    const alarmedGroup = createBlockGroup({
+      tasks: [
+        createTask({
+          title: 'Wake',
+          durationMinutes: 10,
+          alarms: [
+            { id: 'alarm-1', pin: 'end', offsetMinutes: -5, soundId: 'temple' },
+          ],
+        }),
+      ],
+      anchor: { kind: 'start', at: '2026-07-18T16:00:00.000Z' },
+    })
+    const withCheckpoint = {
+      ...alarmedGroup,
+      checkpoint: createCheckpoint(alarmedGroup.tasks, alarmedGroup.anchor),
+    }
+    const archived = archivedPlanFromGroup(withCheckpoint)
+    expect(archived.tasks[0]!.alarms).toEqual(alarmedGroup.tasks[0]!.alarms)
+    expect(archived.tasks[0]!.alarms).not.toBe(alarmedGroup.tasks[0]!.alarms)
+    expect(archived.checkpoint?.tasks[0]!.alarms).toEqual(
+      alarmedGroup.tasks[0]!.alarms,
+    )
+
+    const restored = blockGroupFromArchivedPlan(archived)
+    expect(restored.tasks[0]!.alarms).toEqual(archived.tasks[0]!.alarms)
+    expect(restored.tasks[0]!.alarms).not.toBe(archived.tasks[0]!.alarms)
+    expect(restored.checkpoint?.tasks[0]!.alarms).toEqual(
+      archived.checkpoint?.tasks[0]!.alarms,
+    )
+
+    let archive = addArchivedPlan(defaultPlanArchive(), archived)
+    archive = duplicateArchivedPlan(archive, archived.id)
+    const copy = archive.folders[0]!.plans[1]!
+    expect(copy.tasks[0]!.alarms).toEqual(archived.tasks[0]!.alarms)
+    expect(copy.tasks[0]!.alarms).not.toBe(archived.tasks[0]!.alarms)
+    expect(copy.checkpoint?.tasks[0]!.alarms).not.toBe(
+      archived.checkpoint?.tasks[0]!.alarms,
+    )
+  })
+
+  it('normalizes archived task alarms and drops malformed entries', () => {
+    const archive = normalizePlanArchive({
+      folders: [
+        {
+          id: UNFILED_FOLDER_ID,
+          name: UNFILED_FOLDER_NAME,
+          plans: [
+            {
+              id: 'plan',
+              anchor: { kind: 'start', at: '2026-07-18T16:00:00.000Z' },
+              archivedAt: '2026-07-18T00:00:00.000Z',
+              tasks: [
+                {
+                  title: 'Wake',
+                  durationMinutes: 10,
+                  alarms: [
+                    { id: 'a', pin: 'middle', offsetMinutes: 2000, soundId: 'future' },
+                    { pin: 'start', offsetMinutes: 0 },
+                    { id: 'bad', pin: 'nope', offsetMinutes: 0 },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+    const alarms = archive.folders[0]!.plans[0]!.tasks[0]!.alarms!
+    expect(alarms).toHaveLength(2)
+    expect(alarms[0]).toEqual({
+      id: 'a',
+      pin: 'middle',
+      offsetMinutes: 24 * 60,
+      soundId: 'future',
+    })
+    expect(alarms[1]!.id).toBeTruthy()
+  })
+
   it('stamps a fresh home group remapped onto today', () => {
     const archived = archivedPlanFromGroup(group)
     const today = new Date(2026, 7, 14, 12, 0, 0)

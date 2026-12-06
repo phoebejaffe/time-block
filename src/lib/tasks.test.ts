@@ -4,6 +4,8 @@ import {
   blockLibraryKey,
   createCheckpoint,
   createBlockGroup,
+  createSavedBlock,
+  createTask,
   defaultBlockLibrary,
   formatCalendarDay,
   formatCalendarRange,
@@ -23,6 +25,7 @@ import {
   migratePlan,
   moveGroupInList,
   moveSavedBlock,
+  normalizeBlockAlarms,
   normalizeBlockLibrary,
   pickViewDate,
   resolveSavedBlocksFromKeys,
@@ -32,6 +35,7 @@ import {
   tasksFromCheckpoint,
   tasksFromSavedBlocks,
   tasksMatchCheckpoint,
+  isTaskInBlockLibrary,
   applyGotDelayed,
   planGotDelayed,
   toggleAnchorPreservingStack,
@@ -584,6 +588,87 @@ describe('calendar date labels', () => {
   })
 })
 
+describe('block alarm normalization', () => {
+  it('clamps offsets, generates missing ids, dedupes ids, and drops malformed alarms', () => {
+    const alarms = normalizeBlockAlarms([
+      { id: 'a', pin: 'start', offsetMinutes: 24 * 60 + 9.4, soundId: 'future-sound' },
+      { pin: 'end', offsetMinutes: -24 * 60 - 10 },
+      { id: 'dup', pin: 'middle', offsetMinutes: 0 },
+      { id: 'dup', pin: 'start', offsetMinutes: 5 },
+      { id: 'bad-pin', pin: 'middleish', offsetMinutes: 0 },
+      { id: 'bad-offset', pin: 'start', offsetMinutes: Number.NaN },
+      null,
+    ])!
+
+    expect(alarms).toHaveLength(4)
+    expect(alarms[0]).toEqual({
+      id: 'a',
+      pin: 'start',
+      offsetMinutes: 24 * 60,
+      soundId: 'future-sound',
+    })
+    expect(alarms[1]!.id).toBeTruthy()
+    expect(alarms[1]!.offsetMinutes).toBe(-24 * 60)
+    expect(new Set(alarms.map((alarm) => alarm.id)).size).toBe(4)
+    expect(normalizeBlockAlarms([])).toBeUndefined()
+    expect(normalizeBlockAlarms('nope')).toBeUndefined()
+  })
+
+  it('normalizes alarms through migratePlan and omits empty arrays', () => {
+    const migrated = migratePlan({
+      groups: [
+        {
+          id: 'g',
+          anchor: { kind: 'start', at: '2026-07-18T09:00:00.000Z' },
+          tasks: [
+            {
+              id: 't',
+              title: 'A',
+              durationMinutes: 30,
+              alarms: [
+                { id: 'keep', pin: 'end', offsetMinutes: -5.4, soundId: 'custom-future' },
+                { pin: 'start', offsetMinutes: 0 },
+              ],
+            },
+            { id: 'empty', title: 'B', durationMinutes: 10, alarms: [] },
+          ],
+        },
+      ],
+    })!
+    const [withAlarms, withoutAlarms] = migrated.groups[0]!.tasks
+    expect(withAlarms!.alarms).toHaveLength(2)
+    expect(withAlarms!.alarms![0]).toMatchObject({
+      id: 'keep',
+      offsetMinutes: -5,
+      soundId: 'custom-future',
+    })
+    expect(withAlarms!.alarms![1]!.id).toBeTruthy()
+    expect(withoutAlarms!).not.toHaveProperty('alarms')
+  })
+
+  it('deep-copies alarms in createTask, resolveStack, and delay spacers', () => {
+    const inputAlarms = [
+      { id: 'alarm-1', pin: 'middle' as const, offsetMinutes: 10, soundId: 'bells' },
+    ]
+    const task = createTask({
+      title: 'Delay',
+      durationMinutes: 15,
+      delay: true,
+      alarms: inputAlarms,
+    })
+    expect(task.alarms).toEqual(inputAlarms)
+    expect(task.alarms).not.toBe(inputAlarms)
+    expect(task.alarms![0]).not.toBe(inputAlarms[0])
+
+    const resolved = resolveStack([task], {
+      kind: 'start',
+      at: '2026-07-18T09:00:00.000Z',
+    })
+    expect(resolved[0]!.alarms).toEqual(task.alarms)
+    expect(resolved[0]!.alarms).not.toBe(task.alarms)
+  })
+})
+
 describe('block library', () => {
   it('starts with no default categories', () => {
     const library = defaultBlockLibrary()
@@ -649,6 +734,50 @@ describe('block library', () => {
     const tasks = tasksFromSavedBlocks(library.categories[0]!.blocks)
     expect(tasks[0]!.note).toBe('open blinds')
     expect(tasks[1]!).not.toHaveProperty('note')
+  })
+
+  it('preserves alarms through saved blocks and compares them semantically', () => {
+    const saved = createSavedBlock({
+      title: 'Wake',
+      durationMinutes: 10,
+      alarms: [
+        { id: 'saved-alarm', pin: 'end', offsetMinutes: -5, soundId: 'temple' },
+      ],
+    })
+    expect(saved.alarms).toEqual([
+      { id: 'saved-alarm', pin: 'end', offsetMinutes: -5, soundId: 'temple' },
+    ])
+
+    const library = normalizeBlockLibrary({
+      categories: [{ id: 'cat', name: 'Routine', blocks: [saved] }],
+      updatedAt: '2026-07-18T00:00:00.000Z',
+    })
+    const block = library.categories[0]!.blocks[0]!
+    expect(block.alarms).toEqual(saved.alarms)
+    expect(block.alarms).not.toBe(saved.alarms)
+
+    const [task] = tasksFromSavedBlocks([block])
+    expect(task!.alarms).toEqual(block.alarms)
+    expect(task!.alarms).not.toBe(block.alarms)
+    expect(isTaskInBlockLibrary(library, task!)).toBe(true)
+    expect(
+      isTaskInBlockLibrary(library, {
+        ...task!,
+        alarms: [{ ...task!.alarms![0]!, id: 'different-alarm-id' }],
+      }),
+    ).toBe(true)
+    expect(
+      isTaskInBlockLibrary(library, {
+        ...task!,
+        alarms: [{ ...task!.alarms![0]!, offsetMinutes: -10 }],
+      }),
+    ).toBe(false)
+    expect(
+      isTaskInBlockLibrary(library, {
+        ...task!,
+        alarms: [{ ...task!.alarms![0]!, soundId: 'glass' }],
+      }),
+    ).toBe(false)
   })
 
   it('normalizes invalid library payloads to empty categories', () => {
@@ -801,6 +930,57 @@ describe('checkpoints', () => {
         checkpoint,
       ),
     ).toBe(false)
+  })
+
+  it('preserves alarms through save and restore and treats semantic alarm edits as drift', () => {
+    const withAlarms: Task[] = [
+      {
+        id: 'a',
+        title: 'A',
+        durationMinutes: 30,
+        alarms: [
+          { id: 'start-alarm', pin: 'start', offsetMinutes: 0 },
+          { id: 'end-alarm', pin: 'end', offsetMinutes: -5, soundId: 'glass' },
+        ],
+      },
+      { id: 'b', title: 'B', durationMinutes: 15 },
+    ]
+    const checkpoint = createCheckpoint(withAlarms, anchor)
+    expect(checkpoint.tasks[0]!.alarms).toEqual(withAlarms[0]!.alarms)
+    expect(checkpoint.tasks[0]!.alarms).not.toBe(withAlarms[0]!.alarms)
+    expect(checkpoint.tasks[1]).not.toHaveProperty('alarms')
+
+    const rebuilt = tasksFromCheckpoint(checkpoint)
+    expect(rebuilt[0]!.alarms).toEqual(checkpoint.tasks[0]!.alarms)
+    expect(rebuilt[0]!.alarms).not.toBe(checkpoint.tasks[0]!.alarms)
+    expect(tasksMatchCheckpoint(rebuilt, checkpoint)).toBe(true)
+
+    expect(
+      tasksMatchCheckpoint(
+        [
+          {
+            ...withAlarms[0]!,
+            alarms: withAlarms[0]!.alarms!.map((alarm, index) => ({
+              ...alarm,
+              id: `renamed-${index}`,
+            })),
+          },
+          withAlarms[1]!,
+        ],
+        checkpoint,
+      ),
+    ).toBe(true)
+
+    const semanticEdits = [
+      [{ ...withAlarms[0]!, alarms: [{ ...withAlarms[0]!.alarms![0]!, pin: 'middle' as const }, withAlarms[0]!.alarms![1]!] }, withAlarms[1]!],
+      [{ ...withAlarms[0]!, alarms: [{ ...withAlarms[0]!.alarms![0]!, offsetMinutes: 1 }, withAlarms[0]!.alarms![1]!] }, withAlarms[1]!],
+      [{ ...withAlarms[0]!, alarms: [withAlarms[0]!.alarms![0]!, { ...withAlarms[0]!.alarms![1]!, soundId: 'bells' }] }, withAlarms[1]!],
+      [{ ...withAlarms[0]!, alarms: [withAlarms[0]!.alarms![1]!, withAlarms[0]!.alarms![0]!] }, withAlarms[1]!],
+      [{ ...withAlarms[0]!, alarms: [withAlarms[0]!.alarms![0]!] }, withAlarms[1]!],
+    ]
+    for (const edited of semanticEdits) {
+      expect(tasksMatchCheckpoint(edited, checkpoint)).toBe(false)
+    }
   })
 
   it('stores the anchor and treats kind/time changes as drift', () => {

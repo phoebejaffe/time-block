@@ -1,3 +1,4 @@
+import { DEFAULT_ALARM_SOUND_ID } from './alarmSounds'
 import type { StackAnchor } from './tasks'
 
 /** Allowed scrub / spinner / time-input grids (minutes). */
@@ -26,6 +27,10 @@ export type UserSettings = {
   majorUndoSeconds: number
   /** Hours after the last active block before a run auto-ends. */
   executionAutoEndHours: number
+  /** Bundled/default alarm sound id; unknown future ids are preserved opaquely. */
+  defaultAlarmSoundId: string
+  /** Whether iOS shows the execution Live Activity while a plan runs. */
+  executionLiveActivityEnabled: boolean
   /** Google calendar ids omitted from calendars picker + commit modal. */
   hiddenCalendarIds: string[]
   /**
@@ -45,6 +50,8 @@ export function defaultUserSettings(): UserSettings {
     quickUndoSeconds: 5,
     majorUndoSeconds: 10,
     executionAutoEndHours: 2,
+    defaultAlarmSoundId: DEFAULT_ALARM_SOUND_ID,
+    executionLiveActivityEnabled: true,
     hiddenCalendarIds: [],
   }
 }
@@ -114,6 +121,14 @@ export function normalizeUserSettings(raw: unknown): UserSettings {
       24,
       d.executionAutoEndHours,
     ),
+    defaultAlarmSoundId:
+      typeof s.defaultAlarmSoundId === 'string' && s.defaultAlarmSoundId.trim()
+        ? s.defaultAlarmSoundId
+        : d.defaultAlarmSoundId,
+    executionLiveActivityEnabled:
+      typeof s.executionLiveActivityEnabled === 'boolean'
+        ? s.executionLiveActivityEnabled
+        : d.executionLiveActivityEnabled,
     hiddenCalendarIds: hidden,
     ...(visible !== undefined ? { visibleCalendarIds: visible } : {}),
   }

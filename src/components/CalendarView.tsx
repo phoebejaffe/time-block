@@ -42,9 +42,11 @@ import {
   scrollTopForSlotMinChange,
 } from '../lib/calendarFit'
 import {
+  TASK_ALARM_LINE_CLASS,
   TASK_STACK_CLASS,
   useTaskStackDrag,
 } from '../hooks/useTaskStackDrag'
+import { isAlarmPast, resolveBlockAlarms } from '../lib/blockAlarms'
 import {
   CalendarToolbar,
   type CalendarViewType,
@@ -91,6 +93,15 @@ type CalendarViewProps = {
    * anchor on another day). New object identity re-triggers the navigation.
    */
   focusDay?: { day: Date } | null
+  /**
+   * Execution-mode alarm rendering: alarms on the running group that are
+   * disabled for this run are hidden, and past/ignored alarms render faded.
+   * Planning view omits this prop — all configured lines keep full emphasis.
+   */
+  executionAlarmState?: {
+    groupId?: string | null
+    disabledAlarmKeys?: ReadonlySet<string> | string[]
+  }
 }
 
 type ResolvedTaskEvent = {
@@ -330,6 +341,7 @@ export function CalendarView({
   scrollTasksIntoViewOnMount = false,
   initialDate,
   focusDay = null,
+  executionAlarmState,
 }: CalendarViewProps) {
   const calendarRef = useRef<FullCalendar>(null)
   const shellRef = useRef<HTMLDivElement>(null)
@@ -396,6 +408,55 @@ export function CalendarView({
     }
     return map
   }, [groups])
+  /**
+   * Configured alarm lines for visible enabled groups. Positioned by the
+   * same resolveStack geometry as blocks (inside resolveBlockAlarms), so
+   * they follow duration edits, delays, and anchor moves.
+   */
+  const alarmEvents = useMemo((): EventInput[] => {
+    const nowMs = Date.now()
+    const rawDisabled = executionAlarmState?.disabledAlarmKeys
+    const disabledKeys: ReadonlySet<string> =
+      rawDisabled instanceof Set
+        ? rawDisabled
+        : new Set(rawDisabled ?? [])
+    const executingGroupId = executionAlarmState?.groupId ?? null
+
+    const out: EventInput[] = []
+    for (const group of groups) {
+      if (!isGroupEnabled(group)) continue
+      for (const alarm of resolveBlockAlarms(group)) {
+        const inExecution =
+          executingGroupId != null && executingGroupId === group.id
+        // Run-disabled alarms are hidden outright in execution.
+        if (inExecution && disabledKeys.has(alarm.key)) continue
+        const faded = inExecution && isAlarmPast(alarm, nowMs)
+        out.push({
+          id: `alarm:${alarm.key}`,
+          start: new Date(alarm.fireAt).toISOString(),
+          // 1-minute duration: the harness top lands exactly on fireAt and
+          // CSS shrinks the visual to a thin horizontal line. Background
+          // events skip lane collision — real events are never squeezed.
+          end: new Date(alarm.fireAt + 60_000).toISOString(),
+          display: 'background',
+          editable: false,
+          order: 2,
+          classNames: [
+            TASK_ALARM_LINE_CLASS,
+            ...(faded ? ['is-faded'] : []),
+          ],
+          extendedProps: {
+            source: 'alarm',
+            taskId: alarm.taskId,
+            groupId: group.id,
+            alarmKey: alarm.key,
+          },
+        })
+      }
+    }
+    return out
+  }, [groups, executionAlarmState])
+
   const resolvedTaskEventsRef = useRef(resolvedTaskEvents)
   resolvedTaskEventsRef.current = resolvedTaskEvents
 
@@ -936,8 +997,8 @@ export function CalendarView({
       }
     })
 
-    return [...google, ...local]
-  }, [googleEvents, groupColors, resolvedTaskEvents, showAllDay, stackDragEnabled])
+    return [...google, ...local, ...alarmEvents]
+  }, [googleEvents, groupColors, resolvedTaskEvents, alarmEvents, showAllDay, stackDragEnabled])
 
   function handleDatesSet(arg: DatesSetArg) {
     const type = arg.view.type
@@ -996,11 +1057,13 @@ export function CalendarView({
   }
 
   function handleEventClick(arg: EventClickArg) {
+    if (arg.event.extendedProps.source === 'alarm') return
     const taskId = arg.event.extendedProps.taskId as string | undefined
     if (taskId) onTaskClick(taskId)
   }
 
   function handleEventContent(arg: EventContentArg) {
+    if (arg.event.extendedProps.source === 'alarm') return <></>
     if (arg.event.extendedProps.source !== 'task') return true
 
     const taskId = arg.event.extendedProps.taskId as string | undefined

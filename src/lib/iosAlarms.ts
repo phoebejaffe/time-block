@@ -1,0 +1,273 @@
+import {
+  LocalNotifications,
+  type LocalNotificationSchema,
+} from '@capacitor/local-notifications'
+import { getAlarmSound } from './alarmSounds'
+import { notificationId } from './blockNotifications'
+import { RUN_ALARM_ACTION_TYPE } from './iosNotifications'
+import { TimeBlockBridge, type SyncAlarmsResult } from './nativeBridge'
+import {
+  isTaskDisabled,
+  resolveStack,
+  type BlockGroup,
+} from './tasks'
+
+/** Structural mirror of the objects returned by blockAlarms.resolveBlockAlarms. */
+export type RunAlarmView = {
+  key: string
+  groupId: string
+  taskId: string
+  alarmId: string
+  fireAt: number
+  taskTitle: string
+  alertTitle: string
+  alertBody: string
+  effectiveSoundId: string
+  timingLabel: string
+}
+
+export type NativeRunAlarmPayload = {
+  key: string
+  fireAt: string
+  title: string
+  body: string
+  soundFile?: string
+  groupId: string
+  taskId: string
+}
+
+export const RUN_ALARM_NOTIFICATION_NAMESPACE = 'timeblock-run-alarm'
+export const DELAY5_GRACE_MS = 10 * 60_000
+
+/** Bundled Core Audio filename for an effective sound id, when one is known. */
+export function alarmSoundFile(soundId: string): string | undefined {
+  return getAlarmSound(soundId)?.nativeFilename
+}
+
+export function nativeRunAlarmPayloads(
+  alarms: RunAlarmView[],
+): NativeRunAlarmPayload[] {
+  return alarms.map((alarm) => {
+    const soundFile = alarmSoundFile(alarm.effectiveSoundId)
+    return {
+      key: alarm.key,
+      fireAt: new Date(alarm.fireAt).toISOString(),
+      title: alarm.alertTitle,
+      body: alarm.alertBody,
+      ...(soundFile ? { soundFile } : {}),
+      groupId: alarm.groupId,
+      taskId: alarm.taskId,
+    }
+  })
+}
+
+export function serializeNativeRunAlarms(alarms: RunAlarmView[]): string {
+  return JSON.stringify(nativeRunAlarmPayloads(alarms))
+}
+
+export async function syncNativeRunAlarms(
+  alarms: RunAlarmView[],
+): Promise<SyncAlarmsResult | void> {
+  return TimeBlockBridge.syncAlarms({
+    alarms: serializeNativeRunAlarms(alarms),
+  })
+}
+
+export async function cancelNativeRunAlarms(): Promise<void> {
+  await TimeBlockBridge.cancelAlarms()
+}
+
+function fingerprint(alarm: RunAlarmView): string {
+  return JSON.stringify([
+    alarm.fireAt,
+    alarm.alertTitle,
+    alarm.alertBody,
+    alarm.effectiveSoundId,
+    alarm.taskId,
+  ])
+}
+
+/** Local-notification schema for the pre-iOS-26 fallback surface. */
+export function fallbackAlarmNotificationSchemas(
+  alarms: RunAlarmView[],
+): LocalNotificationSchema[] {
+  return alarms.map((alarm) => {
+    const soundFile = alarmSoundFile(alarm.effectiveSoundId)
+    return {
+      id: notificationId(`${RUN_ALARM_NOTIFICATION_NAMESPACE}:${alarm.key}`),
+      title: alarm.alertTitle,
+      body: alarm.alertBody,
+      schedule: { at: new Date(alarm.fireAt), allowWhileIdle: true },
+      actionTypeId: RUN_ALARM_ACTION_TYPE,
+      interruptionLevel: 'timeSensitive',
+      ...(soundFile ? { sound: soundFile } : {}),
+      extra: {
+        alarmNamespace: RUN_ALARM_NOTIFICATION_NAMESPACE,
+        alarmKey: alarm.key,
+        fingerprint: fingerprint(alarm),
+        fireAt: alarm.fireAt,
+        groupId: alarm.groupId,
+        taskId: alarm.taskId,
+      },
+    }
+  })
+}
+
+type PendingFallbackNotification = {
+  id: number
+  extra?: {
+    alarmNamespace?: unknown
+    fingerprint?: unknown
+  }
+}
+
+/** Diff pending fallback notifications by stable namespaced id plus payload fingerprint. */
+export function reconcileFallbackAlarmNotifications(
+  pending: PendingFallbackNotification[],
+  desired: LocalNotificationSchema[],
+): { cancel: number[]; schedule: LocalNotificationSchema[] } {
+  const ours = pending.filter(
+    (n) => n.extra?.alarmNamespace === RUN_ALARM_NOTIFICATION_NAMESPACE,
+  )
+  const desiredById = new Map(desired.map((n) => [n.id, n]))
+  const cancel = ours
+    .filter((n) => {
+      const next = desiredById.get(n.id)
+      return !next || next.extra?.fingerprint !== n.extra?.fingerprint
+    })
+    .map((n) => n.id)
+  const pendingUnchanged = new Set(
+    ours
+      .filter((n) => {
+        const next = desiredById.get(n.id)
+        return next && next.extra?.fingerprint === n.extra?.fingerprint
+      })
+      .map((n) => n.id),
+  )
+  return {
+    cancel,
+    schedule: desired.filter((n) => !pendingUnchanged.has(n.id)),
+  }
+}
+
+/** Reconcile fallback alarm notifications without touching legacy block-start notifications. */
+export async function syncFallbackAlarmNotifications(
+  alarms: RunAlarmView[],
+): Promise<void> {
+  const desired = fallbackAlarmNotificationSchemas(alarms)
+  const { notifications: pending } = await LocalNotifications.getPending()
+  const ours = pending.filter(
+    (n) => n.extra?.alarmNamespace === RUN_ALARM_NOTIFICATION_NAMESPACE,
+  ) as PendingFallbackNotification[]
+  const { cancel, schedule } = reconcileFallbackAlarmNotifications(ours, desired)
+  if (cancel.length) {
+    await LocalNotifications.cancel({
+      notifications: cancel.map((id) => ({ id })),
+    })
+  }
+  if (schedule.length) {
+    await LocalNotifications.schedule({ notifications: schedule })
+  }
+
+  const desiredIds = new Set(desired.map((n) => n.id))
+  const { notifications: delivered } =
+    await LocalNotifications.getDeliveredNotifications()
+  const staleDelivered = delivered
+    .filter(
+      (n) =>
+        n.extra?.alarmNamespace === RUN_ALARM_NOTIFICATION_NAMESPACE &&
+        !desiredIds.has(n.id),
+    )
+    .map((n) => n.id)
+  if (staleDelivered.length) {
+    await LocalNotifications.removeDeliveredNotificationsById({
+      ids: staleDelivered,
+    })
+  }
+}
+
+export async function cancelFallbackAlarmNotifications(): Promise<void> {
+  const { notifications: pending } = await LocalNotifications.getPending()
+  const ours = pending
+    .filter((n) => n.extra?.alarmNamespace === RUN_ALARM_NOTIFICATION_NAMESPACE)
+    .map((n) => ({ id: n.id }))
+  if (ours.length) await LocalNotifications.cancel({ notifications: ours })
+
+  const { notifications: delivered } =
+    await LocalNotifications.getDeliveredNotifications()
+  const deliveredIds = delivered
+    .filter((n) => n.extra?.alarmNamespace === RUN_ALARM_NOTIFICATION_NAMESPACE)
+    .map((n) => n.id)
+  if (deliveredIds.length) {
+    await LocalNotifications.removeDeliveredNotificationsById({
+      ids: deliveredIds,
+    })
+  }
+}
+
+/** Cancel both alarm surfaces; a missing native method must not skip fallback cleanup. */
+export async function cancelAllRunAlarms(): Promise<void> {
+  await Promise.allSettled([
+    cancelNativeRunAlarms(),
+    cancelFallbackAlarmNotifications(),
+  ])
+}
+
+export async function checkFallbackAlarmPermission(): Promise<'granted' | 'prompt' | 'denied'> {
+  const res = await LocalNotifications.checkPermissions()
+  return res.display === 'granted'
+    ? 'granted'
+    : res.display === 'denied'
+      ? 'denied'
+      : 'prompt'
+}
+
+export async function requestFallbackAlarmPermission(): Promise<boolean> {
+  const res = await LocalNotifications.requestPermissions()
+  return res.display === 'granted'
+}
+
+/**
+ * Pick the block a Delay-5 alarm action should extend: the active block, or
+ * the most recently ended block still inside the overrun grace window.
+ * Returns the task id so callers mutate the authoritative task object.
+ */
+export function selectDelay5TargetId(
+  group: Pick<BlockGroup, 'tasks' | 'anchor'>,
+  now: Date = new Date(),
+  graceMs = DELAY5_GRACE_MS,
+  alarmFireAt?: Date,
+): string | null {
+  const resolved = resolveStack(group.tasks, group.anchor).filter(
+    (task) => !isTaskDisabled(task) && task.done !== true,
+  )
+  const activeAt = (ms: number) =>
+    resolved.find(
+      (task) => task.start.getTime() <= ms && task.end.getTime() > ms,
+    )
+  const justEndedAt = (ms: number) => {
+    let best: { id: string; endMs: number } | null = null
+    for (const task of resolved) {
+      const endMs = task.end.getTime()
+      const elapsed = ms - endMs
+      if (elapsed < 0 || elapsed > graceMs) continue
+      if (!best || endMs > best.endMs) best = { id: task.id, endMs }
+    }
+    return best
+  }
+
+  // Alarm actions mean “the block that was current when this alarm fired”.
+  // A one-millisecond epsilon makes exact end/start boundary alarms resolve
+  // to the block that was ending rather than the block about to begin.
+  const fireAtMs = alarmFireAt?.getTime()
+  if (typeof fireAtMs === 'number' && Number.isFinite(fireAtMs)) {
+    const atFireTime =
+      activeAt(fireAtMs - 1) ?? justEndedAt(fireAtMs)
+    if (atFireTime) return atFireTime.id
+  }
+
+  const nowMs = now.getTime()
+  const active = activeAt(nowMs)
+  if (active) return active.id
+  return justEndedAt(nowMs)?.id ?? null
+}

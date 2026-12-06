@@ -4392,6 +4392,117 @@ body.is-task-reordering .block-library-body {
   }
 }
 
+
+.execution-alarms {
+  flex: 0 0 auto;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--panel) 88%, #fff);
+  padding: 0.45rem 0.9rem 0.55rem;
+}
+
+.execution-alarms > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  list-style: none;
+  user-select: none;
+}
+
+.execution-alarms > summary::-webkit-details-marker {
+  display: none;
+}
+
+.execution-alarms > summary::before {
+  content: '▸';
+  color: var(--ink-muted);
+  font-size: 0.72rem;
+}
+
+.execution-alarms[open] > summary::before {
+  content: '▾';
+}
+
+.execution-alarms-count {
+  min-width: 1.2rem;
+  padding: 0.05rem 0.32rem;
+  border-radius: 999px;
+  background: rgba(196, 52, 45, 0.12);
+  color: #a92f29;
+  font-size: 0.68rem;
+  text-align: center;
+}
+
+.execution-alarms-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding-top: 0.45rem;
+}
+
+.execution-alarms-copy,
+.execution-alarms-footnote,
+.execution-alarms-empty {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 0.73rem;
+  line-height: 1.35;
+}
+
+.execution-alarms-warning {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.73rem;
+  line-height: 1.35;
+}
+
+.execution-alarms-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.execution-alarm-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  min-width: 0;
+  font-size: 0.76rem;
+}
+
+.execution-alarm-row input[type='checkbox'] {
+  margin-top: 0.12rem;
+  flex: 0 0 auto;
+}
+
+.execution-alarm-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.05rem;
+  min-width: 0;
+}
+
+.execution-alarm-title {
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.execution-alarm-title.is-disabled {
+  opacity: 0.52;
+}
+
+.execution-alarm-meta {
+  color: var(--ink-muted);
+  font-size: 0.68rem;
+  line-height: 1.25;
+}
+
 /* ----- Landing page (signed-out web home) ----- */
 
 .landing {
@@ -4776,4 +4887,150 @@ body.is-task-reordering .block-library-body {
   .landing-details-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* ---- Block alarms ---- */
+
+/* Bell indicator on task / library rows; mirrors .task-note-icon. */
+.task-alarm-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  margin-left: 0.3rem;
+  color: var(--ink-muted);
+  vertical-align: middle;
+}
+
+.task-alarm-icon svg {
+  display: block;
+}
+
+.task-alarm-count {
+  font-size: 0.62rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Alarms editor inside the block form. */
+.task-form-alarms {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.task-form-alarm-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.task-form-alarm-row input[type='number'] {
+  width: 3rem;
+  min-width: 3rem;
+  text-align: right;
+}
+
+.task-form-alarm-row select {
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+.task-form-alarm-sound {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  margin-left: auto;
+}
+
+.task-form-alarm-delete {
+  flex-shrink: 0;
+}
+
+.task-form-alarm-add {
+  align-self: flex-start;
+}
+
+/* Bell toggle in the form action row; count badge beside the icon. */
+.task-alarm-toggle {
+  position: relative;
+}
+
+.task-alarm-toggle-count {
+  font-size: 0.58rem;
+  line-height: 1;
+  margin-left: 1px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Sound preview play/stop button. */
+.sound-preview-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.sound-preview-btn:hover {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+}
+
+.sound-preview-btn.is-playing {
+  color: var(--accent);
+}
+
+.sound-preview-btn svg {
+  display: block;
+}
+
+.settings-sound-row {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+/*
+ * Calendar alarm lines: 1-minute background events rendered as thin
+ * full-column red lines. The bg harness top lands exactly on the alarm time
+ * and spans the column horizontally; the event box collapses to a 2px line
+ * so zoom level can't thicken it. Background events never participate in
+ * lane collision, so real events aren't squeezed by the lines.
+ */
+.calendar-shell .fc .fc-bg-event.task-alarm-line {
+  pointer-events: none !important;
+  background: var(--danger) !important;
+  opacity: 0.7;
+  border: none;
+  box-shadow: none;
+  border-radius: 0;
+  height: 2px;
+  min-height: 0;
+  bottom: auto !important;
+  overflow: hidden;
+  cursor: default;
+  z-index: 9;
+}
+
+.calendar-shell .fc .fc-bg-event.task-alarm-line .fc-event-title,
+.calendar-shell .fc .fc-bg-event.task-alarm-line .fc-event-main {
+  display: none;
+}
+
+.calendar-shell .fc .fc-bg-event.task-alarm-line.is-faded {
+  opacity: 0.25;
+}
+
+.settings-checkbox-field {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.45rem;
 }

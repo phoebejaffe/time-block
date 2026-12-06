@@ -20,10 +20,20 @@ export type AnchorChangeOptions = {
   followAnchorDay?: boolean
 }
 
+export type BlockAlarmPin = 'start' | 'middle' | 'end'
+export type BlockAlarm = {
+  id: string
+  pin: BlockAlarmPin
+  offsetMinutes: number
+  soundId?: string
+}
+
 export type Task = {
   id: string
   title: string
   durationMinutes: number
+  /** Optional alarms pinned to this block's start, midpoint, or end. */
+  alarms?: BlockAlarm[]
   /** When true, the block consumes time but is hidden in the UI and skipped on calendar sync. */
   empty?: boolean
   /** "I got delayed" spacer. Always empty; never pushed to Google Calendar. */
@@ -52,6 +62,7 @@ export type BlockGroupCheckpoint = {
     delay?: boolean
     disabled?: boolean
     note?: string
+    alarms?: BlockAlarm[]
   }>
   savedAt: string
   /** Anchor at save time; older checkpoints may omit this. */
@@ -305,7 +316,7 @@ export function applyTaskEditPreview(
     if (group.id !== preview.groupId) return group
     const nextTasks = group.tasks.map((task) => {
       if (task.id !== preview.taskId) return task
-      const { empty: _e, delay: _d, ...rest } = task
+      const { empty: _e, delay: _d, ...rest } = cloneTask(task)
       const keepDelay = isTaskDelay(task) && preview.empty === true
       return {
         ...rest,
@@ -321,6 +332,92 @@ export function applyTaskEditPreview(
 
 function newId(): string {
   return crypto.randomUUID()
+}
+
+const BLOCK_ALARM_OFFSET_LIMIT_MINUTES = 24 * 60
+
+function isBlockAlarmPin(pin: unknown): pin is BlockAlarmPin {
+  return pin === 'start' || pin === 'middle' || pin === 'end'
+}
+
+/** Normalize alarm rules, preserving unknown sound ids for forward compatibility. */
+export function normalizeBlockAlarms(raw: unknown): BlockAlarm[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const seen = new Set<string>()
+  const alarms: BlockAlarm[] = []
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue
+    const candidate = item as Partial<BlockAlarm>
+    if (!isBlockAlarmPin(candidate.pin)) continue
+    if (
+      typeof candidate.offsetMinutes !== 'number' ||
+      !Number.isFinite(candidate.offsetMinutes)
+    ) {
+      continue
+    }
+    let id =
+      typeof candidate.id === 'string' && candidate.id.trim()
+        ? candidate.id.trim()
+        : newId()
+    while (seen.has(id)) id = newId()
+    seen.add(id)
+    const soundId =
+      typeof candidate.soundId === 'string' && candidate.soundId.trim()
+        ? candidate.soundId
+        : undefined
+    alarms.push({
+      id,
+      pin: candidate.pin,
+      offsetMinutes: Math.min(
+        BLOCK_ALARM_OFFSET_LIMIT_MINUTES,
+        Math.max(
+          -BLOCK_ALARM_OFFSET_LIMIT_MINUTES,
+          Math.round(candidate.offsetMinutes),
+        ),
+      ),
+      ...(soundId ? { soundId } : {}),
+    })
+  }
+  return alarms.length > 0 ? alarms : undefined
+}
+
+/** Deep-copy alarm rules, omitting empty arrays like other optional task fields. */
+export function cloneBlockAlarms(
+  alarms: readonly BlockAlarm[] | undefined,
+): BlockAlarm[] | undefined {
+  if (!alarms?.length) return undefined
+  return alarms.map((alarm) => ({
+    id: alarm.id,
+    pin: alarm.pin,
+    offsetMinutes: alarm.offsetMinutes,
+    ...(alarm.soundId ? { soundId: alarm.soundId } : {}),
+  }))
+}
+
+function blockAlarmsMatch(
+  a: readonly BlockAlarm[] | undefined,
+  b: readonly BlockAlarm[] | undefined,
+): boolean {
+  const left = a ?? []
+  const right = b ?? []
+  if (left.length !== right.length) return false
+  return left.every((alarm, index) => {
+    const other = right[index]!
+    return (
+      alarm.pin === other.pin &&
+      alarm.offsetMinutes === other.offsetMinutes &&
+      (alarm.soundId ?? '') === (other.soundId ?? '')
+    )
+  })
+}
+
+function cloneTask(task: Task): Task {
+  const { alarms: _alarms, ...rest } = task
+  const alarms = cloneBlockAlarms(task.alarms)
+  return {
+    ...rest,
+    ...(alarms ? { alarms } : {}),
+  }
 }
 
 export function createBlockGroup(
@@ -373,14 +470,18 @@ export function createCheckpoint(
   anchor: StackAnchor,
 ): BlockGroupCheckpoint {
   return {
-    tasks: tasks.map((t) => ({
-      title: t.title,
-      durationMinutes: t.durationMinutes,
-      ...(t.empty || t.delay ? { empty: true } : {}),
-      ...(t.delay ? { delay: true } : {}),
-      ...(t.disabled ? { disabled: true } : {}),
-      ...(optionalNote(t.note) ? { note: optionalNote(t.note) } : {}),
-    })),
+    tasks: tasks.map((t) => {
+      const alarms = cloneBlockAlarms(t.alarms)
+      return {
+        title: t.title,
+        durationMinutes: t.durationMinutes,
+        ...(t.empty || t.delay ? { empty: true } : {}),
+        ...(t.delay ? { delay: true } : {}),
+        ...(t.disabled ? { disabled: true } : {}),
+        ...(optionalNote(t.note) ? { note: optionalNote(t.note) } : {}),
+        ...(alarms ? { alarms } : {}),
+      }
+    }),
     savedAt: new Date().toISOString(),
     anchor: { kind: anchor.kind, at: anchor.at },
   }
@@ -388,21 +489,24 @@ export function createCheckpoint(
 
 /** Rebuild a fresh task list (new ids) from a saved checkpoint. */
 export function tasksFromCheckpoint(checkpoint: BlockGroupCheckpoint): Task[] {
-  return checkpoint.tasks.map((t) =>
-    createTask({
+  return checkpoint.tasks.map((t) => {
+    const alarms = cloneBlockAlarms(t.alarms)
+    return createTask({
       title: t.title,
       durationMinutes: t.durationMinutes,
       ...(t.empty || t.delay ? { empty: true } : {}),
       ...(t.delay ? { delay: true } : {}),
       ...(t.disabled ? { disabled: true } : {}),
       ...(optionalNote(t.note) ? { note: optionalNote(t.note) } : {}),
-    }),
-  )
+      ...(alarms ? { alarms } : {}),
+    })
+  })
 }
 
 /**
  * True when the group's current blocks match its checkpoint — compares
- * title, duration, order, empty-state, delay, disabled, and note (not ids or timing).
+ * title, duration, order, empty-state, delay, disabled, note, and alarm rules
+ * (not task/alarm ids or timing).
  */
 export function tasksMatchCheckpoint(
   tasks: Task[],
@@ -417,7 +521,8 @@ export function tasksMatchCheckpoint(
       isTaskEmpty(task) === (saved.empty === true || saved.delay === true) &&
       isTaskDelay(task) === (saved.delay === true) &&
       isTaskDisabled(task) === (saved.disabled === true) &&
-      (optionalNote(task.note) ?? '') === (optionalNote(saved.note) ?? '')
+      (optionalNote(task.note) ?? '') === (optionalNote(saved.note) ?? '') &&
+      blockAlarmsMatch(task.alarms, saved.alarms)
     )
   })
 }
@@ -497,6 +602,7 @@ function normalizeTasks(raw: unknown): Task[] {
     .map((t) => {
       const delay = t.delay === true
       const note = optionalNote(t.note)
+      const alarms = normalizeBlockAlarms(t.alarms)
       return {
         id: t.id,
         title: t.title,
@@ -506,6 +612,7 @@ function normalizeTasks(raw: unknown): Task[] {
         ...(t.disabled === true ? { disabled: true } : {}),
         ...(t.done === true ? { done: true } : {}),
         ...(note ? { note } : {}),
+        ...(alarms ? { alarms } : {}),
       }
     })
 }
@@ -541,6 +648,7 @@ function normalizeCheckpoint(raw: unknown): BlockGroupCheckpoint | undefined {
         delay?: boolean
         disabled?: boolean
         note?: string
+        alarms?: BlockAlarm[]
       } =>
         Boolean(t) &&
         typeof t === 'object' &&
@@ -553,6 +661,7 @@ function normalizeCheckpoint(raw: unknown): BlockGroupCheckpoint | undefined {
       const note = optionalNote(
         typeof t.note === 'string' ? t.note : undefined,
       )
+      const alarms = normalizeBlockAlarms(t.alarms)
       return {
         title: t.title,
         durationMinutes: Math.max(1, Math.round(t.durationMinutes) || 1),
@@ -560,6 +669,7 @@ function normalizeCheckpoint(raw: unknown): BlockGroupCheckpoint | undefined {
         ...(delay ? { delay: true } : {}),
         ...(t.disabled === true ? { disabled: true } : {}),
         ...(note ? { note } : {}),
+        ...(alarms ? { alarms } : {}),
       }
     })
   const anchor =
@@ -719,10 +829,14 @@ export function migratePlan(raw: unknown): Plan | null {
         anchor?: StackAnchor
       }
       if (!t.id || !t.title || typeof t.durationMinutes !== 'number') continue
+      const alarms = normalizeBlockAlarms(
+        (t as { alarms?: unknown }).alarms,
+      )
       tasks.push({
         id: t.id,
         title: t.title,
         durationMinutes: Math.max(1, Math.round(t.durationMinutes) || 1),
+        ...(alarms ? { alarms } : {}),
       })
       if (t.anchor?.kind && t.anchor?.at) {
         anchor = t.anchor
@@ -739,6 +853,7 @@ export function createTask(
 ): Task {
   const delay = input.delay === true
   const note = optionalNote(input.note)
+  const alarms = normalizeBlockAlarms(input.alarms)
   return {
     id: input.id ?? newId(),
     title: input.title.trim() || 'Untitled',
@@ -748,6 +863,7 @@ export function createTask(
     ...(input.disabled === true ? { disabled: true } : {}),
     ...(input.done === true ? { done: true } : {}),
     ...(note ? { note } : {}),
+    ...(alarms ? { alarms } : {}),
   }
 }
 
@@ -783,12 +899,12 @@ export function resolveStack(
     return tasks.map((task) => {
       if (isTaskDisabled(task)) {
         const instant = new Date(cursor)
-        return { ...task, start: instant, end: instant }
+        return { ...cloneTask(task), start: instant, end: instant }
       }
       const start = new Date(cursor)
       const end = new Date(cursor + task.durationMinutes * 60_000)
       cursor = end.getTime()
-      return { ...task, start, end }
+      return { ...cloneTask(task), start, end }
     })
   }
 
@@ -798,13 +914,13 @@ export function resolveStack(
     const task = tasks[i]!
     if (isTaskDisabled(task)) {
       const instant = new Date(cursor)
-      resolved[i] = { ...task, start: instant, end: instant }
+      resolved[i] = { ...cloneTask(task), start: instant, end: instant }
       continue
     }
     const end = new Date(cursor)
     const start = new Date(cursor - task.durationMinutes * 60_000)
     cursor = start.getTime()
-    resolved[i] = { ...task, start, end }
+    resolved[i] = { ...cloneTask(task), start, end }
   }
   return resolved
 }
@@ -1329,6 +1445,7 @@ export type SavedBlock = {
   durationMinutes: number
   empty?: boolean
   note?: string
+  alarms?: BlockAlarm[]
 }
 
 export type BlockLibraryCategory = {
@@ -1346,12 +1463,14 @@ export function createSavedBlock(
   input: Omit<SavedBlock, 'id'> & { id?: string },
 ): SavedBlock {
   const note = optionalNote(input.note)
+  const alarms = normalizeBlockAlarms(input.alarms)
   return {
     id: input.id ?? newId(),
     title: input.title.trim(),
     durationMinutes: Math.max(1, Math.round(input.durationMinutes) || 1),
     ...(input.empty ? { empty: true } : {}),
     ...(note ? { note } : {}),
+    ...(alarms ? { alarms } : {}),
   }
 }
 
@@ -1367,6 +1486,7 @@ function normalizeSavedBlock(raw: unknown): SavedBlock | null {
     durationMinutes: b.durationMinutes,
     empty: b.empty === true,
     note: typeof b.note === 'string' ? b.note : undefined,
+    alarms: Array.isArray(b.alarms) ? b.alarms : undefined,
   })
 }
 
@@ -1441,20 +1561,22 @@ export function resolveSavedBlocksFromKeys(
 }
 
 export function tasksFromSavedBlocks(blocks: SavedBlock[]): Task[] {
-  return blocks.map((b) =>
-    createTask({
+  return blocks.map((b) => {
+    const alarms = cloneBlockAlarms(b.alarms)
+    return createTask({
       title: b.title,
       durationMinutes: b.durationMinutes,
       ...(b.empty ? { empty: true } : {}),
       ...(optionalNote(b.note) ? { note: optionalNote(b.note) } : {}),
-    }),
-  )
+      ...(alarms ? { alarms } : {}),
+    })
+  })
 }
 
-/** True if any library block matches title/duration/empty/note (ids ignored). */
+/** True if any library block matches title/duration/empty/note/alarms (ids ignored). */
 export function isTaskInBlockLibrary(
   library: BlockLibrary,
-  task: Pick<Task, 'title' | 'durationMinutes' | 'empty' | 'note'>,
+  task: Pick<Task, 'title' | 'durationMinutes' | 'empty' | 'note' | 'alarms'>,
 ): boolean {
   const title = task.title.trim()
   const empty = task.empty === true
@@ -1465,7 +1587,8 @@ export function isTaskInBlockLibrary(
         block.title.trim() === title &&
         block.durationMinutes === task.durationMinutes &&
         (block.empty === true) === empty &&
-        (optionalNote(block.note) ?? '') === note
+        (optionalNote(block.note) ?? '') === note &&
+        blockAlarmsMatch(block.alarms, task.alarms)
       ) {
         return true
       }

@@ -14,6 +14,8 @@ import type { WidgetSnapshot } from './widgetSnapshot'
 
 export const BLOCK_ACTION_TYPE = 'TIMEBLOCK_BLOCK'
 export const BLOCK_ACTION_IDS = ['done', 'delay', 'skip'] as const
+export const RUN_ALARM_ACTION_TYPE = 'TIMEBLOCK_RUN_ALARM'
+export const RUN_ALARM_ACTION_IDS = ['delay5'] as const
 
 export async function registerBlockActionType(): Promise<void> {
   await LocalNotifications.registerActionTypes({
@@ -25,6 +27,10 @@ export async function registerBlockActionType(): Promise<void> {
           { id: 'delay', title: 'Delay 10 min' },
           { id: 'skip', title: 'Skip' },
         ],
+      },
+      {
+        id: RUN_ALARM_ACTION_TYPE,
+        actions: [{ id: 'delay5', title: 'Delay 5 min', foreground: true }],
       },
     ],
   })
@@ -101,11 +107,16 @@ export function listenBlockActions(
     'localNotificationActionPerformed',
     (performed) => {
       const { actionId, notification } = performed
-      if (!BLOCK_ACTION_IDS.includes(actionId as (typeof BLOCK_ACTION_IDS)[number])) {
-        return
-      }
+      const isBlockAction = BLOCK_ACTION_IDS.includes(
+        actionId as (typeof BLOCK_ACTION_IDS)[number],
+      )
+      const isRunAlarmAction = RUN_ALARM_ACTION_IDS.includes(
+        actionId as (typeof RUN_ALARM_ACTION_IDS)[number],
+      )
+      if (!isBlockAction && !isRunAlarmAction) return
       const groupId = notification.extra?.groupId
       if (typeof groupId !== 'string' || !groupId) return
+      const alarmFireAt = notification.extra?.fireAt
       onAction({
         type: actionId as PendingAction['type'],
         groupId,
@@ -113,6 +124,17 @@ export function listenBlockActions(
           typeof notification.extra?.taskId === 'string'
             ? notification.extra.taskId
             : undefined,
+        alarmKey:
+          typeof notification.extra?.alarmKey === 'string'
+            ? notification.extra.alarmKey
+            : undefined,
+        alarmFireAt:
+          typeof alarmFireAt === 'number' && Number.isFinite(alarmFireAt)
+            ? new Date(alarmFireAt).toISOString()
+            : typeof alarmFireAt === 'string' &&
+                !Number.isNaN(Date.parse(alarmFireAt))
+              ? new Date(alarmFireAt).toISOString()
+              : undefined,
       })
     },
   )
