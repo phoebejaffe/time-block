@@ -292,6 +292,9 @@ async function handleSchedule(req, res) {
     { merge: true },
   )
   const created = await scheduleSeamTasks(activityId, seams)
+  console.log(
+    `schedule ${activityId} uid=${uid} env=${env} seams=${seams.length} created=${created}`,
+  )
   res.json({ ok: true, seams: seams.length, created })
 }
 
