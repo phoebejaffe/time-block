@@ -234,7 +234,7 @@ private struct LockScreenView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                VStack(alignment: .leading, spacing: 5) {
+                VStack(alignment: .leading, spacing: 4) {
                     HStack {
                         Circle()
                             .fill(accent(context))
@@ -253,6 +253,10 @@ private struct LockScreenView: View {
                     if let current = currentBlock(context.state) {
                         HStack(alignment: .firstTextBaseline, spacing: 5) {
                             Text(current.title).font(.title3).lineLimit(1)
+                            Text(current.startAt.formatted(date: .omitted, time: .shortened))
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .layoutPriority(1)
                             Image(systemName: "arrow.right")
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.secondary)
@@ -268,7 +272,7 @@ private struct LockScreenView: View {
                             Spacer()
                         }
                     }
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: 2) {
                         ForEach(upcomingBlocks(context.state), id: \.id) { block in
                             AgendaRow(
                                 title: block.title,
