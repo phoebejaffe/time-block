@@ -1579,27 +1579,27 @@ requested on first execution start — never on cold launch.
   with the app dead. State-change publishes (block done, edits, delays)
   push immediately. The final boundary — or any publish where no seams
   remain — sends `event: end` with a 10-minute `dismissal-date`, so the
-  card renders the plan start/end summary and removes itself. Signed-out or unconfigured → legacy
-  replace-on-visible-change fallback. Renders
+  card renders the plan start/end summary and removes itself. Signed-out
+  or unconfigured → legacy replace-on-visible-change fallback. Renders
   lock-screen and Dynamic Island compact/expanded UIs — a read-only
-  mini-agenda, no buttons. The lock-screen UI lists the current block
-  (title + a right arrow pointing toward the progress ring) plus the next
-  two upcoming blocks with their start times in a smaller font, a
-  clock-style filling ring (circular `ProgressView`) on the right with the
-  block countdown inside, and a whole-plan progress bar along the bottom
-  with tick marks at each block start. The expanded Dynamic Island
-  left-aligns the plan name beside the camera, places the current row and
-  up to two next rows at the left and a smaller clock-style ring with the
-  block countdown inside at the right, and insets the whole-plan progress
-  bar below them. Next rows are labeled by their start times rather than
-  `NEXT`, with a fixed-width time column so current and next titles share
-  the same left edge. The trailing expanded
-  region is intentionally empty and horizontal margins are widened so
-  content stays clear of the rounded shell. The compact island pairs a
-  small block-progress ring on the leading side with a numeric countdown on
-  the trailing side; the minimal island remains a timer glyph. Ring
-  countdowns use `timerInterval` so they clamp at 0:00 rather than counting
-  up past a boundary when no update is available.
+  mini-agenda, no buttons. The lock-screen UI lists the previous block when
+  one exists, the current block (title + a right arrow pointing toward the
+  progress ring), and the next two upcoming blocks; non-current rows show
+  their start times in a smaller font. It also has a clock-style filling
+  ring (circular `ProgressView`) on the right with the block countdown
+  inside, and a whole-plan progress bar along the bottom with tick marks at
+  each block start. The expanded Dynamic Island left-aligns the plan name
+  beside the camera, places the current row and up to two next rows at the
+  left and a smaller clock-style ring with the block countdown inside at
+  the right, and insets the whole-plan progress bar below them. Next rows
+  are labeled by their start times rather than `NEXT`, with a fixed-width
+  time column so current and next titles share the same left edge. The
+  trailing expanded region is intentionally empty and horizontal margins
+  are widened so content stays clear of the rounded shell. The compact
+  island pairs a small block-progress ring on the leading side with a
+  numeric countdown on the trailing side; the minimal island remains a
+  timer glyph. Ring countdowns use `timerInterval` so they clamp at 0:00
+  rather than counting up past a boundary when no update is available.
 
 ### 12.7 Supporter prompt scaffolding (prompt currently disabled)
 

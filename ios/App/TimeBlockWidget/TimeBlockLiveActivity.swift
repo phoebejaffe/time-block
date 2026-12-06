@@ -25,6 +25,16 @@ private func upcomingBlocks(_ state: TimeBlockActivityAttributes.ContentState)
     return Array(state.group.blocks.filter { $0.startAt > now && !$0.done }.prefix(2))
 }
 
+private func previousBlock(_ state: TimeBlockActivityAttributes.ContentState)
+    -> WidgetSnapshot.Block?
+{
+    guard let current = currentBlock(state),
+          let index = state.group.blocks.firstIndex(where: { $0.id == current.id }),
+          index > 0
+    else { return nil }
+    return state.group.blocks[index - 1]
+}
+
 /// Whole-plan span (first block start → last block end) for the bottom
 /// progress bar.
 private func planInterval(_ state: TimeBlockActivityAttributes.ContentState)
@@ -222,9 +232,9 @@ private struct LockScreenView: View {
     let context: LAContext
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 5) {
                     HStack {
                         Circle()
                             .fill(accent(context))
@@ -233,6 +243,12 @@ private struct LockScreenView: View {
                             .font(.caption.weight(.semibold))
                             .lineLimit(1)
                         Spacer()
+                    }
+                    if let previous = previousBlock(context.state) {
+                        AgendaRow(
+                            title: previous.title,
+                            time: previous.startAt.formatted(
+                                date: .omitted, time: .shortened))
                     }
                     if let current = currentBlock(context.state) {
                         HStack(alignment: .firstTextBaseline, spacing: 5) {
@@ -274,7 +290,7 @@ private struct LockScreenView: View {
             }
             PlanBar(state: context.state)
         }
-        .padding()
+        .padding(14)
         .activityBackgroundTint(.black.opacity(0.75))
     }
 }
