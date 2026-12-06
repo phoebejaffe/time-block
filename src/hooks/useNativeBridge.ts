@@ -179,10 +179,16 @@ export function useNativeBridge({
           cur: curBlock?.id ?? null,
           nxt: nextBlock?.id ?? null,
         })
+        // APNs seam-push experiment (localStorage.tbSeamPush='1'): instead
+        // of replacing the activity at a seam — which rotates its push
+        // token — keep it and let a scheduled APNs update push render the
+        // boundary. The update still delivers the new state either way.
+        const seamPush = localStorage.getItem('tbSeamPush') === '1'
         if (
           liveActivityGroupId.current === executing.id &&
-          signature === laSignature.current
+          (signature === laSignature.current || seamPush)
         ) {
+          laSignature.current = signature
           void TimeBlockBridge.updateLiveActivity({ activity })
             .then(({ count }) => {
               console.log(`[TimeBlock] updateLiveActivity count=${count}`)
