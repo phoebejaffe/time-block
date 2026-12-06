@@ -152,6 +152,13 @@ private struct PlanBar: View {
         if !segments.isEmpty {
             GeometryReader { geo in
                 ZStack {
+                    // Opaque backing: the stock tracks are translucent and the
+                    // activity background is translucent over the wallpaper, so
+                    // without a solid surface behind the bar the track gray
+                    // composits unpredictably — sometimes into invisibility.
+                    Capsule()
+                        .fill(.gray)
+                        .frame(height: barHeight)
                     HStack(spacing: 0) {
                         ForEach(segments) { segment in
                             fill(for: segment)
