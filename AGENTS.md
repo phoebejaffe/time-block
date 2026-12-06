@@ -221,6 +221,36 @@ testing.
   (idempotent). The App Group `group.<bundleId>.snapshot` must exist in the
   developer portal; both `.entitlements` files reference it.
 
+## Supporter prompt scaffolding (disabled)
+
+The supporter/payment prompt is **intentionally disabled for now** — no
+banner is shown. The scaffolding underneath is deliberately kept in place:
+
+- `users/{uid}.usage` still counts execution runs per calendar month;
+  `recordRun()` is called when execution starts.
+- `users/{uid}.billing.pro` is the account-wide entitlement placeholder a
+  future checkout webhook would write.
+- `billingCheckoutUrl()` (`src/lib/billing.ts`) reads
+  `VITE_BILLING_CHECKOUT_URL`; on web it returns the configured URL, and on
+  iOS it returns it only for a US App Store storefront
+  (`getStorefrontCountry()`).
+- **Stripe Payment Link is the current recommended external checkout
+  destination**: low-code, supports pay-what-you-want, and costs only normal
+  payment processing rather than Apple's commission.
+- Apple's rules are storefront-specific and evolving — re-check the current
+  App Review Guidelines before re-enabling the prompt, especially for non-US
+  storefronts (external-purchase link-out rules differ by region).
+
+Planned future banner design (chosen, not yet implemented) — copy:
+
+> You used Time Block for {runs} runs this month! This app is free, but a
+> bit of support helps offset the costs of running the servers, fixing bugs,
+> and keeping it in the app store.
+
+with right-aligned controls: **Snooze for a day**, **Snooze for three
+months**, **Hide forever**. Snooze/hide state should sync across devices
+(the user doc) when implemented.
+
 ## Before you finish a change
 
 1. Run `npm run build` (typecheck) and `npm run test`; run `npm run lint`

@@ -55,6 +55,7 @@ import {
   type PushSnapshot,
 } from '../lib/pushedEvents'
 import { useFixedMenu } from '../hooks/useFixedMenu'
+import { swallowNextClick } from '../lib/menuDismiss'
 import { FixedMenuPortal } from './FixedMenuPortal'
 import { SettingsMenu } from './SettingsMenu'
 import { CommitCalendarInvite } from './CommitCalendarInvite'
@@ -985,6 +986,7 @@ function planMenuItemProps(run: () => void) {
     onPointerDown: (event: React.PointerEvent<HTMLButtonElement>) => {
       if (event.button !== 0) return
       event.preventDefault()
+      swallowNextClick()
       run()
     },
     onKeyDown: (event: React.KeyboardEvent<HTMLButtonElement>) => {

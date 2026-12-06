@@ -1,5 +1,9 @@
-import type { CSSProperties, ReactNode, Ref } from 'react'
+import type { CSSProperties, ReactNode, Ref, SyntheticEvent } from 'react'
 import { createPortal } from 'react-dom'
+
+function stopMenuEventPropagation(event: SyntheticEvent) {
+  event.stopPropagation()
+}
 
 type FixedMenuPortalProps = {
   open: boolean
@@ -29,6 +33,11 @@ export function FixedMenuPortal({
         .join(' ')}
       style={style}
       role={role}
+      onPointerDown={stopMenuEventPropagation}
+      onPointerUp={stopMenuEventPropagation}
+      onMouseDown={stopMenuEventPropagation}
+      onMouseUp={stopMenuEventPropagation}
+      onClick={stopMenuEventPropagation}
       {...aria}
     >
       {children}

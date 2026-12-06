@@ -807,7 +807,10 @@ function CategorySection({
             index={index}
             editing={editingKey === blockKey(block.id)}
             onEdit={() => onEditingKeyChange(blockKey(block.id))}
-            onUpdate={(next) => onUpdateBlock(block.id, next)}
+            onUpdate={(next) => {
+              onUpdateBlock(block.id, next)
+              onEditingKeyChange(null)
+            }}
             onCancel={() => {
               if (!block.title.trim()) onDiscardBlock(block.id)
               else onEditingKeyChange(null)
@@ -955,10 +958,7 @@ function LibraryBlockRow({
           initialNote={block.note ?? ''}
           submitLabel="Save"
           onCancel={onCancel}
-          onSubmit={(next) => {
-            onUpdate(next)
-            onCancel()
-          }}
+          onSubmit={onUpdate}
         />
       ) : (
         <>

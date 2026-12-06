@@ -318,25 +318,38 @@ export function E2eHarness() {
 }
 
 function PanelHarness() {
+  const menuClickThrough =
+    new URLSearchParams(window.location.search).get('e2e') ===
+    'menu-click-through'
   const [group, setGroup] = useState<BlockGroup>(() =>
-    createBlockGroup({ id: 'e2e-group', name: 'E2E plan', tasks: makeTasks() }),
+    createBlockGroup({
+      id: 'e2e-group',
+      name: 'E2E plan',
+      tasks: makeTasks().map((task, index) =>
+        menuClickThrough
+          ? { ...task, title: `Task ${index + 1} with a much longer title` }
+          : task,
+      ),
+    }),
   )
   const [library, setLibrary] = useState(makeLibrary)
   const [libraryOpen, setLibraryOpen] = useState(false)
   const [mode, setMode] = useState<'planning' | 'execution'>('planning')
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [moveDownCount, setMoveDownCount] = useState(0)
 
   const panelProps: BlockGroupPanelProps = {
     group,
     collapsedLabel: 'E2E plan',
     canDeleteGroup: false,
     canMoveGroupUp: false,
-    canMoveGroupDown: false,
+    canMoveGroupDown: menuClickThrough,
     mode,
     pushedEvents: [],
     pushSnapshots: [],
-    editingId: null,
+    editingId,
     adding: false,
-    onEditingIdChange: noop,
+    onEditingIdChange: setEditingId,
     onStartAdd: noop,
     onCancelAdd: noop,
     onAdd: (task, index) =>
@@ -366,7 +379,7 @@ function PanelHarness() {
     onDuplicateGroup: noop,
     onArchiveGroup: noop,
     onMoveGroupUp: noop,
-    onMoveGroupDown: noop,
+    onMoveGroupDown: () => setMoveDownCount((n) => n + 1),
     onSaveCheckpoint: noop,
     onRevertToCheckpoint: noop,
     onGotDelayed: noop,
@@ -405,6 +418,7 @@ function PanelHarness() {
       <div className="e2e-harness-panel">
         <BlockGroupPanel {...panelProps} />
       </div>
+      <div data-testid="move-down-count">{moveDownCount}</div>
       {libraryOpen && (
         <BlockLibraryModal
           library={library}

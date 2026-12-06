@@ -194,35 +194,6 @@ body.is-calendar-dragging {
   border-bottom: 1px solid rgba(110, 90, 30, 0.25);
 }
 
-.banner-paywall {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  background: #e8f0ee;
-  color: var(--ink);
-  border-bottom: 1px solid rgba(15, 110, 86, 0.2);
-}
-
-.banner-paywall a {
-  color: var(--accent);
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.banner-paywall button {
-  margin-left: auto;
-  border: none;
-  background: none;
-  color: var(--ink-muted, #666);
-  cursor: pointer;
-  font-size: 0.85rem;
-  white-space: nowrap;
-}
-
-.banner-paywall button:hover {
-  color: var(--ink);
-}
-
 .app-body {
   --sidebar-width: 380px;
   display: grid;

@@ -25,5 +25,12 @@ export default defineConfig({
         hasTouch: true,
       },
     },
+    {
+      name: 'mobile-webkit',
+      use: {
+        ...devices['iPhone 13'],
+        hasTouch: true,
+      },
+    },
   ],
 })

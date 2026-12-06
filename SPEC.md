@@ -1589,14 +1589,18 @@ requested on first execution start — never on cold launch.
   stale until relaunch (accepted for v1; no APNs ActivityKit push
   infrastructure).
 
-### 12.7 Soft paywall (supporter prompt)
+### 12.7 Supporter prompt scaffolding (prompt currently disabled)
 
 `users/{uid}.usage` counts execution runs per calendar month
 (`{monthKey, runs}`, reset on rollover via `incrementUsage`/`normalizeUsage`
 in `src/lib/billing.ts`). `users/{uid}.billing.pro` is the account-wide
-entitlement a future checkout webhook writes. When `runs > 10 && !pro`, a
-dismissible top banner prompts (never blocks) — "Become a supporter" links
-to `VITE_BILLING_CHECKOUT_URL` when configured. On iOS the link is only
-offered when `getStorefrontCountry` returns `US` (external-purchase link-out
-carve-out); on web it's always offered. The entitlement is client-readable
-by design — it only controls whether the prompt shows, nothing is gated.
+entitlement a future checkout webhook writes. The metering and entitlement
+scaffolding is in place, but **the supporter prompt is currently disabled —
+no banner is shown**. When re-enabled, the intended behavior is: when
+`runs > 10 && !pro`, a dismissible top banner prompts (never blocks), with a
+support link to `VITE_BILLING_CHECKOUT_URL` when configured. On iOS the link
+is only offered when `getStorefrontCountry` returns `US` (external-purchase
+link-out carve-out); on web it's always offered. The entitlement is
+client-readable by design — it only controls whether the prompt shows,
+nothing is gated. See `AGENTS.md` for the planned banner copy and snooze/hide
+design.

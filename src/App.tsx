@@ -13,7 +13,6 @@ import { useCalendarEvents } from './hooks/useCalendarEvents'
 import { useGoogleSession } from './hooks/useGoogleSession'
 import { useMobileSplit } from './hooks/useMobileSplit'
 import { useNativeBridge } from './hooks/useNativeBridge'
-import { billingCheckoutUrl, shouldPromptUpgrade } from './lib/billing'
 import { useNotice } from './hooks/useNotice'
 import { usePlan } from './hooks/usePlan'
 import { useSidebarWidth } from './hooks/useSidebarWidth'
@@ -114,8 +113,6 @@ export default function App() {
   const [taskEditPreview, setTaskEditPreview] = useState<TaskEditPreview | null>(
     null,
   )
-  const [paywallDismissed, setPaywallDismissed] = useState(false)
-  const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null)
   const appBodyRef = useRef<HTMLDivElement>(null)
   const { setSplitPercent, splitStyle } = useMobileSplit()
   const { setSidebarWidth, sidebarStyle } = useSidebarWidth()
@@ -199,22 +196,6 @@ export default function App() {
       }
     },
   })
-
-  // Soft paywall: informational only — never gates starting or ending a run.
-  const showPaywall =
-    session.signedIn &&
-    shouldPromptUpgrade(userData.usage, userData.billing) &&
-    !paywallDismissed
-  useEffect(() => {
-    if (!showPaywall) return
-    let cancelled = false
-    void billingCheckoutUrl().then((url) => {
-      if (!cancelled) setCheckoutUrl(url)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [showPaywall])
 
   // Drop stale execution if the group was deleted remotely / locally.
   useEffect(() => {
@@ -866,23 +847,6 @@ export default function App() {
         <div className="banner banner-offline" role="status">
           Offline — showing your last synced plan. Calendar overlay and push
           resume on reconnect.
-        </div>
-      )}
-
-      {showPaywall && (
-        <div className="banner banner-paywall" role="status">
-          <span>
-            {userData.usage.runs} runs this month — Time Block stays free
-            either way, but if it's earning its keep, consider supporting it.
-          </span>
-          {checkoutUrl && (
-            <a href={checkoutUrl} target="_blank" rel="noreferrer">
-              Become a supporter
-            </a>
-          )}
-          <button type="button" onClick={() => setPaywallDismissed(true)}>
-            Not now
-          </button>
         </div>
       )}
 

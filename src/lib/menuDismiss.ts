@@ -7,9 +7,9 @@
  * color does not dismiss it.
  *
  * Cancelling mousedown is not enough in Chromium — the later `click` still
- * fires — so the dismiss click is swallowed separately. That listener is
- * `{ once: true }` and must outlive this subscription: `close()` unmounts
- * the menu and would otherwise remove it before `click` runs.
+ * fires — so the dismiss click is swallowed separately. The swallow listener
+ * is registered on `document` and must outlive this subscription: `close()`
+ * unmounts the menu and would otherwise remove it before `click` runs.
  */
 export function isMenuColorPickerActive(
   isInside: (target: Node) => boolean,
@@ -22,13 +22,30 @@ export function isMenuColorPickerActive(
   )
 }
 
-function swallowNextClick() {
+/**
+ * Swallow the trailing click of the gesture that just activated (or dismissed)
+ * a menu. That click is part of the same gesture, so it is never preceded by
+ * another pointerdown — but any later genuine click is, which disarms the
+ * swallow. This keeps the guard from eating the user's next real click in
+ * browsers where pointerdown preventDefault already suppresses the trailing
+ * click (desktop Chromium) while still catching it where it fires (WebKit).
+ */
+export function swallowNextClick() {
+  function remove() {
+    document.removeEventListener('click', onClick, true)
+    document.removeEventListener('pointerdown', onPointerDown, true)
+  }
   function onClick(event: MouseEvent) {
     event.preventDefault()
     event.stopPropagation()
     event.stopImmediatePropagation()
+    remove()
   }
-  document.addEventListener('click', onClick, { capture: true, once: true })
+  function onPointerDown() {
+    remove()
+  }
+  document.addEventListener('click', onClick, true)
+  document.addEventListener('pointerdown', onPointerDown, true)
 }
 
 export function subscribeMenuOutsideClose(
