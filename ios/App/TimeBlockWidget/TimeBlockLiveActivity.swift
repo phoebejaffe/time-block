@@ -160,7 +160,7 @@ private struct BlockPie: View {
 
     var body: some View {
         BlockRing(context: context, diameter: 74, showsTimer: true)
-            .offset(x: 6)
+            .offset(x: 2)
     }
 }
 
@@ -190,18 +190,18 @@ private struct IslandBlockRows: View {
 
     var body: some View {
         let current = currentBlock(state)
-        let next = nextBlock(state)
-        VStack(alignment: .leading, spacing: 5) {
+        let upcoming = upcomingBlocks(state)
+        VStack(alignment: .leading, spacing: 4) {
             if let current {
                 IslandBlockRow(marker: "NOW", title: current.title, prominent: true)
             }
-            if let next {
+            ForEach(upcoming, id: \.id) { block in
                 IslandBlockRow(
-                    marker: next.startAt.formatted(date: .omitted, time: .shortened),
-                    title: next.title,
-                    prominent: current == nil)
+                    marker: block.startAt.formatted(date: .omitted, time: .shortened),
+                    title: block.title,
+                    prominent: current == nil && block.id == upcoming.first?.id)
             }
-            if current == nil && next == nil {
+            if current == nil && upcoming.isEmpty {
                 Text("Plan complete")
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
@@ -227,16 +227,13 @@ private struct LockScreenView: View {
                         Spacer()
                     }
                     if let current = currentBlock(context.state) {
-                        HStack(alignment: .firstTextBaseline) {
+                        HStack(alignment: .firstTextBaseline, spacing: 5) {
                             Text(current.title).font(.title3).lineLimit(1)
+                            Image(systemName: "arrow.right")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                                .layoutPriority(1)
                             Spacer()
-                            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                                Text(timerInterval: current.startAt...current.endAt)
-                                    .font(.title3.monospacedDigit())
-                                Text("left")
-                                    .font(.caption.weight(.medium))
-                                    .foregroundStyle(.secondary)
-                            }
                         }
                     } else if let next = nextBlock(context.state) {
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -247,11 +244,13 @@ private struct LockScreenView: View {
                             Spacer()
                         }
                     }
-                    ForEach(upcomingBlocks(context.state), id: \.id) { block in
-                        AgendaRow(
-                            title: block.title,
-                            time: block.startAt.formatted(
-                                date: .omitted, time: .shortened))
+                    VStack(alignment: .leading, spacing: 3) {
+                        ForEach(upcomingBlocks(context.state), id: \.id) { block in
+                            AgendaRow(
+                                title: block.title,
+                                time: block.startAt.formatted(
+                                    date: .omitted, time: .shortened))
+                        }
                     }
                     if currentBlock(context.state) == nil
                         && upcomingBlocks(context.state).isEmpty {
@@ -281,13 +280,16 @@ struct TimeBlockLiveActivity: Widget {
                     Text(context.attributes.groupName)
                         .font(.caption.weight(.semibold))
                         .lineLimit(1)
+                        .padding(.top, 1)
                 }
                 DynamicIslandExpandedRegion(.bottom, priority: 1) {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(alignment: .center, spacing: 12) {
                             IslandBlockRows(state: context.state)
                                 .frame(maxWidth: .infinity, alignment: .leading)
+                                .offset(y: -6)
                             BlockRing(context: context, diameter: 64, showsTimer: true)
+                                .offset(y: -8)
                         }
                         PlanBar(state: context.state)
                             .padding(.horizontal, 2)
@@ -307,7 +309,7 @@ struct TimeBlockLiveActivity: Widget {
                         .font(.caption2.monospacedDigit())
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
-                        .frame(maxWidth: 44)
+                        .frame(width: 34, alignment: .trailing)
                 }
             } minimal: {
                 Image(systemName: "timer")

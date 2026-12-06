@@ -1576,20 +1576,24 @@ requested on first execution start — never on cold launch.
   The app publishes the activity's push token + state to `/schedule`;
   a Cloud Tasks queue fires `/send` at each block boundary with the latest
   state, so seams roll on lock screen, drawer, and Dynamic Island even
-  with the app dead. Signed-out or unconfigured → legacy
+  with the app dead. State-change publishes (block done, edits, delays)
+  push immediately. The final boundary — or any publish where no seams
+  remain — sends `event: end` with a 10-minute `dismissal-date`, so the
+  card renders "Plan complete" and removes itself. Signed-out or unconfigured → legacy
   replace-on-visible-change fallback. Renders
   lock-screen and Dynamic Island compact/expanded UIs — a read-only
-  mini-agenda, no buttons. The lock-screen UI lists the
-  current block (title + countdown) plus the next two upcoming blocks with
-  their start times in a smaller font, a clock-style
-  filling ring (circular `ProgressView`) on the right with the block
-  countdown inside, and a whole-plan progress bar along the bottom with
-  tick marks at each block start. The expanded Dynamic Island left-aligns the
-  plan name beside the camera, places current/next rows at the left and a
-  smaller clock-style ring with the block countdown inside at the right,
-  and insets the whole-plan progress bar below them. The next row is labeled
-  by its start time rather than `NEXT`, with a fixed-width time column so
-  current and next titles share the same left edge. The trailing expanded
+  mini-agenda, no buttons. The lock-screen UI lists the current block
+  (title + a right arrow pointing toward the progress ring) plus the next
+  two upcoming blocks with their start times in a smaller font, a
+  clock-style filling ring (circular `ProgressView`) on the right with the
+  block countdown inside, and a whole-plan progress bar along the bottom
+  with tick marks at each block start. The expanded Dynamic Island
+  left-aligns the plan name beside the camera, places the current row and
+  up to two next rows at the left and a smaller clock-style ring with the
+  block countdown inside at the right, and insets the whole-plan progress
+  bar below them. Next rows are labeled by their start times rather than
+  `NEXT`, with a fixed-width time column so current and next titles share
+  the same left edge. The trailing expanded
   region is intentionally empty and horizontal margins are widened so
   content stays clear of the rounded shell. The compact island pairs a
   small block-progress ring on the leading side with a numeric countdown on
