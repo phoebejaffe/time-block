@@ -36,6 +36,13 @@ private func planInterval(_ state: TimeBlockActivityAttributes.ContentState)
     return start...end
 }
 
+private func planSummary(_ state: TimeBlockActivityAttributes.ContentState) -> String? {
+    guard let interval = planInterval(state) else { return nil }
+    let start = interval.lowerBound.formatted(date: .omitted, time: .shortened)
+    let end = interval.upperBound.formatted(date: .omitted, time: .shortened)
+    return "Plan started at \(start) and ended at \(end)"
+}
+
 private func accent(_ context: LAContext) -> Color {
     Color(hex: context.attributes.groupColor) ?? .green
 }
@@ -201,10 +208,11 @@ private struct IslandBlockRows: View {
                     title: block.title,
                     prominent: current == nil && block.id == upcoming.first?.id)
             }
-            if current == nil && upcoming.isEmpty {
-                Text("Plan complete")
+            if current == nil && upcoming.isEmpty, let summary = planSummary(state) {
+                Text(summary)
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
         }
     }
@@ -253,8 +261,12 @@ private struct LockScreenView: View {
                         }
                     }
                     if currentBlock(context.state) == nil
-                        && upcomingBlocks(context.state).isEmpty {
-                        Text("Plan complete").font(.headline)
+                        && upcomingBlocks(context.state).isEmpty,
+                       let summary = planSummary(context.state) {
+                        Text(summary)
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.75)
                     }
                 }
                 Spacer()

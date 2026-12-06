@@ -1579,7 +1579,7 @@ requested on first execution start — never on cold launch.
   with the app dead. State-change publishes (block done, edits, delays)
   push immediately. The final boundary — or any publish where no seams
   remain — sends `event: end` with a 10-minute `dismissal-date`, so the
-  card renders "Plan complete" and removes itself. Signed-out or unconfigured → legacy
+  card renders the plan start/end summary and removes itself. Signed-out or unconfigured → legacy
   replace-on-visible-change fallback. Renders
   lock-screen and Dynamic Island compact/expanded UIs — a read-only
   mini-agenda, no buttons. The lock-screen UI lists the current block
