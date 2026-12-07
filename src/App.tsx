@@ -24,6 +24,7 @@ import { getDeviceIdentity } from './lib/deviceIdentity'
 import { selectDelay5TargetId, stopNativeRunAlarm } from './lib/iosAlarms'
 import { logDiagnostic } from './lib/appDiagnostics'
 import { foregroundAlarmOccurrenceKey } from './lib/foregroundAlarms'
+import { pastBlockAlarms } from './lib/blockAlarms'
 import { isFirebaseConfigured } from './lib/firebase'
 import { formatError } from './lib/errors'
 import { undoNoticeOptions } from './lib/notice'
@@ -51,6 +52,7 @@ import {
   isTaskDelay,
   localDateKey,
   pickViewDate,
+  prepareGroupForExecution,
   shiftAnchor,
   stackDayKey,
   shouldAutoEndExecution,
@@ -247,11 +249,16 @@ export default function App() {
     if (!runAlarms.isOwner || visibleSince == null) return
     const now = Date.now()
     const disabled = new Set(runAlarms.disabledAlarmKeys)
+    const runStartedAtMs = Date.parse(userData.executionOwner?.startedAt ?? '')
     const newlyDue = runAlarms.allAlarms.filter((alarm) => {
       const age = now - alarm.fireAt
       return (
         age >= 0 &&
         age <= 30_000 &&
+        // An alarm already in the past when the run began never alerts —
+        // the start prompt reports it instead.
+        (!Number.isFinite(runStartedAtMs) ||
+          alarm.fireAt > runStartedAtMs) &&
         alarm.fireAt >= visibleSince - 1_000 &&
         !disabled.has(alarm.key) &&
         !dismissedForegroundAlarmKeys.includes(foregroundAlarmOccurrenceKey(alarm))
@@ -275,6 +282,7 @@ export default function App() {
     runAlarms.allAlarms,
     runAlarms.disabledAlarmKeys,
     dismissedForegroundAlarmKeys,
+    userData.executionOwner?.startedAt,
   ])
 
   const foregroundAlarm = useMemo(() => {
@@ -537,23 +545,36 @@ export default function App() {
       return
     }
 
+    const now = new Date()
+    const pastAlarmCount = group
+      ? pastBlockAlarms(
+          prepareGroupForExecution(group, now),
+          now.getTime(),
+        ).length
+      : 0
     const identity = await getDeviceIdentity()
     const owner = {
       deviceId: identity.deviceId,
       platform: identity.platform,
       label: identity.platform === 'web' ? 'Web browser' : identity.label,
-      startedAt: new Date().toISOString(),
+      startedAt: now.toISOString(),
       ...(identity.platform === 'ios'
         ? { alarmDelivery: 'unknown' as const }
         : {}),
     }
 
-    plan.beginExecution(groupId)
+    plan.beginExecution(groupId, now)
     userData.setExecution(groupId, owner)
     runAlarms.armRun(groupId, owner)
     userData.recordRun()
     setExecutionModalOpen(true)
     clear()
+    if (pastAlarmCount > 0) {
+      show(
+        'info',
+        `${pastAlarmCount} alarm${pastAlarmCount === 1 ? ' is' : 's are'} already in the past and won't fire.`,
+      )
+    }
   }
 
   function finishExecution(options: { confirmAlarms?: boolean } = {}) {

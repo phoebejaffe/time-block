@@ -1919,7 +1919,11 @@ schedule/cancel operations so overlapping writes cannot interleave.
 inputs and subscribes to scheduler state. Past fire times are ignored for
 new scheduling; disabled and done blocks are suppressed (§4.10). Because
 delay spacers shift `resolveStack`, “I’m delayed” automatically moves later
-alarms rather than leaving stale times.
+alarms rather than leaving stale times. When a run begins, alarms that
+resolve into the past on the prepared stack are never armed — the app
+instead shows a toast reporting how many alarms are already in the past
+and won't fire (`pastBlockAlarms` against `prepareGroupForExecution`'s
+geometry).
 
 - **iOS 26+:** use AlarmKit, exposed through the bridge methods
   `getAlarmCapabilities()`, `requestAlarmAuthorization()`,
@@ -1956,7 +1960,9 @@ alarms rather than leaving stale times.
   foreground. To preserve the product requirement that alarms fire in that
   state too, the owner app watches its scheduler clock for an enabled alarm's
   fire-time crossing while visible and shows a modal in-app alarm with the
-  selected sound looping, **Stop**, and **Delay 5 min**. Stop/dismiss is
+  selected sound looping, **Stop**, and **Delay 5 min**. An alarm whose
+  `fireAt` precedes the run's `startedAt` — already past when the run
+  began — never triggers this in-app alert. Stop/dismiss is
   occurrence-local and does not delete or persistently disable the alarm rule;
   Stop and Delay 5 min also ask the native side to stop the corresponding
   alerting AlarmKit instance when one is registered. Native dismissal is

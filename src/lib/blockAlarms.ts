@@ -83,6 +83,20 @@ export function isAlarmPast(
 }
 
 /**
+ * Alarms already in the past for the group's resolved stack — the set a
+ * fresh run cannot fire. Resolve on the *prepared* group when checking a
+ * run start so the geometry matches what actually begins.
+ */
+export function pastBlockAlarms(
+  group: Pick<BlockGroup, 'id' | 'tasks' | 'anchor'>,
+  nowMs: number,
+): ResolvedBlockAlarm[] {
+  return resolveBlockAlarms(group).filter((alarm) =>
+    isAlarmPast(alarm, nowMs),
+  )
+}
+
+/**
  * Resolve every configured alarm against the group's current stack geometry.
  * Disabled and done blocks never produce alarms; empty blocks may.
  */

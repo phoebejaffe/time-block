@@ -3,6 +3,7 @@ import {
   alarmKey,
   describeAlarm,
   isAlarmPast,
+  pastBlockAlarms,
   resolveBlockAlarms,
 } from './blockAlarms'
 import type { BlockGroup, Task } from './tasks'
@@ -318,5 +319,38 @@ describe('isAlarmPast', () => {
     expect(isAlarmPast({ fireAt: 99 }, 100)).toBe(true)
     expect(isAlarmPast({ fireAt: 100 }, 100)).toBe(true)
     expect(isAlarmPast({ fireAt: 101 }, 100)).toBe(false)
+  })
+})
+
+describe('pastBlockAlarms', () => {
+  it('returns only alarms whose fire time has already passed', () => {
+    const group = groupWithTasks([
+      {
+        id: 'task-a',
+        title: 'A',
+        durationMinutes: 60,
+        alarms: [
+          { id: 'at-start', pin: 'start', offsetMinutes: 0 },
+          { id: 'at-end', pin: 'end', offsetMinutes: 0 },
+        ],
+      },
+      {
+        id: 'task-b',
+        title: 'B',
+        durationMinutes: 30,
+        alarms: [{ id: 'at-start', pin: 'start', offsetMinutes: 0 }],
+      },
+    ])
+    const past = pastBlockAlarms(group, Date.parse('2026-07-18T09:30:00.000Z'))
+    expect(past.map((alarm) => `${alarm.taskId}:${alarm.alarmId}`)).toEqual([
+      'task-a:at-start',
+    ])
+    expect(pastBlockAlarms(group, Date.parse('2026-07-18T08:00:00.000Z'))).toEqual(
+      [],
+    )
+    // task-a's end and task-b's start resolve to the same instant and dedupe.
+    expect(
+      pastBlockAlarms(group, Date.parse('2026-07-18T12:00:00.000Z')),
+    ).toHaveLength(2)
   })
 })
