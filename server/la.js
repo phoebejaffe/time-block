@@ -152,6 +152,14 @@ function toWireState(stateStr) {
         endAt: toRefS(b.endAt),
       })),
     },
+    ...(Array.isArray(s.upcomingAlarms)
+      ? {
+          upcomingAlarms: s.upcomingAlarms.map((alarm) => ({
+            ...alarm,
+            fireAt: toRefS(alarm.fireAt),
+          })),
+        }
+      : {}),
   }
 }
 
