@@ -26,6 +26,7 @@ import {
   formatDurationMinutes,
   fromLocalTimeValue,
   getStackEndStatus,
+  groupEventColors,
   groupSidebarAccentColor,
   isGroupEnabled,
   isGroupExecutableNow,
@@ -1482,6 +1483,7 @@ export function BlockGroupPanel({
   const endingVerb = hasEnded ? 'Ended' : 'Ending'
   const groupStyle = {
     ['--group-accent' as string]: groupSidebarAccentColor(group.color),
+    ['--group-color' as string]: groupEventColors(group.color).backgroundColor,
   }
 
   useEffect(() => {
@@ -2072,7 +2074,16 @@ export function BlockGroupPanel({
   }
 
   return (
-    <section className="block-group" data-group-id={group.id} style={groupStyle}>
+    <section
+      className={[
+        'block-group',
+        isExecutingPlan && mode !== 'execution' ? 'block-group-running' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+      data-group-id={group.id}
+      style={groupStyle}
+    >
       {touchDragPreview && (
         <div
           className="task-card task-touch-drag-preview"
