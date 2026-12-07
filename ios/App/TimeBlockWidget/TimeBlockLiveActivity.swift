@@ -77,6 +77,22 @@ private func accent(_ context: LAContext) -> Color {
     Color(hex: context.attributes.groupColor) ?? .green
 }
 
+/// Compact countdown content shared by the island's trailing slot and the
+/// small-family overlay: blocks an hour or longer count down in narrow
+/// hour/minute components since seconds-precision timers can't fit.
+@ViewBuilder
+private func compactCountdown(_ state: TimeBlockActivityAttributes.ContentState)
+    -> some View
+{
+    if let current = currentBlock(state),
+       current.endAt.timeIntervalSince(current.startAt) >= 3600 {
+        Text(.dateRange(endingAt: current.endAt), format: .hoursMinutesNarrow)
+    } else if let date = currentBlock(state)?.endAt
+        ?? nextBlock(state)?.startAt {
+        Text(date, style: .timer)
+    }
+}
+
 /// Compact red-accented row for the next armed run alarm.
 private struct UpcomingAlarmRow: View {
     let alarm: TimeBlockActivityAttributes.UpcomingAlarm
@@ -403,6 +419,41 @@ private struct IslandBlockRows: View {
     }
 }
 
+/// Small-family presentation (macOS menu bar, Apple Watch, CarPlay).
+/// Those slots render the iPhone compact leading/trailing pieces side by
+/// side by default and clip both, so instead the countdown overlays the
+/// ring as one compact unit — the count may overlap the ring a little.
+private struct SmallFamilyView: View {
+    let context: LAContext
+
+    var body: some View {
+        ZStack {
+            BlockRing(context: context, diameter: 22, showsTimer: false)
+            compactCountdown(context.state)
+                .font(.caption2.monospacedDigit().weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .shadow(color: .black.opacity(0.7), radius: 2)
+        }
+    }
+}
+
+/// Lock screen in most presentations; the compact overlay in small-family
+/// contexts. The iPhone's own Dynamic Island never uses this branch — its
+/// compact presentation keeps the separate leading/trailing pieces.
+private struct ActivityContent: View {
+    let context: LAContext
+    @Environment(\.activityFamily) private var activityFamily
+
+    var body: some View {
+        if activityFamily == .small {
+            SmallFamilyView(context: context)
+        } else {
+            LockScreenView(context: context)
+        }
+    }
+}
+
 private struct LockScreenView: View {
     let context: LAContext
 
@@ -485,7 +536,7 @@ private struct LockScreenView: View {
 struct TimeBlockLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: TimeBlockActivityAttributes.self) { context in
-            LockScreenView(context: context)
+            ActivityContent(context: context)
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
@@ -520,25 +571,16 @@ struct TimeBlockLiveActivity: Widget {
                     Image(systemName: "timer")
                 }
             } compactTrailing: {
-                if let current = currentBlock(context.state),
-                   current.endAt.timeIntervalSince(current.startAt) >= 3600 {
-                    Text(.dateRange(endingAt: current.endAt), format: .hoursMinutesNarrow)
-                        .font(.caption2.monospacedDigit())
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                        .frame(width: 34, alignment: .trailing)
-                } else if let date = currentBlock(context.state)?.endAt
-                    ?? nextBlock(context.state)?.startAt {
-                    Text(date, style: .timer)
-                        .font(.caption2.monospacedDigit())
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .frame(width: 34, alignment: .trailing)
-                }
+                compactCountdown(context.state)
+                    .font(.caption2.monospacedDigit())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
+                    .frame(width: 34, alignment: .trailing)
             } minimal: {
                 Image(systemName: "timer")
             }
             .contentMargins([.leading, .trailing], 22, for: .expanded)
         }
+        .supplementalActivityFamilies([.small])
     }
 }

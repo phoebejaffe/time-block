@@ -1821,7 +1821,11 @@ two systems cannot cancel or duplicate each other (§12.7).
   down in narrow hour/minute components ("1h 5m", no seconds, the only
   live-updating system format compact enough to fit) while shorter blocks
   keep the seconds-precision timer; the minimal island remains a
-  timer glyph. Ring countdowns use `timerInterval` so they clamp at 0:00
+  timer glyph. The activity declares the `.small` supplemental family
+  (macOS menu bar, Apple Watch, CarPlay): those slots otherwise render
+  the compact leading/trailing pieces side by side and clip them, so the
+  small-family layout overlays the countdown on the ring as one compact
+  unit. The iPhone's own island compact presentation is unaffected. Ring countdowns use `timerInterval` so they clamp at 0:00
   rather than counting up past a boundary when no update is available.
 
 ### 12.7 Run alarms (AlarmKit + notification fallback)
