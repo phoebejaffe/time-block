@@ -93,7 +93,9 @@ private func compactCountdown(_ state: TimeBlockActivityAttributes.ContentState)
     }
 }
 
-/// Compact red-accented row for the next armed run alarm.
+/// Compact red-accented row for the next armed run alarm. Not currently
+/// rendered anywhere — alarm surfacing in the Live Activity is on hold —
+/// but kept intact for when it returns.
 private struct UpcomingAlarmRow: View {
     let alarm: TimeBlockActivityAttributes.UpcomingAlarm
     var prominent: Bool = false
@@ -603,9 +605,6 @@ private struct LockScreenView: View {
                             Spacer()
                         }
                     }
-                    if let alarm = nextUpcomingAlarm(context.state) {
-                        UpcomingAlarmRow(alarm: alarm, prominent: true)
-                    }
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(upcomingBlocks(context.state), id: \.id) { block in
                             AgendaRow(
@@ -643,15 +642,10 @@ struct TimeBlockLiveActivity: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(context.attributes.groupName)
-                            .font(.caption.weight(.semibold))
-                            .lineLimit(1)
-                            .padding(.top, 1)
-                        if let alarm = nextUpcomingAlarm(context.state) {
-                            UpcomingAlarmRow(alarm: alarm)
-                        }
-                    }
+                    Text(context.attributes.groupName)
+                        .font(.caption.weight(.semibold))
+                        .lineLimit(1)
+                        .padding(.top, 1)
                 }
                 DynamicIslandExpandedRegion(.bottom, priority: 1) {
                     VStack(alignment: .leading, spacing: 6) {
