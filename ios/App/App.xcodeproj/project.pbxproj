@@ -35,7 +35,7 @@
 		A8CA18EF4AE12DDB9F8DB200 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4730EC5F480EDE5A6EB35149 /* Foundation.framework */; };
 		ACD15CA39F6986E2761D7B68 /* timeblock-double-ping.caf in Resources */ = {isa = PBXBuildFile; fileRef = 4DB58A05ABAC3C705BAB5BED /* timeblock-double-ping.caf */; };
 		C45646FDFA4EEA15E096248B /* timeblock-temple.caf in Resources */ = {isa = PBXBuildFile; fileRef = 81D5E98475B5CAFF9E045770 /* timeblock-temple.caf */; };
-		CF3E8396D60E6B9B90782008 /* TimeBlockWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = B0A935B227118AD31CAD3EC5 /* TimeBlockWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		CF3E8396D60E6B9B90782008 /* TimeBlockWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B0A935B227118AD31CAD3EC5 /* TimeBlockWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		D78E0CF5970BD2A97CBD3987 /* timeblock-mallet.caf in Resources */ = {isa = PBXBuildFile; fileRef = C2D48E76E8FC94C34231868C /* timeblock-mallet.caf */; };
 		E6DF47B5B18E42073E03529F /* TimeBlockAlarmStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BB02B306B4265DDA83BC6D6 /* TimeBlockAlarmStore.swift */; };
 		FA569897783B7E39B169191A /* timeblock-bells.caf in Resources */ = {isa = PBXBuildFile; fileRef = 4A8F70431926228B08DCB82D /* timeblock-bells.caf */; };
@@ -52,15 +52,15 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
-		B9E9432F6B3238773E549878 /* Embed App Extensions */ = {
+		B9E9432F6B3238773E549878 /* Embed Foundation Extensions */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
 			dstPath = "";
 			dstSubfolderSpec = 13;
 			files = (
-				CF3E8396D60E6B9B90782008 /* TimeBlockWidget.appex in Embed App Extensions */,
+				CF3E8396D60E6B9B90782008 /* TimeBlockWidget.appex in Embed Foundation Extensions */,
 			);
-			name = "Embed App Extensions";
+			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXCopyFilesBuildPhase section */
@@ -71,9 +71,9 @@
 		2FF44193567E71D471CC86DA /* TimeBlockWidget.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = TimeBlockWidget.entitlements; sourceTree = "<group>"; };
 		3940F9C8AE4CD023EB2FDA88 /* TimeBlockBridgePlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TimeBlockBridgePlugin.swift; sourceTree = "<group>"; };
 		4730EC5F480EDE5A6EB35149 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS14.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
-		4A8F70431926228B08DCB82D /* timeblock-bells.caf */ = {isa = PBXFileReference; includeInIndex = 1; path = "timeblock-bells.caf"; sourceTree = "<group>"; };
+		4A8F70431926228B08DCB82D /* timeblock-bells.caf */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; path = "timeblock-bells.caf"; sourceTree = "<group>"; };
 		4BB02B306B4265DDA83BC6D6 /* TimeBlockAlarmStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TimeBlockAlarmStore.swift; sourceTree = "<group>"; };
-		4DB58A05ABAC3C705BAB5BED /* timeblock-double-ping.caf */ = {isa = PBXFileReference; includeInIndex = 1; path = "timeblock-double-ping.caf"; sourceTree = "<group>"; };
+		4DB58A05ABAC3C705BAB5BED /* timeblock-double-ping.caf */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; path = "timeblock-double-ping.caf"; sourceTree = "<group>"; };
 		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
 		504EC3041FED79650016851F /* App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = App.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		504EC3071FED79650016851F /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
@@ -85,10 +85,10 @@
 		5E473A4222009987E649C517 /* TimeBlockActivityAttributes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TimeBlockActivityAttributes.swift; sourceTree = "<group>"; };
 		687169D34502E32E114A5785 /* TimeBlockWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TimeBlockWidget.swift; sourceTree = "<group>"; };
 		6B62AB81EF230492EC18BE81 /* TimeBlockAlarmLiveActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TimeBlockAlarmLiveActivity.swift; sourceTree = "<group>"; };
-		81D5E98475B5CAFF9E045770 /* timeblock-temple.caf */ = {isa = PBXFileReference; includeInIndex = 1; path = "timeblock-temple.caf"; sourceTree = "<group>"; };
-		84723C018DC041E31C1107A0 /* timeblock-glass.caf */ = {isa = PBXFileReference; includeInIndex = 1; path = "timeblock-glass.caf"; sourceTree = "<group>"; };
+		81D5E98475B5CAFF9E045770 /* timeblock-temple.caf */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; path = "timeblock-temple.caf"; sourceTree = "<group>"; };
+		84723C018DC041E31C1107A0 /* timeblock-glass.caf */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; path = "timeblock-glass.caf"; sourceTree = "<group>"; };
 		8831472CD5F096DC518C9CC0 /* TimeBlockWidgetBundle.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TimeBlockWidgetBundle.swift; sourceTree = "<group>"; };
-		8EFFCAA171751361CDF871D7 /* timeblock-rising-chime.caf */ = {isa = PBXFileReference; includeInIndex = 1; path = "timeblock-rising-chime.caf"; sourceTree = "<group>"; };
+		8EFFCAA171751361CDF871D7 /* timeblock-rising-chime.caf */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; path = "timeblock-rising-chime.caf"; sourceTree = "<group>"; };
 		9582B6822FE993A50072D4E8 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
 		96A82F556825532ED4A9B519 /* WidgetSnapshotStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WidgetSnapshotStore.swift; sourceTree = "<group>"; };
@@ -96,8 +96,8 @@
 		A99DA9E5A7D10B4FEA154314 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		B0A935B227118AD31CAD3EC5 /* TimeBlockWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = TimeBlockWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		B8764545D8210D0D5E3BA93F /* App.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
-		C2D48E76E8FC94C34231868C /* timeblock-mallet.caf */ = {isa = PBXFileReference; includeInIndex = 1; path = "timeblock-mallet.caf"; sourceTree = "<group>"; };
-		D37B1FD459E624DFD8536039 /* timeblock-chime.caf */ = {isa = PBXFileReference; includeInIndex = 1; path = "timeblock-chime.caf"; sourceTree = "<group>"; };
+		C2D48E76E8FC94C34231868C /* timeblock-mallet.caf */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; path = "timeblock-mallet.caf"; sourceTree = "<group>"; };
+		D37B1FD459E624DFD8536039 /* timeblock-chime.caf */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; path = "timeblock-chime.caf"; sourceTree = "<group>"; };
 		DC304904D4B58E6562DB023A /* TimeBlockLiveActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TimeBlockLiveActivity.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -140,7 +140,6 @@
 				8EFFCAA171751361CDF871D7 /* timeblock-rising-chime.caf */,
 				81D5E98475B5CAFF9E045770 /* timeblock-temple.caf */,
 			);
-			name = Sounds;
 			path = Sounds;
 			sourceTree = "<group>";
 		};
@@ -227,7 +226,7 @@
 				504EC3001FED79650016851F /* Sources */,
 				504EC3011FED79650016851F /* Frameworks */,
 				504EC3021FED79650016851F /* Resources */,
-				B9E9432F6B3238773E549878 /* Embed App Extensions */,
+				B9E9432F6B3238773E549878 /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
@@ -265,8 +264,9 @@
 		504EC2FC1FED79650016851F /* Project object */ = {
 			isa = PBXProject;
 			attributes = {
+				BuildIndependentTargetsInParallel = YES;
 				LastSwiftUpdateCheck = 0920;
-				LastUpgradeCheck = 0920;
+				LastUpgradeCheck = 2720;
 				TargetAttributes = {
 					504EC3031FED79650016851F = {
 						CreatedOnToolsVersion = 9.2;
@@ -404,6 +404,7 @@
 				CLANG_WARN_BOOL_CONVERSION = YES;
 				CLANG_WARN_COMMA = YES;
 				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
 				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
 				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
 				CLANG_WARN_EMPTY_BODY = YES;
@@ -411,8 +412,10 @@
 				CLANG_WARN_INFINITE_RECURSION = YES;
 				CLANG_WARN_INT_CONVERSION = YES;
 				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
 				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
 				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
 				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
 				CLANG_WARN_STRICT_PROTOTYPES = YES;
 				CLANG_WARN_SUSPICIOUS_MOVE = YES;
@@ -422,8 +425,10 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = AT9QCL772G;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
 				GCC_DYNAMIC_NO_PIC = NO;
 				GCC_NO_COMMON_BLOCKS = YES;
@@ -442,6 +447,7 @@
 				MTL_ENABLE_DEBUG_INFO = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 			};
@@ -461,6 +467,7 @@
 				CLANG_WARN_BOOL_CONVERSION = YES;
 				CLANG_WARN_COMMA = YES;
 				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
 				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
 				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
 				CLANG_WARN_EMPTY_BODY = YES;
@@ -468,8 +475,10 @@
 				CLANG_WARN_INFINITE_RECURSION = YES;
 				CLANG_WARN_INT_CONVERSION = YES;
 				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
 				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
 				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
 				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
 				CLANG_WARN_STRICT_PROTOTYPES = YES;
 				CLANG_WARN_SUSPICIOUS_MOVE = YES;
@@ -479,8 +488,10 @@
 				CODE_SIGN_IDENTITY = "iPhone Developer";
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = AT9QCL772G;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
 				GCC_NO_COMMON_BLOCKS = YES;
 				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
@@ -492,6 +503,7 @@
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				VALIDATE_PRODUCT = YES;
@@ -506,7 +518,6 @@
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = AT9QCL772G;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -530,7 +541,6 @@
 				CODE_SIGN_ENTITLEMENTS = App/App.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = AT9QCL772G;
 				INFOPLIST_FILE = App/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -553,7 +563,6 @@
 				CODE_SIGN_ENTITLEMENTS = TimeBlockWidget/TimeBlockWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = AT9QCL772G;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = TimeBlockWidget/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = TimeBlockWidget;
@@ -583,7 +592,6 @@
 				CODE_SIGN_ENTITLEMENTS = TimeBlockWidget/TimeBlockWidget.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = AT9QCL772G;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = TimeBlockWidget/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = TimeBlockWidget;
