@@ -4934,7 +4934,7 @@ body.is-task-reordering .block-library-body {
   display: inline-flex;
   align-items: center;
   margin-left: 0.3rem;
-  color: var(--ink-muted);
+  color: var(--warn);
   vertical-align: middle;
   transform: translateY(3px);
 }

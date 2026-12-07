@@ -348,7 +348,7 @@ group in that order as brand-new `Task`s (fresh task ids, including any `note`,
 `location`, and deep-copied alarm rules). Library rows (and the picker) show
 a note icon when the saved block has a note and a pin icon when it has a
 `location`; hovering an icon shows the text. They
-likewise show a small bell icon when the saved block has alarms, using the
+likewise show a small amber bell icon when the saved block has alarms, using the
 same bottom-right overlapping count when there is more than one. Alarm
 editing is available in the library editor on every platform, because
 web-built reusable blocks may later be run
@@ -802,7 +802,7 @@ Top to bottom:
        menu (always reserved space so long titles can't crowd them out).
        A note icon appears after the duration when the block has a `note`
        and a pin icon when it has a `location`
-       (hover shows the text). A bell icon appears after that when the
+       (hover shows the text). An amber bell icon appears after that when the
        block has alarms; when there is more than one, a small count
        overlaps the bell's bottom-right corner with a white outline for
        legibility.
