@@ -9,7 +9,12 @@ import {
   iosSignOut,
 } from './googleIos'
 
-const READ_SCOPES = 'https://www.googleapis.com/auth/calendar.readonly'
+// Granular read scopes covering exactly what the app calls: events.list/get
+// (overlay + push drift detection, all calendars incl. shared/subscribed)
+// and calendarList.list (calendar picker). The broader calendar.readonly
+// (settings, ACLs, calendar properties, colors endpoint) is not needed.
+const READ_SCOPES =
+  'https://www.googleapis.com/auth/calendar.events.readonly https://www.googleapis.com/auth/calendar.calendarlist.readonly'
 const WRITE_SCOPE = 'https://www.googleapis.com/auth/calendar.events'
 /** Needed so the token exchange returns an ID token for Firebase Auth. */
 const OPENID_SCOPES = 'openid email profile'

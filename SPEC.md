@@ -472,8 +472,10 @@ Cross-cutting behavior:
    reloads and browser restarts). If neither works, the user is
    "signed out" and sees the sign-in screen.
 3. **Sign in** (user-initiated only): open a GIS popup
-   (`initCodeClient(...).requestCode()`) requesting the calendar
-   **read-only** scope plus `openid email profile` (needed so the token
+   (`initCodeClient(...).requestCode()`) requesting the granular calendar
+   **read-only** scopes (`calendar.events.readonly` +
+   `calendar.calendarlist.readonly` — exactly what the app calls; the
+   broader `calendar.readonly` is not needed) plus `openid email profile` (needed so the token
    endpoint also returns an `id_token`), with `include_granted_scopes:
    true`. On success, exchange the returned code via the backend's
    `/exchange`, store the resulting tokens, apply the access token to
