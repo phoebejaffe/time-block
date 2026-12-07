@@ -1923,7 +1923,9 @@ durations, anchor, done/disabled state, alarm definitions, default sound, or
 run-only disables change, debounces that input, and serializes native
 schedule/cancel operations so overlapping writes cannot interleave.
 `src/hooks/useRunAlarms.ts` is only the thin React binding that publishes
-inputs and subscribes to scheduler state. Past fire times are ignored for
+inputs and subscribes to scheduler state. The scheduler instance lives in a
+ref and is destroyed on unmount; a React StrictMode remount recreates a
+destroyed instance before inputs are republished. Past fire times are ignored for
 new scheduling; disabled and done blocks are suppressed (§4.10). Because
 delay spacers shift `resolveStack`, “I’m delayed” automatically moves later
 alarms rather than leaving stale times. When a run begins, alarms that

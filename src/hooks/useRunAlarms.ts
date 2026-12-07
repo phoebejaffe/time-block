@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import { isIOS } from '../lib/platform'
 import {
   RunAlarmScheduler,
@@ -53,12 +53,20 @@ export function useRunAlarms({
   if (!schedulerRef.current) {
     schedulerRef.current = new RunAlarmScheduler(isIOS())
   }
-  const scheduler = schedulerRef.current
 
-  useEffect(() => () => scheduler.destroy(), [scheduler])
+  // StrictMode's simulated unmount destroys the ref-held scheduler without
+  // re-rendering; recreate it before inputs are republished on the remount
+  // pass so the ref always holds a live instance.
+  useEffect(() => {
+    if (schedulerRef.current!.destroyed) {
+      schedulerRef.current = new RunAlarmScheduler(isIOS())
+    }
+    const scheduler = schedulerRef.current!
+    return () => scheduler.destroy()
+  }, [])
 
   useEffect(() => {
-    scheduler.setInput({
+    schedulerRef.current!.setInput({
       group,
       executingGroupId,
       executionOwner,
@@ -70,7 +78,6 @@ export function useRunAlarms({
       ...(onOwnershipRestore ? { onOwnershipRestore } : {}),
     })
   }, [
-    scheduler,
     group,
     executingGroupId,
     executionOwner,
@@ -82,19 +89,27 @@ export function useRunAlarms({
     onOwnershipRestore,
   ])
 
-  const snapshot = useSyncExternalStore(
-    scheduler.subscribe,
-    scheduler.getSnapshot,
-    scheduler.getSnapshot,
+  // Resolve through the ref so a recreated instance (StrictMode remount) is
+  // subscribed/dispatched without stale closures.
+  const subscribe = useCallback(
+    (listener: () => void) => schedulerRef.current!.subscribe(listener),
+    [],
   )
+  const getSnapshot = useCallback(
+    () => schedulerRef.current!.getSnapshot(),
+    [],
+  )
+  const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
 
   return useMemo(
     () => ({
       ...snapshot,
-      armRun: scheduler.armRun.bind(scheduler),
-      setDisabledForRun: scheduler.setDisabledForRun.bind(scheduler),
-      cancelNow: scheduler.cancelNow.bind(scheduler),
+      armRun: (groupId: string, owner: ExecutionOwner) =>
+        schedulerRef.current?.armRun(groupId, owner),
+      setDisabledForRun: (key: string, disabled: boolean) =>
+        schedulerRef.current?.setDisabledForRun(key, disabled),
+      cancelNow: () => schedulerRef.current?.cancelNow(),
     }),
-    [snapshot, scheduler],
+    [snapshot],
   )
 }

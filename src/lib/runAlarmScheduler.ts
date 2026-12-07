@@ -194,7 +194,7 @@ export class RunAlarmScheduler {
   private schedulingWarning: string | null = null
   private nowMs = Date.now()
   private snapshot: RunAlarmSchedulerSnapshot
-  private destroyed = false
+  destroyed = false
   private operationGeneration = 0
   private operationQueue: Promise<void> = Promise.resolve()
   private reconcileTimer: ReturnType<typeof setTimeout> | null = null
