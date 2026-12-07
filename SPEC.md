@@ -1971,7 +1971,10 @@ geometry).
   foreground. To preserve the product requirement that alarms fire in that
   state too, the owner app watches its scheduler clock for an enabled alarm's
   fire-time crossing while visible and shows a modal in-app alarm with the
-  selected sound looping, **Stop**, and **Delay 5 min**. An alarm whose
+  selected sound looping, **Stop**, and **Delay 5 min**. The in-app alert is
+  eligible for the same ~two-minute recently-due window the native surfaces
+  preserve, so a late fire timer in a visible-but-throttled webview still
+  alerts. An alarm whose
   `fireAt` precedes the run's `startedAt` — already past when the run
   began — never triggers this in-app alert. Stop/dismiss is
   occurrence-local and does not delete or persistently disable the alarm rule;

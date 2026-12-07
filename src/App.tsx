@@ -21,7 +21,11 @@ import { useUserData } from './hooks/useUserData'
 import { useRunAlarms, groupHasAlarmRules } from './hooks/useRunAlarms'
 import { calendarNamesForPushedGroupDay, deleteGroupFromCalendar, syncGroupToCalendars, type SyncProgress } from './lib/calendarApi'
 import { getDeviceIdentity } from './lib/deviceIdentity'
-import { selectDelay5TargetId, stopNativeRunAlarm } from './lib/iosAlarms'
+import {
+  RECENTLY_DUE_ALARM_GRACE_MS,
+  selectDelay5TargetId,
+  stopNativeRunAlarm,
+} from './lib/iosAlarms'
 import { logDiagnostic } from './lib/appDiagnostics'
 import { foregroundAlarmOccurrenceKey } from './lib/foregroundAlarms'
 import { pastBlockAlarms } from './lib/blockAlarms'
@@ -255,7 +259,10 @@ export default function App() {
       const age = now - alarm.fireAt
       return (
         age >= 0 &&
-        age <= 30_000 &&
+        // Match the native/fallback recently-due grace so an alarm whose
+        // fire timer ran late in a throttled-but-visible webview still
+        // alerts in-app.
+        age <= RECENTLY_DUE_ALARM_GRACE_MS &&
         // An alarm already in the past when the run began never alerts —
         // the start prompt reports it instead.
         (!Number.isFinite(runStartedAtMs) ||
