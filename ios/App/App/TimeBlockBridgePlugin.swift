@@ -247,7 +247,9 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
                 key: desired.key,
                 groupId: desired.groupId,
                 taskId: desired.taskId,
-                body: desired.body),
+                title: desired.title,
+                body: desired.body,
+                fireAt: desired.fireAt),
             tintColor: .orange)
         return AlarmManager.AlarmConfiguration.alarm(
             schedule: .fixed(desired.fireAt),
@@ -259,6 +261,18 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
                 alarmKey: desired.key,
                 alarmFireAt: isoAlarmFireAtString(desired.fireAt)),
             sound: bundledAlarmSound(desired.soundFile))
+    }
+
+    @available(iOS 26.0, *)
+    private func recentlyDueOrAlerting(_ alarm: Alarm, now: Date) -> Bool {
+        if alarm.state == .alerting { return true }
+        guard let schedule = alarm.schedule,
+              case .fixed(let fireDate) = schedule
+        else { return false }
+        // A routine desired-set sync can cross the fire instant while it is
+        // awaiting the daemon. Never let that race delete a one-shot alarm
+        // that is due right now; explicit cancelAlarms still removes it.
+        return fireDate <= now && now.timeIntervalSince(fireDate) <= 120
     }
 
     @available(iOS 26.0, *)
@@ -280,32 +294,48 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
             .filter { $0.fireAt > now }
             .sorted { $0.fireAt < $1.fireAt }
         let skipped = desired.count - future.count
-        var desiredByKey: [String: DesiredAlarm] = [:]
-        for alarm in future { desiredByKey[alarm.key] = alarm }
-        let desiredIds = Set(future.map { TimeBlockAlarmStore.uuid(forKey: $0.key) })
-
         let stored = TimeBlockAlarmStore.readState()
         let systemAlarms = (try? manager.alarms) ?? []
         let systemIds = Set(systemAlarms.map { $0.id })
+        let systemById = Dictionary(uniqueKeysWithValues: systemAlarms.map { ($0.id, $0) })
+
+        // Reuse the existing system alarm only when this exact payload is
+        // already active. Replacements intentionally receive a fresh UUID:
+        // AlarmKit presentations are Live-Activity-backed, and reusing a just-
+        // cancelled id can leave the system alert surface in a degraded state.
+        var reusableByKey: [String: (id: UUID, signature: String)] = [:]
+        var reusableIds = Set<UUID>()
+        for alarm in future {
+            let signature = TimeBlockAlarmStore.signature(for: alarm)
+            guard let entry = stored.alarms[alarm.key],
+                  entry.signature == signature,
+                  let id = UUID(uuidString: entry.uuid),
+                  systemIds.contains(id)
+            else { continue }
+            reusableByKey[alarm.key] = (id, signature)
+            reusableIds.insert(id)
+        }
+
         var cancelledIds = Set<UUID>()
         let cancelAlarm = { (id: UUID) in
-            guard !cancelledIds.contains(id) else { return }
+            guard !cancelledIds.contains(id), !reusableIds.contains(id) else { return }
             try? manager.stop(id: id)
             try? manager.cancel(id: id)
             cancelledIds.insert(id)
         }
 
-        for (key, entry) in stored.alarms {
-            let stillCurrent = desiredByKey[key].map {
-                TimeBlockAlarmStore.signature(for: $0) == entry.signature
-            } ?? false
-            if !stillCurrent, let id = UUID(uuidString: entry.uuid) {
-                cancelAlarm(id)
+        for (_, entry) in stored.alarms {
+            guard let id = UUID(uuidString: entry.uuid) else { continue }
+            if let systemAlarm = systemById[id], recentlyDueOrAlerting(systemAlarm, now: now) {
+                continue
             }
+            cancelAlarm(id)
         }
         // `syncAlarms` is a full desired-set reconciliation for this app's
-        // AlarmKit namespace, so system alarms absent from the desired set are stale.
-        for alarm in systemAlarms where !desiredIds.contains(alarm.id) {
+        // AlarmKit namespace, so untracked system alarms are stale — except
+        // ones due/alerting right now, which must survive the fire-time race.
+        for alarm in systemAlarms where !reusableIds.contains(alarm.id) {
+            if recentlyDueOrAlerting(alarm, now: now) { continue }
             cancelAlarm(alarm.id)
         }
 
@@ -313,14 +343,14 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
         var scheduled = 0
         var warnings: [String] = []
         for (index, alarm) in future.enumerated() {
-            let id = TimeBlockAlarmStore.uuid(forKey: alarm.key)
             let signature = TimeBlockAlarmStore.signature(for: alarm)
-            if systemIds.contains(id), stored.alarms[alarm.key]?.signature == signature {
+            if let reusable = reusableByKey[alarm.key] {
                 nextState.alarms[alarm.key] = AlarmSyncState.Entry(
-                    uuid: id.uuidString, signature: signature)
+                    uuid: reusable.id.uuidString, signature: reusable.signature)
                 continue
             }
-            if systemIds.contains(id) { cancelAlarm(id) }
+
+            let id = UUID()
             do {
                 _ = try await manager.schedule(
                     id: id,
@@ -329,6 +359,16 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
                 nextState.alarms[alarm.key] = AlarmSyncState.Entry(
                     uuid: id.uuidString, signature: signature)
             } catch {
+                // AlarmManager IPC can report failure after the daemon has
+                // committed the alarm. Treat a newly visible registration as
+                // success rather than dropping a real alarm from our state.
+                let registered = (try? manager.alarms.contains { $0.id == id }) ?? false
+                if registered {
+                    scheduled += 1
+                    nextState.alarms[alarm.key] = AlarmSyncState.Entry(
+                        uuid: id.uuidString, signature: signature)
+                    continue
+                }
                 if let alarmError = error as? AlarmManager.AlarmError,
                    alarmError == .maximumLimitReached {
                     warnings.append(
@@ -339,6 +379,8 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
             }
         }
         TimeBlockAlarmStore.writeState(nextState)
+        WidgetSnapshotStore.diag(
+            "alarm-sync desired=\(desired.count) future=\(future.count) reusable=\(reusableIds.count) newly=\(scheduled) cancelled=\(cancelledIds.count) active=\(nextState.alarms.count)")
 
         result["scheduled"] = nextState.alarms.count
         result["newlyScheduled"] = scheduled
@@ -346,7 +388,9 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
         result["skipped"] = skipped
         result["active"] = nextState.alarms.count
         if !warnings.isEmpty {
-            result["warning"] = warnings.joined(separator: "; ")
+            let warning = warnings.joined(separator: "; ")
+            WidgetSnapshotStore.diag("alarm-sync warning \(warning)")
+            result["warning"] = warning
         }
         return result
     }
@@ -363,6 +407,7 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
             try? manager.cancel(id: id)
         }
         TimeBlockAlarmStore.clearState()
+        WidgetSnapshotStore.diag("alarm-cancel-all count=\(ids.count)")
         return ids.count
     }
     #endif

@@ -69,6 +69,7 @@ wg = project.main_group.find_subpath(WIDGET_NAME) ||
   TimeBlockWidget.swift
   TimeBlockIntents.swift
   TimeBlockLiveActivity.swift
+  TimeBlockAlarmLiveActivity.swift
 ].each { |f| add_source(widget, wg, f) }
 shared_refs.each do |ref|
   widget.source_build_phase.add_file_reference(ref) unless

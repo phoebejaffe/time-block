@@ -38,6 +38,7 @@ export type NativeRunAlarmPayload = {
 
 export const RUN_ALARM_NOTIFICATION_NAMESPACE = 'timeblock-run-alarm'
 export const DELAY5_GRACE_MS = 10 * 60_000
+export const RECENTLY_DUE_ALARM_GRACE_MS = 120_000
 
 /** Bundled Core Audio filename for an effective sound id, when one is known. */
 export function alarmSoundFile(soundId: string): string | undefined {
@@ -118,6 +119,7 @@ type PendingFallbackNotification = {
   extra?: {
     alarmNamespace?: unknown
     fingerprint?: unknown
+    fireAt?: unknown
   }
 }
 
@@ -125,6 +127,7 @@ type PendingFallbackNotification = {
 export function reconcileFallbackAlarmNotifications(
   pending: PendingFallbackNotification[],
   desired: LocalNotificationSchema[],
+  nowMs = Date.now(),
 ): { cancel: number[]; schedule: LocalNotificationSchema[] } {
   const ours = pending.filter(
     (n) => n.extra?.alarmNamespace === RUN_ALARM_NOTIFICATION_NAMESPACE,
@@ -133,7 +136,17 @@ export function reconcileFallbackAlarmNotifications(
   const cancel = ours
     .filter((n) => {
       const next = desiredById.get(n.id)
-      return !next || next.extra?.fingerprint !== n.extra?.fingerprint
+      const stale = !next || next.extra?.fingerprint !== n.extra?.fingerprint
+      if (!stale) return false
+      const fireAt = n.extra?.fireAt
+      // A reconcile can cross the fire instant while local-notification
+      // delivery is slightly late. Don't rescind an alarm that is due now;
+      // the next reconcile after the grace window cleans it up.
+      return !(
+        typeof fireAt === 'number' &&
+        fireAt <= nowMs &&
+        nowMs - fireAt <= RECENTLY_DUE_ALARM_GRACE_MS
+      )
     })
     .map((n) => n.id)
   const pendingUnchanged = new Set(
@@ -203,6 +216,18 @@ export async function cancelFallbackAlarmNotifications(): Promise<void> {
       ids: deliveredIds,
     })
   }
+}
+
+/**
+ * Routine reconciliation with no future desired alarms. Unlike explicit
+ * cancellation, this lets the native/fallback surfaces preserve an alarm that
+ * is currently alerting or just crossed its fire time.
+ */
+export async function syncEmptyRunAlarmSurfaces(): Promise<void> {
+  await Promise.allSettled([
+    syncNativeRunAlarms([]),
+    syncFallbackAlarmNotifications([]),
+  ])
 }
 
 /** Cancel both alarm surfaces; a missing native method must not skip fallback cleanup. */

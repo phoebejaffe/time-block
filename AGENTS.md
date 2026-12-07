@@ -83,7 +83,7 @@ that's relevant to it.
 | `useCalendarEvents` | `src/hooks/useCalendarEvents.ts` | Google Calendar list + events for the visible date range, visible-calendar toggles |
 | `usePlan` | `src/hooks/usePlan.ts` | In-memory CRUD for the Plan (groups/tasks) — the local editing buffer |
 | `useUserData` | `src/hooks/useUserData.ts` | Everything synced via Firestore: plan (via a callback into `usePlan`), block library, archived plans, settings, saved calendar users, target calendar id, push history, executing group id + execution owner |
-| `useRunAlarms` | `src/hooks/useRunAlarms.ts` | Device-local owner state and scheduling lifecycle for per-block run alarms |
+| `useRunAlarms` | `src/hooks/useRunAlarms.ts` | Thin React binding for per-block run alarms; `src/lib/runAlarmScheduler.ts` owns the device-local state machine and serialized scheduling lifecycle |
 | `useNotice` | `src/hooks/useNotice.ts` | Bottom-of-screen toast state |
 | `useSidebarWidth` / `useMobileSplit` | `src/hooks/*` | Persisted desktop sidebar width / mobile split percentage |
 | `useCalendarZoom` / `useFitEnabledPlans` / `useTaskStackDrag` | `src/hooks/*` | Calendar-only interaction helpers (pinch/scroll zoom; scroll/zoom-out to keep enabled stacks in view; drag-a-whole-stack visuals) |
@@ -93,7 +93,7 @@ Domain model + pure logic (no React) lives in `src/lib/`:
 | File | Contents |
 | --- | --- |
 | `src/lib/tasks.ts` | `Task`, `BlockAlarm`, `BlockGroup`, `BlockGroupCheckpoint`, `BlockLibrary` types; stack resolution (`resolveStack`); plan/group/task/checkpoint mutators; execution helpers (`prepareGroupForExecution`, `isGroupExecutableNow`, auto-end); date/formatting helpers |
-| `src/lib/blockAlarms.ts` / `src/lib/alarmSounds.ts` | Pure alarm resolution/labels/filtering; bundled alarm sound catalog + default/override resolution |
+| `src/lib/blockAlarms.ts` / `src/lib/alarmSounds.ts` / `src/lib/runAlarmScheduler.ts` | Pure alarm resolution/labels/filtering; bundled alarm sound catalog + default/override resolution; serialized owner-device scheduling state machine |
 | `src/lib/iosAlarms.ts` / `src/lib/alarmRunStorage.ts` / `src/lib/deviceIdentity.ts` | iOS run-alarm payloads, AlarmKit/local-notification reconciliation, Delay 5 target selection; owner-local run record; installation/device identity |
 | `src/lib/userSettings.ts` | Synced `UserSettings` (`users/{uid}.settings`): defaults, time step (1/2/5/15 min), undo seconds, auto-end hours, default alarm sound, Live Activity toggle, hidden calendar ids |
 | `src/lib/planArchive.ts` | Archived plans + folders (`PlanArchive`); search, duplicate, move, reorder |
@@ -164,7 +164,9 @@ testing.
   set/cleared together. Per-run off switches stay local to the owner device
   and must never be written into synced plan data; `alarm.disabled` is the
   separate persistent/synced rule-level off switch and suppresses that alarm
-  until re-enabled.
+  until re-enabled. Alarm schedule/cancel side effects are serialized by
+  `RunAlarmScheduler`; routine sync must preserve alerting/recently due
+  alarms while explicit run-end/ownership-loss cleanup cancels them.
 - **Checkpoints are per-group, inline, single-slot.** `BlockGroup.checkpoint`
   holds at most one saved snapshot (tasks + anchor); "drift" is computed by
   comparing title/duration/empty/delay/disabled/note/alarm

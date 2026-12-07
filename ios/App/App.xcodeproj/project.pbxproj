@@ -23,6 +23,7 @@
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
 		5BCF7A8B34BBC94ED2DE2373 /* WidgetSnapshotStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96A82F556825532ED4A9B519 /* WidgetSnapshotStore.swift */; };
 		6EB3D6D7949F06F5E527B09B /* TimeBlockLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC304904D4B58E6562DB023A /* TimeBlockLiveActivity.swift */; };
+		75A209D415A6A173ECA2FA14 /* TimeBlockAlarmLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B62AB81EF230492EC18BE81 /* TimeBlockAlarmLiveActivity.swift */; };
 		7F6D4E99F716BEE9FDE8A5C9 /* WidgetSnapshotStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96A82F556825532ED4A9B519 /* WidgetSnapshotStore.swift */; };
 		8770EEA5E6EBB8DECFB1AE0D /* TimeBlockWidgetBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8831472CD5F096DC518C9CC0 /* TimeBlockWidgetBundle.swift */; };
 		8C9C04936CEC906C6407C1CC /* TimeBlockActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E473A4222009987E649C517 /* TimeBlockActivityAttributes.swift */; };
@@ -83,6 +84,7 @@
 		50B271D01FEDC1A000F3C39B /* public */ = {isa = PBXFileReference; lastKnownFileType = folder; path = public; sourceTree = "<group>"; };
 		5E473A4222009987E649C517 /* TimeBlockActivityAttributes.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TimeBlockActivityAttributes.swift; sourceTree = "<group>"; };
 		687169D34502E32E114A5785 /* TimeBlockWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TimeBlockWidget.swift; sourceTree = "<group>"; };
+		6B62AB81EF230492EC18BE81 /* TimeBlockAlarmLiveActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TimeBlockAlarmLiveActivity.swift; sourceTree = "<group>"; };
 		81D5E98475B5CAFF9E045770 /* timeblock-temple.caf */ = {isa = PBXFileReference; includeInIndex = 1; path = "timeblock-temple.caf"; sourceTree = "<group>"; };
 		84723C018DC041E31C1107A0 /* timeblock-glass.caf */ = {isa = PBXFileReference; includeInIndex = 1; path = "timeblock-glass.caf"; sourceTree = "<group>"; };
 		8831472CD5F096DC518C9CC0 /* TimeBlockWidgetBundle.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TimeBlockWidgetBundle.swift; sourceTree = "<group>"; };
@@ -191,6 +193,7 @@
 				DC304904D4B58E6562DB023A /* TimeBlockLiveActivity.swift */,
 				2FF44193567E71D471CC86DA /* TimeBlockWidget.entitlements */,
 				A99DA9E5A7D10B4FEA154314 /* Info.plist */,
+				6B62AB81EF230492EC18BE81 /* TimeBlockAlarmLiveActivity.swift */,
 			);
 			path = TimeBlockWidget;
 			sourceTree = "<group>";
@@ -351,6 +354,7 @@
 				8C9C04936CEC906C6407C1CC /* TimeBlockActivityAttributes.swift in Sources */,
 				E6DF47B5B18E42073E03529F /* TimeBlockAlarmStore.swift in Sources */,
 				A6A4819B0033450255778B4C /* TimeBlockAlarmIntents.swift in Sources */,
+				75A209D415A6A173ECA2FA14 /* TimeBlockAlarmLiveActivity.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

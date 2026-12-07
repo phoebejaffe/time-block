@@ -1,0 +1,540 @@
+import { resolveBlockAlarms } from './blockAlarms'
+import {
+  getDeviceIdentity,
+  getLocalDeviceIdentity,
+  type DeviceIdentity,
+} from './deviceIdentity'
+import {
+  cancelAllRunAlarms,
+  checkFallbackAlarmPermission,
+  requestFallbackAlarmPermission,
+  syncEmptyRunAlarmSurfaces,
+  syncFallbackAlarmNotifications,
+  syncNativeRunAlarms,
+  type RunAlarmView,
+} from './iosAlarms'
+import {
+  clearRunAlarmRecord,
+  loadRunAlarmRecord,
+  saveRunAlarmRecord,
+  type RunAlarmRecord,
+} from './alarmRunStorage'
+import {
+  TimeBlockBridge,
+  type AlarmCapabilities,
+  type AlarmDelivery,
+} from './nativeBridge'
+import type { BlockGroup } from './tasks'
+import type { ExecutionOwner } from './userDataSync'
+
+const RECONCILE_DEBOUNCE_MS = 350
+const CLOCK_INTERVAL_MS = 30_000
+const FIRE_REFRESH_DELAY_MS = 250
+
+export type RunAlarmSchedulerInput = {
+  group: BlockGroup | undefined
+  executingGroupId: string | null
+  executionOwner: ExecutionOwner | null
+  signedIn: boolean
+  syncLoading: boolean
+  defaultSoundId: string
+  onDeliveryChange?: (
+    deviceId: string,
+    delivery: NonNullable<ExecutionOwner['alarmDelivery']>,
+  ) => void
+}
+
+export type RunAlarmSchedulerSnapshot = {
+  isOwner: boolean
+  delivery: AlarmDelivery
+  capabilities: AlarmCapabilities | null
+  schedulingWarning: string | null
+  upcomingAlarms: RunAlarmView[]
+  enabledUpcomingAlarms: RunAlarmView[]
+  allAlarms: RunAlarmView[]
+  disabledAlarmKeys: string[]
+  executionAlarmState: {
+    isOwner: boolean
+    upcomingAlarms: RunAlarmView[]
+    enabledUpcomingAlarms: RunAlarmView[]
+    allAlarms: RunAlarmView[]
+    disabledAlarmKeys: string[]
+  }
+}
+
+function castAlarms(value: unknown): RunAlarmView[] {
+  return Array.isArray(value) ? (value as RunAlarmView[]) : []
+}
+
+function resolveAlarms(
+  group: BlockGroup,
+  nowMs: number,
+  includePast: boolean,
+  disabledAlarmKeys: string[],
+  defaultSoundId: string,
+): RunAlarmView[] {
+  return castAlarms(
+    resolveBlockAlarms(group, {
+      nowMs,
+      includePast,
+      disabledAlarmKeys,
+      defaultSoundId,
+    }),
+  )
+}
+
+export function groupHasAlarmRules(group: BlockGroup): boolean {
+  return group.tasks.some((task) => {
+    const alarms = (task as { alarms?: unknown }).alarms
+    return (
+      Array.isArray(alarms) &&
+      alarms.some(
+        (alarm) =>
+          Boolean(alarm) &&
+          typeof alarm === 'object' &&
+          (alarm as { disabled?: unknown }).disabled !== true,
+      )
+    )
+  })
+}
+
+function authorizationGranted(value: string | undefined): boolean {
+  const normalized = value?.toLowerCase() ?? ''
+  return ['authorized', 'granted', 'provisional', 'ephemeral'].includes(normalized)
+}
+
+function authorizationDenied(value: string | undefined): boolean {
+  const normalized = value?.toLowerCase() ?? ''
+  return ['denied', 'rejected'].includes(normalized)
+}
+
+function deliveryFromCapabilities(capabilities: AlarmCapabilities): AlarmDelivery {
+  if (capabilities.delivery !== 'unknown') return capabilities.delivery
+  if (capabilities.supported) return 'alarmkit'
+  const major = Number.parseInt(capabilities.osVersion.split('.')[0] ?? '', 10)
+  if (Number.isFinite(major) && major >= 18 && major < 26) return 'notifications'
+  return 'unavailable'
+}
+
+function schedulingOwner(owner: ExecutionOwner | null) {
+  if (!owner) return null
+  return {
+    deviceId: owner.deviceId,
+    platform: owner.platform,
+    label: owner.label,
+    startedAt: owner.startedAt,
+  }
+}
+
+function inputFingerprint(input: RunAlarmSchedulerInput): string {
+  return JSON.stringify({
+    group: input.group,
+    executingGroupId: input.executingGroupId,
+    executionOwner: schedulingOwner(input.executionOwner),
+    signedIn: input.signedIn,
+    syncLoading: input.syncLoading,
+    defaultSoundId: input.defaultSoundId,
+  })
+}
+
+/**
+ * Framework-independent run-alarm state machine. React only mirrors this
+ * object's snapshot; ordering-sensitive native work is serialized here so
+ * effects cannot interleave schedule/cancel operations.
+ */
+export class RunAlarmScheduler {
+  private listeners = new Set<() => void>()
+  private input: RunAlarmSchedulerInput = {
+    group: undefined,
+    executingGroupId: null,
+    executionOwner: null,
+    signedIn: false,
+    syncLoading: true,
+    defaultSoundId: '',
+  }
+  private inputSignature = ''
+  private record: RunAlarmRecord | null
+  private readonly localIdentity: DeviceIdentity
+  private identity: DeviceIdentity
+  private identityReady: boolean
+  private capabilities: AlarmCapabilities | null = null
+  private delivery: AlarmDelivery = 'unknown'
+  private schedulingWarning: string | null = null
+  private nowMs = Date.now()
+  private snapshot: RunAlarmSchedulerSnapshot
+  private destroyed = false
+  private operationGeneration = 0
+  private operationQueue: Promise<void> = Promise.resolve()
+  private reconcileTimer: ReturnType<typeof setTimeout> | null = null
+  private clockInterval: ReturnType<typeof setInterval> | null = null
+  private fireTimer: ReturnType<typeof setTimeout> | null = null
+  private readonly onForeground = () => {
+    if (document.visibilityState === 'visible') {
+      this.tickClock()
+      this.scheduleReconcile()
+    }
+  }
+
+  private readonly nativeIOS: boolean
+
+  constructor(nativeIOS: boolean) {
+    this.nativeIOS = nativeIOS
+    this.localIdentity = getLocalDeviceIdentity()
+    this.identity = this.localIdentity
+    this.identityReady = !nativeIOS
+    this.record = nativeIOS ? loadRunAlarmRecord() : null
+    this.snapshot = this.computeSnapshot()
+    this.installClock()
+
+    if (nativeIOS) {
+      void getDeviceIdentity().then((identity) => {
+        if (this.destroyed) return
+        this.identity = identity
+        this.identityReady = true
+        this.reconcileOwnership()
+        this.emit()
+      })
+    }
+  }
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  getSnapshot = (): RunAlarmSchedulerSnapshot => this.snapshot
+
+  setInput(input: RunAlarmSchedulerInput): void {
+    const nextSignature = inputFingerprint(input)
+    this.input = input
+    if (nextSignature !== this.inputSignature) {
+      this.inputSignature = nextSignature
+      this.operationGeneration += 1
+      this.reconcileOwnership()
+    }
+    this.emit()
+  }
+
+  armRun(groupId: string, owner: ExecutionOwner): void {
+    if (!this.nativeIOS || owner.platform !== 'ios' || !groupId) return
+    this.record = {
+      groupId,
+      startedAt: owner.startedAt,
+      ownerDeviceId: owner.deviceId,
+      disabledAlarmKeys: [],
+    }
+    saveRunAlarmRecord(this.record)
+    this.nowMs = Date.now()
+    this.operationGeneration += 1
+    this.reconcileOwnership()
+    this.emit()
+  }
+
+  cancelNow(): void {
+    this.clearLocalRun()
+  }
+
+  setDisabledForRun(key: string, disabled: boolean): void {
+    if (!this.computeIsOwner() || !key || !this.record) return
+    const keys = new Set(this.record.disabledAlarmKeys)
+    if (disabled) keys.add(key)
+    else keys.delete(key)
+    this.record = { ...this.record, disabledAlarmKeys: [...keys] }
+    saveRunAlarmRecord(this.record)
+    this.operationGeneration += 1
+    this.scheduleReconcile()
+    this.emit()
+  }
+
+  destroy(): void {
+    this.destroyed = true
+    this.operationGeneration += 1
+    if (this.reconcileTimer) clearTimeout(this.reconcileTimer)
+    if (this.clockInterval) clearInterval(this.clockInterval)
+    if (this.fireTimer) clearTimeout(this.fireTimer)
+    document.removeEventListener('visibilitychange', this.onForeground)
+    window.removeEventListener('focus', this.onForeground)
+    this.listeners.clear()
+  }
+
+  private installClock(): void {
+    this.clockInterval = setInterval(() => this.tickClock(), CLOCK_INTERVAL_MS)
+    document.addEventListener('visibilitychange', this.onForeground)
+    window.addEventListener('focus', this.onForeground)
+    this.updateFireTimer()
+  }
+
+  private tickClock(): void {
+    if (this.destroyed) return
+    this.nowMs = Date.now()
+    this.emit()
+  }
+
+  private updateFireTimer(): void {
+    if (this.fireTimer) clearTimeout(this.fireTimer)
+    this.fireTimer = null
+    const next = this.snapshot.upcomingAlarms[0]?.fireAt
+    if (!next || this.destroyed) return
+    this.fireTimer = setTimeout(
+      () => this.tickClock(),
+      Math.max(FIRE_REFRESH_DELAY_MS, next - Date.now() + FIRE_REFRESH_DELAY_MS),
+    )
+  }
+
+  private ownerDeviceMatches(): boolean {
+    const owner = this.input.executionOwner
+    return Boolean(
+      owner &&
+        (owner.deviceId === this.identity.deviceId ||
+          owner.deviceId === this.localIdentity.deviceId),
+    )
+  }
+
+  private computeIsOwner(): boolean {
+    const { executingGroupId, executionOwner, signedIn } = this.input
+    return Boolean(
+      this.nativeIOS &&
+        signedIn &&
+        executingGroupId &&
+        executionOwner?.platform === 'ios' &&
+        this.record?.groupId === executingGroupId &&
+        this.record.ownerDeviceId === executionOwner.deviceId &&
+        this.record.startedAt === executionOwner.startedAt &&
+        this.ownerDeviceMatches(),
+    )
+  }
+
+  private computeSnapshot(): RunAlarmSchedulerSnapshot {
+    const isOwner = this.computeIsOwner()
+    const disabledAlarmKeys = isOwner ? (this.record?.disabledAlarmKeys ?? []) : []
+    const group = this.input.group
+    const hasRules = group ? groupHasAlarmRules(group) : false
+    const allAlarms =
+      group && hasRules
+        ? resolveAlarms(group, this.nowMs, true, [], this.input.defaultSoundId)
+        : []
+    const upcomingAlarms =
+      group && hasRules
+        ? resolveAlarms(group, this.nowMs, false, [], this.input.defaultSoundId)
+        : []
+    const disabled = new Set(disabledAlarmKeys)
+    const enabledUpcomingAlarms = upcomingAlarms.filter(
+      (alarm) => !disabled.has(alarm.key),
+    )
+    return {
+      isOwner,
+      delivery: this.delivery,
+      capabilities: this.capabilities,
+      schedulingWarning: this.schedulingWarning,
+      upcomingAlarms,
+      enabledUpcomingAlarms,
+      allAlarms,
+      disabledAlarmKeys,
+      executionAlarmState: {
+        isOwner,
+        upcomingAlarms,
+        enabledUpcomingAlarms,
+        allAlarms,
+        disabledAlarmKeys,
+      },
+    }
+  }
+
+  private emit(): void {
+    if (this.destroyed) return
+    this.snapshot = this.computeSnapshot()
+    this.updateFireTimer()
+    this.listeners.forEach((listener) => listener())
+  }
+
+  private enqueueOperation(operation: () => Promise<void>): void {
+    this.operationQueue = this.operationQueue.then(async () => {
+      if (this.destroyed) return
+      await operation()
+    })
+    this.operationQueue = this.operationQueue.catch((err) => {
+      console.warn('[TimeBlock] run alarm operation failed', err)
+    })
+  }
+
+  private clearLocalRun(): void {
+    if (this.reconcileTimer) clearTimeout(this.reconcileTimer)
+    this.reconcileTimer = null
+    this.operationGeneration += 1
+    clearRunAlarmRecord()
+    this.record = null
+    this.capabilities = null
+    this.delivery = 'unknown'
+    this.schedulingWarning = null
+    this.enqueueOperation(async () => {
+      await cancelAllRunAlarms()
+    })
+    this.emit()
+  }
+
+  private reconcileOwnership(): void {
+    if (this.record && !this.computeIsOwner()) {
+      if (this.nativeIOS && !this.identityReady) return
+      if (this.input.signedIn && this.input.syncLoading) return
+      this.clearLocalRun()
+      return
+    }
+
+    const { group, signedIn, syncLoading } = this.input
+    if (!this.computeIsOwner() || !group || !signedIn || syncLoading) return
+    if (!groupHasAlarmRules(group)) {
+      if (this.reconcileTimer) clearTimeout(this.reconcileTimer)
+      this.enqueueOperation(async () => {
+        await syncEmptyRunAlarmSurfaces()
+      })
+      return
+    }
+    this.scheduleReconcile()
+  }
+
+  private scheduleReconcile(): void {
+    if (!this.computeIsOwner() || this.destroyed) return
+    if (this.reconcileTimer) clearTimeout(this.reconcileTimer)
+    this.reconcileTimer = setTimeout(() => {
+      this.reconcileTimer = null
+      this.enqueueOperation(() => this.reconcileNow())
+    }, RECONCILE_DEBOUNCE_MS)
+  }
+
+  private updateRecord(update: (current: RunAlarmRecord) => RunAlarmRecord): void {
+    if (!this.record) return
+    this.record = update(this.record)
+    saveRunAlarmRecord(this.record)
+  }
+
+  private markAuthorizationRequested(): void {
+    this.updateRecord((current) => ({ ...current, authorizationRequested: true }))
+  }
+
+  private publishDelivery(next: AlarmDelivery, caps: AlarmCapabilities | null): void {
+    this.delivery = next
+    this.capabilities = caps
+    const owner = this.input.executionOwner
+    if (
+      next !== 'unknown' &&
+      owner?.platform === 'ios' &&
+      owner.alarmDelivery !== next &&
+      (owner.deviceId === this.identity.deviceId ||
+        owner.deviceId === this.localIdentity.deviceId)
+    ) {
+      this.input.onDeliveryChange?.(owner.deviceId, next)
+    }
+    this.emit()
+  }
+
+  private async prepareCapabilities(): Promise<AlarmDelivery> {
+    const currentRecord = this.record
+    if (!currentRecord || !this.input.executionOwner) return 'unavailable'
+
+    let caps: AlarmCapabilities | null = null
+    try {
+      caps = await TimeBlockBridge.getAlarmCapabilities()
+    } catch {
+      caps = null
+    }
+
+    let nextDelivery: AlarmDelivery = caps
+      ? deliveryFromCapabilities(caps)
+      : 'notifications'
+
+    if (nextDelivery === 'alarmkit' && caps) {
+      if (!authorizationGranted(caps.authorization)) {
+        if (!currentRecord.authorizationRequested && !authorizationDenied(caps.authorization)) {
+          this.markAuthorizationRequested()
+          try {
+            caps = await TimeBlockBridge.requestAlarmAuthorization()
+          } catch {
+            caps = null
+          }
+        }
+      }
+      if (!caps || !authorizationGranted(caps.authorization)) {
+        nextDelivery = 'unavailable'
+      }
+    } else if (nextDelivery === 'notifications') {
+      let permission = await checkFallbackAlarmPermission().catch(() => 'denied' as const)
+      if (permission === 'prompt' && !currentRecord.authorizationRequested) {
+        this.markAuthorizationRequested()
+        const granted = await requestFallbackAlarmPermission().catch(() => false)
+        permission = granted ? 'granted' : 'denied'
+      }
+      if (permission !== 'granted') nextDelivery = 'unavailable'
+    }
+
+    this.publishDelivery(nextDelivery, caps)
+    return nextDelivery
+  }
+
+  private operationIsCurrent(generation: number): boolean {
+    return (
+      !this.destroyed &&
+      generation === this.operationGeneration &&
+      this.computeIsOwner() &&
+      Boolean(this.record)
+    )
+  }
+
+  private async reconcileNow(): Promise<void> {
+    const generation = this.operationGeneration
+    const { group, signedIn, syncLoading, defaultSoundId } = this.input
+    if (!this.computeIsOwner() || !group || !signedIn || syncLoading) return
+    if (!groupHasAlarmRules(group)) {
+      await syncEmptyRunAlarmSurfaces()
+      if (this.operationIsCurrent(generation)) {
+        this.schedulingWarning = null
+        this.emit()
+      }
+      return
+    }
+
+    try {
+      const desired = resolveAlarms(
+        group,
+        Date.now(),
+        false,
+        this.record?.disabledAlarmKeys ?? [],
+        defaultSoundId,
+      )
+      if (desired.length === 0) {
+        await syncEmptyRunAlarmSurfaces()
+        if (this.operationIsCurrent(generation)) {
+          this.schedulingWarning = null
+          this.emit()
+        }
+        return
+      }
+
+      const nextDelivery = await this.prepareCapabilities()
+      if (!this.operationIsCurrent(generation)) return
+
+      if (nextDelivery === 'alarmkit') {
+        const result = await syncNativeRunAlarms(desired)
+        if (!this.operationIsCurrent(generation)) return
+        this.schedulingWarning =
+          result && typeof result === 'object' && typeof result.warning === 'string'
+            ? result.warning
+            : null
+      } else if (nextDelivery === 'notifications') {
+        await syncFallbackAlarmNotifications(desired)
+        if (!this.operationIsCurrent(generation)) return
+        this.schedulingWarning = null
+      } else {
+        await cancelAllRunAlarms()
+        if (!this.operationIsCurrent(generation)) return
+        this.schedulingWarning = 'Alarms are unavailable on this device.'
+      }
+      this.emit()
+    } catch (err) {
+      if (!this.operationIsCurrent(generation)) return
+      console.warn('[TimeBlock] run alarm sync failed', err)
+      this.schedulingWarning =
+        err instanceof Error ? err.message : 'Could not sync alarms'
+      this.publishDelivery('unavailable', this.capabilities)
+    }
+  }
+}

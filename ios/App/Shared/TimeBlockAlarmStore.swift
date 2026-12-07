@@ -23,7 +23,9 @@ struct TimeBlockAlarmMetadata: AlarmMetadata {
     var key: String
     var groupId: String
     var taskId: String
+    var title: String
     var body: String
+    var fireAt: Date
 }
 #endif
 
@@ -39,21 +41,6 @@ struct AlarmSyncState: Codable {
 enum TimeBlockAlarmStore {
     private static var stateURL: URL? {
         WidgetSnapshotStore.container?.appendingPathComponent("alarm-sync-state.json")
-    }
-
-    /// UUIDv5-shaped deterministic id derived from the stable alarm key. The
-    /// exact bytes only need to be stable within this app; the version/variant
-    /// bits keep them well-formed for APIs that inspect UUID versions.
-    static func uuid(forKey key: String) -> UUID {
-        let digest = SHA256.hash(data: Data("timeblock-alarm-v1\u{0}\(key)".utf8))
-        var bytes = Array(digest.prefix(16))
-        bytes[6] = (bytes[6] & 0x0f) | 0x50
-        bytes[8] = (bytes[8] & 0x3f) | 0x80
-        return UUID(uuid: (
-            bytes[0], bytes[1], bytes[2], bytes[3],
-            bytes[4], bytes[5], bytes[6], bytes[7],
-            bytes[8], bytes[9], bytes[10], bytes[11],
-            bytes[12], bytes[13], bytes[14], bytes[15]))
     }
 
     static func signature(for alarm: DesiredAlarm) -> String {

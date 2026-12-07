@@ -1,5 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
-import { selectDelay5TargetId } from './iosAlarms'
+import {
+  fallbackAlarmNotificationSchemas,
+  reconcileFallbackAlarmNotifications,
+  selectDelay5TargetId,
+  RUN_ALARM_NOTIFICATION_NAMESPACE,
+  type RunAlarmView,
+} from './iosAlarms'
 import type { BlockGroup, Task } from './tasks'
 
 vi.mock('@capacitor/local-notifications', () => ({
@@ -85,5 +91,74 @@ describe('selectDelay5TargetId', () => {
     expect(
       selectDelay5TargetId(group([task('done', 30, { done: true })]), at('10:35')),
     ).toBeNull()
+  })
+})
+
+
+function runAlarm(fireAt: number, overrides: Partial<RunAlarmView> = {}): RunAlarmView {
+  return {
+    key: 'group-1:task-1:alarm-1',
+    groupId: 'group-1',
+    taskId: 'task-1',
+    alarmId: 'alarm-1',
+    fireAt,
+    taskTitle: 'Deep work',
+    alertTitle: 'Deep work',
+    alertBody: 'Ends in 5 minutes',
+    effectiveSoundId: 'chime',
+    timingLabel: '5 min before end',
+    ...overrides,
+  }
+}
+
+describe('fallback alarm notification reconciliation', () => {
+  it('passes bundled sound filenames with their extension', () => {
+    const [schema] = fallbackAlarmNotificationSchemas([runAlarm(1_000)])
+    expect(schema.sound).toBe('timeblock-chime.caf')
+    expect(schema.extra?.alarmNamespace).toBe(RUN_ALARM_NOTIFICATION_NAMESPACE)
+  })
+
+  it('does not cancel a pending alarm that just became due', () => {
+    const fireAt = 100_000
+    const [schema] = fallbackAlarmNotificationSchemas([runAlarm(fireAt)])
+    const pending = [
+      {
+        id: schema.id,
+        extra: {
+          alarmNamespace: RUN_ALARM_NOTIFICATION_NAMESPACE,
+          fingerprint: schema.extra?.fingerprint,
+          fireAt,
+        },
+      },
+    ]
+
+    expect(
+      reconcileFallbackAlarmNotifications(pending, [], fireAt + 30_000).cancel,
+    ).toEqual([])
+    expect(
+      reconcileFallbackAlarmNotifications(pending, [], fireAt + 121_000).cancel,
+    ).toEqual([schema.id])
+  })
+
+  it('still cancels or replaces stale alarms before their fire time', () => {
+    const fireAt = 100_000
+    const [schema] = fallbackAlarmNotificationSchemas([runAlarm(fireAt)])
+    const pending = [
+      {
+        id: schema.id,
+        extra: {
+          alarmNamespace: RUN_ALARM_NOTIFICATION_NAMESPACE,
+          fingerprint: 'stale',
+          fireAt,
+        },
+      },
+    ]
+
+    expect(
+      reconcileFallbackAlarmNotifications(pending, [schema], fireAt - 1_000).cancel,
+    ).toEqual([schema.id])
+    expect(
+      reconcileFallbackAlarmNotifications(pending, [schema], fireAt - 1_000).schedule,
+    ).toEqual([schema])
   })
 })

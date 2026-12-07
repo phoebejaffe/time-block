@@ -1854,12 +1854,15 @@ mechanism. Reopening a run on any device leaves ownership untouched.
 #### Scheduling lifecycle
 
 `src/lib/blockAlarms.ts` resolves configured rules into absolute future
-alarm instances; `src/hooks/useRunAlarms.ts` recomputes the desired set when
-tasks, ordering, durations, anchor, done/disabled state, alarm definitions,
-default sound, or run-only disables change. Reconciliation is debounced and
-sequence-tokened so an overlapping stale write cannot win. Past fire times
-are ignored; disabled and done blocks are suppressed (§4.10). Because delay
-spacers shift `resolveStack`, “I’m delayed” automatically moves later
+alarm instances. `src/lib/runAlarmScheduler.ts` owns the device-local
+scheduling state machine: it recomputes the desired set when tasks, ordering,
+durations, anchor, done/disabled state, alarm definitions, default sound, or
+run-only disables change, debounces that input, and serializes native
+schedule/cancel operations so overlapping writes cannot interleave.
+`src/hooks/useRunAlarms.ts` is only the thin React binding that publishes
+inputs and subscribes to scheduler state. Past fire times are ignored for
+new scheduling; disabled and done blocks are suppressed (§4.10). Because
+delay spacers shift `resolveStack`, “I’m delayed” automatically moves later
 alarms rather than leaving stale times.
 
 - **iOS 26+:** use AlarmKit, exposed through the bridge methods
@@ -1872,11 +1875,24 @@ alarms rather than leaving stale times.
   AlarmKit code is conditional.
 - Each desired alarm serializes as `{key, fireAt, title, body, soundFile?,
   groupId, taskId}`. Native scheduling uses one-shot fixed schedules (no
-  repeating alarms, countdown timers, or generic snooze). Stable keys derive
-  deterministic native UUIDs; a small native sync-state file records key →
-  UUID/payload signature so relaunches can cancel stale/changed alarms and
-  schedule missing ones. System-limit or per-alarm scheduling failures are
-  reported as warnings rather than hidden.
+  repeating alarms, countdown timers, or generic snooze). A small native
+  sync-state file records key → UUID/payload signature. An unchanged desired
+  alarm keeps its existing system UUID; a new or changed payload is scheduled
+  under a fresh UUID after the old one is cancelled, avoiding reuse of a
+  just-cancelled Live-Activity-backed AlarmKit identifier. Relaunches can
+  therefore cancel stale/changed alarms and schedule missing ones.
+  System-limit or per-alarm scheduling failures are reported as warnings
+  rather than hidden.
+- Routine desired-set reconciliation must not rescind an alarm at the moment
+  it is due: AlarmKit instances currently alerting — or fixed one-shot alarms
+  no more than about two minutes past their fire time — survive routine sync
+  even though they are no longer future desired instances. Explicit run-end,
+  ownership loss, sign-out, or unavailable-permission cleanup still cancels
+  them. The widget extension also declares an AlarmKit
+  `ActivityConfiguration` for `AlarmAttributes<TimeBlockAlarmMetadata>` so
+  the system's Live-Activity-backed alarm presentation has a render target;
+  Time Block draws the scheduled/countdown/paused surroundings while the
+  system owns the ringing alert itself.
 - **iOS 18–25:** schedule the same future instances as ordinary local
   notifications with the selected bundled sound, `timeSensitive`
   interruption level where supported, and a distinct run-alarm namespace.
@@ -1886,7 +1902,10 @@ alarms rather than leaving stale times.
   marks alarms unavailable and shows the permission warning instead.
 - The fallback reconciles pending and delivered notifications by stable
   namespaced id plus payload fingerprint, independently of the older
-  automatic block-start notification implementation (§12.5).
+  automatic block-start notification implementation (§12.5). Like AlarmKit
+  routine sync, it preserves a pending notification that just crossed its
+  fire time (about two minutes) so reconciliation cannot rescind a due alarm
+  merely because system delivery is slightly late.
 
 Already-scheduled native alarms belong to the OS once armed. That means
 they still fire after the app is force-quit, closed, offline, or rebooted —
