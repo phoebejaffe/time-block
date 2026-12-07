@@ -1905,9 +1905,12 @@ alarms rather than leaving stale times.
   ownership loss, sign-out, or unavailable-permission cleanup still cancels
   them. The widget extension also declares an AlarmKit
   `ActivityConfiguration` for `AlarmAttributes<TimeBlockAlarmMetadata>` so
-  the system's Live-Activity-backed alarm presentation has a render target;
+  the system's Live-Activity-backed alarm presentation has a render target.
   Time Block draws the scheduled/countdown/paused surroundings while the
-  system owns the ringing alert itself.
+  system owns the initial ringing alert itself. The persistent alerting
+  Lock Screen/Dynamic Island surface also carries native **Stop** and
+  **Delay 5** controls, because the full-screen system alert can collapse
+  or disappear while the alarm continues to ring.
 - AlarmKit's system alert does not reliably appear while the host app is
   foreground. To preserve the product requirement that alarms fire in that
   state too, the owner app watches its scheduler clock for an enabled alarm's
@@ -1915,8 +1918,12 @@ alarms rather than leaving stale times.
   selected sound looping, **Stop**, and **Delay 5 min**. Stop/dismiss is
   occurrence-local and does not delete or persistently disable the alarm rule;
   Stop and Delay 5 min also ask the native side to stop the corresponding
-  alerting AlarmKit instance when one is registered. Delay 5 min applies the
-  same block-extension behavior as native alarm actions. This in-app surface
+  alerting AlarmKit instance when one is registered. Native dismissal is
+  verified rather than fire-and-forget: Stop/Delay retry briefly across
+  AlarmKit's transition into `alerting` and cancel the one-shot registration,
+  preventing an invisible still-ringing alarm from overlapping or degrading
+  the next alarm when the in-app button wins the fire-time race. Delay 5 min
+  applies the same block-extension behavior as native alarm actions. This in-app surface
   is only a foreground supplement — background, locked, force-quit, and reboot
   delivery remain the job of AlarmKit or the notification fallback.
 - **iOS 18–25:** schedule the same future instances as ordinary local
@@ -1942,7 +1949,9 @@ cancel, due-preservation, scheduling errors, and post-sync verification. The
 TypeScript scheduler records run arming/clearing, permission/capability
 decisions, reconciliation inputs/results, foreground/background transitions,
 fallback-notification diffs, and observed fire-time crossings. Entries live
-in the shared app-group `diag.log`, are trimmed to a bounded recent history,
+in the shared app-group `Library/Caches/timeblock-diagnostics.log` (older
+root-level `diag.log` contents are migrated there because `devicectl` cannot
+copy files at the app-group root), are trimmed to a bounded recent history,
 survive force-quits, and can be reviewed/copied/cleared from Settings → App →
 Alarm diagnostics. On a development-connected phone,
 `scripts/pull-ios-diagnostics.sh` copies the same file to the Mac with
@@ -1960,8 +1969,9 @@ reconciles; there is no APNs/cloud cancellation path in v1.
 #### Delay 5 min
 
 AlarmKit alerts use a custom secondary **Delay 5 min** action rather than
-AlarmKit's generic snooze. The custom intent first stops the alerting native
-alarm, enqueues a `delay5` pending action, and opens Time Block; the iOS
+AlarmKit's generic snooze. The custom intent first performs the same
+verified stop/cancel as foreground Stop, enqueues a `delay5` pending action,
+and opens Time Block; the iOS
 18–25 notification fallback exposes the same action where supported. The app
 then mutates the authoritative plan model:
 

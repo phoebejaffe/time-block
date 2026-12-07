@@ -166,7 +166,10 @@ testing.
   separate persistent/synced rule-level off switch and suppresses that alarm
   until re-enabled. Alarm schedule/cancel side effects are serialized by
   `RunAlarmScheduler`; routine sync must preserve alerting/recently due
-  alarms while explicit run-end/ownership-loss cleanup cancels them.
+  alarms while explicit run-end/ownership-loss cleanup cancels them. Native
+  Stop/Delay is verified stop+cancel (never a single fire-and-forget
+  `AlarmManager.stop`) so a foreground dismissal cannot leave an invisible
+  alerting alarm that degrades the next one.
 - **Checkpoints are per-group, inline, single-slot.** `BlockGroup.checkpoint`
   holds at most one saved snapshot (tasks + anchor); "drift" is computed by
   comparing title/duration/empty/delay/disabled/note/alarm
@@ -251,7 +254,7 @@ testing.
   The widget extension's `Activity.activities` sees only extension-owned
   activities (never app-created ones) — extension→LA sync was removed.
 - `App/Shared/` — `WidgetSnapshotStore.swift` (App Group files + Codable
-  mirror of the v1 snapshot plus the bounded persistent `diag.log`),
+  mirror of the v1 snapshot plus bounded persistent diagnostics),
   `TimeBlockActivityAttributes.swift`, and the shared alarm store/intents;
   compiled into **both** the app and widget targets — keep them
   dependency-free. Bundled `.caf` alarm sounds live in `App/App/Sounds/` and

@@ -26,11 +26,46 @@ enum WidgetSnapshotStore {
         container?.appendingPathComponent("pending-actions.json")
     }
 
-    private static var diagURL: URL? {
+    private static var legacyDiagURL: URL? {
         container?.appendingPathComponent("diag.log")
     }
 
+    private static var diagDirectoryURL: URL? {
+        container?.appendingPathComponent("Library/Caches", isDirectory: true)
+    }
+
+    private static var diagURL: URL? {
+        diagDirectoryURL?.appendingPathComponent("timeblock-diagnostics.log")
+    }
+
     private static let diagLock = NSLock()
+
+    /// devicectl may copy approved app-group subdirectories but not files at
+    /// the container root. Move the original root-level log into Caches while
+    /// preserving evidence recorded by versions before the move.
+    private static func migrateLegacyDiagLocked() {
+        guard let directory = diagDirectoryURL,
+              let url = diagURL,
+              let legacyURL = legacyDiagURL
+        else { return }
+        try? FileManager.default.createDirectory(
+            at: directory, withIntermediateDirectories: true)
+        guard let legacyData = try? Data(contentsOf: legacyURL),
+              !legacyData.isEmpty
+        else { return }
+        var data = legacyData
+        if data.last != UInt8(ascii: "\n") {
+            data.append(UInt8(ascii: "\n"))
+        }
+        if let handle = try? FileHandle(forWritingTo: url) {
+            handle.seekToEndOfFile()
+            handle.write(data)
+            try? handle.close()
+        } else {
+            try? data.write(to: url, options: .atomic)
+        }
+        try? FileManager.default.removeItem(at: legacyURL)
+    }
 
     // MARK: - Cross-process diagnostics
     //
@@ -42,6 +77,7 @@ enum WidgetSnapshotStore {
         guard let url = diagURL else { return }
         diagLock.lock()
         defer { diagLock.unlock() }
+        migrateLegacyDiagLocked()
         let stamp = ISO8601DateFormatter().string(from: Date())
         let entry = "\(stamp) \(line)\n"
         if let handle = try? FileHandle(forWritingTo: url) {
@@ -70,6 +106,7 @@ enum WidgetSnapshotStore {
         guard let url = diagURL else { return "" }
         diagLock.lock()
         defer { diagLock.unlock() }
+        migrateLegacyDiagLocked()
         guard let data = try? Data(contentsOf: url) else { return "" }
         return String(data: data, encoding: .utf8) ?? ""
     }

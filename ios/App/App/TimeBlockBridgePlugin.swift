@@ -203,8 +203,10 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func cancelAlarms(_ call: CAPPluginCall) {
         #if canImport(AlarmKit)
         if #available(iOS 26.0, *) {
-            _ = cancelAllAlarmKit()
-            call.resolve()
+            Task {
+                _ = await self.cancelAllAlarmKit()
+                call.resolve()
+            }
             return
         }
         #endif
@@ -227,10 +229,14 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
                 call.resolve()
                 return
             }
-            try? AlarmManager.shared.stop(id: id)
-            WidgetSnapshotStore.diag(
-                "alarm-stop key=\(key.split(separator: ":").last ?? "") id=\(String(id.uuidString.prefix(8)))")
-            call.resolve()
+            let shortKey = String(key.split(separator: ":").last ?? Substring(key))
+            let shortId = String(id.uuidString.prefix(8))
+            Task {
+                let result = await TimeBlockAlarmControl.stopOneShot(id: id)
+                WidgetSnapshotStore.diag(
+                    "alarm-stop key=\(shortKey) id=\(shortId) attempts=\(result.attempts) final=\(result.finalState) stopError=\(result.stopError ?? "none") cancelError=\(result.cancelError ?? "none")")
+                call.resolve()
+            }
             return
         }
         #endif
@@ -359,7 +365,7 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
         var result = currentAlarmCapabilities()
         let manager = AlarmManager.shared
         guard manager.authorizationState == .authorized else {
-            let cancelled = cancelAllAlarmKit()
+            let cancelled = await cancelAllAlarmKit()
             result["scheduled"] = 0
             result["cancelled"] = cancelled
             result["skipped"] = desired.count
@@ -498,19 +504,20 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @available(iOS 26.0, *)
-    private func cancelAllAlarmKit() -> Int {
+    private func cancelAllAlarmKit() async -> Int {
         let manager = AlarmManager.shared
         var ids = Set(((try? manager.alarms) ?? []).map { $0.id })
         for entry in TimeBlockAlarmStore.readState().alarms.values {
             if let id = UUID(uuidString: entry.uuid) { ids.insert(id) }
         }
-        for id in ids {
-            try? manager.stop(id: id)
-            try? manager.cancel(id: id)
+        var outcomes: [String] = []
+        for id in ids.sorted(by: { $0.uuidString < $1.uuidString }) {
+            let result = await TimeBlockAlarmControl.stopOneShot(id: id)
+            outcomes.append("\(shortAlarmId(id)):\(result.finalState)")
         }
         TimeBlockAlarmStore.clearState()
         WidgetSnapshotStore.diag(
-            "alarm-cancel-all count=\(ids.count) ids=\(ids.map(shortAlarmId).sorted().joined(separator: ","))")
+            "alarm-cancel-all count=\(ids.count) ids=\(ids.map(shortAlarmId).sorted().joined(separator: ",")) outcomes=\(outcomes.joined(separator: ","))")
         return ids.count
     }
     #endif
