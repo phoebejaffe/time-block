@@ -3,6 +3,7 @@ import { AuthButton } from './components/AuthButton'
 import { AuthSessionDiagnostics } from './components/AuthSessionDiagnostics'
 import { CalendarView } from './components/CalendarView'
 import { ExecutionModal } from './components/ExecutionModal'
+import { ForegroundAlarmAlert } from './components/ForegroundAlarmAlert'
 import { LandingPage } from './components/LandingPage'
 import { MobileSplitHandle } from './components/MobileSplitHandle'
 import { NoticeToast } from './components/NoticeToast'
@@ -20,7 +21,9 @@ import { useUserData } from './hooks/useUserData'
 import { useRunAlarms, groupHasAlarmRules } from './hooks/useRunAlarms'
 import { calendarNamesForPushedGroupDay, deleteGroupFromCalendar, syncGroupToCalendars, type SyncProgress } from './lib/calendarApi'
 import { getDeviceIdentity } from './lib/deviceIdentity'
-import { selectDelay5TargetId } from './lib/iosAlarms'
+import { selectDelay5TargetId, stopNativeRunAlarm } from './lib/iosAlarms'
+import { logDiagnostic } from './lib/appDiagnostics'
+import { foregroundAlarmOccurrenceKey } from './lib/foregroundAlarms'
 import { isFirebaseConfigured } from './lib/firebase'
 import { formatError } from './lib/errors'
 import { undoNoticeOptions } from './lib/notice'
@@ -214,6 +217,92 @@ export default function App() {
         : undefined,
     [executingGroupId, runAlarms.disabledAlarmKeys],
   )
+
+  // AlarmKit does not present its system alert while the host app is
+  // foreground. Detect the fire-time crossing in the owner scheduler's clock
+  // and cover that case with an app-owned alert; background/locked delivery
+  // remains AlarmKit's job.
+  const [activeForegroundAlarmKeys, setActiveForegroundAlarmKeys] = useState<string[]>([])
+  const [dismissedForegroundAlarmKeys, setDismissedForegroundAlarmKeys] = useState<string[]>([])
+  const visibleSinceRef = useRef<number | null>(
+    document.visibilityState === 'visible' ? Date.now() : null,
+  )
+
+  useEffect(() => {
+    function trackVisibility() {
+      visibleSinceRef.current =
+        document.visibilityState === 'visible' ? Date.now() : null
+    }
+    document.addEventListener('visibilitychange', trackVisibility)
+    return () => document.removeEventListener('visibilitychange', trackVisibility)
+  }, [])
+
+  useEffect(() => {
+    setActiveForegroundAlarmKeys([])
+    setDismissedForegroundAlarmKeys([])
+  }, [executingGroupId, userData.executionOwner?.startedAt])
+
+  useEffect(() => {
+    const visibleSince = visibleSinceRef.current
+    if (!runAlarms.isOwner || visibleSince == null) return
+    const now = Date.now()
+    const disabled = new Set(runAlarms.disabledAlarmKeys)
+    const newlyDue = runAlarms.allAlarms.filter((alarm) => {
+      const age = now - alarm.fireAt
+      return (
+        age >= 0 &&
+        age <= 30_000 &&
+        alarm.fireAt >= visibleSince - 1_000 &&
+        !disabled.has(alarm.key) &&
+        !dismissedForegroundAlarmKeys.includes(foregroundAlarmOccurrenceKey(alarm))
+      )
+    })
+    if (newlyDue.length === 0) return
+    for (const alarm of newlyDue) {
+      logDiagnostic('alarm', 'foreground-alert-shown', {
+        key: alarm.key,
+        fireAt: new Date(alarm.fireAt).toISOString(),
+        title: alarm.taskTitle,
+      })
+    }
+    const occurrenceKeys = newlyDue.map(foregroundAlarmOccurrenceKey)
+    setActiveForegroundAlarmKeys((current) => [
+      ...current,
+      ...occurrenceKeys.filter((key) => !current.includes(key)),
+    ])
+  }, [
+    runAlarms.isOwner,
+    runAlarms.allAlarms,
+    runAlarms.disabledAlarmKeys,
+    dismissedForegroundAlarmKeys,
+  ])
+
+  const foregroundAlarm = useMemo(() => {
+    const disabled = new Set(runAlarms.disabledAlarmKeys)
+    const dismissed = new Set(dismissedForegroundAlarmKeys)
+    for (const alarm of runAlarms.allAlarms) {
+      const occurrenceKey = foregroundAlarmOccurrenceKey(alarm)
+      if (
+        activeForegroundAlarmKeys.includes(occurrenceKey) &&
+        !disabled.has(alarm.key) &&
+        !dismissed.has(occurrenceKey)
+      ) {
+        return { alarm, occurrenceKey }
+      }
+    }
+    return null
+  }, [
+    runAlarms.allAlarms,
+    runAlarms.disabledAlarmKeys,
+    activeForegroundAlarmKeys,
+    dismissedForegroundAlarmKeys,
+  ])
+
+  function dismissForegroundAlarm(occurrenceKey: string) {
+    setDismissedForegroundAlarmKeys((current) =>
+      current.includes(occurrenceKey) ? current : [...current, occurrenceKey],
+    )
+  }
 
   // Native bridge: widget snapshot, block notifications, Live Activity, and
   // actions queued by native surfaces. No-op off iOS.
@@ -1195,6 +1284,40 @@ export default function App() {
             />
           </main>
         </div>
+      )}
+
+      {foregroundAlarm && (
+        <ForegroundAlarmAlert
+          occurrence={foregroundAlarm}
+          onStop={() => {
+            logDiagnostic('alarm', 'foreground-alert-stopped', {
+              key: foregroundAlarm.alarm.key,
+            })
+            void stopNativeRunAlarm(foregroundAlarm.alarm.key).catch((err) => {
+              logDiagnostic('alarm', 'foreground-stop-native-error', {
+                key: foregroundAlarm.alarm.key,
+                message: err instanceof Error ? err.message : String(err),
+              })
+            })
+            dismissForegroundAlarm(foregroundAlarm.occurrenceKey)
+          }}
+          onDelay5={() => {
+            logDiagnostic('alarm', 'foreground-alert-delay5', {
+              key: foregroundAlarm.alarm.key,
+            })
+            void stopNativeRunAlarm(foregroundAlarm.alarm.key).catch((err) => {
+              logDiagnostic('alarm', 'foreground-stop-native-error', {
+                key: foregroundAlarm.alarm.key,
+                message: err instanceof Error ? err.message : String(err),
+              })
+            })
+            dismissForegroundAlarm(foregroundAlarm.occurrenceKey)
+            handleDelay5(
+              foregroundAlarm.alarm.groupId,
+              new Date(foregroundAlarm.alarm.fireAt),
+            )
+          }}
+        />
       )}
 
       {executionModalOpen &&

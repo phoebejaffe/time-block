@@ -96,14 +96,6 @@ export function useNativeBridge({
       } catch {
         // bridge absent (web dev) — nothing to drain
       }
-      try {
-        const { lines } = await TimeBlockBridge.drainDiag()
-        if (!cancelled) {
-          lines.forEach((line) => console.log(`[TimeBlock:ext] ${line}`))
-        }
-      } catch {
-        // older native builds lack drainDiag — skip silently
-      }
     }
 
     void registerBlockActionType().catch(() => {})

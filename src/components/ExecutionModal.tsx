@@ -77,7 +77,7 @@ function nonOwnerAlarmCopy(owner: ExecutionOwner | null): string {
 function ownerAlarmCopy(runAlarms: RunAlarmsController): string {
   if (runAlarms.enabledUpcomingAlarms.length === 0) return ''
   if (runAlarms.delivery === 'alarmkit') {
-    return 'System alarms are active on this device.'
+    return ''
   }
   if (runAlarms.delivery === 'notifications') {
     return 'Alarms use regular notifications on this device and may not break through Focus or Silent mode.'
@@ -88,7 +88,7 @@ function ownerAlarmCopy(runAlarms: RunAlarmsController): string {
   if (runAlarms.delivery === 'unavailable') {
     return 'Alarms are unavailable on this device. Check alarm or notification permission in Settings.'
   }
-  return 'Preparing alarms on this device…'
+  return ''
 }
 
 
@@ -176,7 +176,7 @@ function ExecutionAlarmsPanel({
           <p className="execution-alarms-footnote">
             Ending the run on this device turns these alarms off.
           </p>
-        ) : executionOwner?.platform === 'ios' && isIOS() ? (
+        ) : !owner && executionOwner?.platform === 'ios' && isIOS() ? (
           <p className="execution-alarms-footnote">
             Alarm controls are available on the iPhone or iPad that started this run.
           </p>

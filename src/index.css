@@ -5092,3 +5092,93 @@ body.is-task-reordering .block-library-body {
   align-items: center;
   gap: 0.45rem;
 }
+
+.alarm-diagnostics {
+  margin-top: 0.5rem;
+}
+
+.alarm-diagnostics-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin: 0.55rem 0;
+}
+
+.alarm-diagnostics-log {
+  max-height: 18rem;
+  overflow: auto;
+  margin: 0;
+  padding: 0.6rem;
+  border-radius: 8px;
+  background: var(--paper-2);
+  font-size: 0.68rem;
+  line-height: 1.35;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.foreground-alarm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 4000;
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+  background: rgb(20 12 4 / 0.48);
+  backdrop-filter: blur(5px);
+}
+
+.foreground-alarm-card {
+  width: min(24rem, 100%);
+  padding: 1.4rem;
+  border: 1px solid rgb(255 154 61 / 0.6);
+  border-radius: 20px;
+  background: var(--paper);
+  box-shadow: 0 24px 80px rgb(0 0 0 / 0.35);
+  text-align: center;
+  animation: foreground-alarm-pulse 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes foreground-alarm-pulse {
+  from { box-shadow: 0 24px 80px rgb(0 0 0 / 0.35), 0 0 0 rgb(255 123 0 / 0.0); }
+  to { box-shadow: 0 24px 80px rgb(0 0 0 / 0.35), 0 0 34px rgb(255 123 0 / 0.26); }
+}
+
+.foreground-alarm-icon {
+  font-size: 2.4rem;
+  line-height: 1;
+}
+
+.foreground-alarm-timing {
+  margin: 0.55rem 0 0.15rem;
+  color: var(--ink-muted);
+  font-size: 0.9rem;
+}
+
+.foreground-alarm-card h2 {
+  margin: 0.2rem 0 0.35rem;
+  font-size: 1.45rem;
+}
+
+.foreground-alarm-body {
+  margin: 0;
+  color: var(--ink-muted);
+}
+
+.foreground-alarm-audio-note {
+  margin: 0.65rem 0 0;
+  color: var(--ink-muted);
+  font-size: 0.8rem;
+}
+
+.foreground-alarm-actions {
+  display: flex;
+  justify-content: center;
+  gap: 0.7rem;
+  margin-top: 1.2rem;
+}
+
+.foreground-alarm-stop {
+  min-width: 7rem;
+}

@@ -30,6 +30,8 @@ enum WidgetSnapshotStore {
         container?.appendingPathComponent("diag.log")
     }
 
+    private static let diagLock = NSLock()
+
     // MARK: - Cross-process diagnostics
     //
     // The widget extension can't NSLog into the app's Xcode console — it
@@ -38,6 +40,8 @@ enum WidgetSnapshotStore {
 
     static func diag(_ line: String) {
         guard let url = diagURL else { return }
+        diagLock.lock()
+        defer { diagLock.unlock() }
         let stamp = ISO8601DateFormatter().string(from: Date())
         let entry = "\(stamp) \(line)\n"
         if let handle = try? FileHandle(forWritingTo: url) {
@@ -47,22 +51,41 @@ enum WidgetSnapshotStore {
         } else {
             try? entry.write(to: url, atomically: true, encoding: .utf8)
         }
-        // Trim when it grows so a dead app can't fill the container.
+        // Keep enough history to reconstruct several edit/reschedule cycles.
+        // Trim from the middle so the newest lines survive force-quits.
         if let size = try? FileManager.default
             .attributesOfItem(atPath: url.path)[.size] as? Int,
-           size > 65_536,
+           size > 131_072,
            let data = try? Data(contentsOf: url) {
-            try? data.suffix(32_768).write(to: url, options: .atomic)
+            var suffix = data.suffix(65_536)
+            if let newline = suffix.firstIndex(of: UInt8(ascii: "\n")),
+               newline < suffix.endIndex {
+                suffix = suffix.suffix(from: suffix.index(after: newline))
+            }
+            try? suffix.write(to: url, options: .atomic)
         }
     }
 
-    /// Read all logged lines and clear the file.
-    static func drainDiag() -> [String] {
-        guard let url = diagURL,
-              let data = try? Data(contentsOf: url),
-              let text = String(data: data, encoding: .utf8)
-        else { return [] }
+    static func readDiag() -> String {
+        guard let url = diagURL else { return "" }
+        diagLock.lock()
+        defer { diagLock.unlock() }
+        guard let data = try? Data(contentsOf: url) else { return "" }
+        return String(data: data, encoding: .utf8) ?? ""
+    }
+
+    static func clearDiag() {
+        guard let url = diagURL else { return }
+        diagLock.lock()
+        defer { diagLock.unlock() }
         try? FileManager.default.removeItem(at: url)
+    }
+
+    /// Compatibility shim for older app builds; new diagnostics use readDiag
+    /// so history survives instead of being consumed by the console poller.
+    static func drainDiag() -> [String] {
+        let text = readDiag()
+        clearDiag()
         return text.split(separator: "\n").map(String.init)
     }
 

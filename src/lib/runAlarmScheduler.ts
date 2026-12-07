@@ -1,4 +1,5 @@
 import { resolveBlockAlarms } from './blockAlarms'
+import { logDiagnostic } from './appDiagnostics'
 import {
   getDeviceIdentity,
   getLocalDeviceIdentity,
@@ -65,6 +66,21 @@ export type RunAlarmSchedulerSnapshot = {
 
 function castAlarms(value: unknown): RunAlarmView[] {
   return Array.isArray(value) ? (value as RunAlarmView[]) : []
+}
+
+
+function alarmLogDetails(alarm: RunAlarmView) {
+  return {
+    key: alarm.key.split(':').at(-1) ?? alarm.key,
+    fireAt: new Date(alarm.fireAt).toISOString(),
+    title: alarm.taskTitle,
+    timing: alarm.timingLabel,
+    sound: alarm.effectiveSoundId,
+  }
+}
+
+function alarmListLogDetails(alarms: RunAlarmView[], limit = 24) {
+  return alarms.slice(0, limit).map(alarmLogDetails)
 }
 
 function resolveAlarms(
@@ -171,8 +187,16 @@ export class RunAlarmScheduler {
   private reconcileTimer: ReturnType<typeof setTimeout> | null = null
   private clockInterval: ReturnType<typeof setInterval> | null = null
   private fireTimer: ReturnType<typeof setTimeout> | null = null
+  private passedLogKeys = new Set<string>()
+  private lastLifecycleState: string | null = null
   private readonly onForeground = () => {
-    if (document.visibilityState === 'visible') {
+    const visible = document.visibilityState === 'visible'
+    const state = visible ? 'foreground' : 'background'
+    if (state !== this.lastLifecycleState) {
+      this.lastLifecycleState = state
+      logDiagnostic('alarm', `app-${state}`)
+    }
+    if (visible) {
       this.tickClock()
       this.scheduleReconcile()
     }
@@ -227,6 +251,12 @@ export class RunAlarmScheduler {
       disabledAlarmKeys: [],
     }
     saveRunAlarmRecord(this.record)
+    logDiagnostic('alarm', 'run-armed', {
+      groupId,
+      startedAt: owner.startedAt,
+      ownerDeviceId: owner.deviceId,
+      ownerLabel: owner.label,
+    })
     // Keep the new owner visible until React's effect publishes the same state.
     this.input = {
       ...this.input,
@@ -241,7 +271,7 @@ export class RunAlarmScheduler {
   }
 
   cancelNow(): void {
-    this.clearLocalRun()
+    this.clearLocalRun('explicit-local-cancel')
   }
 
   setDisabledForRun(key: string, disabled: boolean): void {
@@ -251,6 +281,9 @@ export class RunAlarmScheduler {
     else keys.delete(key)
     this.record = { ...this.record, disabledAlarmKeys: [...keys] }
     saveRunAlarmRecord(this.record)
+    logDiagnostic('alarm', disabled ? 'run-alarm-disabled' : 'run-alarm-enabled', {
+      key: key.split(':').at(-1) ?? key,
+    })
     this.operationGeneration += 1
     this.scheduleReconcile()
     this.emit()
@@ -277,7 +310,23 @@ export class RunAlarmScheduler {
   private tickClock(): void {
     if (this.destroyed) return
     this.nowMs = Date.now()
+    this.logNewlyPassedAlarms()
     this.emit()
+  }
+
+  private logNewlyPassedAlarms(): void {
+    const group = this.input.group
+    if (!group || !this.computeIsOwner()) return
+    const disabled = new Set(this.record?.disabledAlarmKeys ?? [])
+    for (const alarm of resolveAlarms(group, this.nowMs, true, [], this.input.defaultSoundId)) {
+      if (alarm.fireAt > this.nowMs || this.passedLogKeys.has(alarm.key)) continue
+      this.passedLogKeys.add(alarm.key)
+      logDiagnostic('alarm', 'fire-time-passed', {
+        ...alarmLogDetails(alarm),
+        secondsSinceFire: Math.round((this.nowMs - alarm.fireAt) / 1000),
+        disabledForRun: disabled.has(alarm.key),
+      })
+    }
   }
 
   private updateFireTimer(): void {
@@ -367,7 +416,15 @@ export class RunAlarmScheduler {
     })
   }
 
-  private clearLocalRun(): void {
+  private clearLocalRun(reason = 'unspecified'): void {
+    const hadRecord = Boolean(this.record)
+    if (hadRecord) {
+      logDiagnostic('alarm', 'local-run-cleared', {
+        reason,
+        groupId: this.record?.groupId,
+      })
+    }
+    this.passedLogKeys.clear()
     if (this.reconcileTimer) clearTimeout(this.reconcileTimer)
     this.reconcileTimer = null
     this.operationGeneration += 1
@@ -386,7 +443,7 @@ export class RunAlarmScheduler {
     if (this.record && !this.computeIsOwner()) {
       if (this.nativeIOS && !this.identityReady) return
       if (!this.input.ownershipReady) return
-      this.clearLocalRun()
+      this.clearLocalRun('ownership-no-longer-matches')
       return
     }
 
@@ -477,6 +534,12 @@ export class RunAlarmScheduler {
     }
 
     this.capabilities = caps
+    logDiagnostic('alarm', 'capabilities', {
+      delivery: nextDelivery,
+      supported: caps?.supported,
+      authorization: caps?.authorization,
+      osVersion: caps?.osVersion,
+    })
     return nextDelivery
   }
 
@@ -519,6 +582,10 @@ export class RunAlarmScheduler {
         return
       }
 
+      logDiagnostic('alarm', 'reconcile-start', {
+        desiredCount: desired.length,
+        desired: alarmListLogDetails(desired),
+      })
       const nextDelivery = await this.prepareCapabilities()
       if (!this.operationIsCurrent(generation)) return
 
@@ -530,6 +597,9 @@ export class RunAlarmScheduler {
             ? result.warning
             : null
         this.schedulingWarning = warning
+        logDiagnostic('alarm', 'alarmkit-sync-result', {
+          result: result && typeof result === 'object' ? result : null,
+        })
         if (warning) {
           const delivery =
             result &&
@@ -544,11 +614,15 @@ export class RunAlarmScheduler {
         }
       } else if (nextDelivery === 'notifications') {
         await syncFallbackAlarmNotifications(desired)
+        logDiagnostic('alarm', 'fallback-sync-complete', {
+          desiredCount: desired.length,
+        })
         if (!this.operationIsCurrent(generation)) return
         this.schedulingWarning = null
         this.publishDelivery('notifications', this.capabilities)
       } else {
         await cancelAllRunAlarms()
+        logDiagnostic('alarm', 'alarms-unavailable-cancelled')
         if (!this.operationIsCurrent(generation)) return
         this.schedulingWarning = 'Alarms are unavailable on this device.'
         this.publishDelivery('unavailable', this.capabilities)
@@ -557,6 +631,9 @@ export class RunAlarmScheduler {
     } catch (err) {
       if (!this.operationIsCurrent(generation)) return
       console.warn('[TimeBlock] run alarm sync failed', err)
+      logDiagnostic('alarm', 'sync-error', {
+        message: err instanceof Error ? err.message : String(err),
+      })
       this.schedulingWarning =
         err instanceof Error ? err.message : 'Could not sync alarms'
       this.publishDelivery('unavailable', this.capabilities)

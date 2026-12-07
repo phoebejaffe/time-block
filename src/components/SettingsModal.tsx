@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { AlarmDiagnostics } from './AlarmDiagnostics'
 import { AuthSessionDiagnostics } from './AuthSessionDiagnostics'
 import { ReadOnlyIcon, TrashIcon } from './icons'
 import {
@@ -812,6 +813,15 @@ export function SettingsModal({
                     Diagnostics unavailable until Google auth has started.
                   </p>
                 )}
+
+                <h3 className="settings-section-title settings-section-title-spaced">
+                  Alarm diagnostics
+                </h3>
+                <p className="muted settings-section-hint">
+                  Persistent local evidence for alarm scheduling and
+                  reconciliation on this device.
+                </p>
+                <AlarmDiagnostics onShowNotice={onShowNotice} />
               </section>
             )}
           </div>

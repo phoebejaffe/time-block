@@ -46,8 +46,11 @@ export type SyncAlarmsResult = {
 export interface TimeBlockBridgePlugin {
   pushSnapshot(options: { snapshot: string }): Promise<void>
   consumePendingActions(): Promise<{ actions: PendingAction[] }>
-  /** Extension/native diagnostic lines appended to the shared diag file. */
+  /** Legacy destructive diagnostic drain kept for compatibility with older web bundles. */
   drainDiag(): Promise<{ lines: string[] }>
+  appendDiag(options: { line: string }): Promise<void>
+  readDiag(): Promise<{ text: string }>
+  clearDiag(): Promise<void>
   getStorefrontCountry(): Promise<{ country: string }>
   getDeviceIdentity(): Promise<NativeDeviceIdentity>
   getAlarmCapabilities(): Promise<AlarmCapabilities>
@@ -55,6 +58,7 @@ export interface TimeBlockBridgePlugin {
   /** Desired future run alarms, serialized as a JSON array by iosAlarms.ts. */
   syncAlarms(options: { alarms: string }): Promise<SyncAlarmsResult | void>
   cancelAlarms(): Promise<void>
+  stopAlarm(options: { key: string }): Promise<void>
   startLiveActivity(options: { activity: string }): Promise<void>
   /** count = activities updated; 0 means none alive (restart), -1 N/A. */
   updateLiveActivity(options: { activity: string }): Promise<{ count: number }>

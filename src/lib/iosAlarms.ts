@@ -3,6 +3,7 @@ import {
   type LocalNotificationSchema,
 } from '@capacitor/local-notifications'
 import { getAlarmSound } from './alarmSounds'
+import { logDiagnostic } from './appDiagnostics'
 import { notificationId } from './blockNotifications'
 import { RUN_ALARM_ACTION_TYPE } from './iosNotifications'
 import { TimeBlockBridge, type SyncAlarmsResult } from './nativeBridge'
@@ -69,13 +70,25 @@ export function serializeNativeRunAlarms(alarms: RunAlarmView[]): string {
 export async function syncNativeRunAlarms(
   alarms: RunAlarmView[],
 ): Promise<SyncAlarmsResult | void> {
-  return TimeBlockBridge.syncAlarms({
+  logDiagnostic('alarm', 'native-sync-request', { desiredCount: alarms.length })
+  const result = await TimeBlockBridge.syncAlarms({
     alarms: serializeNativeRunAlarms(alarms),
   })
+  logDiagnostic('alarm', 'native-sync-returned', {
+    result: result && typeof result === 'object' ? result : null,
+  })
+  return result
 }
 
 export async function cancelNativeRunAlarms(): Promise<void> {
+  logDiagnostic('alarm', 'native-cancel-request')
   await TimeBlockBridge.cancelAlarms()
+  logDiagnostic('alarm', 'native-cancel-complete')
+}
+
+export async function stopNativeRunAlarm(key: string): Promise<void> {
+  if (typeof TimeBlockBridge.stopAlarm !== 'function') return
+  await TimeBlockBridge.stopAlarm({ key })
 }
 
 function fingerprint(alarm: RunAlarmView): string {
@@ -173,6 +186,17 @@ export async function syncFallbackAlarmNotifications(
     (n) => n.extra?.alarmNamespace === RUN_ALARM_NOTIFICATION_NAMESPACE,
   ) as PendingFallbackNotification[]
   const { cancel, schedule } = reconcileFallbackAlarmNotifications(ours, desired)
+  logDiagnostic('alarm', 'fallback-reconcile', {
+    desiredCount: desired.length,
+    pendingCount: ours.length,
+    cancelIds: cancel,
+    scheduleCount: schedule.length,
+    schedule: schedule.map((notification) => ({
+      id: notification.id,
+      fireAt: notification.extra?.fireAt,
+      title: notification.title,
+    })),
+  })
   if (cancel.length) {
     await LocalNotifications.cancel({
       notifications: cancel.map((id) => ({ id })),
@@ -196,6 +220,7 @@ export async function syncFallbackAlarmNotifications(
     await LocalNotifications.removeDeliveredNotificationsById({
       ids: staleDelivered,
     })
+    logDiagnostic('alarm', 'fallback-remove-stale-delivered', { ids: staleDelivered })
   }
 }
 
@@ -216,6 +241,10 @@ export async function cancelFallbackAlarmNotifications(): Promise<void> {
       ids: deliveredIds,
     })
   }
+  logDiagnostic('alarm', 'fallback-cancel-complete', {
+    pendingCancelled: ours.length,
+    deliveredRemoved: deliveredIds.length,
+  })
 }
 
 /**

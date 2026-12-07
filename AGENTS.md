@@ -251,10 +251,13 @@ testing.
   The widget extension's `Activity.activities` sees only extension-owned
   activities (never app-created ones) — extension→LA sync was removed.
 - `App/Shared/` — `WidgetSnapshotStore.swift` (App Group files + Codable
-  mirror of the v1 snapshot), `TimeBlockActivityAttributes.swift`, and the
-  shared alarm store/intents; compiled into **both** the app and widget
-  targets — keep them dependency-free. Bundled `.caf` alarm sounds live in
-  `App/App/Sounds/` and must be wired as app-target resources.
+  mirror of the v1 snapshot plus the bounded persistent `diag.log`),
+  `TimeBlockActivityAttributes.swift`, and the shared alarm store/intents;
+  compiled into **both** the app and widget targets — keep them
+  dependency-free. Bundled `.caf` alarm sounds live in `App/App/Sounds/` and
+  must be wired as app-target resources. Alarm diagnostics are viewable in
+  Settings → App and can be pulled from a connected phone with
+  `scripts/pull-ios-diagnostics.sh`.
 - `App/TimeBlockWidget/` — WidgetKit extension: widget (current/next block,
   small/medium/rectangular/inline → StandBy), Live Activity, AppIntents.
 - `setup-targets.rb` — re-adds all of the above to `App.xcodeproj` and

@@ -1154,7 +1154,9 @@ for running one group against the clock:
    `alarmDelivery` distinguishes system alarms, regular-notification
    fallback, partially scheduled alarms, unavailable alarms, and unknown/
    legacy state; and a web-owned run explains that runs started on the web do
-   not schedule alarms in v1.
+   not schedule alarms in v1. The owner device suppresses redundant positive
+   status copy (“alarms are active here”) and the “controls are available on
+   the device that started this run” footnote; actionable warnings remain.
    The section does not add a redundant “no upcoming alarms” message when
    nothing remains. Reopening or merely viewing a run never re-arms alarms
    or changes ownership. While at least one future alarm remains enabled,
@@ -1906,6 +1908,17 @@ alarms rather than leaving stale times.
   the system's Live-Activity-backed alarm presentation has a render target;
   Time Block draws the scheduled/countdown/paused surroundings while the
   system owns the ringing alert itself.
+- AlarmKit's system alert does not reliably appear while the host app is
+  foreground. To preserve the product requirement that alarms fire in that
+  state too, the owner app watches its scheduler clock for an enabled alarm's
+  fire-time crossing while visible and shows a modal in-app alarm with the
+  selected sound looping, **Stop**, and **Delay 5 min**. Stop/dismiss is
+  occurrence-local and does not delete or persistently disable the alarm rule;
+  Stop and Delay 5 min also ask the native side to stop the corresponding
+  alerting AlarmKit instance when one is registered. Delay 5 min applies the
+  same block-extension behavior as native alarm actions. This in-app surface
+  is only a foreground supplement — background, locked, force-quit, and reboot
+  delivery remain the job of AlarmKit or the notification fallback.
 - **iOS 18–25:** schedule the same future instances as ordinary local
   notifications with the selected bundled sound, `timeSensitive`
   interruption level where supported, and a distinct run-alarm namespace.
@@ -1919,6 +1932,23 @@ alarms rather than leaving stale times.
   routine sync, it preserves a pending notification that just crossed its
   fire time (about two minutes) so reconciliation cannot rescind a due alarm
   merely because system delivery is slightly late.
+
+#### Diagnostics
+
+Alarm scheduling uses a persistent local diagnostics log rather than relying
+on transient console output. Native AlarmKit reconciliation records the
+desired future set, existing system alarm ids/states/fire dates, reuse,
+cancel, due-preservation, scheduling errors, and post-sync verification. The
+TypeScript scheduler records run arming/clearing, permission/capability
+decisions, reconciliation inputs/results, foreground/background transitions,
+fallback-notification diffs, and observed fire-time crossings. Entries live
+in the shared app-group `diag.log`, are trimmed to a bounded recent history,
+survive force-quits, and can be reviewed/copied/cleared from Settings → App →
+Alarm diagnostics. On a development-connected phone,
+`scripts/pull-ios-diagnostics.sh` copies the same file to the Mac with
+`devicectl`. The log is diagnostic evidence, not proof that iOS presented an
+alert: once an alarm is handed to AlarmKit or local notifications, delivery
+belongs to the OS.
 
 Already-scheduled native alarms belong to the OS once armed. That means
 they still fire after the app is force-quit, closed, offline, or rebooted —

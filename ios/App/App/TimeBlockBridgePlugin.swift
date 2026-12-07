@@ -30,11 +30,15 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "updateLiveActivity", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "endLiveActivity", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "drainDiag", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "appendDiag", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "readDiag", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "clearDiag", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getDeviceIdentity", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getAlarmCapabilities", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "requestAlarmAuthorization", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "syncAlarms", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "cancelAlarms", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "stopAlarm", returnType: CAPPluginReturnPromise),
     ]
 
     @objc func pushSnapshot(_ call: CAPPluginCall) {
@@ -56,6 +60,24 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func drainDiag(_ call: CAPPluginCall) {
         call.resolve(["lines": WidgetSnapshotStore.drainDiag()])
+    }
+
+    @objc func appendDiag(_ call: CAPPluginCall) {
+        guard let line = call.getString("line"), !line.isEmpty else {
+            call.reject("Missing diagnostic line")
+            return
+        }
+        WidgetSnapshotStore.diag(line)
+        call.resolve()
+    }
+
+    @objc func readDiag(_ call: CAPPluginCall) {
+        call.resolve(["text": WidgetSnapshotStore.readDiag()])
+    }
+
+    @objc func clearDiag(_ call: CAPPluginCall) {
+        WidgetSnapshotStore.clearDiag()
+        call.resolve()
     }
 
     @objc func getStorefrontCountry(_ call: CAPPluginCall) {
@@ -190,6 +212,31 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
         call.resolve()
     }
 
+    @objc func stopAlarm(_ call: CAPPluginCall) {
+        guard let key = call.getString("key"), !key.isEmpty else {
+            call.reject("Missing alarm key")
+            return
+        }
+        #if canImport(AlarmKit)
+        if #available(iOS 26.0, *) {
+            guard let entry = TimeBlockAlarmStore.readState().alarms[key],
+                  let id = UUID(uuidString: entry.uuid)
+            else {
+                WidgetSnapshotStore.diag(
+                    "alarm-stop-missing-registration key=\(key.split(separator: ":").last ?? "")")
+                call.resolve()
+                return
+            }
+            try? AlarmManager.shared.stop(id: id)
+            WidgetSnapshotStore.diag(
+                "alarm-stop key=\(key.split(separator: ":").last ?? "") id=\(String(id.uuidString.prefix(8)))")
+            call.resolve()
+            return
+        }
+        #endif
+        call.resolve()
+    }
+
     #if canImport(AlarmKit)
     @available(iOS 26.0, *)
     private func alarmAuthorizationString(_ state: AlarmManager.AuthorizationState) -> String {
@@ -276,6 +323,38 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     @available(iOS 26.0, *)
+    private func shortAlarmId(_ id: UUID) -> String {
+        String(id.uuidString.prefix(8))
+    }
+
+    private func shortAlarmKey(_ key: String) -> String {
+        key.split(separator: ":").last.map(String.init) ?? key
+    }
+
+    @available(iOS 26.0, *)
+    private func systemAlarmDescription(_ alarm: Alarm) -> String {
+        var fire = "unscheduled"
+        if let schedule = alarm.schedule,
+           case .fixed(let fireDate) = schedule {
+            fire = isoAlarmFireAtString(fireDate)
+        }
+        return "\(shortAlarmId(alarm.id)) state=\(alarm.state) fire=\(fire)"
+    }
+
+    @available(iOS 26.0, *)
+    private func desiredAlarmDescription(_ alarm: DesiredAlarm) -> String {
+        let sound = alarm.soundFile ?? "default"
+        return "\(shortAlarmKey(alarm.key)) fire=\(isoAlarmFireAtString(alarm.fireAt)) title=\"\(alarm.title)\" sound=\(sound)"
+    }
+
+    private func summarizeAlarmList(_ descriptions: [String], limit: Int = 16) -> String {
+        if descriptions.isEmpty { return "none" }
+        let shown = descriptions.prefix(limit).joined(separator: " | ")
+        let remaining = descriptions.count - min(descriptions.count, limit)
+        return remaining > 0 ? "\(shown) | …\(remaining) more" : shown
+    }
+
+    @available(iOS 26.0, *)
     private func synchronizeAlarmKit(_ desired: [DesiredAlarm]) async -> [String: Any] {
         var result = currentAlarmCapabilities()
         let manager = AlarmManager.shared
@@ -298,6 +377,8 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
         let systemAlarms = (try? manager.alarms) ?? []
         let systemIds = Set(systemAlarms.map { $0.id })
         let systemById = Dictionary(uniqueKeysWithValues: systemAlarms.map { ($0.id, $0) })
+        WidgetSnapshotStore.diag(
+            "alarm-sync-begin auth=\(alarmAuthorizationString(manager.authorizationState)) desired=\(desired.count) future=\(future.count) stored=\(stored.alarms.count) system=\(systemAlarms.count) desiredList=[\(summarizeAlarmList(future.map(desiredAlarmDescription)))] systemList=[\(summarizeAlarmList(systemAlarms.map(systemAlarmDescription)))]")
 
         // Reuse the existing system alarm only when this exact payload is
         // already active. Replacements intentionally receive a fresh UUID:
@@ -314,32 +395,46 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
             else { continue }
             reusableByKey[alarm.key] = (id, signature)
             reusableIds.insert(id)
+            WidgetSnapshotStore.diag(
+                "alarm-reuse key=\(shortAlarmKey(alarm.key)) id=\(shortAlarmId(id))")
         }
 
         var cancelledIds = Set<UUID>()
-        let cancelAlarm = { (id: UUID) in
+        var preservedDueEntries: [String: AlarmSyncState.Entry] = [:]
+        let cancelAlarm = { (id: UUID, reason: String) in
             guard !cancelledIds.contains(id), !reusableIds.contains(id) else { return }
+            let before = systemById[id].map(self.systemAlarmDescription) ?? "not-in-system-list"
             try? manager.stop(id: id)
             try? manager.cancel(id: id)
             cancelledIds.insert(id)
+            WidgetSnapshotStore.diag(
+                "alarm-cancel id=\(self.shortAlarmId(id)) reason=\(reason) before=\(before)")
         }
 
-        for (_, entry) in stored.alarms {
+        for (key, entry) in stored.alarms {
             guard let id = UUID(uuidString: entry.uuid) else { continue }
             if let systemAlarm = systemById[id], recentlyDueOrAlerting(systemAlarm, now: now) {
+                WidgetSnapshotStore.diag(
+                    "alarm-preserve-due id=\(shortAlarmId(id)) key=\(shortAlarmKey(key)) state=\(systemAlarm.state)")
+                preservedDueEntries[key] = entry
                 continue
             }
-            cancelAlarm(id)
+            cancelAlarm(id, "stored-not-reusable")
         }
         // `syncAlarms` is a full desired-set reconciliation for this app's
         // AlarmKit namespace, so untracked system alarms are stale — except
         // ones due/alerting right now, which must survive the fire-time race.
         for alarm in systemAlarms where !reusableIds.contains(alarm.id) {
-            if recentlyDueOrAlerting(alarm, now: now) { continue }
-            cancelAlarm(alarm.id)
+            if recentlyDueOrAlerting(alarm, now: now) {
+                WidgetSnapshotStore.diag(
+                    "alarm-preserve-due id=\(shortAlarmId(alarm.id)) untracked=true state=\(alarm.state)")
+                continue
+            }
+            cancelAlarm(alarm.id, "system-not-desired")
         }
 
         var nextState = AlarmSyncState()
+        nextState.alarms = preservedDueEntries
         var scheduled = 0
         var warnings: [String] = []
         for (index, alarm) in future.enumerated() {
@@ -352,12 +447,14 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
 
             let id = UUID()
             do {
-                _ = try await manager.schedule(
+                let scheduledAlarm = try await manager.schedule(
                     id: id,
                     configuration: makeAlarmConfiguration(for: alarm, id: id))
                 scheduled += 1
                 nextState.alarms[alarm.key] = AlarmSyncState.Entry(
                     uuid: id.uuidString, signature: signature)
+                WidgetSnapshotStore.diag(
+                    "alarm-scheduled key=\(shortAlarmKey(alarm.key)) id=\(shortAlarmId(id)) fire=\(isoAlarmFireAtString(alarm.fireAt)) state=\(scheduledAlarm.state) title=\"\(alarm.title)\"")
             } catch {
                 // AlarmManager IPC can report failure after the daemon has
                 // committed the alarm. Treat a newly visible registration as
@@ -367,8 +464,12 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
                     scheduled += 1
                     nextState.alarms[alarm.key] = AlarmSyncState.Entry(
                         uuid: id.uuidString, signature: signature)
+                    WidgetSnapshotStore.diag(
+                        "alarm-schedule-ipc-error-but-registered key=\(shortAlarmKey(alarm.key)) id=\(shortAlarmId(id)) error=\(error.localizedDescription)")
                     continue
                 }
+                WidgetSnapshotStore.diag(
+                    "alarm-schedule-error key=\(shortAlarmKey(alarm.key)) id=\(shortAlarmId(id)) fire=\(isoAlarmFireAtString(alarm.fireAt)) error=\(error.localizedDescription)")
                 if let alarmError = error as? AlarmManager.AlarmError,
                    alarmError == .maximumLimitReached {
                     warnings.append(
@@ -379,8 +480,9 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
             }
         }
         TimeBlockAlarmStore.writeState(nextState)
+        let postSyncSystemAlarms = (try? manager.alarms) ?? []
         WidgetSnapshotStore.diag(
-            "alarm-sync desired=\(desired.count) future=\(future.count) reusable=\(reusableIds.count) newly=\(scheduled) cancelled=\(cancelledIds.count) active=\(nextState.alarms.count)")
+            "alarm-sync desired=\(desired.count) future=\(future.count) reusable=\(reusableIds.count) newly=\(scheduled) cancelled=\(cancelledIds.count) active=\(nextState.alarms.count) postSystem=\(postSyncSystemAlarms.count) postSystemList=[\(summarizeAlarmList(postSyncSystemAlarms.map(systemAlarmDescription)))]")
 
         result["scheduled"] = nextState.alarms.count
         result["newlyScheduled"] = scheduled
@@ -407,7 +509,8 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
             try? manager.cancel(id: id)
         }
         TimeBlockAlarmStore.clearState()
-        WidgetSnapshotStore.diag("alarm-cancel-all count=\(ids.count)")
+        WidgetSnapshotStore.diag(
+            "alarm-cancel-all count=\(ids.count) ids=\(ids.map(shortAlarmId).sorted().joined(separator: ","))")
         return ids.count
     }
     #endif
