@@ -187,11 +187,12 @@ private struct CompressionBreakMark: View {
     }
 }
 
-/// A red mark on the plan bar where a run alarm fires; `fraction` is the
-/// tick's horizontal position as a share of the bar's total visual width.
+/// A red mark on the plan bar where a run alarm fires; `width` is the
+/// spacer's share of the bar's total visual width — the distance from the
+/// previous tick, so an HStack of them lands each mark on its position.
 private struct PlanBarAlarmTick: Identifiable {
     let id: String
-    let fraction: CGFloat
+    let width: CGFloat
     let fired: Bool
 }
 
@@ -251,15 +252,17 @@ private struct PlanBar: View {
                                 }
                         }
                     }
-                    // Alarm ticks ride the same compressed scale: each clear
-                    // spacer spans to the tick's x position and the trailing
-                    // overlay drops the mark there — no .position(), which the
-                    // render server can silently drop.
-                    ZStack(alignment: .leading) {
+                    // Alarm ticks use the same construct as the boundary
+                    // ticks above — an HStack of clear spacers with the mark
+                    // overlaid on each trailing edge, widths being deltas
+                    // between consecutive tick positions. Stacking spacers in
+                    // a ZStack instead anchors every mark at the layer's
+                    // center in the archived render tree.
+                    HStack(spacing: 0) {
                         ForEach(alarmTicks(state, segments: segments)) { tick in
                             Color.clear
                                 .frame(
-                                    width: geo.size.width * tick.fraction,
+                                    width: geo.size.width * tick.width,
                                     height: barHeight)
                                 .overlay(alignment: .trailing) {
                                     Rectangle()
@@ -267,10 +270,8 @@ private struct PlanBar: View {
                                         .frame(width: 1.5, height: 10)
                                 }
                         }
+                        Spacer(minLength: 0)
                     }
-                    // Forced full width so the layer's leading edge aligns
-                    // with the bar's, regardless of the widest spacer.
-                    .frame(width: geo.size.width)
                 }
             }
             .frame(height: 10)
@@ -278,15 +279,16 @@ private struct PlanBar: View {
         }
     }
 
-    /// Absolute x fractions for every alarm whose fire time lands inside a
-    /// block interval — including past fire times, which render dimmed.
-    /// Alarms outside the whole plan span have no markable position.
+    /// Tick widths (deltas between consecutive positions) for every alarm
+    /// whose fire time lands inside a block interval — including past fire
+    /// times, which render dimmed. Alarms outside the whole plan span have
+    /// no markable position.
     private func alarmTicks(
         _ state: TimeBlockActivityAttributes.ContentState,
         segments: [PlanBarSegment],
     ) -> [PlanBarAlarmTick] {
         let now = Date()
-        var ticks: [PlanBarAlarmTick] = []
+        var positioned: [(fraction: CGFloat, id: String, fired: Bool)] = []
         var offset: CGFloat = 0
         for segment in segments {
             let width = segment.widthFraction
@@ -301,15 +303,21 @@ private struct PlanBar: View {
                     guard inside else { continue }
                     let frac = CGFloat(
                         t.timeIntervalSince(segment.interval.lowerBound) / duration)
-                    ticks.append(PlanBarAlarmTick(
-                        id: alarm.key,
+                    positioned.append((
                         fraction: offset + width * frac,
+                        id: alarm.key,
                         fired: t <= now))
                 }
             }
             offset += width
         }
-        return ticks
+        positioned.sort { $0.fraction < $1.fraction }
+        var cursor: CGFloat = 0
+        return positioned.map { tick in
+            let width = max(0, tick.fraction - cursor)
+            cursor = tick.fraction
+            return PlanBarAlarmTick(id: tick.id, width: width, fired: tick.fired)
+        }
     }
 
     /// Only the block containing now gets a live system `ProgressView`;
