@@ -749,10 +749,13 @@ Top to bottom:
      Archive / Delete) — expand it again by tapping
      the name. Archive is disabled on the last Home group and while
      that group is in a run. If this group is currently executing (§7.9),
-     the collapsed row is highlighted (green wash, no grayscale) and keeps
+     the collapsed row is highlighted (light grey washed with a touch of the
+     plan's color, plus a soft drop shadow; no grayscale) and keeps
      a **Running** button; clicking it
      expands the group (`enabled: true`) and reopens the run modal.
-   - **Expanded** group:
+   - **Expanded** group — if this group is currently executing (§7.9), its
+     panel carries the same running highlight: the grey background washed
+     with a touch of the plan's color and a soft drop shadow:
      - **Name row**: the group's name (or its synthesized "Unnamed N"
        label), always visible above the anchor controls — tapping the name
        collapses the group (hides it from the calendar); a **Start plan** /
@@ -833,29 +836,34 @@ Top to bottom:
        when the block already has that field, or opened via the ··· menu or
        the block row's **Add note** / **Add location**; picking the menu item
        again while the field is open hides it — labels swap to **Hide
-       note** / **Hide location** — without clearing saved text), separate hours
-       and minutes duration fields on the first row, then a ··· overflow
-       menu plus Cancel/Save (or Cancel/Add) on the same action row —
-       wrapping to a second line when the editor is narrow. The menu holds
-       **Empty block** (a toggle, highlighted while on), **Add note** /
-       **Edit note** / **Hide note**, and **Add location** /
-       **Edit location** / **Hide location**; the ··· button is
-       highlighted whenever the block has `empty`, a note, or a location.
-       Alarm editing is always visible directly below that title/time
-       area (omitted only on delay spacers), rather than hidden behind a
-       toggle. It allows any number of compact alarm cards. The first line
-       reads as a sentence — bell emoji, a two-digit-minute input, “mins”,
-       before/after, “the”, then start/middle/end — while the second line
-       holds the concrete bundled-sound dropdown at the leading edge and a
-       persistent disable/enable icon, preview button, and delete button at
-       the trailing edge. Minutes default to
-       zero; at zero the before/after control is greyed but remains enabled
-       because changing it has no effect until minutes become nonzero. New
-       sound rows default to **Chime** and there is no “Default” entry. **+
-       Add alarm** appends another row. Sound previews use browser-friendly
-       copies of the bundled sounds; starting one stops any other preview
-       and previews stop when the editor/modal unmounts. See §7.7 for
-       duration/time interaction details.
+       note** / **Hide location** — without clearing saved text), separate
+       hours and minutes duration fields on their own row, compact alarm
+       cards below that (omitted only on delay spacers), a dashed **Add
+       alarm** chip just above the bottom action row, and a right-aligned
+       ··· overflow menu plus Cancel/Save (or Cancel/Add) on that action
+       row — wrapping when the editor is narrow. The menu holds **Convert
+       to empty block** / **Convert to normal block** (a toggle,
+       highlighted while `empty` is on), **Add note** / **Edit note** /
+       **Hide note**, and **Add location** / **Edit location** / **Hide
+       location**; the ··· button is highlighted whenever the block has
+       `empty`, a note, or a location. The alarm area allows any number of
+       compact alarm cards. The first line of a card holds the bell emoji,
+       a single timing dropdown — options are before/At/after the start,
+       At the middle, and before/At/after the end — with a minutes input
+       plus “m” appearing beside
+       it only for the offset options (the input selects its text on focus
+       so typing replaces it), followed by the persistent disable/enable
+       icon. The second line holds the bundled-sound picker at the
+       leading edge — a dropdown listing every sound with an inline
+       play/pause preview beside each — and the delete button at the
+       trailing edge. Alarms default to **at the start**; picking an
+       offset option while minutes is zero seeds it to 5, and entering 0
+       collapses back to the matching "at" option. New sound rows default
+       to **Chime** and there is no “Default” entry.
+       **Add alarm** appends another card. Sound previews use
+       browser-friendly copies of the bundled sounds; starting one stops
+       any other preview and previews stop when the editor/modal unmounts.
+       See §7.7 for duration/time interaction details.
      - **"Add new" row** (bottom of the list, when not actively adding or
        editing): two side-by-side triggers — **"Library block"** opens a
        **block library picker** dropdown (grouped by category, each block

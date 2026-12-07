@@ -7,9 +7,9 @@ import {
   splitDurationMinutes,
   stepDurationMinutes,
 } from '../lib/tasks'
-import { ALARM_SOUNDS, DEFAULT_ALARM_SOUND_ID } from '../lib/alarmSounds'
-import { DisableBlockIcon, TrashIcon } from './icons'
-import { SoundPreviewButton } from './SoundPreviewButton'
+import { DEFAULT_ALARM_SOUND_ID } from '../lib/alarmSounds'
+import { AlarmSoundSelect } from './AlarmSoundSelect'
+import { BellIcon, DisableBlockIcon, TrashIcon } from './icons'
 import { useFixedMenu } from '../hooks/useFixedMenu'
 import { FixedMenuPortal } from './FixedMenuPortal'
 
@@ -32,6 +32,25 @@ function clampAlarmOffset(minutes: number): number {
 }
 
 type AlarmRelation = 'before' | 'after'
+
+type AlarmTimingOption = {
+  key: string
+  pin: BlockAlarm['pin']
+  relation: AlarmRelation | 'at'
+  label: string
+  /** Rendered outer width in px, so the select hugs the selected label. */
+  width: number
+}
+
+const ALARM_TIMING_OPTIONS: readonly AlarmTimingOption[] = [
+  { key: 'at-start', pin: 'start', relation: 'at', label: 'At the start', width: 102 },
+  { key: 'at-middle', pin: 'middle', relation: 'at', label: 'At the middle', width: 113 },
+  { key: 'at-end', pin: 'end', relation: 'at', label: 'At the end', width: 95 },
+  { key: 'before-start', pin: 'start', relation: 'before', label: 'before the start', width: 127 },
+  { key: 'after-start', pin: 'start', relation: 'after', label: 'after the start', width: 117 },
+  { key: 'before-end', pin: 'end', relation: 'before', label: 'before the end', width: 120 },
+  { key: 'after-end', pin: 'end', relation: 'after', label: 'after the end', width: 110 },
+]
 
 const SCRUB_PX = 25
 const SCRUB_ACTIVATE_PX = 8
@@ -179,16 +198,6 @@ export function TaskFieldsForm({
   )
   const [alarms, setAlarms] = useState<BlockAlarm[]>(() =>
     (initialAlarms ?? []).map((alarm) => ({ ...alarm })),
-  )
-  const [alarmDirections, setAlarmDirections] = useState<
-    Record<string, AlarmRelation>
-  >(() =>
-    Object.fromEntries(
-      (initialAlarms ?? []).map((alarm) => [
-        alarm.id,
-        alarm.offsetMinutes > 0 ? 'after' : 'before',
-      ]),
-    ),
   )
   const [location, setLocation] = useState(initialLocation)
   const [locationOpen, setLocationOpen] = useState(
@@ -355,13 +364,6 @@ export function TaskFieldsForm({
     return DEFAULT_ALARM_SOUND_ID
   }
 
-  function directionFor(alarm: BlockAlarm): AlarmRelation {
-    return (
-      alarmDirections[alarm.id] ??
-      (alarm.offsetMinutes > 0 ? 'after' : 'before')
-    )
-  }
-
   function setAlarmOffset(id: string, relation: AlarmRelation, minutes: number) {
     const magnitude = clampAlarmOffset(Math.abs(minutes))
     updateAlarm(id, {
@@ -369,10 +371,19 @@ export function TaskFieldsForm({
     })
   }
 
-  function setAlarmDirection(id: string, relation: AlarmRelation) {
-    setAlarmDirections((current) => ({ ...current, [id]: relation }))
-    const alarm = alarms.find((candidate) => candidate.id === id)
-    if (alarm) setAlarmOffset(id, relation, Math.abs(alarm.offsetMinutes))
+  function applyAlarmTiming(alarm: BlockAlarm, key: string) {
+    const option = ALARM_TIMING_OPTIONS.find((o) => o.key === key)
+    if (!option) return
+    const magnitude = Math.abs(alarm.offsetMinutes) || 5
+    updateAlarm(alarm.id, {
+      pin: option.pin,
+      offsetMinutes:
+        option.relation === 'at'
+          ? 0
+          : option.relation === 'before'
+            ? -magnitude
+            : magnitude,
+    })
   }
 
   function setAlarmDisabled(id: string, disabled: boolean) {
@@ -389,7 +400,6 @@ export function TaskFieldsForm({
 
   function addAlarm() {
     const id = newAlarmId()
-    setAlarmDirections((current) => ({ ...current, [id]: 'before' }))
     setAlarms((current) => [
       ...current,
       {
@@ -528,6 +538,134 @@ export function TaskFieldsForm({
           />
           <span className="muted">m</span>
         </div>
+      </div>
+      {allowAlarms && alarms.length > 0 && (
+        <div className="task-form-alarms" role="group" aria-label="Alarms">
+          {alarms.map((alarm) => {
+                const relation = alarm.offsetMinutes > 0 ? 'after' : 'before'
+                const minutesAbs = Math.abs(alarm.offsetMinutes)
+                const timingKey = `${alarm.offsetMinutes === 0 ? 'at' : relation}-${alarm.pin}`
+                const timingOption = ALARM_TIMING_OPTIONS.find(
+                  (option) => option.key === timingKey,
+                )
+                const timingLabel =
+                  timingOption?.label ??
+                  `${relation} the middle`
+                const timingWidth = timingOption?.width ?? 138
+                const soundId = alarm.soundId ?? fallbackSoundId()
+                return (
+                  <div
+                    className={[
+                      'task-form-alarm-row',
+                      alarm.disabled ? 'is-disabled' : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' ')}
+                    key={alarm.id}
+                  >
+                    <span className="task-form-alarm-emoji" aria-hidden>
+                      🔔
+                    </span>
+                    <div className="task-form-alarm-timing">
+                      {minutesAbs !== 0 && (
+                        <>
+                          <input
+                            type="number"
+                            inputMode="numeric"
+                            min={0}
+                            max={MAX_ALARM_OFFSET_MINUTES}
+                            value={minutesAbs}
+                            aria-label="Alarm minutes"
+                            onFocus={(e) => e.currentTarget.select()}
+                            onChange={(e) => {
+                              const next = Number(e.target.value)
+                              if (!Number.isFinite(next)) return
+                              setAlarmOffset(alarm.id, relation, next)
+                            }}
+                          />
+                          <span>m</span>
+                        </>
+                      )}
+                      <select
+                        value={timingKey}
+                        aria-label="Alarm timing"
+                        style={{ width: timingWidth }}
+                        onChange={(e) => applyAlarmTiming(alarm, e.target.value)}
+                      >
+                        {ALARM_TIMING_OPTIONS.map((option) => (
+                          <option key={option.key} value={option.key}>
+                            {option.label}
+                          </option>
+                        ))}
+                        {!ALARM_TIMING_OPTIONS.some(
+                          (option) => option.key === timingKey,
+                        ) && (
+                          <option value={timingKey}>{timingLabel}</option>
+                        )}
+                      </select>
+                      <button
+                        type="button"
+                        className={[
+                          'icon-btn',
+                          'task-form-alarm-disable',
+                          alarm.disabled ? 'is-active' : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' ')}
+                        aria-pressed={alarm.disabled === true}
+                        aria-label={
+                          alarm.disabled ? 'Enable alarm' : 'Disable alarm'
+                        }
+                        title={
+                          alarm.disabled
+                            ? 'Enable alarm'
+                            : 'Disable alarm without deleting it'
+                        }
+                        onClick={() =>
+                          setAlarmDisabled(alarm.id, alarm.disabled !== true)
+                        }
+                      >
+                        <DisableBlockIcon />
+                      </button>
+                    </div>
+                    <div className="task-form-alarm-controls">
+                      <AlarmSoundSelect
+                        value={soundId}
+                        menuOverModal={menuOverModal}
+                        onChange={(id) => updateAlarm(alarm.id, { soundId: id })}
+                      />
+                      <button
+                        type="button"
+                        className="icon-btn task-form-alarm-delete"
+                        aria-label="Delete alarm"
+                        title="Delete alarm"
+                        onClick={() =>
+                          setAlarms((current) =>
+                            current.filter((a) => a.id !== alarm.id),
+                          )
+                        }
+                      >
+                        <TrashIcon />
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+        </div>
+      )}
+      {allowAlarms && (
+        <div className="task-form-chips">
+          <button
+            type="button"
+            className="task-form-chip"
+            onClick={addAlarm}
+          >
+            <BellIcon />
+            Add alarm
+          </button>
+        </div>
+      )}
+      <div className="task-form-row">
         <div className="task-form-actions">
           <button
             ref={menu.triggerRef}
@@ -562,8 +700,7 @@ export function TaskFieldsForm({
           >
             <button
               type="button"
-              role="menuitemcheckbox"
-              aria-checked={empty}
+              role="menuitem"
               className={[
                 'calendar-menu-item',
                 empty ? 'is-active' : '',
@@ -575,7 +712,7 @@ export function TaskFieldsForm({
                 setEmpty((current) => !current)
               }}
             >
-              Empty block
+              {empty ? 'Convert to normal block' : 'Convert to empty block'}
             </button>
             <button
               type="button"
@@ -634,141 +771,6 @@ export function TaskFieldsForm({
           </button>
         </div>
       </div>
-      {allowAlarms && (
-        <div className="task-form-alarms" role="group" aria-label="Alarms">
-          {alarms.map((alarm) => {
-            const relation = directionFor(alarm)
-            const minutesAbs = Math.abs(alarm.offsetMinutes)
-            const soundId = alarm.soundId ?? fallbackSoundId()
-            return (
-              <div
-                className={[
-                  'task-form-alarm-row',
-                  alarm.disabled ? 'is-disabled' : '',
-                ]
-                  .filter(Boolean)
-                  .join(' ')}
-                key={alarm.id}
-              >
-                <span className="task-form-alarm-emoji" aria-hidden>
-                  🔔
-                </span>
-                <div className="task-form-alarm-timing">
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    min={0}
-                    max={MAX_ALARM_OFFSET_MINUTES}
-                    value={minutesAbs}
-                    aria-label="Alarm minutes"
-                    onChange={(e) => {
-                      const next = Number(e.target.value)
-                      if (!Number.isFinite(next)) return
-                      setAlarmOffset(alarm.id, relation, next)
-                    }}
-                  />
-                  <span>mins</span>
-                  <select
-                    className={minutesAbs === 0 ? 'is-zero' : ''}
-                    value={relation}
-                    aria-label="Before or after"
-                    title={
-                      minutesAbs === 0
-                        ? 'Zero minutes rings exactly at the selected point'
-                        : undefined
-                    }
-                    onChange={(e) =>
-                      setAlarmDirection(
-                        alarm.id,
-                        e.target.value as AlarmRelation,
-                      )
-                    }
-                  >
-                    <option value="before">before</option>
-                    <option value="after">after</option>
-                  </select>
-                  <span>the</span>
-                  <select
-                    value={alarm.pin}
-                    aria-label="Alarm pin"
-                    onChange={(e) => {
-                      const pin = e.target.value
-                      if (pin === 'start' || pin === 'middle' || pin === 'end') {
-                        updateAlarm(alarm.id, { pin })
-                      }
-                    }}
-                  >
-                    <option value="start">start</option>
-                    <option value="middle">middle</option>
-                    <option value="end">end</option>
-                  </select>
-                </div>
-                <div className="task-form-alarm-controls">
-                  <select
-                    className="task-form-alarm-sound-select"
-                    value={soundId}
-                    aria-label="Alarm sound"
-                    onChange={(e) =>
-                      updateAlarm(alarm.id, { soundId: e.target.value })
-                    }
-                  >
-                    {ALARM_SOUNDS.map((sound) => (
-                      <option key={sound.id} value={sound.id}>
-                        {sound.label}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    className={[
-                      'icon-btn',
-                      'task-form-alarm-disable',
-                      alarm.disabled ? 'is-active' : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' ')}
-                    aria-pressed={alarm.disabled === true}
-                    aria-label={
-                      alarm.disabled ? 'Enable alarm' : 'Disable alarm'
-                    }
-                    title={
-                      alarm.disabled
-                        ? 'Enable alarm'
-                        : 'Disable alarm without deleting it'
-                    }
-                    onClick={() =>
-                      setAlarmDisabled(alarm.id, alarm.disabled !== true)
-                    }
-                  >
-                    <DisableBlockIcon />
-                  </button>
-                  <SoundPreviewButton soundId={soundId} />
-                  <button
-                    type="button"
-                    className="icon-btn task-form-alarm-delete"
-                    aria-label="Delete alarm"
-                    title="Delete alarm"
-                    onClick={() =>
-                      setAlarms((current) =>
-                        current.filter((a) => a.id !== alarm.id),
-                      )
-                    }
-                  >
-                    <TrashIcon />
-                  </button>
-                </div>
-              </div>
-            )
-          })}
-          <button
-            type="button"
-            className="settings-text-link task-form-alarm-add"
-            onClick={addAlarm}
-          >
-            + Add alarm
-          </button>
-        </div>
-      )}
     </form>
   )
 }

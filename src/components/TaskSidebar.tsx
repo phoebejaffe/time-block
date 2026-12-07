@@ -2088,7 +2088,16 @@ export function BlockGroupPanel({
   }
 
   return (
-    <section className="block-group" data-group-id={group.id} style={groupStyle}>
+    <section
+      className={[
+        'block-group',
+        isExecutingPlan ? 'block-group-running' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+      data-group-id={group.id}
+      style={groupStyle}
+    >
       {touchDragPreview && (
         <div
           className="task-card task-touch-drag-preview"

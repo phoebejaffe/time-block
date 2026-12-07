@@ -138,10 +138,10 @@ export function SoundPreviewButton({ soundId }: { soundId?: string }) {
         .filter(Boolean)
         .join(' ')}
       aria-label={
-        playing ? `Stop ${sound.label} preview` : `Play ${sound.label} preview`
+        playing ? `Pause ${sound.label} preview` : `Play ${sound.label} preview`
       }
       aria-pressed={playing}
-      title={playing ? 'Stop preview' : `Preview ${sound.label}`}
+      title={playing ? 'Pause preview' : `Preview ${sound.label}`}
       onClick={(e) => {
         e.preventDefault()
         e.stopPropagation()
@@ -154,7 +154,8 @@ export function SoundPreviewButton({ soundId }: { soundId?: string }) {
     >
       {playing ? (
         <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-          <rect x="5" y="5" width="14" height="14" rx="2" />
+          <rect x="6" y="5" width="4" height="14" rx="1" />
+          <rect x="14" y="5" width="4" height="14" rx="1" />
         </svg>
       ) : (
         <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
