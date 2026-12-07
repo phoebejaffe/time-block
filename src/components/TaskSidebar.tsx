@@ -592,7 +592,6 @@ export function TaskSidebar({
             onOpenBlockLibrary={() => setBlockLibraryOpen(true)}
             timeStepMinutes={settings.timeStepMinutes}
             defaultBlockMinutes={settings.defaultBlockMinutes}
-            defaultAlarmSoundId={settings.defaultAlarmSoundId}
           />
         ))}
         {mode === 'planning' && (
@@ -788,7 +787,6 @@ export function TaskSidebar({
           focusBlockId={libraryFocusBlockId ?? undefined}
           quickUndoSeconds={settings.quickUndoSeconds}
           majorUndoSeconds={settings.majorUndoSeconds}
-          defaultAlarmSoundId={settings.defaultAlarmSoundId}
         />
       )}
 
@@ -967,7 +965,6 @@ export type BlockGroupPanelProps = {
   onOpenBlockLibrary?: () => void
   timeStepMinutes?: number
   defaultBlockMinutes?: number
-  defaultAlarmSoundId?: string
 }
 
 function GroupColorMenuItem({
@@ -1054,7 +1051,6 @@ export function BlockGroupPanel({
   onAddToLibrary,
   onOpenBlockLibrary,
   timeStepMinutes = 5,
-  defaultAlarmSoundId,
   defaultBlockMinutes = 30,
 }: BlockGroupPanelProps) {
   const { tasks, anchor } = group
@@ -1087,7 +1083,6 @@ export function BlockGroupPanel({
   const [libraryHighlight, setLibraryHighlight] = useState<number | null>(null)
   const libraryFilterRef = useRef<HTMLInputElement>(null)
   const [focusNoteOnEdit, setFocusNoteOnEdit] = useState(false)
-  const [focusAlarmsOnEdit, setFocusAlarmsOnEdit] = useState(false)
 
   const listRef = useRef<HTMLUListElement>(null)
   const listMenuRef = useRef<HTMLDivElement>(null)
@@ -2005,7 +2000,6 @@ export function BlockGroupPanel({
         initialTitle=""
         initialDuration={defaultBlockMinutes}
         stepMinutes={timeStepMinutes}
-        defaultAlarmSoundId={defaultAlarmSoundId}
         submitLabel="Add"
         busy={busy}
         onCancel={clearCustomAdd}
@@ -2387,10 +2381,8 @@ export function BlockGroupPanel({
                   initialAlarms={task.alarms}
                   allowAlarms={!isTaskDelay(task)}
                   autoFocusNote={focusNoteOnEdit}
-                  autoFocusAlarms={focusAlarmsOnEdit}
                   autoFocusDuration={!focusNoteOnEdit}
                   stepMinutes={timeStepMinutes}
-                  defaultAlarmSoundId={defaultAlarmSoundId}
                   submitLabel="Save"
                   busy={busy}
                   previewGroupId={group.id}
@@ -2398,7 +2390,6 @@ export function BlockGroupPanel({
                   onTaskEditPreview={onTaskEditPreview}
                   onCancel={() => {
                     setFocusNoteOnEdit(false)
-                    setFocusAlarmsOnEdit(false)
                     onEditingIdChange(null)
                   }}
                   onSubmit={(next) => {
@@ -2416,7 +2407,6 @@ export function BlockGroupPanel({
                     } else delete updated.alarms
                     onUpdate(updated)
                     setFocusNoteOnEdit(false)
-                    setFocusAlarmsOnEdit(false)
                     onEditingIdChange(null)
                   }}
                 />
@@ -2453,7 +2443,6 @@ export function BlockGroupPanel({
                     onClick={() => {
                       if (consumeReorderClickSuppression(suppressClickRef)) return
                       setFocusNoteOnEdit(false)
-                      setFocusAlarmsOnEdit(false)
                       onEditingIdChange(task.id)
                     }}
                   >
@@ -2538,17 +2527,10 @@ export function BlockGroupPanel({
                       }
                       onEdit={() => {
                         setFocusNoteOnEdit(false)
-                        setFocusAlarmsOnEdit(false)
                         onEditingIdChange(task.id)
                       }}
                       onAddNote={() => {
                         setFocusNoteOnEdit(true)
-                        setFocusAlarmsOnEdit(false)
-                        onEditingIdChange(task.id)
-                      }}
-                      onEditAlarms={() => {
-                        setFocusNoteOnEdit(false)
-                        setFocusAlarmsOnEdit(true)
                         onEditingIdChange(task.id)
                       }}
                       onAddToLibrary={() => onAddToLibrary(task)}
@@ -2859,7 +2841,6 @@ function TaskBlockMenu({
   showAddToLibrary,
   onEdit,
   onAddNote,
-  onEditAlarms,
   onAddToLibrary,
   onRemove,
   onOpen,
@@ -2869,7 +2850,6 @@ function TaskBlockMenu({
   showAddToLibrary: boolean
   onEdit: () => void
   onAddNote: () => void
-  onEditAlarms: () => void
   onAddToLibrary: () => void
   onRemove: () => void
   onOpen?: () => void
@@ -2932,17 +2912,6 @@ function TaskBlockMenu({
           }}
         >
           {optionalNote(task.note) ? 'Edit note' : 'Add note'}
-        </button>
-        <button
-          type="button"
-          role="menuitem"
-          className="calendar-menu-item"
-          onClick={() => {
-            setMenuOpen(false)
-            onEditAlarms()
-          }}
-        >
-          {task.alarms?.length ? 'Edit alarms' : 'Add alarm'}
         </button>
         {showAddToLibrary && (
           <button

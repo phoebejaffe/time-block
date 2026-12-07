@@ -93,7 +93,15 @@ function resolveAlarms(
 export function groupHasAlarmRules(group: BlockGroup): boolean {
   return group.tasks.some((task) => {
     const alarms = (task as { alarms?: unknown }).alarms
-    return Array.isArray(alarms) && alarms.length > 0
+    return (
+      Array.isArray(alarms) &&
+      alarms.some(
+        (alarm) =>
+          Boolean(alarm) &&
+          typeof alarm === 'object' &&
+          (alarm as { disabled?: unknown }).disabled !== true,
+      )
+    )
   })
 }
 

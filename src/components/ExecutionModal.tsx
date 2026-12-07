@@ -20,18 +20,12 @@ import type { SavedCalendarUser } from '../lib/savedCalendarUsers'
 import { getAlarmSound } from '../lib/alarmSounds'
 import { isIOS } from '../lib/platform'
 import type { ExecutionOwner } from '../lib/userDataSync'
-import type { RunAlarmsController } from '../hooks/useRunAlarms'
+import { groupHasAlarmRules, type RunAlarmsController } from '../hooks/useRunAlarms'
 import type { RunAlarmView } from '../lib/iosAlarms'
 import { CalendarView } from './CalendarView'
 import { MobileSplitHandle } from './MobileSplitHandle'
 import { TaskSidebar } from './TaskSidebar'
-
-function groupHasAlarmRules(group: BlockGroup): boolean {
-  return group.tasks.some((task) => {
-    const alarms = (task as { alarms?: unknown }).alarms
-    return Array.isArray(alarms) && alarms.length > 0
-  })
-}
+import { DisableBlockIcon } from './icons'
 
 function alarmSoundLabel(soundId: string): string {
   if (!soundId) return 'Default sound'
@@ -78,12 +72,7 @@ function nonOwnerAlarmCopy(owner: ExecutionOwner | null): string {
 }
 
 function ownerAlarmCopy(runAlarms: RunAlarmsController): string {
-  if (runAlarms.upcomingAlarms.length === 0) {
-    return 'No upcoming alarms remain for this run.'
-  }
-  if (runAlarms.enabledUpcomingAlarms.length === 0) {
-    return 'All upcoming alarms are off for this run.'
-  }
+  if (runAlarms.enabledUpcomingAlarms.length === 0) return ''
   if (runAlarms.delivery === 'alarmkit') {
     return 'System alarms are active on this device.'
   }
@@ -107,6 +96,9 @@ function ExecutionAlarmsPanel({
   const owner = runAlarms.isOwner
   const webOwned = !owner && executionOwner?.platform === 'web'
   const alarmsShown = !webOwned ? runAlarms.upcomingAlarms : []
+  const copy = owner
+    ? ownerAlarmCopy(runAlarms)
+    : nonOwnerAlarmCopy(executionOwner)
   const [open, setOpen] = useState(true)
 
   return (
@@ -122,9 +114,7 @@ function ExecutionAlarmsPanel({
         )}
       </summary>
       <div className="execution-alarms-body">
-        <p className="execution-alarms-copy">
-          {owner ? ownerAlarmCopy(runAlarms) : nonOwnerAlarmCopy(executionOwner)}
-        </p>
+        {copy ? <p className="execution-alarms-copy">{copy}</p> : null}
         {owner && runAlarms.schedulingWarning && (
           <p className="execution-alarms-warning">{runAlarms.schedulingWarning}</p>
         )}
@@ -145,16 +135,27 @@ function ExecutionAlarmsPanel({
               return (
                 <li key={alarm.key}>
                   {owner ? (
-                    <label className="execution-alarm-row">
-                      <input
-                        type="checkbox"
-                        checked={!disabled}
-                        onChange={(event) =>
-                          runAlarms.setDisabledForRun(alarm.key, !event.target.checked)
+                    <div className="execution-alarm-row">
+                      <button
+                        type="button"
+                        className={[
+                          'icon-btn',
+                          'execution-alarm-disable',
+                          disabled ? 'is-active' : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' ')}
+                        aria-pressed={disabled}
+                        aria-label={disabled ? 'Enable alarm for this run' : 'Disable alarm for this run'}
+                        title={disabled ? 'Enable alarm for this run' : 'Disable alarm for this run'}
+                        onClick={() =>
+                          runAlarms.setDisabledForRun(alarm.key, !disabled)
                         }
-                      />
+                      >
+                        <DisableBlockIcon crossedOut={disabled} />
+                      </button>
                       {content}
-                    </label>
+                    </div>
                   ) : (
                     <div className="execution-alarm-row execution-alarm-row-readonly">
                       {content}
@@ -164,14 +165,8 @@ function ExecutionAlarmsPanel({
               )
             })}
           </ul>
-        ) : (
-          <p className="execution-alarms-empty">
-            {webOwned
-              ? 'Runs started on the web do not schedule alarms in this version.'
-              : 'No upcoming alarms — alarms already in the past are skipped.'}
-          </p>
-        )}
-        {owner ? (
+        ) : null}
+        {owner && runAlarms.enabledUpcomingAlarms.length > 0 ? (
           <p className="execution-alarms-footnote">
             Ending the run on this device turns these alarms off.
           </p>

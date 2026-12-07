@@ -103,6 +103,7 @@ export function resolveBlockAlarms(
     const blockStart = task.start.getTime()
     const blockEnd = task.end.getTime()
     for (const alarm of task.alarms ?? []) {
+      if (alarm.disabled === true) continue
       if (!alarm.id || !Number.isFinite(alarm.offsetMinutes)) continue
       if (
         alarm.pin !== 'start' &&

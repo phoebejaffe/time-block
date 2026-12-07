@@ -26,6 +26,8 @@ export type BlockAlarm = {
   pin: BlockAlarmPin
   offsetMinutes: number
   soundId?: string
+  /** Kept with the rule but suppressed until re-enabled. */
+  disabled?: boolean
 }
 
 export type Task = {
@@ -376,6 +378,7 @@ export function normalizeBlockAlarms(raw: unknown): BlockAlarm[] | undefined {
         ),
       ),
       ...(soundId ? { soundId } : {}),
+      ...(candidate.disabled === true ? { disabled: true } : {}),
     })
   }
   return alarms.length > 0 ? alarms : undefined
@@ -391,6 +394,7 @@ export function cloneBlockAlarms(
     pin: alarm.pin,
     offsetMinutes: alarm.offsetMinutes,
     ...(alarm.soundId ? { soundId: alarm.soundId } : {}),
+    ...(alarm.disabled === true ? { disabled: true } : {}),
   }))
 }
 
@@ -406,7 +410,8 @@ function blockAlarmsMatch(
     return (
       alarm.pin === other.pin &&
       alarm.offsetMinutes === other.offsetMinutes &&
-      (alarm.soundId ?? '') === (other.soundId ?? '')
+      (alarm.soundId ?? '') === (other.soundId ?? '') &&
+      (alarm.disabled === true) === (other.disabled === true)
     )
   })
 }

@@ -44,8 +44,6 @@ type BlockLibraryModalProps = {
   focusBlockId?: string
   quickUndoSeconds?: number
   majorUndoSeconds?: number
-  /** Synced default alarm sound — used for sound preview in block editor. */
-  defaultAlarmSoundId?: string
 }
 
 type LibraryDropTarget = {
@@ -72,7 +70,6 @@ export function BlockLibraryModal({
   focusBlockId,
   quickUndoSeconds = 5,
   majorUndoSeconds = 10,
-  defaultAlarmSoundId,
 }: BlockLibraryModalProps) {
   const [editingKey, setEditingKey] = useState<string | null>(null)
   const [creatingCategory, setCreatingCategory] = useState(false)
@@ -501,7 +498,6 @@ export function BlockLibraryModal({
                 onRemoveBlock={(blockId) => removeBlock(category.id, blockId)}
                 onDiscardBlock={(blockId) => discardBlock(category.id, blockId)}
                 onDuplicateBlock={(blockId) => openDuplicate(category.id, blockId)}
-                defaultAlarmSoundId={defaultAlarmSoundId}
                 onTouchDragStart={beginTouchBlockDrag}
                 draggingBlockId={draggingBlockId}
                 dropTarget={dropTarget}
@@ -662,7 +658,6 @@ function CategorySection({
   onRemoveBlock,
   onDiscardBlock,
   onDuplicateBlock,
-  defaultAlarmSoundId,
   onTouchDragStart,
   draggingBlockId,
   dropTarget,
@@ -683,7 +678,6 @@ function CategorySection({
   onRemoveBlock: (blockId: string) => void
   onDiscardBlock: (blockId: string) => void
   onDuplicateBlock: (blockId: string) => void
-  defaultAlarmSoundId?: string
   onTouchDragStart: (
     event: React.PointerEvent<HTMLElement>,
     blockId: string,
@@ -829,7 +823,6 @@ function CategorySection({
             }}
             onRemove={() => onRemoveBlock(block.id)}
             onDuplicate={() => onDuplicateBlock(block.id)}
-            defaultAlarmSoundId={defaultAlarmSoundId}
             onTouchDragStart={onTouchDragStart}
             dragging={draggingBlockId === block.id}
             dropTarget={dropTarget}
@@ -860,7 +853,6 @@ function LibraryBlockRow({
   onCancel,
   onRemove,
   onDuplicate,
-  defaultAlarmSoundId,
   onTouchDragStart,
   dragging,
   dropTarget,
@@ -876,7 +868,6 @@ function LibraryBlockRow({
   onCancel: () => void
   onRemove: () => void
   onDuplicate: () => void
-  defaultAlarmSoundId?: string
   onTouchDragStart: (
     event: React.PointerEvent<HTMLElement>,
     blockId: string,
@@ -972,7 +963,6 @@ function LibraryBlockRow({
           initialEmpty={block.empty === true}
           initialNote={block.note ?? ''}
           initialAlarms={block.alarms}
-          defaultAlarmSoundId={defaultAlarmSoundId}
           submitLabel="Save"
           onCancel={onCancel}
           onSubmit={onUpdate}

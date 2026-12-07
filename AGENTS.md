@@ -161,12 +161,15 @@ testing.
   state.** `Task.alarms` travels with checkpoints/library/archive, but only
   the iOS device that starts a new run schedules them. Web-started runs do
   not fire alarms in v1. `executingGroupId` and `executionOwner` must be
-  set/cleared together, while per-run alarm disables stay local to the
-  owner device and must never be written into synced plan data.
+  set/cleared together. Per-run off switches stay local to the owner device
+  and must never be written into synced plan data; `alarm.disabled` is the
+  separate persistent/synced rule-level off switch and suppresses that alarm
+  until re-enabled.
 - **Checkpoints are per-group, inline, single-slot.** `BlockGroup.checkpoint`
   holds at most one saved snapshot (tasks + anchor); "drift" is computed by
-  comparing title/duration/empty/delay/disabled/note/alarm pin-offset-sound
-  in order plus anchor kind/clock time (task/alarm ids don't count). UI label is **Save as default** until
+  comparing title/duration/empty/delay/disabled/note/alarm
+  pin-offset-sound-disabled in order plus anchor kind/clock time (task/alarm
+  ids don't count). UI label is **Save as default** until
   one exists, then **Update default**. Toggling Starts/Ends shifts `anchor.at`
   by the stack duration so blocks keep their calendar position; when that
   lands the anchor on a neighboring local day (midnight-crossing stacks),

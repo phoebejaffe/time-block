@@ -525,11 +525,11 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
                 let apnsEnv = "production"
                 #endif
                 if #available(iOS 17.2, *) {
-                    Task { [weak self] in
+                    Task { [self] in
                         func emit(_ token: Data) {
                             let hex = token.map { String(format: "%02x", $0) }.joined()
                             WidgetSnapshotStore.diag("LA \(fresh.id) push token \(hex)")
-                            self?.notifyListeners("laPushToken", data: [
+                            self.notifyListeners("laPushToken", data: [
                                 "activityId": fresh.id, "token": hex, "env": apnsEnv,
                             ])
                         }

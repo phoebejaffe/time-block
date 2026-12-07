@@ -107,7 +107,9 @@ type BlockAlarm = {
   id: string               // uuid/stable within the task copy
   pin: BlockAlarmPin
   offsetMinutes: number    // signed integer, clamped to ±24h
-  soundId?: string         // omitted = use the synced default alarm sound
+  soundId?: string         // concrete bundled sound; omitted legacy/imported
+                            // rows use the synced default alarm sound
+  disabled?: boolean       // true = rule is kept but suppressed until re-enabled
 }
 
 type Task = {
@@ -136,7 +138,9 @@ type Task = {
   with a signed minute offset. They synchronize with the block everywhere the
   block is copied, are editable on web and iOS (including in the block
   library), and never become Google Calendar events or part of the
-  calendar-push fingerprint.
+  calendar-push fingerprint. An individually disabled alarm rule stays with
+  the block but does not resolve, render as a calendar alarm line, or
+  schedule until re-enabled.
 - An "empty" task is a placeholder that still consumes time in the stack
   layout (e.g. a deliberate gap). It's still rendered as an event on the
   in-app calendar overlay — with desaturated/muted colors and a reduced
@@ -474,8 +478,12 @@ never from separately stored times:
   anchor, ordering, durations, alarm rules, or done/disabled flags change.
   Editing duration therefore moves midpoint/end-pinned alarms, and delay
   spacers move alarms on later blocks through the normal stack shift.
-- **Disabled** blocks never produce alarms. Blocks marked **done** during a
-  run stop producing future alarms. Empty blocks may carry alarms because
+- **Disabled** blocks never produce alarms. An individually disabled alarm
+  rule (`alarm.disabled: true`) likewise never resolves or schedules while
+  remaining part of the reusable block configuration; this persistent flag
+  is distinct from the owner device's run-only off switches (§12.7). Blocks
+  marked **done** during a run stop producing future alarms. Empty blocks may
+  carry alarms because
   they still reserve meaningful time. Delay spacers (`delay: true`) do not
   produce alarms while marked as delays, and their editors omit alarm
   controls; any retained rules are inert unless the block is converted back
@@ -486,13 +494,16 @@ never from separately stored times:
 
 Alarm rules copy with the block through checkpoints, plan duplication, the
 block library, archived plans/restores, export/import, and undo snapshots.
-Checkpoint and library matching compares alarm pin/offset/sound in order and
-ignores alarm ids, just as task ids are ignored. Alarms do not affect Google
+Checkpoint and library matching compares alarm pin/offset/sound/disabled in
+order and ignores alarm ids, just as task ids are ignored. Alarms do not
+affect Google
 Calendar push contents or push drift fingerprints — they are in-app/run-only
 cues, not calendar events.
 
-Every alarm uses either its own `soundId` override or, when omitted, the
-synced `settings.defaultAlarmSoundId`. The bundled sounds are **Chime**
+The editor saves a concrete bundled `soundId` on each alarm row (new rows
+default to **Chime**) and has no abstract “Default” choice. If older or
+imported data omits `soundId`, resolution falls back to the synced
+`settings.defaultAlarmSoundId`. The bundled sounds are **Chime**
 (`chime`, the factory default), **Temple**, **Bells**, **Mallet**, **Glass**,
 **Double ping**, and **Rising chime** (§12.7). Unknown future sound ids are
 preserved opaquely in synced data so newer clients do not lose them; older
@@ -774,12 +785,10 @@ Top to bottom:
        (hover shows the note text). A bell icon appears after that when the
        block has alarms, with a small count when there is more than one.
        The menu has **Edit** / **Add note** (label swaps to **Edit note**
-       when the block already has a note) / **Add alarm** (label swaps to
-       **Edit alarms** when alarms exist) / **Add to library** (omitted on delay spacers
+       when the block already has a note) / **Add to library** (omitted on delay spacers
        and when an identical title/duration/`empty`/`note`/alarm-rule block already exists in
        the library) / — separator — / **Delete**. **Add note** / **Edit note**
-       opens the inline editor with the note field shown and focused;
-       **Add alarm** / **Edit alarms** opens it with the alarms section open.
+       opens the inline editor with the note field shown and focused.
        **Add to library** opens
        a small modal to pick a target category (or name a new one if the
        library is empty), with **Add** and **Add and open library**; saves
@@ -802,20 +811,24 @@ Top to bottom:
        the bottom when adding): a text input for the title, an optional note
        textarea (toggled by a notebook-icon button next to the empty
        toggle; shown automatically when the block already has a note, or
-       when opened via **Add note**), an alarms editor (omitted on delay
-       spacers; otherwise toggled by the adjacent bell button and opened
-       automatically when alarms exist or when opened via **Add alarm**),
-       separate hours
-       and minutes duration fields on the first row, then empty/note/alarm
-       toggles plus Cancel/Save (or Cancel/Add) on the same action row — wrapping to
-       a second line when the editor is narrow. The alarms editor allows any
-       number of rows, each edited as a compact sentence — minutes +
-       at/before/after + start/middle/end — with **Default sound** or one of
-       the bundled sounds, a small preview button, and delete; **+ Add
-       alarm** appends another row. Zero-minute alarms read as “at” their
-       pin. Sound previews use browser-friendly copies of the bundled sounds;
-       starting one stops any other preview and previews stop when the
-       editor/modal unmounts. See §7.7 for duration/time interaction details.
+       when opened via **Add note**), separate hours and minutes duration
+       fields, then empty/note toggles plus Cancel/Save (or Cancel/Add) on
+       the same action row — wrapping to a second line when the editor is
+       narrow. Alarm editing is always visible directly below that title/time
+       area (omitted only on delay spacers), rather than hidden behind a
+       toggle. It allows any number of compact alarm cards. The first line
+       reads as a sentence — bell emoji, a two-digit-minute input, “mins”,
+       before/after, “the”, then start/middle/end — while the second line
+       holds the concrete bundled-sound dropdown at the leading edge and a
+       persistent disable/enable icon, preview button, and delete button at
+       the trailing edge. Minutes default to
+       zero; at zero the before/after control is greyed but remains enabled
+       because changing it has no effect until minutes become nonzero. New
+       sound rows default to **Chime** and there is no “Default” entry. **+
+       Add alarm** appends another row. Sound previews use browser-friendly
+       copies of the bundled sounds; starting one stops any other preview
+       and previews stop when the editor/modal unmounts. See §7.7 for
+       duration/time interaction details.
      - **"Add new" row** (bottom of the list, when not actively adding or
        editing): two side-by-side triggers — **"Library block"** opens a
        **block library picker** dropdown (grouped by category, each block
@@ -1130,9 +1143,10 @@ for running one group against the clock:
    stack ends, size from stack end to now (minimum 5); otherwise use 5
    minutes. Always available in the execution view (not disabled by time).
 4. **Alarms**: when the running group has alarm rules, the execution sidebar
-   includes an **Alarms** section. On the iOS device that owns the run it
-   lists upcoming alarms chronologically with fire time, block title, timing
-   phrase, effective sound, and a per-run on/off control. Those run-only
+   includes a light-yellow **Alarms** section. On the iOS device that owns
+   the run it lists upcoming alarms chronologically with fire time, block
+   title, timing phrase, effective sound, and a per-run disable/enable icon.
+   Those run-only
    disables are stored locally on the owner device (never synced), survive
    reloading during the same run, and reset for the next run because native
    alarms can be managed only by the device that armed them. Other devices
@@ -1140,10 +1154,12 @@ for running one group against the clock:
    `alarmDelivery` distinguishes system alarms, regular-notification
    fallback, unavailable alarms, and unknown/legacy state; and a web-owned
    run explains that runs started on the web do not schedule alarms in v1.
-   Reopening or merely viewing a run never re-arms alarms or changes
-   ownership. Ending a run with alarm rules notes that its alarms will be
-   turned off; the owner cancels them immediately rather than waiting for
-   the normal sync debounce.
+   The section does not add a redundant “no upcoming alarms” message when
+   nothing remains. Reopening or merely viewing a run never re-arms alarms
+   or changes ownership. While at least one future alarm remains enabled,
+   the owner sees a note that ending the run turns its alarms off; that note
+   is suppressed when no alarms are coming. Ending a run cancels alarms
+   immediately rather than waiting for the normal sync debounce.
 5. **Current block**: while wall-clock now falls inside a non-disabled
    block's resolved range (`start ≤ now < end`), that row shows a 2px red
    left border (padding reduced by the same amount so content does not
@@ -1265,7 +1281,8 @@ whenever the calendar's visible date range changes.
   collision, and ignores pointer events so it never interferes with block or
   Google-event interaction. Lines come from the same `resolveStack` geometry
   as blocks, including exact midpoint pins, and are omitted for disabled
-  blocks. In planning/non-execution views configured lines keep the normal
+  blocks and individually disabled alarm rules. In planning/non-execution
+  views configured lines keep the normal
   red emphasis. In execution, alarms already past when the run started — or
   that have since passed and are no longer armed — render faded at about 25%
   opacity; alarms disabled only for this run are hidden outright. During a
@@ -1818,8 +1835,10 @@ mechanism. Reopening a run on any device leaves ownership untouched.
   back to the web-style local id.
 - The owner keeps a small local record — group id, owner device id, run
   `startedAt`, whether permission was requested, and run-disabled alarm
-  keys — outside Firestore. Per-alarm off switches are therefore local to
-  that owner and reset when a new run starts.
+  keys — outside Firestore. Run-only off switches are therefore local to
+  that owner and reset when a new run starts. They are distinct from
+  `alarm.disabled`, which is persistent synced planning data edited in the
+  block editor and suppresses that rule across runs until re-enabled.
 - `executionOwner.alarmDelivery` is informational copy for other devices:
   `alarmkit` for authorized iOS 26+ system alarms, `notifications` for the
   iOS 18–25 fallback, `unavailable` for denied permission or scheduling

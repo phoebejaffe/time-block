@@ -591,7 +591,13 @@ describe('calendar date labels', () => {
 describe('block alarm normalization', () => {
   it('clamps offsets, generates missing ids, dedupes ids, and drops malformed alarms', () => {
     const alarms = normalizeBlockAlarms([
-      { id: 'a', pin: 'start', offsetMinutes: 24 * 60 + 9.4, soundId: 'future-sound' },
+      {
+        id: 'a',
+        pin: 'start',
+        offsetMinutes: 24 * 60 + 9.4,
+        soundId: 'future-sound',
+        disabled: true,
+      },
       { pin: 'end', offsetMinutes: -24 * 60 - 10 },
       { id: 'dup', pin: 'middle', offsetMinutes: 0 },
       { id: 'dup', pin: 'start', offsetMinutes: 5 },
@@ -606,6 +612,7 @@ describe('block alarm normalization', () => {
       pin: 'start',
       offsetMinutes: 24 * 60,
       soundId: 'future-sound',
+      disabled: true,
     })
     expect(alarms[1]!.id).toBeTruthy()
     expect(alarms[1]!.offsetMinutes).toBe(-24 * 60)
@@ -648,7 +655,13 @@ describe('block alarm normalization', () => {
 
   it('deep-copies alarms in createTask, resolveStack, and delay spacers', () => {
     const inputAlarms = [
-      { id: 'alarm-1', pin: 'middle' as const, offsetMinutes: 10, soundId: 'bells' },
+      {
+        id: 'alarm-1',
+        pin: 'middle' as const,
+        offsetMinutes: 10,
+        soundId: 'bells',
+        disabled: true,
+      },
     ]
     const task = createTask({
       title: 'Delay',
@@ -776,6 +789,12 @@ describe('block library', () => {
       isTaskInBlockLibrary(library, {
         ...task!,
         alarms: [{ ...task!.alarms![0]!, soundId: 'glass' }],
+      }),
+    ).toBe(false)
+    expect(
+      isTaskInBlockLibrary(library, {
+        ...task!,
+        alarms: [{ ...task!.alarms![0]!, disabled: true }],
       }),
     ).toBe(false)
   })
@@ -975,6 +994,7 @@ describe('checkpoints', () => {
       [{ ...withAlarms[0]!, alarms: [{ ...withAlarms[0]!.alarms![0]!, pin: 'middle' as const }, withAlarms[0]!.alarms![1]!] }, withAlarms[1]!],
       [{ ...withAlarms[0]!, alarms: [{ ...withAlarms[0]!.alarms![0]!, offsetMinutes: 1 }, withAlarms[0]!.alarms![1]!] }, withAlarms[1]!],
       [{ ...withAlarms[0]!, alarms: [withAlarms[0]!.alarms![0]!, { ...withAlarms[0]!.alarms![1]!, soundId: 'bells' }] }, withAlarms[1]!],
+      [{ ...withAlarms[0]!, alarms: [withAlarms[0]!.alarms![0]!, { ...withAlarms[0]!.alarms![1]!, disabled: true }] }, withAlarms[1]!],
       [{ ...withAlarms[0]!, alarms: [withAlarms[0]!.alarms![1]!, withAlarms[0]!.alarms![0]!] }, withAlarms[1]!],
       [{ ...withAlarms[0]!, alarms: [withAlarms[0]!.alarms![0]!] }, withAlarms[1]!],
     ]

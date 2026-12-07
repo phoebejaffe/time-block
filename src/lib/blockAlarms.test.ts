@@ -175,6 +175,21 @@ describe('resolveBlockAlarms', () => {
     expect(alarms[0]!.empty).toBe(true)
   })
 
+  it('suppresses individually disabled alarm rules while keeping siblings', () => {
+    const group = groupWithTasks([
+      {
+        id: 'task-a',
+        title: 'A',
+        durationMinutes: 30,
+        alarms: [
+          { id: 'off', pin: 'start', offsetMinutes: 0, disabled: true },
+          { id: 'on', pin: 'end', offsetMinutes: 0 },
+        ],
+      },
+    ])
+    expect(resolveBlockAlarms(group).map((alarm) => alarm.alarmId)).toEqual(['on'])
+  })
+
   it('includes past alarms by default and filters them only when requested', () => {
     const group = groupWithTasks([
       {
