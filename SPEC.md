@@ -348,9 +348,10 @@ group in that order as brand-new `Task`s (fresh task ids, including any `note`,
 `location`, and deep-copied alarm rules). Library rows (and the picker) show
 a note icon when the saved block has a note and a pin icon when it has a
 `location`; hovering an icon shows the text. They
-likewise show a small bell icon (plus a count when there is more than one)
-when the saved block has alarms. Alarm editing is available in the library
-editor on every platform, because web-built reusable blocks may later be run
+likewise show a small bell icon when the saved block has alarms, using the
+same bottom-right overlapping count when there is more than one. Alarm
+editing is available in the library editor on every platform, because
+web-built reusable blocks may later be run
 on an iPhone.
 
 ### 4.8 Calendar-push tracking (making "Add"/"Update" idempotent and drift-aware)
@@ -802,7 +803,9 @@ Top to bottom:
        A note icon appears after the duration when the block has a `note`
        and a pin icon when it has a `location`
        (hover shows the text). A bell icon appears after that when the
-       block has alarms, with a small count when there is more than one.
+       block has alarms; when there is more than one, a small count
+       overlaps the bell's bottom-right corner with a white outline for
+       legibility.
        The menu has **Edit** / **Add note** (label swaps to **Edit note**
        when the block already has a note) / **Add location** (label swaps
        to **Edit location** when the block already has a location) /
@@ -854,10 +857,11 @@ Top to bottom:
        input plus “m” appearing beside it only for the offset options (the
        input selects its text on focus so typing replaces it). The
        bundled-sound picker — a dropdown listing every sound with an inline
-       play/pause preview beside each — and the delete button sit beside the
-       timing controls when they fit; the persistent disable/enable icon
-       remains right-aligned with the first line. When space is tight, the
-       sound picker and delete button wrap together onto a second line.
+       play/pause preview beside each — and the delete button sit on the
+       right beside the timing controls when they fit, immediately before the
+       persistent disable/enable icon at the trailing edge of the first line.
+       When space is tight, the sound picker and delete button wrap together
+       onto a second line and remain right-aligned.
        Alarms default to **at the start**; picking an offset option while
        minutes is zero seeds it to 5, and entering 0 collapses back to the
        matching "at" option. New sound rows default to **Chime** and there

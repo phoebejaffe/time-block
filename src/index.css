@@ -4930,13 +4930,13 @@ body.is-task-reordering .block-library-body {
 
 /* Bell indicator on task / library rows; mirrors .task-note-icon. */
 .task-alarm-icon {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 1px;
   margin-left: 0.3rem;
   color: var(--ink-muted);
   vertical-align: middle;
-  transform: translateY(2px);
+  transform: translateY(3px);
 }
 
 .task-alarm-icon svg {
@@ -4944,9 +4944,23 @@ body.is-task-reordering .block-library-body {
 }
 
 .task-alarm-count {
-  font-size: 0.62rem;
+  position: absolute;
+  right: -1px;
+  bottom: 1px;
+  font-size: 0.56rem;
+  font-weight: 700;
   line-height: 1;
   font-variant-numeric: tabular-nums;
+  text-shadow:
+    -1px 0 0 #fff,
+    1px 0 0 #fff,
+    0 -1px 0 #fff,
+    0 1px 0 #fff,
+    -1px -1px 0 #fff,
+    1px -1px 0 #fff,
+    -1px 1px 0 #fff,
+    1px 1px 0 #fff,
+    0 0 3px #fff;
 }
 
 /* Alarms editor inside the block form: compact warning-colored cards. */
@@ -4994,6 +5008,7 @@ body.is-task-reordering .block-library-body {
 
 .task-form-alarm-controls {
   gap: 0.22rem;
+  margin-left: auto;
 }
 
 .task-form-alarm-disable {

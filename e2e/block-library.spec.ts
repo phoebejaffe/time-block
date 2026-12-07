@@ -90,6 +90,7 @@ test.describe('block library', () => {
         timingBottom: timing.y + timing.height,
         disableBottom: disable.y + disable.height,
         disableRightGap: rowBox.x + rowBox.width - (disable.x + disable.width),
+        soundDisableGap: disable.x - (sound.x + sound.width),
       }
     }
 
@@ -97,6 +98,8 @@ test.describe('block library', () => {
     await expect.poll(async () => (await positions()).sameLine).toBe(true)
     let layout = await positions()
     expect(layout.disableRightGap).toBeLessThan(12)
+    expect(layout.soundDisableGap).toBeGreaterThanOrEqual(0)
+    expect(layout.soundDisableGap).toBeLessThan(10)
 
     await page.setViewportSize({ width: 340, height: 800 })
     await expect.poll(async () => (await positions()).sameLine).toBe(false)
@@ -104,6 +107,8 @@ test.describe('block library', () => {
     expect(layout.soundY).toBeGreaterThan(layout.timingY + 10)
     expect(layout.disableBottom).toBeLessThanOrEqual(layout.timingBottom + 1)
     expect(layout.disableRightGap).toBeLessThan(12)
+    expect(layout.soundDisableGap).toBeGreaterThanOrEqual(0)
+    expect(layout.soundDisableGap).toBeLessThan(10)
   })
 
 })
