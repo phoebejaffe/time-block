@@ -81,6 +81,7 @@ function normalizeOwnerValue(raw: unknown): ExecutionOwner | null {
     'unknown',
     'alarmkit',
     'notifications',
+    'partial',
     'unavailable',
   ].includes(String(value.alarmDelivery))
     ? (value.alarmDelivery as NonNullable<ExecutionOwner['alarmDelivery']>)

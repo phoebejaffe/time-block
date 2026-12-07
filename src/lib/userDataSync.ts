@@ -39,13 +39,19 @@ export type ExecutionOwner = {
   platform: 'ios' | 'web'
   label: string
   startedAt: string
-  alarmDelivery?: 'unknown' | 'alarmkit' | 'notifications' | 'unavailable'
+  alarmDelivery?:
+    | 'unknown'
+    | 'alarmkit'
+    | 'notifications'
+    | 'partial'
+    | 'unavailable'
 }
 
 const ALARM_DELIVERIES = new Set<NonNullable<ExecutionOwner['alarmDelivery']>>([
   'unknown',
   'alarmkit',
   'notifications',
+  'partial',
   'unavailable',
 ])
 

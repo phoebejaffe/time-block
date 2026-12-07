@@ -178,6 +178,10 @@ export default function App() {
     executionOwner: userData.executionOwner,
     signedIn: session.signedIn,
     syncLoading: userData.loading,
+    ownershipReady:
+      session.ready &&
+      (!session.signedIn ||
+        (!userData.loading && userData.status === 'synced')),
     defaultSoundId: (
       userData.settings as UserSettings & { defaultAlarmSoundId?: string }
     ).defaultAlarmSoundId,

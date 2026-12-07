@@ -23,6 +23,8 @@ type UseRunAlarmsOptions = {
   signedIn: boolean
   /** True while the initial synced user document is still loading. */
   syncLoading: boolean
+  /** True only after auth and the synced execution state are authoritative. */
+  ownershipReady: boolean
   defaultSoundId?: string
   onDeliveryChange?: (
     deviceId: string,
@@ -41,6 +43,7 @@ export function useRunAlarms({
   executionOwner,
   signedIn,
   syncLoading,
+  ownershipReady,
   defaultSoundId = '',
   onDeliveryChange,
 }: UseRunAlarmsOptions): RunAlarmsController {
@@ -59,6 +62,7 @@ export function useRunAlarms({
       executionOwner,
       signedIn,
       syncLoading,
+      ownershipReady,
       defaultSoundId,
       ...(onDeliveryChange ? { onDeliveryChange } : {}),
     })
@@ -69,6 +73,7 @@ export function useRunAlarms({
     executionOwner,
     signedIn,
     syncLoading,
+    ownershipReady,
     defaultSoundId,
     onDeliveryChange,
   ])

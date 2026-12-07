@@ -37,6 +37,7 @@ export type RunAlarmSchedulerInput = {
   executionOwner: ExecutionOwner | null
   signedIn: boolean
   syncLoading: boolean
+  ownershipReady: boolean
   defaultSoundId: string
   onDeliveryChange?: (
     deviceId: string,
@@ -133,6 +134,7 @@ function inputFingerprint(input: RunAlarmSchedulerInput): string {
     executionOwner: schedulingOwner(input.executionOwner),
     signedIn: input.signedIn,
     syncLoading: input.syncLoading,
+    ownershipReady: input.ownershipReady,
     defaultSoundId: input.defaultSoundId,
   })
 }
@@ -150,6 +152,7 @@ export class RunAlarmScheduler {
     executionOwner: null,
     signedIn: false,
     syncLoading: true,
+    ownershipReady: false,
     defaultSoundId: '',
   }
   private inputSignature = ''
@@ -224,6 +227,13 @@ export class RunAlarmScheduler {
       disabledAlarmKeys: [],
     }
     saveRunAlarmRecord(this.record)
+    // Keep the new owner visible until React's effect publishes the same state.
+    this.input = {
+      ...this.input,
+      group: undefined,
+      executingGroupId: groupId,
+      executionOwner: owner,
+    }
     this.nowMs = Date.now()
     this.operationGeneration += 1
     this.reconcileOwnership()
@@ -375,7 +385,7 @@ export class RunAlarmScheduler {
   private reconcileOwnership(): void {
     if (this.record && !this.computeIsOwner()) {
       if (this.nativeIOS && !this.identityReady) return
-      if (this.input.signedIn && this.input.syncLoading) return
+      if (!this.input.ownershipReady) return
       this.clearLocalRun()
       return
     }
@@ -466,7 +476,7 @@ export class RunAlarmScheduler {
       if (permission !== 'granted') nextDelivery = 'unavailable'
     }
 
-    this.publishDelivery(nextDelivery, caps)
+    this.capabilities = caps
     return nextDelivery
   }
 
@@ -515,18 +525,33 @@ export class RunAlarmScheduler {
       if (nextDelivery === 'alarmkit') {
         const result = await syncNativeRunAlarms(desired)
         if (!this.operationIsCurrent(generation)) return
-        this.schedulingWarning =
+        const warning =
           result && typeof result === 'object' && typeof result.warning === 'string'
             ? result.warning
             : null
+        this.schedulingWarning = warning
+        if (warning) {
+          const delivery =
+            result &&
+            typeof result === 'object' &&
+            typeof result.scheduled === 'number' &&
+            result.scheduled > 0
+              ? 'partial'
+              : 'unavailable'
+          this.publishDelivery(delivery, this.capabilities)
+        } else {
+          this.publishDelivery('alarmkit', this.capabilities)
+        }
       } else if (nextDelivery === 'notifications') {
         await syncFallbackAlarmNotifications(desired)
         if (!this.operationIsCurrent(generation)) return
         this.schedulingWarning = null
+        this.publishDelivery('notifications', this.capabilities)
       } else {
         await cancelAllRunAlarms()
         if (!this.operationIsCurrent(generation)) return
         this.schedulingWarning = 'Alarms are unavailable on this device.'
+        this.publishDelivery('unavailable', this.capabilities)
       }
       this.emit()
     } catch (err) {

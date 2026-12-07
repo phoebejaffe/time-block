@@ -19,6 +19,12 @@ describe('normalizeExecutionOwner', () => {
     expect(normalizeExecutionOwner(legacy)).toEqual(legacy)
   })
 
+  it('preserves partial alarm delivery status', () => {
+    expect(
+      normalizeExecutionOwner({ ...valid, alarmDelivery: 'partial' }),
+    ).toEqual({ ...valid, alarmDelivery: 'partial' })
+  })
+
   it('falls back to a platform label and drops malformed delivery values', () => {
     expect(
       normalizeExecutionOwner({

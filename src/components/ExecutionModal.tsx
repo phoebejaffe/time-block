@@ -65,6 +65,9 @@ function nonOwnerAlarmCopy(owner: ExecutionOwner | null): string {
   if (delivery === 'notifications') {
     return `Alarms are active as regular notifications on ${owner.label}. They may not break through Focus or Silent mode; manage them there.`
   }
+  if (delivery === 'partial') {
+    return `Some alarms could not be scheduled on ${owner.label}. Open Time Block there to review the warning.`
+  }
   if (delivery === 'unavailable') {
     return `Alarms are unavailable on ${owner.label}. Open Time Block there to check permission and scheduling.`
   }
@@ -78,6 +81,9 @@ function ownerAlarmCopy(runAlarms: RunAlarmsController): string {
   }
   if (runAlarms.delivery === 'notifications') {
     return 'Alarms use regular notifications on this device and may not break through Focus or Silent mode.'
+  }
+  if (runAlarms.delivery === 'partial') {
+    return 'Some alarms could not be scheduled on this device; see the warning below.'
   }
   if (runAlarms.delivery === 'unavailable') {
     return 'Alarms are unavailable on this device. Check alarm or notification permission in Settings.'

@@ -1841,15 +1841,18 @@ mechanism. Reopening a run on any device leaves ownership untouched.
   block editor and suppresses that rule across runs until re-enabled.
 - `executionOwner.alarmDelivery` is informational copy for other devices:
   `alarmkit` for authorized iOS 26+ system alarms, `notifications` for the
-  iOS 18–25 fallback, `unavailable` for denied permission or scheduling
-  failure, and `unknown` initially/legacy. The owner rechecks permission
-  when the app foregrounds/reconciles, so granting permission later can
-  recover scheduling; because permission can also change while the app is
-  closed, this is still not a live health guarantee.
+  iOS 18–25 fallback, `partial` when only some desired AlarmKit alarms were
+  scheduled, `unavailable` for denied permission or when none were scheduled,
+  and `unknown` initially/legacy. The owner rechecks permission when the app
+  foregrounds/reconciles, so granting permission later can recover scheduling;
+  because permission can also change while the app is closed, this is still
+  not a live health guarantee.
 - When synced execution ends, the owner no longer matches, or the user signs
   out, the device clears the local record and cancels both alarm surfaces.
-  Ending a run locally cancels immediately rather than waiting for the
-  Firestore write debounce.
+  On launch, cleanup waits until authentication and the synced execution state
+  are resolved; a newly started run is not reconciled against stale React
+  inputs before ownership state reaches the scheduler. Ending a run locally
+  cancels immediately rather than waiting for the Firestore write debounce.
 
 #### Scheduling lifecycle
 

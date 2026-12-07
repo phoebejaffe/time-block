@@ -22,12 +22,19 @@ export type NativeDeviceIdentity = {
   platform: 'ios'
 }
 
-export type AlarmDelivery = 'unknown' | 'alarmkit' | 'notifications' | 'unavailable'
+export type AlarmDelivery =
+  | 'unknown'
+  | 'alarmkit'
+  | 'notifications'
+  | 'partial'
+  | 'unavailable'
+
+export type AlarmCapabilityDelivery = Exclude<AlarmDelivery, 'partial'>
 
 export type AlarmCapabilities = {
   supported: boolean
   authorization: string
-  delivery: AlarmDelivery
+  delivery: AlarmCapabilityDelivery
   osVersion: string
 }
 
