@@ -54,7 +54,7 @@ describe('plan archive', () => {
     expect(archived.checkpoint?.tasks).toHaveLength(2)
   })
 
-  it('copies block notes through archive and home stamp', () => {
+  it('copies block notes and locations through archive and home stamp', () => {
     const withNotes = {
       ...group,
       tasks: [
@@ -62,16 +62,21 @@ describe('plan archive', () => {
           title: 'Wake',
           durationMinutes: 10,
           note: '  open blinds  ',
+          location: '  home  ',
         }),
         group.tasks[1]!,
       ],
     }
     const archived = archivedPlanFromGroup(withNotes)
     expect(archived.tasks[0]!.note).toBe('open blinds')
+    expect(archived.tasks[0]!.location).toBe('home')
     expect(archived.tasks[1]!).not.toHaveProperty('note')
+    expect(archived.tasks[1]!).not.toHaveProperty('location')
     const restored = blockGroupFromArchivedPlan(archived)
     expect(restored.tasks[0]!.note).toBe('open blinds')
+    expect(restored.tasks[0]!.location).toBe('home')
     expect(restored.tasks[1]!).not.toHaveProperty('note')
+    expect(restored.tasks[1]!).not.toHaveProperty('location')
   })
 
   it('copies alarms through archive, checkpoint, restore, and duplicate', () => {

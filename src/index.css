@@ -399,14 +399,16 @@ body.is-sidebar-resizing .main-panel {
   justify-content: center;
 }
 
-.task-form-actions .task-empty-toggle,
-.task-form-actions .task-note-toggle {
+.task-form-actions .task-form-menu-btn {
   width: 2.15rem;
   height: 2.15rem;
   padding: 0;
   flex-shrink: 0;
   align-self: center;
   border-radius: 50%;
+  font-size: 1rem;
+  letter-spacing: 0.05em;
+  line-height: 1;
 }
 
 .task-form-duration {
@@ -427,19 +429,10 @@ body.is-sidebar-resizing .main-panel {
   min-width: 3.025rem;
 }
 
-.task-empty-toggle.is-active,
-.task-note-toggle.is-active {
+.task-form-menu-btn.is-active {
   background: color-mix(in srgb, var(--accent) 12%, transparent);
   color: var(--accent);
   box-shadow: inset 0 0 0 1px var(--accent);
-}
-
-.task-note-toggle {
-  padding-inline: 0.4rem;
-}
-
-.task-note-toggle svg {
-  display: block;
 }
 
 .task-form-note {
@@ -449,6 +442,12 @@ body.is-sidebar-resizing .main-panel {
   font: inherit;
   font-size: 0.8rem;
   line-height: 1.35;
+}
+
+.task-form-location {
+  width: 100%;
+  font: inherit;
+  font-size: 0.8rem;
 }
 
 .stack-anchor {

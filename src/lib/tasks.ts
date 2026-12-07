@@ -50,6 +50,8 @@ export type Task = {
   done?: boolean
   /** Optional note; pushed as the Google Calendar event description. */
   note?: string
+  /** Optional location; pushed as the Google Calendar event location. */
+  location?: string
 }
 
 /**
@@ -65,6 +67,7 @@ export type BlockGroupCheckpoint = {
     disabled?: boolean
     note?: string
     alarms?: BlockAlarm[]
+    location?: string
   }>
   savedAt: string
   /** Anchor at save time; older checkpoints may omit this. */
@@ -101,6 +104,12 @@ export const DEFAULT_GROUP_BORDER = '#0b5341'
 /** Trimmed note, or undefined when blank. */
 export function optionalNote(note: string | undefined | null): string | undefined {
   const trimmed = note?.trim()
+  return trimmed ? trimmed : undefined
+}
+
+/** Trimmed location, or undefined when blank. */
+export function optionalLocation(location: string | undefined | null): string | undefined {
+  const trimmed = location?.trim()
   return trimmed ? trimmed : undefined
 }
 
@@ -485,6 +494,9 @@ export function createCheckpoint(
         ...(t.disabled ? { disabled: true } : {}),
         ...(optionalNote(t.note) ? { note: optionalNote(t.note) } : {}),
         ...(alarms ? { alarms } : {}),
+        ...(optionalLocation(t.location)
+          ? { location: optionalLocation(t.location) }
+          : {}),
       }
     }),
     savedAt: new Date().toISOString(),
@@ -504,14 +516,17 @@ export function tasksFromCheckpoint(checkpoint: BlockGroupCheckpoint): Task[] {
       ...(t.disabled ? { disabled: true } : {}),
       ...(optionalNote(t.note) ? { note: optionalNote(t.note) } : {}),
       ...(alarms ? { alarms } : {}),
+      ...(optionalLocation(t.location)
+        ? { location: optionalLocation(t.location) }
+        : {}),
     })
   })
 }
 
 /**
  * True when the group's current blocks match its checkpoint — compares
- * title, duration, order, empty-state, delay, disabled, note, and alarm rules
- * (not task/alarm ids or timing).
+ * title, duration, order, empty-state, delay, disabled, note, alarm rules,
+ * and location (not task/alarm ids or timing).
  */
 export function tasksMatchCheckpoint(
   tasks: Task[],
@@ -527,7 +542,9 @@ export function tasksMatchCheckpoint(
       isTaskDelay(task) === (saved.delay === true) &&
       isTaskDisabled(task) === (saved.disabled === true) &&
       (optionalNote(task.note) ?? '') === (optionalNote(saved.note) ?? '') &&
-      blockAlarmsMatch(task.alarms, saved.alarms)
+      blockAlarmsMatch(task.alarms, saved.alarms) &&
+      (optionalLocation(task.location) ?? '') ===
+        (optionalLocation(saved.location) ?? '')
     )
   })
 }
@@ -608,6 +625,7 @@ function normalizeTasks(raw: unknown): Task[] {
       const delay = t.delay === true
       const note = optionalNote(t.note)
       const alarms = normalizeBlockAlarms(t.alarms)
+      const location = optionalLocation(t.location)
       return {
         id: t.id,
         title: t.title,
@@ -618,6 +636,7 @@ function normalizeTasks(raw: unknown): Task[] {
         ...(t.done === true ? { done: true } : {}),
         ...(note ? { note } : {}),
         ...(alarms ? { alarms } : {}),
+        ...(location ? { location } : {}),
       }
     })
 }
@@ -654,6 +673,7 @@ function normalizeCheckpoint(raw: unknown): BlockGroupCheckpoint | undefined {
         disabled?: boolean
         note?: string
         alarms?: BlockAlarm[]
+        location?: string
       } =>
         Boolean(t) &&
         typeof t === 'object' &&
@@ -667,6 +687,9 @@ function normalizeCheckpoint(raw: unknown): BlockGroupCheckpoint | undefined {
         typeof t.note === 'string' ? t.note : undefined,
       )
       const alarms = normalizeBlockAlarms(t.alarms)
+      const location = optionalLocation(
+        typeof t.location === 'string' ? t.location : undefined,
+      )
       return {
         title: t.title,
         durationMinutes: Math.max(1, Math.round(t.durationMinutes) || 1),
@@ -675,6 +698,7 @@ function normalizeCheckpoint(raw: unknown): BlockGroupCheckpoint | undefined {
         ...(t.disabled === true ? { disabled: true } : {}),
         ...(note ? { note } : {}),
         ...(alarms ? { alarms } : {}),
+        ...(location ? { location } : {}),
       }
     })
   const anchor =
@@ -859,6 +883,7 @@ export function createTask(
   const delay = input.delay === true
   const note = optionalNote(input.note)
   const alarms = normalizeBlockAlarms(input.alarms)
+  const location = optionalLocation(input.location)
   return {
     id: input.id ?? newId(),
     title: input.title.trim() || 'Untitled',
@@ -869,6 +894,7 @@ export function createTask(
     ...(input.done === true ? { done: true } : {}),
     ...(note ? { note } : {}),
     ...(alarms ? { alarms } : {}),
+    ...(location ? { location } : {}),
   }
 }
 
@@ -1451,6 +1477,7 @@ export type SavedBlock = {
   empty?: boolean
   note?: string
   alarms?: BlockAlarm[]
+  location?: string
 }
 
 export type BlockLibraryCategory = {
@@ -1469,6 +1496,7 @@ export function createSavedBlock(
 ): SavedBlock {
   const note = optionalNote(input.note)
   const alarms = normalizeBlockAlarms(input.alarms)
+  const location = optionalLocation(input.location)
   return {
     id: input.id ?? newId(),
     title: input.title.trim(),
@@ -1476,6 +1504,7 @@ export function createSavedBlock(
     ...(input.empty ? { empty: true } : {}),
     ...(note ? { note } : {}),
     ...(alarms ? { alarms } : {}),
+    ...(location ? { location } : {}),
   }
 }
 
@@ -1492,6 +1521,7 @@ function normalizeSavedBlock(raw: unknown): SavedBlock | null {
     empty: b.empty === true,
     note: typeof b.note === 'string' ? b.note : undefined,
     alarms: Array.isArray(b.alarms) ? b.alarms : undefined,
+    location: typeof b.location === 'string' ? b.location : undefined,
   })
 }
 
@@ -1574,18 +1604,25 @@ export function tasksFromSavedBlocks(blocks: SavedBlock[]): Task[] {
       ...(b.empty ? { empty: true } : {}),
       ...(optionalNote(b.note) ? { note: optionalNote(b.note) } : {}),
       ...(alarms ? { alarms } : {}),
+      ...(optionalLocation(b.location)
+        ? { location: optionalLocation(b.location) }
+        : {}),
     })
   })
 }
 
-/** True if any library block matches title/duration/empty/note/alarms (ids ignored). */
+/** True if any library block matches title/duration/empty/note/alarms/location (ids ignored). */
 export function isTaskInBlockLibrary(
   library: BlockLibrary,
-  task: Pick<Task, 'title' | 'durationMinutes' | 'empty' | 'note' | 'alarms'>,
+  task: Pick<
+    Task,
+    'title' | 'durationMinutes' | 'empty' | 'note' | 'alarms' | 'location'
+  >,
 ): boolean {
   const title = task.title.trim()
   const empty = task.empty === true
   const note = optionalNote(task.note) ?? ''
+  const location = optionalLocation(task.location) ?? ''
   for (const category of library.categories) {
     for (const block of category.blocks) {
       if (
@@ -1593,7 +1630,8 @@ export function isTaskInBlockLibrary(
         block.durationMinutes === task.durationMinutes &&
         (block.empty === true) === empty &&
         (optionalNote(block.note) ?? '') === note &&
-        blockAlarmsMatch(block.alarms, task.alarms)
+        blockAlarmsMatch(block.alarms, task.alarms) &&
+        (optionalLocation(block.location) ?? '') === location
       ) {
         return true
       }

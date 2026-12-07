@@ -9,11 +9,12 @@ import {
   formatDurationMinutes,
   isTaskEmpty,
   moveSavedBlock,
+  optionalLocation,
   optionalNote,
   touchBlockLibrary,
 } from '../lib/tasks'
 import { TaskFieldsForm } from './TaskFieldsForm'
-import { BellIcon, NoteIcon } from './icons'
+import { BellIcon, LocationIcon, NoteIcon } from './icons'
 import { FixedMenuPortal } from './FixedMenuPortal'
 import type { NoticeOptions } from '../lib/notice'
 import { undoNoticeOptions } from '../lib/notice'
@@ -295,6 +296,7 @@ export function BlockLibraryModal({
       alarms: sourceBlock.alarms?.length
         ? sourceBlock.alarms.map((a) => ({ ...a }))
         : undefined,
+      location: sourceBlock.location,
     })
     const categories = libraryRef.current.categories.map((category) =>
       category.id === duplicateTargetCategoryId
@@ -376,6 +378,7 @@ export function BlockLibraryModal({
               alarms: next.alarms?.length
                 ? next.alarms.map((a) => ({ ...a }))
                 : undefined,
+              location: next.location,
             })
           : b,
       ),
@@ -888,6 +891,7 @@ function LibraryBlockRow({
   const isTarget =
     dropTarget?.type === 'block' && dropTarget.blockId === block.id
   const note = optionalNote(block.note)
+  const location = optionalLocation(block.location)
 
   useEffect(() => {
     const row = rowRef.current
@@ -963,6 +967,8 @@ function LibraryBlockRow({
           initialEmpty={block.empty === true}
           initialNote={block.note ?? ''}
           initialAlarms={block.alarms}
+          initialLocation={block.location ?? ''}
+          menuOverModal
           submitLabel="Save"
           onCancel={onCancel}
           onSubmit={onUpdate}
@@ -1002,6 +1008,11 @@ function LibraryBlockRow({
                         {block.alarms.length}
                       </span>
                     )}
+                  </span>
+                )}
+                {location && (
+                  <span className="task-note-icon" title={location} aria-hidden>
+                    <LocationIcon />
                   </span>
                 )}
               </span>

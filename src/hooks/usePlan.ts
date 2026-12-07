@@ -93,6 +93,7 @@ export function usePlan(options?: { getDefaultAnchor?: () => StackAnchor }) {
               ...(task.disabled ? { disabled: true } : {}),
               ...(task.note ? { note: task.note } : {}),
               ...(task.alarms ? { alarms: task.alarms } : {}),
+              ...(task.location ? { location: task.location } : {}),
             }),
           ),
           anchor: { ...source.anchor },

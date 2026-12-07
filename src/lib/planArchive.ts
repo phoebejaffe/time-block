@@ -4,6 +4,7 @@ import {
   createTask,
   cloneBlockAlarms,
   normalizeBlockAlarms,
+  optionalLocation,
   optionalNote,
   type BlockAlarm,
   type BlockGroup,
@@ -22,6 +23,7 @@ export type ArchivedPlanTask = {
   disabled?: boolean
   note?: string
   alarms?: BlockAlarm[]
+  location?: string
 }
 
 export type ArchivedPlan = {
@@ -72,6 +74,9 @@ function cloneArchivedTask(t: ArchivedPlanTask): ArchivedPlanTask {
     ...(t.disabled ? { disabled: true } : {}),
     ...(optionalNote(t.note) ? { note: optionalNote(t.note) } : {}),
     ...(alarms ? { alarms } : {}),
+    ...(optionalLocation(t.location)
+      ? { location: optionalLocation(t.location) }
+      : {}),
   }
 }
 
@@ -93,6 +98,9 @@ function cloneCheckpoint(
         ...(t.disabled ? { disabled: true } : {}),
         ...(optionalNote(t.note) ? { note: optionalNote(t.note) } : {}),
         ...(alarms ? { alarms } : {}),
+        ...(optionalLocation(t.location)
+          ? { location: optionalLocation(t.location) }
+          : {}),
       }
     }),
     savedAt: checkpoint.savedAt,
@@ -134,6 +142,9 @@ export function blockGroupFromArchivedPlan(
         ...(t.disabled ? { disabled: true } : {}),
         ...(optionalNote(t.note) ? { note: optionalNote(t.note) } : {}),
         ...(alarms ? { alarms } : {}),
+        ...(optionalLocation(t.location)
+          ? { location: optionalLocation(t.location) }
+          : {}),
       })
     }),
     anchor: anchorOnDay(archived.anchor, day),
@@ -195,6 +206,7 @@ function normalizeArchivedTask(raw: unknown): ArchivedPlanTask | null {
   const delay = t.delay === true
   const note = optionalNote(t.note)
   const alarms = normalizeBlockAlarms(t.alarms)
+  const location = optionalLocation(t.location)
   return {
     title: t.title,
     durationMinutes: Math.max(1, Math.round(t.durationMinutes) || 1),
@@ -203,6 +215,7 @@ function normalizeArchivedTask(raw: unknown): ArchivedPlanTask | null {
     ...(t.disabled === true ? { disabled: true } : {}),
     ...(note ? { note } : {}),
     ...(alarms ? { alarms } : {}),
+    ...(location ? { location } : {}),
   }
 }
 

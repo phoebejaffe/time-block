@@ -35,6 +35,7 @@ import {
   isTaskEmpty,
   isTaskInBlockLibrary,
   groupMatchesCheckpoint,
+  optionalLocation,
   optionalNote,
   resolveSavedBlocksFromKeys,
   resolveStack,
@@ -69,6 +70,7 @@ import {
   DisableBlockIcon,
   FinishedCheckIcon,
   LibraryIcon,
+  LocationIcon,
   NoteIcon,
   PendingIcon,
 } from './icons'
@@ -895,6 +897,7 @@ export function TaskSidebar({
       alarms: task.alarms?.length
         ? task.alarms.map((a) => ({ ...a }))
         : undefined,
+      location: optionalLocation(task.location),
     })
     onReplaceBlockLibrary(
       touchBlockLibrary(
@@ -1083,6 +1086,7 @@ export function BlockGroupPanel({
   const [libraryHighlight, setLibraryHighlight] = useState<number | null>(null)
   const libraryFilterRef = useRef<HTMLInputElement>(null)
   const [focusNoteOnEdit, setFocusNoteOnEdit] = useState(false)
+  const [focusLocationOnEdit, setFocusLocationOnEdit] = useState(false)
 
   const listRef = useRef<HTMLUListElement>(null)
   const listMenuRef = useRef<HTMLDivElement>(null)
@@ -1415,6 +1419,7 @@ export function BlockGroupPanel({
         ...(b.alarms?.length
           ? { alarms: b.alarms.map((a) => ({ ...a })) }
           : {}),
+        ...(b.location ? { location: b.location } : {}),
       })),
       pendingInsertIndex ?? tasks.length,
     )
@@ -2013,6 +2018,7 @@ export function BlockGroupPanel({
               ...(next.alarms?.length
                 ? { alarms: next.alarms.map((a) => ({ ...a })) }
                 : {}),
+              ...(next.location ? { location: next.location } : {}),
             },
             customInsertIndex ?? tasks.length,
           )
@@ -2336,6 +2342,7 @@ export function BlockGroupPanel({
             )
           const showLineBefore = showDropLineAt(index)
           const note = optionalNote(task.note)
+          const location = optionalLocation(task.location)
 
           function toggleTaskDone() {
             if (consumeReorderClickSuppression(suppressClickRef)) return
@@ -2380,8 +2387,10 @@ export function BlockGroupPanel({
                   initialNote={task.note ?? ''}
                   initialAlarms={task.alarms}
                   allowAlarms={!isTaskDelay(task)}
+                  initialLocation={task.location ?? ''}
                   autoFocusNote={focusNoteOnEdit}
-                  autoFocusDuration={!focusNoteOnEdit}
+                  autoFocusLocation={focusLocationOnEdit}
+                  autoFocusDuration={!focusNoteOnEdit && !focusLocationOnEdit}
                   stepMinutes={timeStepMinutes}
                   submitLabel="Save"
                   busy={busy}
@@ -2390,6 +2399,7 @@ export function BlockGroupPanel({
                   onTaskEditPreview={onTaskEditPreview}
                   onCancel={() => {
                     setFocusNoteOnEdit(false)
+                    setFocusLocationOnEdit(false)
                     onEditingIdChange(null)
                   }}
                   onSubmit={(next) => {
@@ -2405,8 +2415,11 @@ export function BlockGroupPanel({
                     if (next.alarms?.length) {
                       updated.alarms = next.alarms.map((a) => ({ ...a }))
                     } else delete updated.alarms
+                    if (next.location) updated.location = next.location
+                    else delete updated.location
                     onUpdate(updated)
                     setFocusNoteOnEdit(false)
+                    setFocusLocationOnEdit(false)
                     onEditingIdChange(null)
                   }}
                 />
@@ -2443,6 +2456,7 @@ export function BlockGroupPanel({
                     onClick={() => {
                       if (consumeReorderClickSuppression(suppressClickRef)) return
                       setFocusNoteOnEdit(false)
+                      setFocusLocationOnEdit(false)
                       onEditingIdChange(task.id)
                     }}
                   >
@@ -2472,6 +2486,15 @@ export function BlockGroupPanel({
                               {task.alarms.length}
                             </span>
                           )}
+                        </span>
+                      )}
+                      {location && (
+                        <span
+                          className="task-note-icon"
+                          title={location}
+                          aria-hidden
+                        >
+                          <LocationIcon />
                         </span>
                       )}
                       {pushed &&
@@ -2527,10 +2550,17 @@ export function BlockGroupPanel({
                       }
                       onEdit={() => {
                         setFocusNoteOnEdit(false)
+                        setFocusLocationOnEdit(false)
                         onEditingIdChange(task.id)
                       }}
                       onAddNote={() => {
                         setFocusNoteOnEdit(true)
+                        setFocusLocationOnEdit(false)
+                        onEditingIdChange(task.id)
+                      }}
+                      onAddLocation={() => {
+                        setFocusNoteOnEdit(false)
+                        setFocusLocationOnEdit(true)
                         onEditingIdChange(task.id)
                       }}
                       onAddToLibrary={() => onAddToLibrary(task)}
@@ -2633,6 +2663,9 @@ export function BlockGroupPanel({
                                   const order = librarySelection.indexOf(key)
                                   const selected = order >= 0
                                   const note = optionalNote(block.note)
+                                  const location = optionalLocation(
+                                    block.location,
+                                  )
                                   return (
                                     <button
                                       key={block.id}
@@ -2691,6 +2724,15 @@ export function BlockGroupPanel({
                                               )}
                                             </span>
                                           )}
+                                        {location && (
+                                          <span
+                                            className="task-note-icon"
+                                            title={location}
+                                            aria-hidden
+                                          >
+                                            <LocationIcon />
+                                          </span>
+                                        )}
                                         <span className="muted block-library-picker-duration">
                                           {formatDurationMinutes(
                                             block.durationMinutes,
@@ -2841,6 +2883,7 @@ function TaskBlockMenu({
   showAddToLibrary,
   onEdit,
   onAddNote,
+  onAddLocation,
   onAddToLibrary,
   onRemove,
   onOpen,
@@ -2850,6 +2893,7 @@ function TaskBlockMenu({
   showAddToLibrary: boolean
   onEdit: () => void
   onAddNote: () => void
+  onAddLocation: () => void
   onAddToLibrary: () => void
   onRemove: () => void
   onOpen?: () => void
@@ -2912,6 +2956,19 @@ function TaskBlockMenu({
           }}
         >
           {optionalNote(task.note) ? 'Edit note' : 'Add note'}
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          className="calendar-menu-item"
+          onClick={() => {
+            setMenuOpen(false)
+            onAddLocation()
+          }}
+        >
+          {optionalLocation(task.location)
+            ? 'Edit location'
+            : 'Add location'}
         </button>
         {showAddToLibrary && (
           <button

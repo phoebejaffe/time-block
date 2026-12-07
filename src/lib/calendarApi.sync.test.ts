@@ -13,6 +13,7 @@ type FakeEvent = {
   start: string
   end: string
   description?: string
+  location?: string
   attendees?: { email: string; displayName?: string }[]
 }
 
@@ -57,6 +58,7 @@ function mockGapiCalendar(options?: { failInsertOn?: string[] }) {
       resource: {
         summary?: string
         description?: string
+        location?: string
         start?: { dateTime?: string }
         end?: { dateTime?: string }
         attendees?: { email: string; displayName?: string }[]
@@ -74,6 +76,7 @@ function mockGapiCalendar(options?: { failInsertOn?: string[] }) {
         ...event,
         summary: resource.summary ?? event.summary,
         description: resource.description ?? event.description,
+        location: resource.location ?? event.location,
         start: resource.start?.dateTime ?? event.start,
         end: resource.end?.dateTime ?? event.end,
         attendees: resource.attendees ?? event.attendees,
@@ -90,6 +93,7 @@ function mockGapiCalendar(options?: { failInsertOn?: string[] }) {
       resource: {
         summary?: string
         description?: string
+        location?: string
         start?: { dateTime?: string }
         end?: { dateTime?: string }
         attendees?: { email: string; displayName?: string }[]
@@ -109,6 +113,7 @@ function mockGapiCalendar(options?: { failInsertOn?: string[] }) {
         id,
         summary: resource.summary ?? '',
         description: resource.description,
+        location: resource.location,
         start: resource.start?.dateTime ?? '',
         end: resource.end?.dateTime ?? '',
         attendees: resource.attendees,
@@ -825,6 +830,29 @@ describe('syncTasksToCalendar — attendees', () => {
     expect(event?.description).toBe(
       'bring keys\n\nAdded via Time Block, with love ❤️',
     )
+  })
+
+  it('writes the block location into the Google event location', async () => {
+    const { store } = mockGapiCalendar()
+    const result = await syncTasksToCalendar(
+      'cal-a',
+      'group-1',
+      [
+        {
+          id: 't1',
+          title: 'Focus',
+          durationMinutes: 60,
+          location: '  Rocketship  ',
+        },
+      ],
+      {
+        kind: 'start',
+        at: new Date('2026-07-23T15:00:00.000Z').toISOString(),
+      },
+      [],
+    )
+    const event = store.get(result.pushedEvents[0]!.eventId)
+    expect(event?.location).toBe('Rocketship')
   })
 })
 

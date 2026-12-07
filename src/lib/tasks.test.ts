@@ -306,7 +306,7 @@ describe('migratePlan', () => {
     })
   })
 
-  it('preserves block notes when loading a plan', () => {
+  it('preserves block notes and locations when loading a plan', () => {
     const plan = migratePlan({
       groups: [
         {
@@ -317,15 +317,24 @@ describe('migratePlan', () => {
               title: 'Write',
               durationMinutes: 25,
               note: '  bring laptop  ',
+              location: '  Rocketship  ',
             },
-            { id: '2', title: 'Walk', durationMinutes: 10, note: '   ' },
+            {
+              id: '2',
+              title: 'Walk',
+              durationMinutes: 10,
+              note: '   ',
+              location: ' ',
+            },
           ],
           anchor: { kind: 'start', at: '2026-07-18T08:00:00.000Z' },
         },
       ],
     })
     expect(plan!.groups[0]!.tasks[0]!.note).toBe('bring laptop')
+    expect(plan!.groups[0]!.tasks[0]!.location).toBe('Rocketship')
     expect(plan!.groups[0]!.tasks[1]!).not.toHaveProperty('note')
+    expect(plan!.groups[0]!.tasks[1]!).not.toHaveProperty('location')
   })
 
   it('preserves calendar guests when loading a plan', () => {
@@ -724,7 +733,7 @@ describe('block library', () => {
     expect(tasks[0]!.empty).toBe(true)
   })
 
-  it('preserves notes on saved blocks through normalize and task create', () => {
+  it('preserves notes and locations on saved blocks through normalize and task create', () => {
     const library = normalizeBlockLibrary({
       categories: [
         {
@@ -736,6 +745,7 @@ describe('block library', () => {
               title: 'Wake',
               durationMinutes: 5,
               note: '  open blinds  ',
+              location: '  home  ',
             },
             { id: 'b2', title: 'Walk', durationMinutes: 10, note: '  ' },
           ],
@@ -743,10 +753,13 @@ describe('block library', () => {
       ],
     })
     expect(library.categories[0]!.blocks[0]!.note).toBe('open blinds')
+    expect(library.categories[0]!.blocks[0]!.location).toBe('home')
     expect(library.categories[0]!.blocks[1]!).not.toHaveProperty('note')
     const tasks = tasksFromSavedBlocks(library.categories[0]!.blocks)
     expect(tasks[0]!.note).toBe('open blinds')
+    expect(tasks[0]!.location).toBe('home')
     expect(tasks[1]!).not.toHaveProperty('note')
+    expect(tasks[1]!).not.toHaveProperty('location')
   })
 
   it('preserves alarms through saved blocks and compares them semantically', () => {
@@ -928,18 +941,33 @@ describe('checkpoints', () => {
 
   it('preserves notes through save and restore and treats note edits as drift', () => {
     const withNote: Task[] = [
-      { id: 'a', title: 'A', durationMinutes: 30, note: 'bring keys' },
+      {
+        id: 'a',
+        title: 'A',
+        durationMinutes: 30,
+        note: 'bring keys',
+        location: 'Rocketship',
+      },
       { id: 'b', title: 'B', durationMinutes: 15 },
     ]
     const checkpoint = createCheckpoint(withNote, anchor)
     expect(checkpoint.tasks[0]!.note).toBe('bring keys')
+    expect(checkpoint.tasks[0]!.location).toBe('Rocketship')
     expect(checkpoint.tasks[1]!).not.toHaveProperty('note')
+    expect(checkpoint.tasks[1]!).not.toHaveProperty('location')
     const rebuilt = tasksFromCheckpoint(checkpoint)
     expect(rebuilt[0]!.note).toBe('bring keys')
+    expect(rebuilt[0]!.location).toBe('Rocketship')
     expect(tasksMatchCheckpoint(withNote, checkpoint)).toBe(true)
     expect(
       tasksMatchCheckpoint(
         [{ ...withNote[0]!, note: 'changed' }, withNote[1]!],
+        checkpoint,
+      ),
+    ).toBe(false)
+    expect(
+      tasksMatchCheckpoint(
+        [{ ...withNote[0]!, location: 'Philz' }, withNote[1]!],
         checkpoint,
       ),
     ).toBe(false)

@@ -217,6 +217,49 @@ describe('pushedEvents', () => {
     expect(JSON.parse(withoutNote).items[0]).toHaveLength(4)
   })
 
+  it('includes location in the stack fingerprint as an optional 6th element', () => {
+    const start = new Date('2026-07-18T09:00:00.000Z')
+    const end = new Date('2026-07-18T10:00:00.000Z')
+    const anchor = { kind: 'start' as const, at: start.toISOString() }
+    const withoutLocation = stackPushFingerprint(anchor, [
+      { id: 't1', title: 'Focus', start, end },
+    ])
+    const withLocation = stackPushFingerprint(anchor, [
+      { id: 't1', title: 'Focus', start, end, location: 'Rocketship' },
+    ])
+    const withBoth = stackPushFingerprint(anchor, [
+      {
+        id: 't1',
+        title: 'Focus',
+        start,
+        end,
+        note: 'bring keys',
+        location: 'Rocketship',
+      },
+    ])
+    const withBlank = stackPushFingerprint(anchor, [
+      { id: 't1', title: 'Focus', start, end, location: '  ' },
+    ])
+    expect(withBlank).toBe(withoutLocation)
+    expect(withLocation).not.toBe(withoutLocation)
+    expect(JSON.parse(withLocation).items[0]).toEqual([
+      't1',
+      'Focus',
+      start.toISOString(),
+      end.toISOString(),
+      '',
+      'Rocketship',
+    ])
+    expect(JSON.parse(withBoth).items[0]).toEqual([
+      't1',
+      'Focus',
+      start.toISOString(),
+      end.toISOString(),
+      'bring keys',
+      'Rocketship',
+    ])
+  })
+
   it('picks from the special emoji pool for allowlisted Firebase UIDs', () => {
     const uid = 'U3gTVL0CZJXNKCbtepijZfKbIE82'
     const pool =
