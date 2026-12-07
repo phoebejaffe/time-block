@@ -1984,9 +1984,12 @@ geometry).
   delivery remain the job of AlarmKit or the notification fallback.
 - **iOS 18–25:** schedule the same future instances as ordinary local
   notifications with the selected bundled sound, `timeSensitive`
-  interruption level where supported, and a distinct run-alarm namespace.
-  This is a best-effort fallback: it cannot reliably break through Focus,
-  Do Not Disturb, or Silent mode. If AlarmKit exists but permission is
+  interruption level (`App.entitlements` declares
+  `com.apple.developer.usernotifications.time-sensitive`, so Focus/Do Not
+  Disturb breakthrough works where the user allows time-sensitive
+  notifications), and a distinct run-alarm namespace.
+  This is a best-effort fallback: it cannot guarantee breaking through
+  Silent mode or Focus configurations that filter time-sensitive alerts. If AlarmKit exists but permission is
   denied, the app does **not** silently substitute lesser notifications; it
   marks alarms unavailable and shows the permission warning instead.
 - The fallback reconciles pending and delivered notifications by stable
