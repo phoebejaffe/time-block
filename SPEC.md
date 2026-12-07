@@ -1319,20 +1319,24 @@ whenever the calendar's visible date range changes.
   per-event for WCAG-contrast against that event's background color (black
   or white, whichever has the higher contrast), with a soft outline in the
   opposite color so it stays legible over any group color.
-- **Alarm lines**: each configured block alarm also renders as a
-  noninteractive one-minute FullCalendar background event whose top edge is
-  its exact fire time. CSS collapses it to a thin full-column-width red line
-  at 70% opacity; it has no label, does not participate in event lane
-  collision, and ignores pointer events so it never interferes with block or
-  Google-event interaction. Lines come from the same `resolveStack` geometry
-  as blocks, including exact midpoint pins, and are omitted for disabled
+- **Alarm lines**: each configured block alarm renders as a thin red
+  horizontal marker *inside* the block that contains its fire time — a 2px
+  `danger`-colored line at 70% opacity, absolutely positioned at the fire
+  time's fraction of that block's height within the event's clipped label
+  frame (above the block background, below the time/title text). An alarm
+  firing outside every block of its group (e.g. before the first or after
+  the last) has no markable position and is not drawn; an alarm at the last
+  block's exact end draws at its bottom edge. Markers never intercept
+  pointer events. Lines come from the same `resolveStack` geometry as
+  blocks, including exact midpoint pins, and are omitted for disabled
   blocks and individually disabled alarm rules. In planning/non-execution
   views configured lines keep the normal
   red emphasis. In execution, alarms already past when the run started — or
   that have since passed and are no longer armed — render faded at about 25%
-  opacity; alarms disabled only for this run are hidden outright. During a
-  live stack drag the lines translate with the rest of the group, including
-  lines belonging to the dragged block.
+  opacity; alarms disabled only for this run are hidden outright. Because a
+  marker lives inside its block's own element, it inherits every block
+  movement for free — overlap lanes, zoom, and the live stack-drag
+  transform — and the dragged block's marker rides the drag mirror.
 - **Dragging any one block** in a stack visually moves the **entire
   group's** blocks together by the same delta, in real time, while
   dragging — not just the one grabbed event — by directly transforming the

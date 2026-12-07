@@ -275,11 +275,18 @@ function TaskEventLabel({
   title,
   clamp,
   textStyle,
+  alarmLines,
 }: {
   timeText: string
   title: string
   clamp: boolean
   textStyle: { color: '#000000' | '#ffffff'; textShadow: string }
+  /**
+   * Alarm markers as fractions of the block's own height (0 = top edge,
+   * 1 = bottom edge). Rendered inside the clipped frame: above the block
+   * background, below the time/title text.
+   */
+  alarmLines?: { key: string; fraction: number; fired: boolean }[]
 }) {
   const frameRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLDivElement>(null)
@@ -312,6 +319,16 @@ function TaskEventLabel({
 
   return (
     <div className="fc-event-main-frame" ref={frameRef}>
+      {alarmLines?.map((line) => (
+        <div
+          key={line.key}
+          className={`${TASK_ALARM_LINE_CLASS}${line.fired ? ' is-faded' : ''}`}
+          style={{
+            top: `calc(${line.fraction * 100}% - ${line.fraction * 2}px)`,
+          }}
+          aria-hidden
+        />
+      ))}
       {timeText ? (
         <div className="fc-event-time" style={textStyle}>
           {timeText}
@@ -409,11 +426,17 @@ export function CalendarView({
     return map
   }, [groups])
   /**
-   * Configured alarm lines for visible enabled groups. Positioned by the
-   * same resolveStack geometry as blocks (inside resolveBlockAlarms), so
-   * they follow duration edits, delays, and anchor moves.
+   * Configured alarm lines for visible enabled groups, keyed by the block
+   * containing each fire time so the line draws inside that block's own
+   * frame. Positioned by the same resolveStack geometry as blocks (inside
+   * resolveBlockAlarms), so they follow duration edits, delays, and anchor
+   * moves. Alarms outside every block have no markable position.
    */
-  const alarmEvents = useMemo((): EventInput[] => {
+  const alarmLines = useMemo(() => {
+    const map = new Map<
+      string,
+      { key: string; fraction: number; fired: boolean }[]
+    >()
     const nowMs = Date.now()
     const rawDisabled = executionAlarmState?.disabledAlarmKeys
     const disabledKeys: ReadonlySet<string> =
@@ -422,40 +445,40 @@ export function CalendarView({
         : new Set(rawDisabled ?? [])
     const executingGroupId = executionAlarmState?.groupId ?? null
 
-    const out: EventInput[] = []
     for (const group of groups) {
       if (!isGroupEnabled(group)) continue
+      const blocks = resolvedTaskEvents.filter(
+        (task) => task.groupId === group.id,
+      )
       for (const alarm of resolveBlockAlarms(group)) {
         const inExecution =
           executingGroupId != null && executingGroupId === group.id
         // Run-disabled alarms are hidden outright in execution.
         if (inExecution && disabledKeys.has(alarm.key)) continue
-        const faded = inExecution && isAlarmPast(alarm, nowMs)
-        out.push({
-          id: `alarm:${alarm.key}`,
-          start: new Date(alarm.fireAt).toISOString(),
-          // 1-minute duration: the harness top lands exactly on fireAt and
-          // CSS shrinks the visual to a thin horizontal line. Background
-          // events skip lane collision — real events are never squeezed.
-          end: new Date(alarm.fireAt + 60_000).toISOString(),
-          display: 'background',
-          editable: false,
-          order: 2,
-          classNames: [
-            TASK_ALARM_LINE_CLASS,
-            ...(faded ? ['is-faded'] : []),
-          ],
-          extendedProps: {
-            source: 'alarm',
-            taskId: alarm.taskId,
-            groupId: group.id,
-            alarmKey: alarm.key,
-          },
+        const container = blocks.find((task, index) => {
+          const startMs = task.start.getTime()
+          const endMs = task.end.getTime()
+          return (
+            alarm.fireAt >= startMs &&
+            (alarm.fireAt < endMs ||
+              (index === blocks.length - 1 && alarm.fireAt === endMs))
+          )
         })
+        if (!container) continue
+        const span = container.end.getTime() - container.start.getTime()
+        if (span <= 0) continue
+        const list = map.get(container.taskId) ?? []
+        list.push({
+          key: alarm.key,
+          fraction:
+            (alarm.fireAt - container.start.getTime()) / span,
+          fired: inExecution && isAlarmPast(alarm, nowMs),
+        })
+        map.set(container.taskId, list)
       }
     }
-    return out
-  }, [groups, executionAlarmState])
+    return map
+  }, [groups, resolvedTaskEvents, executionAlarmState])
 
   const resolvedTaskEventsRef = useRef(resolvedTaskEvents)
   resolvedTaskEventsRef.current = resolvedTaskEvents
@@ -993,12 +1016,15 @@ export function CalendarView({
           source: 'task',
           taskId: task.taskId,
           groupId: task.groupId,
+          ...(alarmLines.get(task.taskId)
+            ? { alarmLines: alarmLines.get(task.taskId) }
+            : {}),
         },
       }
     })
 
-    return [...google, ...local, ...alarmEvents]
-  }, [googleEvents, groupColors, resolvedTaskEvents, alarmEvents, showAllDay, stackDragEnabled])
+    return [...google, ...local]
+  }, [googleEvents, groupColors, resolvedTaskEvents, alarmLines, showAllDay, stackDragEnabled])
 
   function handleDatesSet(arg: DatesSetArg) {
     const type = arg.view.type
@@ -1057,13 +1083,11 @@ export function CalendarView({
   }
 
   function handleEventClick(arg: EventClickArg) {
-    if (arg.event.extendedProps.source === 'alarm') return
     const taskId = arg.event.extendedProps.taskId as string | undefined
     if (taskId) onTaskClick(taskId)
   }
 
   function handleEventContent(arg: EventContentArg) {
-    if (arg.event.extendedProps.source === 'alarm') return <></>
     if (arg.event.extendedProps.source !== 'task') return true
 
     const taskId = arg.event.extendedProps.taskId as string | undefined
@@ -1084,6 +1108,11 @@ export function CalendarView({
         title={arg.event.title}
         clamp
         textStyle={textStyle}
+        alarmLines={
+          arg.event.extendedProps.alarmLines as
+            | { key: string; fraction: number; fired: boolean }[]
+            | undefined
+        }
       />
     )
   }

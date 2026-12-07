@@ -5128,33 +5128,24 @@ body.is-task-reordering .block-library-body {
 }
 
 /*
- * Calendar alarm lines: 1-minute background events rendered as thin
- * full-column red lines. The bg harness top lands exactly on the alarm time
- * and spans the column horizontally; the event box collapses to a 2px line
- * so zoom level can't thicken it. Background events never participate in
- * lane collision, so real events aren't squeezed by the lines.
+ * Calendar alarm lines: thin red markers inside the block containing the
+ * alarm's fire time — above the block background, below the label text.
+ * Rendered inside the task event's .fc-event-main-frame (relative + clipped),
+ * with `top: calc(frac*100% - frac*2px)` so a marker at either edge stays
+ * fully inside the frame. First in DOM order, so the absolutely positioned
+ * time label and the transformed title always paint over it.
  */
-.calendar-shell .fc .fc-bg-event.task-alarm-line {
-  pointer-events: none !important;
-  background: var(--danger) !important;
-  opacity: 0.7;
-  border: none;
-  box-shadow: none;
-  border-radius: 0;
+.calendar-shell .fc .task-alarm-line {
+  position: absolute;
+  left: 0;
+  right: 0;
   height: 2px;
-  min-height: 0;
-  bottom: auto !important;
-  overflow: hidden;
-  cursor: default;
-  z-index: 9;
+  background: var(--danger);
+  opacity: 0.7;
+  pointer-events: none;
 }
 
-.calendar-shell .fc .fc-bg-event.task-alarm-line .fc-event-title,
-.calendar-shell .fc .fc-bg-event.task-alarm-line .fc-event-main {
-  display: none;
-}
-
-.calendar-shell .fc .fc-bg-event.task-alarm-line.is-faded {
+.calendar-shell .fc .task-alarm-line.is-faded {
   opacity: 0.25;
 }
 
