@@ -1586,7 +1586,10 @@ requested on first execution start — never on cold launch.
   lock-screen and Dynamic Island compact/expanded UIs — a read-only
   mini-agenda, no buttons. The lock-screen UI lists the previous block when
   one exists, the current block, and the next two upcoming blocks. Block
-  rows lead with their start times in a smaller grey fixed-width column.
+  rows lead with their start times in a smaller fixed-width column. Only
+  the running block is highlighted white (title and time); every other
+  row — previous, upcoming, and anything before the plan starts — renders
+  grey.
   It also has a clock-style filling ring (circular `ProgressView`) on the
   right with the block countdown inside, and a whole-plan progress bar
   along the bottom with tick marks at each block start. The progress bar

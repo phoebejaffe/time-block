@@ -330,11 +330,12 @@ private struct IslandBlockRow: View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(marker)
                 .font(.caption2.monospacedDigit().weight(.bold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(prominent ? .primary : .secondary)
                 .frame(width: 50, alignment: .leading)
                 .lineLimit(1)
             Text(title)
                 .font(prominent ? .subheadline.weight(.semibold) : .caption.weight(.medium))
+                .foregroundStyle(prominent ? .primary : .secondary)
                 .lineLimit(1)
             Spacer(minLength: 0)
         }
@@ -356,7 +357,7 @@ private struct IslandBlockRows: View {
                 IslandBlockRow(
                     marker: block.startAt.formatted(date: .omitted, time: .shortened),
                     title: block.title,
-                    prominent: current == nil && block.id == upcoming.first?.id)
+                    prominent: false)
             }
             if current == nil && upcoming.isEmpty, let summary = planSummary(state) {
                 Text(summary)
@@ -399,7 +400,6 @@ private struct LockScreenView: View {
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
                             Text(current.startAt.formatted(date: .omitted, time: .shortened))
                                 .font(.caption.monospacedDigit())
-                                .foregroundStyle(.secondary)
                                 .frame(width: 56, alignment: .leading)
                                 .lineLimit(1)
                             Text(current.title).font(.title3).lineLimit(1)
