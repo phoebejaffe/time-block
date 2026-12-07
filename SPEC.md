@@ -1152,8 +1152,9 @@ for running one group against the clock:
    alarms can be managed only by the device that armed them. Other devices
    show read-only timing/status copy: an iOS owner is named when known;
    `alarmDelivery` distinguishes system alarms, regular-notification
-   fallback, unavailable alarms, and unknown/legacy state; and a web-owned
-   run explains that runs started on the web do not schedule alarms in v1.
+   fallback, partially scheduled alarms, unavailable alarms, and unknown/
+   legacy state; and a web-owned run explains that runs started on the web do
+   not schedule alarms in v1.
    The section does not add a redundant “no upcoming alarms” message when
    nothing remains. Reopening or merely viewing a run never re-arms alarms
    or changes ownership. While at least one future alarm remains enabled,
@@ -1388,7 +1389,12 @@ whenever the calendar's visible date range changes.
     platform: 'ios' | 'web'
     label: string       // device name on iOS; “Web browser” on web
     startedAt: string   // ISO
-    alarmDelivery?: 'unknown' | 'alarmkit' | 'notifications' | 'unavailable'
+    alarmDelivery?:
+      | 'unknown'
+      | 'alarmkit'
+      | 'notifications'
+      | 'partial'
+      | 'unavailable'
   }
   ```
 
