@@ -30,6 +30,7 @@ type UseRunAlarmsOptions = {
     deviceId: string,
     delivery: NonNullable<ExecutionOwner['alarmDelivery']>,
   ) => void
+  onOwnershipRestore?: (groupId: string, owner: ExecutionOwner) => void
 }
 
 /**
@@ -46,6 +47,7 @@ export function useRunAlarms({
   ownershipReady,
   defaultSoundId = '',
   onDeliveryChange,
+  onOwnershipRestore,
 }: UseRunAlarmsOptions): RunAlarmsController {
   const schedulerRef = useRef<RunAlarmScheduler | null>(null)
   if (!schedulerRef.current) {
@@ -65,6 +67,7 @@ export function useRunAlarms({
       ownershipReady,
       defaultSoundId,
       ...(onDeliveryChange ? { onDeliveryChange } : {}),
+      ...(onOwnershipRestore ? { onOwnershipRestore } : {}),
     })
   }, [
     scheduler,
@@ -76,6 +79,7 @@ export function useRunAlarms({
     ownershipReady,
     defaultSoundId,
     onDeliveryChange,
+    onOwnershipRestore,
   ])
 
   const snapshot = useSyncExternalStore(

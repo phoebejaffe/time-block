@@ -44,6 +44,11 @@ export type RunAlarmSchedulerInput = {
     deviceId: string,
     delivery: NonNullable<ExecutionOwner['alarmDelivery']>,
   ) => void
+  /**
+   * Synced owner field vanished while this device's run record still matches
+   * the synced group — the owner republishes it instead of disarming.
+   */
+  onOwnershipRestore?: (groupId: string, owner: ExecutionOwner) => void
 }
 
 export type RunAlarmSchedulerSnapshot = {
@@ -177,6 +182,13 @@ export class RunAlarmScheduler {
   private readonly localIdentity: DeviceIdentity
   private identity: DeviceIdentity
   private identityReady: boolean
+  /**
+   * Owner rebuilt after the synced field was dropped. Kept separate from
+   * `input` because `setInput` replaces it wholesale; a later identical
+   * owner-less input must not clobber the restored owner (identical
+   * signatures skip `reconcileOwnership` entirely).
+   */
+  private restoredOwner: ExecutionOwner | null = null
   private capabilities: AlarmCapabilities | null = null
   private delivery: AlarmDelivery = 'unknown'
   private schedulingWarning: string | null = null
@@ -249,9 +261,11 @@ export class RunAlarmScheduler {
       groupId,
       startedAt: owner.startedAt,
       ownerDeviceId: owner.deviceId,
+      ...(owner.label ? { ownerLabel: owner.label } : {}),
       disabledAlarmKeys: [],
     }
     saveRunAlarmRecord(this.record)
+    this.restoredOwner = null
     logDiagnostic('alarm', 'run-armed', {
       groupId,
       startedAt: owner.startedAt,
@@ -341,8 +355,13 @@ export class RunAlarmScheduler {
     )
   }
 
+  /** The synced owner, or the locally rebuilt one while a dropped field is repaired. */
+  private effectiveExecutionOwner(): ExecutionOwner | null {
+    return this.input.executionOwner ?? this.restoredOwner
+  }
+
   private ownerDeviceMatches(): boolean {
-    const owner = this.input.executionOwner
+    const owner = this.effectiveExecutionOwner()
     return Boolean(
       owner &&
         (owner.deviceId === this.identity.deviceId ||
@@ -351,7 +370,8 @@ export class RunAlarmScheduler {
   }
 
   private computeIsOwner(): boolean {
-    const { executingGroupId, executionOwner, signedIn } = this.input
+    const { executingGroupId, signedIn } = this.input
+    const executionOwner = this.effectiveExecutionOwner()
     return Boolean(
       this.nativeIOS &&
         signedIn &&
@@ -435,6 +455,7 @@ export class RunAlarmScheduler {
     this.operationGeneration += 1
     clearRunAlarmRecord()
     this.record = null
+    this.restoredOwner = null
     this.capabilities = null
     this.delivery = 'unknown'
     this.schedulingWarning = null
@@ -444,12 +465,65 @@ export class RunAlarmScheduler {
     this.emit()
   }
 
+  /**
+   * The run record still belongs to this device and matches the synced group,
+   * but the synced owner field is missing entirely — an interrupted or
+   * legacy-client write dropped it rather than replacing it. Ownership is
+   * unknown, not contradicted, so the run stays armed and the owner field is
+   * republished.
+   */
+  private ownershipIsOnlyUnknown(): boolean {
+    const record = this.record
+    return Boolean(
+      record &&
+        this.input.executingGroupId === record.groupId &&
+        this.input.executionOwner == null &&
+        (record.ownerDeviceId === this.identity.deviceId ||
+          record.ownerDeviceId === this.localIdentity.deviceId),
+    )
+  }
+
+  private restoreOwnership(): void {
+    const record = this.record
+    if (!record) return
+    const owner: ExecutionOwner = {
+      deviceId: record.ownerDeviceId,
+      platform: 'ios',
+      label: record.ownerLabel ?? this.identity.label,
+      startedAt: record.startedAt,
+      ...(this.delivery !== 'unknown' ? { alarmDelivery: this.delivery } : {}),
+    }
+    logDiagnostic('alarm', 'ownership-restored', {
+      groupId: record.groupId,
+      ownerDeviceId: record.ownerDeviceId,
+    })
+    this.restoredOwner = owner
+    this.input = { ...this.input, executionOwner: owner }
+    this.input.onOwnershipRestore?.(record.groupId, owner)
+  }
+
   private reconcileOwnership(): void {
     if (this.record && !this.computeIsOwner()) {
       if (this.nativeIOS && !this.identityReady) return
       if (!this.input.ownershipReady) return
-      this.clearLocalRun('ownership-no-longer-matches')
+      if (this.ownershipIsOnlyUnknown()) {
+        this.restoreOwnership()
+      } else {
+        this.clearLocalRun('ownership-no-longer-matches')
+      }
       return
+    }
+
+    // A rebuilt owner hasn't echoed back through sync yet — keep republishing
+    // on each ownership pass until the field lands (bounded, idempotent).
+    const record = this.record
+    if (
+      record &&
+      this.restoredOwner &&
+      this.input.executionOwner == null &&
+      this.input.executingGroupId === record.groupId
+    ) {
+      this.input.onOwnershipRestore?.(record.groupId, this.restoredOwner)
     }
 
     const { group, signedIn, syncLoading } = this.input
@@ -486,7 +560,7 @@ export class RunAlarmScheduler {
   private publishDelivery(next: AlarmDelivery, caps: AlarmCapabilities | null): void {
     this.delivery = next
     this.capabilities = caps
-    const owner = this.input.executionOwner
+    const owner = this.effectiveExecutionOwner()
     if (
       next !== 'unknown' &&
       owner?.platform === 'ios' &&
@@ -501,7 +575,7 @@ export class RunAlarmScheduler {
 
   private async prepareCapabilities(): Promise<AlarmDelivery> {
     const currentRecord = this.record
-    if (!currentRecord || !this.input.executionOwner) return 'unavailable'
+    if (!currentRecord || !this.effectiveExecutionOwner()) return 'unavailable'
 
     let caps: AlarmCapabilities | null = null
     try {

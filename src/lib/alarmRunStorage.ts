@@ -3,6 +3,8 @@ export type RunAlarmRecord = {
   /** ISO timestamp copied from the synced execution owner for this run. */
   startedAt: string
   ownerDeviceId: string
+  /** Owner display label, for rebuilding synced ownership after it is dropped. */
+  ownerLabel?: string
   /** Run-only alarm keys disabled on the owner device. */
   disabledAlarmKeys: string[]
   /** Permission was already requested for this run; don't reprompt on reload. */
@@ -29,6 +31,9 @@ export function normalizeRunAlarmRecord(raw: unknown): RunAlarmRecord | null {
     groupId: value.groupId,
     startedAt: value.startedAt,
     ownerDeviceId: value.ownerDeviceId,
+    ...(typeof value.ownerLabel === 'string' && value.ownerLabel
+      ? { ownerLabel: value.ownerLabel }
+      : {}),
     disabledAlarmKeys: Array.isArray(value.disabledAlarmKeys)
       ? [
           ...new Set(

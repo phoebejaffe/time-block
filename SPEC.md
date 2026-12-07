@@ -1906,6 +1906,13 @@ mechanism. Reopening a run on any device leaves ownership untouched.
   are resolved; a newly started run is not reconciled against stale React
   inputs before ownership state reaches the scheduler. Ending a run locally
   cancels immediately rather than waiting for the Firestore write debounce.
+- A synced `executionOwner` that disappears while `executingGroupId` still
+  matches the local run record is treated as *unknown* ownership, not lost —
+  an interrupted or legacy-client write can drop the field without ending the
+  run. The owner keeps its record and alarms, rebuilds the owner metadata
+  from the record, and republishes it until the field echoes back through
+  sync; only a contradicting owner or a different/ended run clears the
+  record.
 
 #### Scheduling lifecycle
 
