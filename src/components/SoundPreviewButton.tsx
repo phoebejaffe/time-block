@@ -1,47 +1,103 @@
 import { useEffect, useState } from 'react'
-import { DEFAULT_ALARM_SOUND_ID, getAlarmSound } from '../lib/alarmSounds'
+import {
+  DEFAULT_ALARM_SOUND_ID,
+  getAlarmSound,
+  type AlarmSound,
+} from '../lib/alarmSounds'
+import { TimeBlockBridge } from '../lib/nativeBridge'
+import { isIOS } from '../lib/platform'
 
 // Singleton preview playback: starting one preview stops any other, and a
 // preview stops when its button unmounts (modal close, editor cancel, …).
 let activeAudio: HTMLAudioElement | null = null
 let activeToken: symbol | null = null
+let activeNativePlaybackId: string | null = null
+let activeEndTimer: ReturnType<typeof setTimeout> | null = null
+let nextNativePreviewId = 0
 const listeners = new Set<() => void>()
 
 function notify() {
   listeners.forEach((listener) => listener())
 }
 
-export function stopSoundPreview() {
-  if (!activeAudio) return
-  try {
-    activeAudio.pause()
-  } catch {
-    /* ignore */
-  }
+function clearEndTimer() {
+  if (activeEndTimer == null) return
+  clearTimeout(activeEndTimer)
+  activeEndTimer = null
+}
+
+function clearActivePlayback() {
+  clearEndTimer()
   activeAudio = null
   activeToken = null
+  activeNativePlaybackId = null
+}
+
+export function stopSoundPreview() {
+  const nativePlaybackId = activeNativePlaybackId
+  if (activeAudio) {
+    try {
+      activeAudio.pause()
+    } catch {
+      /* ignore */
+    }
+  }
+  clearActivePlayback()
+  if (nativePlaybackId) {
+    void TimeBlockBridge.stopAlarmSoundPreview({
+      playbackId: nativePlaybackId,
+    }).catch(() => {})
+  }
   notify()
 }
 
-function startSoundPreview(url: string, token: symbol) {
-  stopSoundPreview()
-  const audio = new Audio(url)
+function finishIfCurrent(token: symbol, nativePlaybackId: string | null = null) {
+  if (activeToken !== token) return
+  if (nativePlaybackId && activeNativePlaybackId !== nativePlaybackId) return
+  clearActivePlayback()
+  notify()
+}
+
+function startWebSoundPreview(sound: AlarmSound, token: symbol) {
+  const audio = new Audio(sound.previewUrl)
   activeAudio = audio
-  activeToken = token
   audio.addEventListener('ended', () => {
-    if (activeAudio === audio) {
-      activeAudio = null
-      activeToken = null
-      notify()
-    }
+    if (activeAudio === audio) finishIfCurrent(token)
   })
   void audio.play().catch(() => {
-    if (activeAudio === audio) {
-      activeAudio = null
-      activeToken = null
-      notify()
-    }
+    if (activeAudio === audio) finishIfCurrent(token)
   })
+}
+
+function startNativeSoundPreview(sound: AlarmSound, token: symbol) {
+  const playbackId = `alarm-preview-${++nextNativePreviewId}`
+  activeNativePlaybackId = playbackId
+  void TimeBlockBridge.playAlarmSoundPreview({
+    soundFile: sound.nativeFilename,
+    playbackId,
+  }).then(({ duration }) => {
+    if (activeToken !== token || activeNativePlaybackId !== playbackId) {
+      void TimeBlockBridge.stopAlarmSoundPreview({ playbackId }).catch(() => {})
+      return
+    }
+    const durationMs = Number.isFinite(duration) ? duration * 1000 + 150 : 6000
+    activeEndTimer = setTimeout(
+      () => finishIfCurrent(token, playbackId),
+      durationMs,
+    )
+  }).catch(() => {
+    finishIfCurrent(token, playbackId)
+  })
+}
+
+function startSoundPreview(sound: AlarmSound, token: symbol) {
+  stopSoundPreview()
+  activeToken = token
+  if (isIOS()) {
+    startNativeSoundPreview(sound, token)
+  } else {
+    startWebSoundPreview(sound, token)
+  }
   notify()
 }
 
@@ -58,7 +114,10 @@ export function SoundPreviewButton({ soundId }: { soundId?: string }) {
 
   useEffect(() => {
     function sync() {
-      setPlaying(activeToken === token && activeAudio != null)
+      setPlaying(
+        activeToken === token &&
+          (activeAudio != null || activeNativePlaybackId != null),
+      )
     }
     listeners.add(sync)
     return () => {
@@ -89,7 +148,7 @@ export function SoundPreviewButton({ soundId }: { soundId?: string }) {
         if (playing) {
           stopSoundPreview()
         } else {
-          startSoundPreview(sound.previewUrl, token)
+          startSoundPreview(sound, token)
         }
       }}
     >

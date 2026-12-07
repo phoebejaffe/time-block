@@ -2022,9 +2022,12 @@ Native `.caf` files live in `ios/App/App/Sounds/` and are wired into the app
 target by `ios/setup-targets.rb`; small MP3 preview copies live in
 `public/sounds/`. Sound selectors preview through a singleton audio helper —
 starting one preview stops another, and playback stops when the picker/
-editor unmounts. Selecting **Default sound** previews the effective synced
-default. AlarmKit uses `.named(soundFile)` only when the bundled file exists
-and otherwise falls back safely to the system default; fallback
+editor unmounts. In the iOS shell previews play the bundled `.caf` through a
+small native `AVAudioPlayer` bridge so WKWebView does not publish the short
+preview as a Now Playing media item; browsers use the MP3 copies. Selecting
+**Default sound** previews the effective synced default. AlarmKit uses
+`.named(soundFile)` only when the bundled file exists and otherwise falls
+back safely to the system default; fallback
 notifications likewise omit unknown sound files rather than failing to
 schedule.
 

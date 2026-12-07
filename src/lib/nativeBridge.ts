@@ -59,6 +59,11 @@ export interface TimeBlockBridgePlugin {
   syncAlarms(options: { alarms: string }): Promise<SyncAlarmsResult | void>
   cancelAlarms(): Promise<void>
   stopAlarm(options: { key: string }): Promise<void>
+  playAlarmSoundPreview(options: {
+    soundFile: string
+    playbackId: string
+  }): Promise<{ duration: number }>
+  stopAlarmSoundPreview(options: { playbackId?: string }): Promise<void>
   startLiveActivity(options: { activity: string }): Promise<void>
   /** count = activities updated; 0 means none alive (restart), -1 N/A. */
   updateLiveActivity(options: { activity: string }): Promise<{ count: number }>

@@ -1,4 +1,5 @@
 import Capacitor
+import AVFoundation
 import Foundation
 import UIKit
 #if canImport(ActivityKit)
@@ -19,7 +20,7 @@ import SwiftUI
 /// execution Live Activity. Snapshot + pending actions live in the App Group
 /// container so the widget extension can read/write the same files.
 @objc(TimeBlockBridgePlugin)
-public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
+public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
     public let identifier = "TimeBlockBridgePlugin"
     public let jsName = "TimeBlockBridge"
     public let pluginMethods: [CAPPluginMethod] = [
@@ -39,7 +40,72 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "syncAlarms", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "cancelAlarms", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stopAlarm", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "playAlarmSoundPreview", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "stopAlarmSoundPreview", returnType: CAPPluginReturnPromise),
     ]
+
+    private var soundPreviewPlayer: AVAudioPlayer?
+    private var soundPreviewPlaybackId: String?
+
+    @objc func playAlarmSoundPreview(_ call: CAPPluginCall) {
+        guard let soundFile = call.getString("soundFile"),
+              !soundFile.isEmpty,
+              soundFile == (soundFile as NSString).lastPathComponent
+        else {
+            call.reject("Invalid sound file")
+            return
+        }
+        guard let url = Bundle.main.url(forResource: soundFile, withExtension: nil) else {
+            call.reject("Unknown sound file")
+            return
+        }
+        do {
+            teardownSoundPreviewPlayer()
+            try AVAudioSession.sharedInstance().setCategory(
+                .playback,
+                mode: .default,
+                options: .mixWithOthers)
+            try AVAudioSession.sharedInstance().setActive(true)
+            let player = try AVAudioPlayer(contentsOf: url)
+            player.delegate = self
+            player.prepareToPlay()
+            guard player.play() else {
+                try? AVAudioSession.sharedInstance().setActive(false)
+                call.reject("Sound preview did not start")
+                return
+            }
+            soundPreviewPlayer = player
+            soundPreviewPlaybackId = call.getString("playbackId")
+            call.resolve(["duration": player.duration])
+        } catch {
+            try? AVAudioSession.sharedInstance().setActive(false)
+            call.reject("Failed to play sound preview", nil, error)
+        }
+    }
+
+    @objc func stopAlarmSoundPreview(_ call: CAPPluginCall) {
+        let requestedId = call.getString("playbackId")
+        if requestedId == nil || requestedId == soundPreviewPlaybackId {
+            teardownSoundPreviewPlayer()
+        }
+        call.resolve()
+    }
+
+    private func teardownSoundPreviewPlayer() {
+        guard soundPreviewPlayer != nil else { return }
+        soundPreviewPlayer?.stop()
+        soundPreviewPlayer = nil
+        soundPreviewPlaybackId = nil
+        try? AVAudioSession.sharedInstance().setActive(
+            false,
+            options: .notifyOthersOnDeactivation)
+    }
+
+    public func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        if player === soundPreviewPlayer {
+            teardownSoundPreviewPlayer()
+        }
+    }
 
     @objc func pushSnapshot(_ call: CAPPluginCall) {
         let snapshot = call.getString("snapshot") ?? ""
