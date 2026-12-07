@@ -54,6 +54,7 @@ export type RunAlarmSchedulerSnapshot = {
   upcomingAlarms: RunAlarmView[]
   enabledUpcomingAlarms: RunAlarmView[]
   allAlarms: RunAlarmView[]
+  enabledAllAlarms: RunAlarmView[]
   disabledAlarmKeys: string[]
   executionAlarmState: {
     isOwner: boolean
@@ -380,6 +381,9 @@ export class RunAlarmScheduler {
     const enabledUpcomingAlarms = upcomingAlarms.filter(
       (alarm) => !disabled.has(alarm.key),
     )
+    const enabledAllAlarms = allAlarms.filter(
+      (alarm) => !disabled.has(alarm.key),
+    )
     return {
       isOwner,
       delivery: this.delivery,
@@ -388,6 +392,7 @@ export class RunAlarmScheduler {
       upcomingAlarms,
       enabledUpcomingAlarms,
       allAlarms,
+      enabledAllAlarms,
       disabledAlarmKeys,
       executionAlarmState: {
         isOwner,

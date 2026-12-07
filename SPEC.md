@@ -1759,8 +1759,9 @@ two systems cannot cancel or duplicate each other (§12.7).
   Content state bakes the whole group, so current-block + countdown derive
   from `Date()` vs. block times. On the alarm-owning iOS device it can also
   carry optional `upcomingAlarms` entries (`key`, absolute `fireAt`, and
-  block title) for the owner's currently enabled future alarms, letting the
-  lock screen/expanded Dynamic Island show the next one or two alarms without
+  block title) for the owner's enabled run alarms — past entries included so
+  the UI can dim marks whose fire time already passed — letting the lock
+  screen/expanded Dynamic Island show the next one or two alarms without
   displacing the current-block countdown/actions. The field is optional so
   older Swift decoders remain tolerant and the widget snapshot version does
   not change.
@@ -1809,6 +1810,14 @@ two systems cannot cancel or duplicate each other (§12.7).
   Activities render out-of-process from an archived view tree and
   positioned overlays can silently drop on device. Ticks are dark
   cut-through lines so they stay visible against the grey elapsed fill.
+  The bar also marks run-alarm fire times from `upcomingAlarms` with red
+  ticks — positioned on the same compressed visual scale, inside whatever
+  block interval contains the fire time, and dropped when it falls outside
+  every block. Ticks whose `fireAt` already passed render at half opacity
+  (`Color.red.opacity(0.5)`); upcoming ones are full red. The block
+  progress ring likewise marks alarms firing inside the current block with
+  a red radial tick at the matching sweep angle, dimmed the same way once
+  its fire time passes.
   The expanded Dynamic Island
   left-aligns the plan name beside the camera, places the current row and
   up to two next rows at the left and a smaller clock-style ring with the

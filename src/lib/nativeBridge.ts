@@ -81,7 +81,12 @@ export type LiveActivityUpcomingAlarm = {
 export type LiveActivityState = {
   group: WidgetSnapshot['groups'][number]
   startedAt: string
-  /** Optional so older Swift decoders remain tolerant of the same contract. */
+  /**
+   * All of the alarm-owner's enabled run alarms — including already-fired
+   * entries so the widget can dim their ticks. The field keeps its original
+   * name for wire compatibility (server/la.js converts `fireAt` under this
+   * key) and stays optional so older Swift decoders remain tolerant.
+   */
   upcomingAlarms?: LiveActivityUpcomingAlarm[]
 }
 

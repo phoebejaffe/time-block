@@ -199,13 +199,13 @@ export default function App() {
   const liveActivityAlarms = useMemo(
     () =>
       runAlarms.isOwner
-        ? runAlarms.enabledUpcomingAlarms.map((alarm) => ({
+        ? runAlarms.enabledAllAlarms.map((alarm) => ({
             key: alarm.key,
             fireAt: new Date(alarm.fireAt).toISOString(),
             blockTitle: alarm.taskTitle,
           }))
         : [],
-    [runAlarms.isOwner, runAlarms.enabledUpcomingAlarms],
+    [runAlarms.isOwner, runAlarms.enabledAllAlarms],
   )
   const calendarExecutionAlarmState = useMemo(
     () =>

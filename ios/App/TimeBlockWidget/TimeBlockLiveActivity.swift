@@ -185,6 +185,14 @@ private struct CompressionBreakMark: View {
     }
 }
 
+/// A red mark on the plan bar where a run alarm fires; `fraction` is the
+/// tick's horizontal position as a share of the bar's total visual width.
+private struct PlanBarAlarmTick: Identifiable {
+    let id: String
+    let fraction: CGFloat
+    let fired: Bool
+}
+
 /// Whole-plan progress bar with tick marks at each block boundary. Blocks
 /// longer than 45 minutes are allotted a fixed 45-minute visual duration and
 /// carry a compression mark, so an overnight block cannot dominate the bar.
@@ -241,11 +249,65 @@ private struct PlanBar: View {
                                 }
                         }
                     }
+                    // Alarm ticks ride the same compressed scale: each clear
+                    // spacer spans to the tick's x position and the trailing
+                    // overlay drops the mark there — no .position(), which the
+                    // render server can silently drop.
+                    ZStack(alignment: .leading) {
+                        ForEach(alarmTicks(state, segments: segments)) { tick in
+                            Color.clear
+                                .frame(
+                                    width: geo.size.width * tick.fraction,
+                                    height: barHeight)
+                                .overlay(alignment: .trailing) {
+                                    Rectangle()
+                                        .fill(tick.fired ? Color.red.opacity(0.5) : Color.red)
+                                        .frame(width: 1.5, height: 10)
+                                }
+                        }
+                    }
+                    // Forced full width so the layer's leading edge aligns
+                    // with the bar's, regardless of the widest spacer.
+                    .frame(width: geo.size.width)
                 }
             }
             .frame(height: 10)
             .offset(y: 2)
         }
+    }
+
+    /// Absolute x fractions for every alarm whose fire time lands inside a
+    /// block interval — including past fire times, which render dimmed.
+    /// Alarms outside the whole plan span have no markable position.
+    private func alarmTicks(
+        _ state: TimeBlockActivityAttributes.ContentState,
+        segments: [PlanBarSegment],
+    ) -> [PlanBarAlarmTick] {
+        let now = Date()
+        var ticks: [PlanBarAlarmTick] = []
+        var offset: CGFloat = 0
+        for segment in segments {
+            let width = segment.widthFraction
+            let duration = segment.interval.upperBound
+                .timeIntervalSince(segment.interval.lowerBound)
+            if duration > 0 {
+                for alarm in state.upcomingAlarms ?? [] {
+                    let t = alarm.fireAt
+                    let inside = t >= segment.interval.lowerBound
+                        && (t < segment.interval.upperBound
+                            || (segment.isLast && t == segment.interval.upperBound))
+                    guard inside else { continue }
+                    let frac = CGFloat(
+                        t.timeIntervalSince(segment.interval.lowerBound) / duration)
+                    ticks.append(PlanBarAlarmTick(
+                        id: alarm.key,
+                        fraction: offset + width * frac,
+                        fired: t <= now))
+                }
+            }
+            offset += width
+        }
+        return ticks
     }
 
     /// Only the block containing now gets a live system `ProgressView`;
@@ -319,36 +381,77 @@ private struct BlockRing: View {
     let showsTimer: Bool
 
     var body: some View {
-        if let current = currentBlock(context.state) {
-            ZStack {
-                ProgressView(
-                    timerInterval: current.startAt...current.endAt,
-                    countsDown: false
-                ) {
-                    EmptyView()
-                } currentValueLabel: {
-                    EmptyView()
+        let now = Date()
+        let tickLength = max(3, diameter * 0.12)
+        let tickWidth = max(1.5, diameter * 0.03)
+        return Group {
+            if let current = currentBlock(context.state) {
+                ZStack {
+                    ProgressView(
+                        timerInterval: current.startAt...current.endAt,
+                        countsDown: false
+                    ) {
+                        EmptyView()
+                    } currentValueLabel: {
+                        EmptyView()
+                    }
+                    .progressViewStyle(.circular)
+                    .tint(accent(context))
+                    // Radial red ticks for alarms firing inside this block —
+                    // angle matches the ring's elapsed sweep (0° at top).
+                    ForEach(ringAlarms(current, context.state), id: \.key) { alarm in
+                        ZStack {
+                            Rectangle()
+                                .fill(alarm.fireAt <= now
+                                    ? Color.red.opacity(0.5)
+                                    : Color.red)
+                                .frame(width: tickWidth, height: tickLength)
+                                .offset(y: -(diameter / 2 - tickLength / 2))
+                        }
+                        .frame(width: diameter, height: diameter)
+                        .rotationEffect(.radians(ringAngle(alarm, in: current)))
+                    }
+                    if showsTimer {
+                        // timerInterval text clamps at 0:00 — unlike .timer, it never
+                        // counts UP past the boundary when the view can't re-render.
+                        pieTimer(current.startAt...current.endAt)
+                    }
                 }
-                .progressViewStyle(.circular)
-                .tint(accent(context))
-                if showsTimer {
-                    // timerInterval text clamps at 0:00 — unlike .timer, it never
-                    // counts UP past the boundary when the view can't re-render.
-                    pieTimer(current.startAt...current.endAt)
+                .frame(width: diameter, height: diameter)
+            } else if let next = nextBlock(context.state) {
+                ZStack {
+                    Circle().stroke(
+                        Color.secondary.opacity(0.35),
+                        lineWidth: max(2, diameter / 15))
+                    if showsTimer {
+                        pieTimer(Date()...next.startAt)
+                    }
                 }
+                .frame(width: diameter, height: diameter)
             }
-            .frame(width: diameter, height: diameter)
-        } else if let next = nextBlock(context.state) {
-            ZStack {
-                Circle().stroke(
-                    Color.secondary.opacity(0.35),
-                    lineWidth: max(2, diameter / 15))
-                if showsTimer {
-                    pieTimer(Date()...next.startAt)
-                }
-            }
-            .frame(width: diameter, height: diameter)
         }
+    }
+
+    /// Alarms firing inside the current block — the only ones that have a
+    /// position on the ring.
+    private func ringAlarms(
+        _ block: WidgetSnapshot.Block,
+        _ state: TimeBlockActivityAttributes.ContentState,
+    ) -> [TimeBlockActivityAttributes.UpcomingAlarm] {
+        (state.upcomingAlarms ?? []).filter {
+            $0.fireAt >= block.startAt && $0.fireAt < block.endAt
+        }
+    }
+
+    /// Radians clockwise from 12 o'clock, matching the circular
+    /// ProgressView's elapsed sweep.
+    private func ringAngle(
+        _ alarm: TimeBlockActivityAttributes.UpcomingAlarm,
+        in block: WidgetSnapshot.Block,
+    ) -> Double {
+        let duration = block.endAt.timeIntervalSince(block.startAt)
+        guard duration > 0 else { return 0 }
+        return 2 * .pi * alarm.fireAt.timeIntervalSince(block.startAt) / duration
     }
 
     private func pieTimer(_ interval: ClosedRange<Date>) -> some View {

@@ -52,7 +52,7 @@ export function useNativeBridge({
   onAction: (action: PendingAction) => void
   /** Settings toggle; false prevents starts/updates and retires any existing activity. */
   executionLiveActivityEnabled?: boolean
-  /** Owner-device enabled future alarms to serialize into the activity state. */
+  /** Owner-device enabled alarms (past + future) to serialize into the activity state. */
   upcomingAlarms?: LiveActivityUpcomingAlarm[]
 }): void {
   const onActionRef = useRef(onAction)
