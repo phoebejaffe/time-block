@@ -2,6 +2,15 @@ import ActivityKit
 import SwiftUI
 import WidgetKit
 
+/// "1h 5m"-style countdown format. Live-updating text in a Live Activity
+/// must use a system/Foundation format style — a custom one fails to decode
+/// in the render server and the text silently redacts.
+extension FormatStyle where Self == Date.ComponentsFormatStyle {
+    static var hoursMinutesNarrow: Date.ComponentsFormatStyle {
+        .components(style: .narrow, fields: [.hour, .minute])
+    }
+}
+
 private typealias LAContext = ActivityViewContext<TimeBlockActivityAttributes>
 
 private func currentBlock(_ state: TimeBlockActivityAttributes.ContentState)
@@ -115,26 +124,21 @@ private struct AgendaRow: View {
 }
 
 private struct PlanBarSegment: Identifiable {
+    enum FillState {
+        /// Entirely in the past — static full fill, never animates.
+        case elapsed
+        /// Contains now — the one live `ProgressView` in the bar.
+        case current
+        /// Entirely in the future — static empty fill, never animates.
+        case upcoming
+    }
+
     let id: String
     let interval: ClosedRange<Date>
-    let startFraction: CGFloat
     let widthFraction: CGFloat
     let compressed: Bool
-}
-
-/// Rectangular fill driven by a system `ProgressView`; clipping the row of
-/// fills into one capsule avoids rounded seams at block boundaries.
-private struct SegmentFillProgressStyle: ProgressViewStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        GeometryReader { geo in
-            Rectangle()
-                .fill(.secondary)
-                .frame(
-                    width: geo.size.width * CGFloat(configuration.fractionCompleted ?? 0),
-                    height: geo.size.height)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
+    let isLast: Bool
+    let fillState: FillState
 }
 
 /// Zigzag compression mark, drawn as a dark interruption with a light center.
@@ -170,49 +174,90 @@ private struct CompressionBreakMark: View {
 /// carry a compression mark, so an overnight block cannot dominate the bar.
 private struct PlanBar: View {
     let state: TimeBlockActivityAttributes.ContentState
+    let accent: Color
     private let barHeight: CGFloat = 5
 
+    /// The bar avoids `.position()` entirely: Live Activities render
+    /// out-of-process from an archived view tree, and geometry-positioned
+    /// overlays can silently drop on device while linear layout survives.
+    /// Ticks and compression marks are therefore edge/center overlays inside
+    /// each segment's own frame.
     var body: some View {
         let segments = segmentLayouts(state)
         if !segments.isEmpty {
             GeometryReader { geo in
                 ZStack {
+                    // Opaque backing: the stock tracks are translucent and the
+                    // activity background is translucent over the wallpaper, so
+                    // without a solid surface behind the bar the track gray
+                    // composits unpredictably — sometimes into invisibility.
                     Capsule()
-                        .fill(.white.opacity(0.14))
-                        .frame(width: geo.size.width, height: barHeight)
-                        .position(x: geo.size.width / 2, y: geo.size.height / 2)
+                        .fill(Color(white: 0.18))
+                        // slightly shorter than the stock fill so it doesn't
+                        // peek out above/below the green
+                        .frame(height: barHeight - 1.5)
                     HStack(spacing: 0) {
                         ForEach(segments) { segment in
-                            ProgressView(timerInterval: segment.interval, countsDown: false) {
-                                EmptyView()
-                            } currentValueLabel: {
-                                EmptyView()
-                            }
-                            .progressViewStyle(SegmentFillProgressStyle())
-                            .frame(
-                                width: geo.size.width * segment.widthFraction,
-                                height: barHeight)
+                            fill(for: segment)
+                                .frame(
+                                    width: geo.size.width * segment.widthFraction,
+                                    height: barHeight)
                         }
                     }
-                    .frame(width: geo.size.width, height: barHeight)
                     .clipShape(Capsule())
-                    .position(x: geo.size.width / 2, y: geo.size.height / 2)
-                    ForEach(segments.filter(\.compressed)) { segment in
-                        CompressionBreakMark()
-                            .position(
-                                x: geo.size.width
-                                    * (segment.startFraction + segment.widthFraction / 2),
-                                y: geo.size.height / 2)
-                    }
-                    ForEach(tickFractions(state), id: \.self) { f in
-                        Rectangle()
-                            .fill(.white.opacity(0.55))
-                            .frame(width: 1.5, height: 9)
-                            .position(x: geo.size.width * f, y: geo.size.height / 2)
+                    HStack(spacing: 0) {
+                        ForEach(segments) { segment in
+                            Color.clear
+                                .frame(
+                                    width: geo.size.width * segment.widthFraction,
+                                    height: barHeight)
+                                .overlay(alignment: .trailing) {
+                                    if !segment.isLast {
+                                        Rectangle()
+                                            .fill(.black.opacity(0.85))
+                                            .frame(width: 1.5, height: 9)
+                                    }
+                                }
+                                .overlay {
+                                    if segment.compressed {
+                                        CompressionBreakMark()
+                                    }
+                                }
+                        }
                     }
                 }
             }
             .frame(height: 10)
+            .offset(y: 2)
+        }
+    }
+
+    /// Only the block containing now gets a live system `ProgressView`;
+    /// elapsed blocks are statically full and upcoming blocks statically
+    /// empty. Correctness across seams comes from the activity replacement
+    /// every other element already depends on — and a 30-block plan costs
+    /// one live element instead of thirty. Every segment uses the stock
+    /// linear style (value 1/0 or timerInterval) so the system draws one
+    /// uniform track gray across the whole bar. The stock style is also
+    /// required for animation: a custom `ProgressViewStyle` is not a
+    /// system primitive, so the render server evaluates it once at archive
+    /// time and the fill freezes — it can never animate in a Live Activity.
+    @ViewBuilder
+    private func fill(for segment: PlanBarSegment) -> some View {
+        switch segment.fillState {
+        case .elapsed:
+            ProgressView(value: 1)
+                .tint(accent)
+        case .current:
+            ProgressView(timerInterval: segment.interval, countsDown: false) {
+                EmptyView()
+            } currentValueLabel: {
+                EmptyView()
+            }
+            .tint(accent)
+        case .upcoming:
+            ProgressView(value: 0)
+                .tint(accent)
         }
     }
 
@@ -227,29 +272,23 @@ private struct PlanBar: View {
         let blocks = state.group.blocks.filter { $0.endAt > $0.startAt }
         let total = blocks.reduce(0) { $0 + visualDuration(of: $1) }
         guard total > 0 else { return [] }
-        var cursor: CGFloat = 0
-        return blocks.map { block in
-            let width = CGFloat(visualDuration(of: block) / total)
-            let segment = PlanBarSegment(
+        let now = Date()
+        return blocks.enumerated().map { index, block in
+            let fillState: PlanBarSegment.FillState
+            if now >= block.endAt {
+                fillState = .elapsed
+            } else if now < block.startAt {
+                fillState = .upcoming
+            } else {
+                fillState = .current
+            }
+            return PlanBarSegment(
                 id: block.id,
                 interval: block.startAt...block.endAt,
-                startFraction: cursor,
-                widthFraction: width,
-                compressed: block.endAt.timeIntervalSince(block.startAt) > 45 * 60)
-            cursor += width
-            return segment
-        }
-    }
-
-    /// Block starts as fractions of the compressed visual span; the first/last
-    /// edge (0/1) is dropped so only interior ticks render.
-    private func tickFractions(_ state: TimeBlockActivityAttributes.ContentState)
-        -> [CGFloat]
-    {
-        segmentLayouts(state).compactMap { segment in
-            segment.startFraction > 0 && segment.startFraction < 1
-                ? segment.startFraction
-                : nil
+                widthFraction: CGFloat(visualDuration(of: block) / total),
+                compressed: block.endAt.timeIntervalSince(block.startAt) > 45 * 60,
+                isLast: index == blocks.count - 1,
+                fillState: fillState)
         }
     }
 }
@@ -433,7 +472,7 @@ private struct LockScreenView: View {
                 Spacer()
                 BlockPie(context: context)
             }
-            PlanBar(state: context.state)
+            PlanBar(state: context.state, accent: accent(context))
         }
         .padding(14)
         .activityBackgroundTint(.black.opacity(0.75))
@@ -469,7 +508,7 @@ struct TimeBlockLiveActivity: Widget {
                             BlockRing(context: context, diameter: 64, showsTimer: true)
                                 .offset(y: -8)
                         }
-                        PlanBar(state: context.state)
+                        PlanBar(state: context.state, accent: accent(context))
                             .padding(.horizontal, 2)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -481,7 +520,14 @@ struct TimeBlockLiveActivity: Widget {
                     Image(systemName: "timer")
                 }
             } compactTrailing: {
-                if let date = currentBlock(context.state)?.endAt
+                if let current = currentBlock(context.state),
+                   current.endAt.timeIntervalSince(current.startAt) >= 3600 {
+                    Text(.dateRange(endingAt: current.endAt), format: .hoursMinutesNarrow)
+                        .font(.caption2.monospacedDigit())
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        .frame(width: 34, alignment: .trailing)
+                } else if let date = currentBlock(context.state)?.endAt
                     ?? nextBlock(context.state)?.startAt {
                     Text(date, style: .timer)
                         .font(.caption2.monospacedDigit())

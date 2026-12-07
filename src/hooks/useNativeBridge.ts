@@ -195,6 +195,7 @@ export function useNativeBridge({
         groupId: string,
         signature: string,
         attrSig: string,
+        onStarted?: () => void,
       ) => {
         void TimeBlockBridge.startLiveActivity({ activity })
           .then(() => {
@@ -203,6 +204,7 @@ export function useNativeBridge({
             laSignature.current = signature
             laAttributes.current = attrSig
             laRetries.current = 0
+            onStarted?.()
           })
           .catch((e) => {
             warn('startLiveActivity')(e)
@@ -278,8 +280,9 @@ export function useNativeBridge({
               if (count === 0) {
                 liveActivityGroupId.current = null
                 const deadId = laLastActivityId.current
-                startLiveActivity(activity, executing.id, signature, attrSig)
-                if (deadId) void endLiveActivityPush(deadId).catch(() => {})
+                startLiveActivity(activity, executing.id, signature, attrSig, () => {
+                  if (deadId) void endLiveActivityPush(deadId).catch(() => {})
+                })
               }
             })
             .catch(warn('updateLiveActivity'))
@@ -287,13 +290,18 @@ export function useNativeBridge({
           // Any prior activity gets retired by the plugin once the fresh
           // one primes — an end push is what actually dismisses its card
           // (app-side end leaves zombie presentations bound to surfaces).
+          // Fire it only AFTER the replacement is confirmed: the request
+          // can pend while the app is backgrounded or fail outright, and
+          // an early end-push leaves a card-less live activity whose
+          // recreated doc keeps pushing to a presentation nobody sees.
           const retiringId = laLastActivityId.current
-          startLiveActivity(activity, executing.id, signature, attrSig)
+          startLiveActivity(activity, executing.id, signature, attrSig, () => {
+            if (retiringId) void endLiveActivityPush(retiringId).catch(() => {})
+          })
           if (retiringId) {
             // If the start fails, the next tick republishes whichever
             // registration survives instead of leaving the old doc dead.
             laPublishedGroup.current = null
-            void endLiveActivityPush(retiringId).catch(() => {})
           }
         }
 

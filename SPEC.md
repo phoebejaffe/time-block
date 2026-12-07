@@ -547,8 +547,10 @@ Cross-cutting behavior:
    reloads and browser restarts). If neither works, the user is
    "signed out" and sees the sign-in screen.
 3. **Sign in** (user-initiated only): open a GIS popup
-   (`initCodeClient(...).requestCode()`) requesting the calendar
-   **read-only** scope plus `openid email profile` (needed so the token
+   (`initCodeClient(...).requestCode()`) requesting the granular calendar
+   **read-only** scopes (`calendar.events.readonly` +
+   `calendar.calendarlist.readonly` — exactly what the app calls; the
+   broader `calendar.readonly` is not needed) plus `openid email profile` (needed so the token
    endpoint also returns an `id_token`), with `include_granted_scopes:
    true`. On success, exchange the returned code via the backend's
    `/exchange`, store the resulting tokens, apply the access token to
@@ -1758,18 +1760,44 @@ two systems cannot cancel or duplicate each other (§12.7).
   uses a compressed visual time scale: blocks longer than 45 minutes are
   allotted exactly 45 minutes of visual width and interrupted at their
   midpoint by a zigzag compression mark. Block ticks use the same
-  compressed scale, while per-segment system progress fills keep elapsed
-  time accurate across the nonlinear scale. The expanded Dynamic Island
+  compressed scale, while a single stock linear `ProgressView` in the
+  current block's segment keeps elapsed time accurate across the nonlinear
+  scale. The stock style is load-bearing: a custom `ProgressViewStyle` is
+  not a system primitive, so the out-of-process render server evaluates it
+  once at archive time and the fill freezes — it cannot animate in a Live
+  Activity. Elapsed segments use determinate `ProgressView(value: 1)` so
+  every segment shares the same stock metrics.
+  Only that one segment animates: elapsed segments render statically full
+  and upcoming segments statically empty, with correctness across seams
+  coming from the activity replacement everything else already depends
+  on — so a 30-block plan costs one live element instead of thirty. Every
+  segment is a stock linear progress view (elapsed `value: 1`, current
+  `timerInterval`, upcoming `value: 0`), so the system draws one uniform
+  track gray across the whole bar; fills use the group's accent color.
+  Because the stock tracks are translucent and the activity background is
+  translucent over the wallpaper, the bar sits on an opaque dark-grey
+  backing capsule — slightly shorter than the stock fill so it can't peek
+  out above or below — so the track cannot composite into invisibility.
+  Ticks
+  and compression marks are edge/center overlays inside each segment's
+  own frame rather than geometry-positioned layers, because Live
+  Activities render out-of-process from an archived view tree and
+  positioned overlays can silently drop on device. Ticks are dark
+  cut-through lines so they stay visible against the grey elapsed fill.
+  The expanded Dynamic Island
   left-aligns the plan name beside the camera, places the current row and
   up to two next rows at the left and a smaller clock-style ring with the
   block countdown inside at the right, and insets the whole-plan progress
-  bar below them. Next rows
-  are labeled by their start times rather than `NEXT`, with a fixed-width
-  time column so current and next titles share the same left edge. The
+  bar below them. Next rows are labeled by
+  their start times rather than `NEXT`, with a fixed-width time column so
+  current and next titles share the same left edge. The
   trailing expanded region is intentionally empty and horizontal margins
   are widened so content stays clear of the rounded shell. The compact
   island pairs a small block-progress ring on the leading side with a
-  numeric countdown on the trailing side; the minimal island remains a
+  numeric countdown on the trailing side — blocks an hour or longer count
+  down in narrow hour/minute components ("1h 5m", no seconds, the only
+  live-updating system format compact enough to fit) while shorter blocks
+  keep the seconds-precision timer; the minimal island remains a
   timer glyph. Ring countdowns use `timerInterval` so they clamp at 0:00
   rather than counting up past a boundary when no update is available.
 
