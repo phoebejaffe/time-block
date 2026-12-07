@@ -4948,7 +4948,7 @@ body.is-task-reordering .block-library-body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Alarms editor inside the block form: compact sentence-style rows. */
+/* Alarms editor inside the block form: compact warning-colored cards. */
 .task-form-alarms {
   display: flex;
   flex-direction: column;
@@ -4957,48 +4957,49 @@ body.is-task-reordering .block-library-body {
 }
 
 .task-form-alarm-row {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  column-gap: 0.22rem;
-  row-gap: 0.34rem;
-  align-items: center;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.28rem;
   min-width: 0;
   padding: 0.32rem 0.38rem;
-  border: 1px solid var(--line);
+  border: 1px solid color-mix(in srgb, var(--warn) 34%, var(--line));
+  border-left: 3px solid var(--warn);
   border-radius: 10px;
-  background: color-mix(in srgb, var(--panel) 68%, #fff);
+  background: color-mix(in srgb, var(--warn) 8%, #fffdf8);
 }
 
-.task-form-alarm-emoji {
-  grid-column: 1;
-  grid-row: 1;
-  align-self: center;
-  font-size: 0.82rem;
+.task-form-alarm-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.24rem;
+  row-gap: 0.34rem;
+  min-width: 0;
 }
 
 .task-form-alarm-timing,
 .task-form-alarm-controls {
   display: flex;
   align-items: center;
-  grid-column: 2;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
   min-width: 0;
 }
 
 .task-form-alarm-timing {
-  grid-row: 1;
-  flex-wrap: nowrap;
   gap: 0.18rem;
 }
 
 .task-form-alarm-controls {
-  grid-row: 2;
   gap: 0.22rem;
 }
 
-.task-form-alarm-timing .task-form-alarm-disable {
-  flex-shrink: 0;
+.task-form-alarm-disable {
+  flex: 0 0 auto;
+  align-self: flex-start;
+  margin-top: 0.12rem;
 }
-
 
 .task-form-alarm-row input[type='number'] {
   width: calc(2ch + 0.8rem);
@@ -5025,14 +5026,13 @@ body.is-task-reordering .block-library-body {
   font-size: 0.78rem;
 }
 
-
 .task-form-alarm-sound-btn {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
   max-width: 7rem;
   padding: 0.24rem 0.35rem;
-  border: 1px solid var(--line);
+  border: 1px solid color-mix(in srgb, var(--warn) 28%, var(--line));
   background: #fffdf8;
   border-radius: 7px;
   color: var(--ink);
@@ -5067,7 +5067,6 @@ body.is-task-reordering .block-library-body {
   background: color-mix(in srgb, var(--danger) 10%, transparent);
 }
 
-.task-form-alarm-row.is-disabled .task-form-alarm-emoji,
 .task-form-alarm-row.is-disabled .task-form-alarm-timing,
 .task-form-alarm-row.is-disabled .task-form-alarm-sound-btn {
   opacity: 0.52;

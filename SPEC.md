@@ -847,19 +847,21 @@ Top to bottom:
        **Hide note**, and **Add location** / **Edit location** / **Hide
        location**; the ··· button is highlighted whenever the block has
        `empty`, a note, or a location. The alarm area allows any number of
-       compact alarm cards. The first line of a card holds the bell emoji,
-       a single timing dropdown — options are before/At/after the start,
-       At the middle, and before/At/after the end — with a minutes input
-       plus “m” appearing beside
-       it only for the offset options (the input selects its text on focus
-       so typing replaces it), followed by the persistent disable/enable
-       icon. The second line holds the bundled-sound picker at the
-       leading edge — a dropdown listing every sound with an inline
-       play/pause preview beside each — and the delete button at the
-       trailing edge. Alarms default to **at the start**; picking an
-       offset option while minutes is zero seeds it to 5, and entering 0
-       collapses back to the matching "at" option. New sound rows default
-       to **Chime** and there is no “Default” entry.
+       compact alarm cards, rendered with a subtle yellow/orange alarm
+       treatment rather than a leading alarm icon. The first line of a card
+       holds a single timing dropdown — options are before/At/after the
+       start, At the middle, and before/At/after the end — with a minutes
+       input plus “m” appearing beside it only for the offset options (the
+       input selects its text on focus so typing replaces it). The
+       bundled-sound picker — a dropdown listing every sound with an inline
+       play/pause preview beside each — and the delete button sit beside the
+       timing controls when they fit; the persistent disable/enable icon
+       remains right-aligned with the first line. When space is tight, the
+       sound picker and delete button wrap together onto a second line.
+       Alarms default to **at the start**; picking an offset option while
+       minutes is zero seeds it to 5, and entering 0 collapses back to the
+       matching "at" option. New sound rows default to **Chime** and there
+       is no “Default” entry.
        **Add alarm** appends another card. Sound previews use
        browser-friendly copies of the bundled sounds; starting one stops
        any other preview and previews stop when the editor/modal unmounts.
