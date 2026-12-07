@@ -40,6 +40,9 @@ export type NativeRunAlarmPayload = {
 export const RUN_ALARM_NOTIFICATION_NAMESPACE = 'timeblock-run-alarm'
 export const DELAY5_GRACE_MS = 10 * 60_000
 export const RECENTLY_DUE_ALARM_GRACE_MS = 120_000
+/** iOS silently drops pending local notifications past 64 per app, and
+ * block-start notifications (§12.5) share that budget. */
+export const FALLBACK_PENDING_NOTIFICATION_LIMIT = 64
 
 /** Bundled Core Audio filename for an effective sound id, when one is known. */
 export function alarmSoundFile(soundId: string): string | undefined {
@@ -179,15 +182,34 @@ export function reconcileFallbackAlarmNotifications(
 /** Reconcile fallback alarm notifications without touching legacy block-start notifications. */
 export async function syncFallbackAlarmNotifications(
   alarms: RunAlarmView[],
-): Promise<void> {
+): Promise<{ scheduled: number; warning: string | null }> {
   const desired = fallbackAlarmNotificationSchemas(alarms)
   const { notifications: pending } = await LocalNotifications.getPending()
   const ours = pending.filter(
     (n) => n.extra?.alarmNamespace === RUN_ALARM_NOTIFICATION_NAMESPACE,
   ) as PendingFallbackNotification[]
-  const { cancel, schedule } = reconcileFallbackAlarmNotifications(ours, desired)
+  // Clamp the desired set to the pending-notification budget actually left
+  // after other app notifications (block-start alerts share the 64 cap);
+  // otherwise iOS silently drops the overflow.
+  const budget = Math.max(
+    0,
+    FALLBACK_PENDING_NOTIFICATION_LIMIT - (pending.length - ours.length),
+  )
+  const capped =
+    desired.length <= budget
+      ? desired
+      : [...desired]
+          .sort((a, b) => Number(a.extra?.fireAt) - Number(b.extra?.fireAt))
+          .slice(0, budget)
+  const warning =
+    capped.length < desired.length
+      ? `iOS limits pending notifications, so the latest ${desired.length - capped.length} alarm${desired.length - capped.length === 1 ? '' : 's'} won't fire`
+      : null
+  const { cancel, schedule } = reconcileFallbackAlarmNotifications(ours, capped)
   logDiagnostic('alarm', 'fallback-reconcile', {
     desiredCount: desired.length,
+    cappedCount: capped.length,
+    warning,
     pendingCount: ours.length,
     cancelIds: cancel,
     scheduleCount: schedule.length,
@@ -206,7 +228,7 @@ export async function syncFallbackAlarmNotifications(
     await LocalNotifications.schedule({ notifications: schedule })
   }
 
-  const desiredIds = new Set(desired.map((n) => n.id))
+  const desiredIds = new Set(capped.map((n) => n.id))
   const { notifications: delivered } =
     await LocalNotifications.getDeliveredNotifications()
   const staleDelivered = delivered
@@ -222,6 +244,7 @@ export async function syncFallbackAlarmNotifications(
     })
     logDiagnostic('alarm', 'fallback-remove-stale-delivered', { ids: staleDelivered })
   }
+  return { scheduled: capped.length, warning }
 }
 
 export async function cancelFallbackAlarmNotifications(): Promise<void> {

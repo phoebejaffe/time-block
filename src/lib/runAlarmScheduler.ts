@@ -692,13 +692,21 @@ export class RunAlarmScheduler {
           this.publishDelivery('alarmkit', this.capabilities)
         }
       } else if (nextDelivery === 'notifications') {
-        await syncFallbackAlarmNotifications(desired)
+        const result = await syncFallbackAlarmNotifications(desired)
         logDiagnostic('alarm', 'fallback-sync-complete', {
           desiredCount: desired.length,
+          warning: result.warning,
         })
         if (!this.operationIsCurrent(generation)) return
-        this.schedulingWarning = null
-        this.publishDelivery('notifications', this.capabilities)
+        this.schedulingWarning = result.warning
+        this.publishDelivery(
+          result.warning
+            ? result.scheduled > 0
+              ? 'partial'
+              : 'unavailable'
+            : 'notifications',
+          this.capabilities,
+        )
       } else {
         await cancelAllRunAlarms()
         logDiagnostic('alarm', 'alarms-unavailable-cancelled')

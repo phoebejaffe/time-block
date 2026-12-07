@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
+import { LocalNotifications } from '@capacitor/local-notifications'
 import {
   fallbackAlarmNotificationSchemas,
   reconcileFallbackAlarmNotifications,
   selectDelay5TargetId,
+  syncFallbackAlarmNotifications,
   RUN_ALARM_NOTIFICATION_NAMESPACE,
   type RunAlarmView,
 } from './iosAlarms'
@@ -160,5 +162,29 @@ describe('fallback alarm notification reconciliation', () => {
     expect(
       reconcileFallbackAlarmNotifications(pending, [schema], fireAt - 1_000).schedule,
     ).toEqual([schema])
+  })
+
+  it('clamps desired alarms to the pending-notification budget left by other alerts', async () => {
+    const foreign = Array.from({ length: 60 }, (_, i) => ({
+      id: 10_000 + i,
+      title: `block-${i}`,
+      body: '',
+      extra: {},
+    }))
+    vi.mocked(LocalNotifications.getPending).mockResolvedValueOnce({
+      notifications: foreign,
+    })
+    const alarms = Array.from({ length: 10 }, (_, i) =>
+      runAlarm(1_000_000 + i * 60_000, { key: `k${i}`, alarmId: `a${i}` }),
+    )
+
+    const result = await syncFallbackAlarmNotifications(alarms)
+
+    expect(result.scheduled).toBe(4)
+    expect(result.warning).toBeTruthy()
+    expect(
+      vi.mocked(LocalNotifications.schedule).mock.calls.at(-1)?.[0]
+        .notifications,
+    ).toHaveLength(4)
   })
 })
