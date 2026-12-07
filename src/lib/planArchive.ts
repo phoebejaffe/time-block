@@ -2,6 +2,7 @@ import {
   anchorOnDay,
   createBlockGroup,
   createTask,
+  optionalLocation,
   optionalNote,
   type BlockGroup,
   type BlockGroupCheckpoint,
@@ -18,6 +19,7 @@ export type ArchivedPlanTask = {
   delay?: boolean
   disabled?: boolean
   note?: string
+  location?: string
 }
 
 export type ArchivedPlan = {
@@ -66,6 +68,9 @@ function snapshotTasks(tasks: Task[]): ArchivedPlanTask[] {
     ...(t.delay ? { delay: true } : {}),
     ...(t.disabled ? { disabled: true } : {}),
     ...(optionalNote(t.note) ? { note: optionalNote(t.note) } : {}),
+    ...(optionalLocation(t.location)
+      ? { location: optionalLocation(t.location) }
+      : {}),
   }))
 }
 
@@ -80,6 +85,9 @@ function cloneCheckpoint(
       ...(t.delay ? { delay: true } : {}),
       ...(t.disabled ? { disabled: true } : {}),
       ...(optionalNote(t.note) ? { note: optionalNote(t.note) } : {}),
+      ...(optionalLocation(t.location)
+        ? { location: optionalLocation(t.location) }
+        : {}),
     })),
     savedAt: checkpoint.savedAt,
     ...(checkpoint.anchor
@@ -118,6 +126,9 @@ export function blockGroupFromArchivedPlan(
         ...(t.delay ? { delay: true } : {}),
         ...(t.disabled ? { disabled: true } : {}),
         ...(optionalNote(t.note) ? { note: optionalNote(t.note) } : {}),
+        ...(optionalLocation(t.location)
+          ? { location: optionalLocation(t.location) }
+          : {}),
       }),
     ),
     anchor: anchorOnDay(archived.anchor, day),
@@ -178,6 +189,7 @@ function normalizeArchivedTask(raw: unknown): ArchivedPlanTask | null {
   }
   const delay = t.delay === true
   const note = optionalNote(t.note)
+  const location = optionalLocation(t.location)
   return {
     title: t.title,
     durationMinutes: Math.max(1, Math.round(t.durationMinutes) || 1),
@@ -185,6 +197,7 @@ function normalizeArchivedTask(raw: unknown): ArchivedPlanTask | null {
     ...(delay ? { delay: true } : {}),
     ...(t.disabled === true ? { disabled: true } : {}),
     ...(note ? { note } : {}),
+    ...(location ? { location } : {}),
   }
 }
 

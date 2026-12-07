@@ -406,6 +406,7 @@ function eventResource(
     start: Date
     end: Date
     note?: string
+    location?: string
   },
   userId: string | null | undefined,
   guests: CalendarGuest[] = [],
@@ -413,6 +414,7 @@ function eventResource(
   return {
     summary: task.title,
     description: calendarEventDescription(userId, task.note),
+    location: task.location?.trim() || '',
     start: { dateTime: task.start.toISOString() },
     end: { dateTime: task.end.toISOString() },
     attendees: guests.map((guest) => ({

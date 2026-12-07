@@ -116,6 +116,8 @@ type Task = {
                             // cleared when execution ends
   note?: string            // optional; trimmed; omitted when blank;
                             // pushed as the Google Calendar event description
+  location?: string        // optional; trimmed; omitted when blank;
+                            // pushed as the Google Calendar event location
 }
 ```
 
@@ -146,7 +148,13 @@ type Task = {
   **description** (above the fixed "Added via Time Block…" stamp). Empty
   and disabled blocks are still never pushed, so their notes stay in-app
   only. Edit via **Add note** / **Edit note** on the block ··· menu, or
-  the note-icon button on the inline editor (§7.3).
+  the inline editor's ··· menu (§7.3).
+- **`location`** is optional free text on the block, treated exactly like
+  `note` for storage (trimmed; blank stored as omitted; included in
+  checkpoints, the block library, archive, and duplicate). On Google
+  Calendar push (§8.5.1) it becomes the event **location**. Edit via
+  **Add location** / **Edit location** on the block ··· menu, or the
+  inline editor's ··· menu (§7.3).
 
 ### 4.2 StackAnchor
 
@@ -256,6 +264,7 @@ type BlockGroupCheckpoint = {
     delay?: boolean
     disabled?: boolean
     note?: string
+    location?: string
   }>
   savedAt: string  // ISO
   anchor?: StackAnchor  // saved with newer checkpoints; omitted on legacy ones
@@ -269,7 +278,8 @@ making one-off adjustments (e.g. a daily routine that gets tweaked day to
 day but should be easy to reset).
 
 - **Save as default** / **Update default** snapshots the group's current
-  tasks (title, duration, `empty`/`delay`/`disabled` flags, `note`, and order — no
+  tasks (title, duration, `empty`/`delay`/`disabled` flags, `note`,
+  `location`, and order — no
   ids) and its current anchor (kind + datetime) as the checkpoint,
   overwriting any previous one. The menu label is **Save as default** when
   there is no checkpoint yet, and **Update default** once one exists
@@ -278,7 +288,7 @@ day but should be easy to reset).
   first. Only offered while the group is enabled, and only when there either
   is no checkpoint yet or the current group has "drifted" from it.
 - **Drift** is computed by comparing the group's current tasks against the
-  checkpoint's tasks, in order, by title/duration/empty-state/delay/disabled/`note`
+  checkpoint's tasks, in order, by title/duration/empty-state/delay/disabled/`note`/`location`
   (ids ignored; differing lengths always count as drifted), **and** — when
   the checkpoint includes an `anchor` — by comparing anchor `kind` and local
   clock time (`HH:mm`). Changing Starts/Ends or the anchor time therefore
@@ -295,7 +305,7 @@ day but should be easy to reset).
 ### 4.7 Block library (reusable individual blocks, organized by category)
 
 ```ts
-type SavedBlock = { id: string; title: string; durationMinutes: number; empty?: boolean; note?: string }
+type SavedBlock = { id: string; title: string; durationMinutes: number; empty?: boolean; note?: string; location?: string }
 type BlockLibraryCategory = { id: string; name: string; blocks: SavedBlock[] }
 type BlockLibrary = { categories: BlockLibraryCategory[]; updatedAt: string }
 ```
@@ -310,12 +320,14 @@ menu). Each saved block row is draggable as a whole: a click on its title or
 duration opens editing, while a drag reorders within a category or moves the
 block between categories, including empty categories. Short vertical touch
 swipes remain normal list scrolling. A plan-row **Add to library** menu item can also append the
-current block (title/duration/`empty`/`note`) into a chosen category. When adding
+current block (title/duration/`empty`/`note`/`location`) into a chosen category. When adding
 blocks from the library into a group, the user multi-selects blocks (in the
 picker they're numbered in selection order) and they get appended to the
-group in that order as brand-new `Task`s (fresh ids, including any `note`).
+group in that order as brand-new `Task`s (fresh ids, including any `note` and
+`location`).
 Library rows (and the picker) show a note icon when the saved block has a
-note; hovering the icon shows the note text.
+note and a pin icon when it has a `location`; hovering an icon shows the
+text.
 
 ### 4.8 Calendar-push tracking (making "Add"/"Update" idempotent and drift-aware)
 
@@ -355,11 +367,14 @@ type PushSnapshot = {
   push, so the UI can tell whether the current in-app stack still matches
   what's on the calendar (see §8.3) without re-fetching from Google.
 - `fingerprint` = `JSON.stringify({ kind, at, items: [[taskId, title,
-  startISO, endISO, note?], ...] })` for every non-empty resolved task, built from
+  startISO, endISO, note?, location?], ...] })` for every non-empty resolved task, built from
   the *anchor* and the resolved tasks (so it changes if the anchor time,
-  any title, duration/order, or a non-blank `note` changes). The optional
-  fifth `note` element is omitted when the block has no note, so stacks
-  without notes keep matching older four-element fingerprints.
+  any title, duration/order, or a non-blank `note`/`location` changes). The
+  optional fifth `note` element is emitted when the block has a note or a
+  location (as an empty string when only a location is set), and the
+  optional sixth `location` element is emitted only when the block has a
+  location, so stacks without either keep matching older four-element
+  fingerprints.
 
 ### 4.9 Archived plans (whole-group templates, off Home)
 
@@ -375,6 +390,7 @@ type ArchivedPlanTask = {
   delay?: boolean
   disabled?: boolean
   note?: string
+  location?: string
 }
 
 type ArchivedPlan = {
@@ -409,7 +425,7 @@ type PlanArchive = { folders: ArchiveFolder[]; updatedAt: string }
   with Move up / Move down.
 - **Archive** (plan ··· menu) takes the live group off Home and writes a
   snapshot into Unfiled: name, color, tasks (title/duration/empty/delay/
-  disabled/`note` — no live ids, no `done`), optional checkpoint, calendar guests
+  disabled/`note`/`location` — no live ids, no `done`), optional checkpoint, calendar guests
   per Google calendar, and anchor kind +
   clock time. Google events already pushed for that group are left alone
   (same as collapsing a group). Disabled on the last remaining Home group
@@ -559,7 +575,8 @@ unsupported inside WKWebView — see §12.1). Both paths return the same
   `events.delete`. Every event created by this app carries a description
   identifying it as app-created (e.g. "Added via Time Block, with love ❤️").
   If the block has a `note`, that text is placed **above** the stamp
-  (separated by a blank line). Most accounts get a heart; a small Firebase
+  (separated by a blank line); if the block has a `location`, it is written
+  as the event's location field (cleared on update when removed). Most accounts get a heart; a small Firebase
   Auth UID allowlist gets a weighted random love/seasonal emoji instead.
   Purely informational, not used for matching (matching is done via the
   tracked `PushedEvent` records instead, see §8).
@@ -695,17 +712,22 @@ Top to bottom:
        was last pushed, or a "calendar" glyph if it's out of sync since
        the last push; then a **disable** icon-button and a "···" overflow
        menu (always reserved space so long titles can't crowd them out).
-       A note icon appears after the duration when the block has a `note`
-       (hover shows the note text).
+       A note icon appears after the duration when the block has a `note`,
+       and a pin icon when it has a `location`
+       (hover shows the text).
        The menu has **Edit** / **Add note** (label swaps to **Edit note**
-       when the block already has a note) / **Add to library** (omitted on delay spacers
-       and when an identical title/duration/`empty`/`note` block already exists in
+       when the block already has a note) / **Add location** (label swaps
+       to **Edit location** when the block already has a location) /
+       **Add to library** (omitted on delay spacers
+       and when an identical title/duration/`empty`/`note`/`location` block already exists in
        the library) / — separator — / **Delete**. **Add note** / **Edit note**
-       opens the inline editor with the note field shown and focused.
+       opens the inline editor with the note field shown and focused;
+       **Add location** / **Edit location** does the same for the location
+       field.
        **Add to library** opens
        a small modal to pick a target category (or name a new one if the
        library is empty), with **Add** and **Add and open library**; saves
-       title/duration/`empty`/`note` into that category. **Add and open library**
+       title/duration/`empty`/`note`/`location` into that category. **Add and open library**
        then opens the block library modal scrolled to the new block, which
        is highlighted in green for 4 seconds then fades over 2 seconds. The
        disable control (bell-with-X) toggles `disabled` —
@@ -722,17 +744,24 @@ Top to bottom:
        interfere with the separate Library block/Custom insertion drags.
      - **Inline task editor** (replaces a row, or appears as a fresh row at
        the bottom when adding): a text input for the title, an optional note
-       textarea (toggled by a notebook-icon button next to the empty
-       toggle; shown automatically when the block already has a note, or
-       when opened via **Add note**), separate hours
-       and minutes duration fields on the first row, then empty/note toggles
-       plus Cancel/Save (or Cancel/Add) on the same action row — wrapping to
-       a second line when the editor is narrow. See §7.7 for its interaction
-       details.
+       textarea and an optional location input (each shown automatically
+       when the block already has that field, or opened via the ··· menu or
+       the block row's **Add note** / **Add location**; picking the menu item
+       again while the field is open hides it — labels swap to **Hide
+       note** / **Hide location** — without clearing saved text), separate hours
+       and minutes duration fields on the first row, then a ··· overflow
+       menu plus Cancel/Save (or Cancel/Add) on the same action row —
+       wrapping to a second line when the editor is narrow. The menu holds
+       **Empty block** (a toggle, highlighted while on), **Add note** /
+       **Edit note** / **Hide note**, and **Add location** /
+       **Edit location** / **Hide location**; the ··· button is
+       highlighted whenever the block has `empty`, a note, or a location.
+       See §7.7 for its interaction details.
      - **"Add new" row** (bottom of the list, when not actively adding or
        editing): two side-by-side triggers — **"Library block"** opens a
        **block library picker** dropdown (grouped by category, each block
-       showing its title + duration and a note icon when it has a note, multi-selectable with a running numeric
+       showing its title + duration and a note/pin icon when it has a
+       note/location, multi-selectable with a running numeric
        selection order, plus an "Add N block(s)" confirm button; a filter
        field at the top narrows the list by block title — categories with no
        matching blocks are hidden, selections survive filtering, and the
@@ -840,9 +869,9 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
   / Move up / Move down (either omitted if not applicable) / — separator
   — / Delete category, which asks for confirmation via a native dialog
   first), its own reorderable list of blocks using the same task-row/
-  task-editor UI as the sidebar (including the note-icon button; rows show
-  a note icon when the saved block has a `note`; library rows keep
-  edit/delete icon buttons rather than the plan-row ··· menu), and
+  task-editor UI as the sidebar (including the ··· options menu; rows show
+  a note/pin icon when the saved block has a `note`/`location`; library
+  rows keep their own ··· menu for Edit / Duplicate / Delete), and
   an "New block +" button; plus a "New category +" button below the list
   that opens a nested name dialog (Create — same pattern as New folder),
   so the category is named before it exists. Closed via its header's "×"
@@ -1360,7 +1389,7 @@ failures; non-quota errors (including other 403s) are not retried.
      (so if blocks were reordered/renamed, existing events get relabeled
      rather than orphaned). If a candidate exists and it still actually
      exists on Google, `update` it with the new title/start/end/`attendees`/
-     description (`sendUpdates: 'none'`) and re-tag
+     description/`location` (`sendUpdates: 'none'`) and re-tag
      it as tracking this task id (counts as an "update"). The attendees
      list replaces the previous guests, so removing a chip uninvites that
      person (still without a Google email). If a candidate
@@ -1368,6 +1397,7 @@ failures; non-quota errors (including other 403s) are not retried.
      fall through to creating a new one. If no candidate exists, `insert`
      a new event (title = task title, start/end = resolved times,
      description = optional block `note` above the Time Block stamp,
+     `location` = optional block `location`,
      `attendees` from this group+calendar's chip list)
      with `sendUpdates: 'none'` and track it (counts as a "create").
      Guests are written onto the events but Google does **not** email them

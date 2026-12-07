@@ -2,11 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import type { Task } from '../lib/tasks'
 import {
   combineDurationMinutes,
+  optionalLocation,
   optionalNote,
   splitDurationMinutes,
   stepDurationMinutes,
 } from '../lib/tasks'
-import { NoteIcon } from './icons'
+import { useFixedMenu } from '../hooks/useFixedMenu'
+import { FixedMenuPortal } from './FixedMenuPortal'
 
 const SCRUB_PX = 25
 const SCRUB_ACTIVATE_PX = 8
@@ -95,8 +97,11 @@ export function TaskFieldsForm({
   initialDuration,
   initialEmpty = false,
   initialNote = '',
+  initialLocation = '',
   autoFocusNote = false,
+  autoFocusLocation = false,
   autoFocusDuration = false,
+  menuOverModal = false,
   submitLabel,
   busy,
   previewGroupId,
@@ -110,7 +115,12 @@ export function TaskFieldsForm({
   initialDuration: number
   initialEmpty?: boolean
   initialNote?: string
+  initialLocation?: string
   autoFocusNote?: boolean
+  /** Focus the location field when opening the editor (e.g. row menu "Add location"). */
+  autoFocusLocation?: boolean
+  /** Portal the options menu above a modal (block library editor). */
+  menuOverModal?: boolean
   /** Focus duration minutes when opening the editor (e.g. row tap on an existing block). */
   autoFocusDuration?: boolean
   submitLabel: string
@@ -139,7 +149,18 @@ export function TaskFieldsForm({
   const [noteOpen, setNoteOpen] = useState(
     () => autoFocusNote || Boolean(initialNote.trim()),
   )
+  const [location, setLocation] = useState(initialLocation)
+  const [locationOpen, setLocationOpen] = useState(
+    () => autoFocusLocation || Boolean(initialLocation.trim()),
+  )
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menu = useFixedMenu({
+    open: menuOpen,
+    align: 'end',
+    onClose: () => setMenuOpen(false),
+  })
   const noteRef = useRef<HTMLTextAreaElement>(null)
+  const locationRef = useRef<HTMLInputElement>(null)
   const minutesRef = useRef<HTMLInputElement>(null)
 
   function resolveTotalMinutes(h: number | '', m: number | ''): number {
@@ -174,6 +195,11 @@ export function TaskFieldsForm({
   }, [autoFocusNote])
 
   useEffect(() => {
+    if (!autoFocusLocation) return
+    locationRef.current?.focus()
+  }, [autoFocusLocation])
+
+  useEffect(() => {
     if (autoFocusNote || !autoFocusDuration) return
     minutesRef.current?.focus()
     minutesRef.current?.select()
@@ -182,12 +208,13 @@ export function TaskFieldsForm({
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if (e.key !== 'Escape') return
+      if (menuOpen) return
       e.preventDefault()
       onCancel()
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [onCancel])
+  }, [onCancel, menuOpen])
 
   function setTotalDuration(total: number) {
     const split = splitDurationMinutes(total)
@@ -287,6 +314,9 @@ export function TaskFieldsForm({
       ),
       ...(empty ? { empty: true } : {}),
       ...(optionalNote(note) ? { note: optionalNote(note) } : {}),
+      ...(optionalLocation(location)
+        ? { location: optionalLocation(location) }
+        : {}),
     })
   }
 
@@ -299,7 +329,7 @@ export function TaskFieldsForm({
         placeholder="Event Name"
         aria-label="Event name"
         required
-        autoFocus={!autoFocusNote && !autoFocusDuration}
+        autoFocus={!autoFocusNote && !autoFocusLocation && !autoFocusDuration}
       />
       {noteOpen && (
         <textarea
@@ -310,6 +340,16 @@ export function TaskFieldsForm({
           placeholder="Note"
           aria-label="Note"
           rows={3}
+        />
+      )}
+      {locationOpen && (
+        <input
+          ref={locationRef}
+          className="task-form-location"
+          value={location}
+          onChange={(e) => setLocation(e.target.value)}
+          placeholder="Location"
+          aria-label="Location"
         />
       )}
       <div className="task-form-row">
@@ -375,50 +415,94 @@ export function TaskFieldsForm({
         </div>
         <div className="task-form-actions">
           <button
+            ref={menu.triggerRef}
             type="button"
             className={[
               'btn',
               'btn-ghost',
               'btn-sm',
-              'task-empty-toggle',
-              empty ? 'is-active' : '',
+              'task-form-menu-btn',
+              empty || note.trim() || location.trim() ? 'is-active' : '',
             ]
               .filter(Boolean)
               .join(' ')}
-            aria-pressed={empty}
-            title={
-              empty
-                ? 'Show on calendar'
-                : 'Empty block — hide from calendar, keep time gap'
-            }
-            onClick={() => setEmpty((current) => !current)}
+            aria-label="Block options"
+            aria-expanded={menuOpen}
+            aria-haspopup="true"
+            title="Block options"
+            onClick={() => setMenuOpen((open) => !open)}
           >
-            ∅
+            ···
           </button>
-          <button
-            type="button"
+          <FixedMenuPortal
+            open={menuOpen}
+            dropdownRef={menu.dropdownRef}
+            style={menu.style}
             className={[
-              'btn',
-              'btn-ghost',
-              'btn-sm',
-              'task-note-toggle',
-              noteOpen || Boolean(note.trim()) ? 'is-active' : '',
+              'task-new-menu-dropdown',
+              menuOverModal ? 'is-over-modal' : '',
             ]
               .filter(Boolean)
               .join(' ')}
-            aria-pressed={noteOpen}
-            aria-label={note.trim() ? 'Edit note' : 'Add note'}
-            title={note.trim() ? 'Edit note' : 'Add note'}
-            onClick={() => {
-              setNoteOpen((open) => {
-                if (open) return false
+          >
+            <button
+              type="button"
+              role="menuitemcheckbox"
+              aria-checked={empty}
+              className={[
+                'calendar-menu-item',
+                empty ? 'is-active' : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+              onClick={() => {
+                setMenuOpen(false)
+                setEmpty((current) => !current)
+              }}
+            >
+              Empty block
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="calendar-menu-item"
+              onClick={() => {
+                setMenuOpen(false)
+                if (noteOpen) {
+                  setNoteOpen(false)
+                  return
+                }
+                setNoteOpen(true)
                 queueMicrotask(() => noteRef.current?.focus())
-                return true
-              })
-            }}
-          >
-            <NoteIcon />
-          </button>
+              }}
+            >
+              {noteOpen
+                ? 'Hide note'
+                : optionalNote(note)
+                  ? 'Edit note'
+                  : 'Add note'}
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className="calendar-menu-item"
+              onClick={() => {
+                setMenuOpen(false)
+                if (locationOpen) {
+                  setLocationOpen(false)
+                  return
+                }
+                setLocationOpen(true)
+                queueMicrotask(() => locationRef.current?.focus())
+              }}
+            >
+              {locationOpen
+                ? 'Hide location'
+                : optionalLocation(location)
+                  ? 'Edit location'
+                  : 'Add location'}
+            </button>
+          </FixedMenuPortal>
           <button
             type="button"
             className="btn btn-ghost btn-sm"

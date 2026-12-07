@@ -291,6 +291,7 @@ export function stackPushFingerprint(
     empty?: boolean
     disabled?: boolean
     note?: string
+    location?: string
   }[],
 ): string {
   return JSON.stringify({
@@ -306,7 +307,9 @@ export function stackPushFingerprint(
           t.end.toISOString(),
         ]
         const note = t.note?.trim()
-        if (note) item.push(note)
+        const location = t.location?.trim()
+        if (note || location) item.push(note ?? '')
+        if (location) item.push(location)
         return item
       }),
   })
