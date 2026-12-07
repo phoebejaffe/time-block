@@ -4936,6 +4936,7 @@ body.is-task-reordering .block-library-body {
   margin-left: 0.3rem;
   color: var(--ink-muted);
   vertical-align: middle;
+  transform: translateY(2px);
 }
 
 .task-alarm-icon svg {
