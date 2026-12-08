@@ -489,7 +489,9 @@ never from separately stored times:
   after the block has ended, and start-relative alarms before it starts.
 - Offsets normalize to integer minutes clamped to ±24 hours. A block may have
   multiple alarms; resolution sorts them chronologically. The stable key for
-  one occurrence is `groupId:taskId:alarmId`.
+  one occurrence is `groupId:taskId:alarmId`. Rules resolving to the exact
+  same instant describe one interruption, so resolution arms only the first
+  of each simultaneous group — the rest never ring.
 - Resolution is pure and recomputed from the authoritative plan whenever the
   anchor, ordering, durations, alarm rules, or done/disabled flags change.
   Editing duration therefore moves midpoint/end-pinned alarms, and delay
@@ -872,7 +874,12 @@ Top to bottom:
        minutes is zero seeds it to 5, and entering 0 collapses back to the
        matching "at" option. New sound rows default to **Chime** and there
        is no “Default” entry.
-       **Add alarm** appends another card. Sound previews use
+       A card whose resolved instant collides with another alarm's — a
+       sibling on the same block or an alarm on a neighboring block —
+       gains a full-width warning line ("Fires at the same time as another
+       alarm — only one will ring"), computed by re-resolving the group
+       with the form's draft duration and alarms. **Add alarm** appends
+       another card. Sound previews use
        browser-friendly copies of the bundled sounds; starting one stops
        any other preview and previews stop when the editor/modal unmounts.
        See §7.7 for duration/time interaction details.

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { describeAlarm, resolveBlockAlarms } from './blockAlarms'
+import {
+  collidingAlarmIds,
+  describeAlarm,
+  resolveBlockAlarms,
+} from './blockAlarms'
 import type { BlockGroup, Task } from './tasks'
 
 const anchor = { kind: 'start' as const, at: '2026-07-18T09:00:00.000Z' }
@@ -331,6 +335,95 @@ describe('resolveBlockAlarms', () => {
     const [alarm] = resolveBlockAlarms(group)
     expect(alarm!.blockStart).toBe(Date.parse('2026-07-18T09:00:00.000Z'))
     expect(alarm!.fireAt).toBe(Date.parse('2026-07-18T10:00:00.000Z'))
+  })
+})
+
+describe('collidingAlarmIds', () => {
+  it('flags every draft alarm sharing an instant with a sibling on the same block', () => {
+    const group = groupWithTasks([
+      { id: 'task-a', title: 'A', durationMinutes: 60, alarms: [] },
+    ])
+    const ids = collidingAlarmIds(group, 'task-a', {
+      durationMinutes: 60,
+      alarms: [
+        { id: 'start-plus-half', pin: 'start', offsetMinutes: 30 },
+        { id: 'middle', pin: 'middle', offsetMinutes: 0 },
+        { id: 'solo', pin: 'end', offsetMinutes: 0 },
+      ],
+    })
+    expect([...ids].sort()).toEqual(['middle', 'start-plus-half'])
+  })
+
+  it('flags a draft alarm colliding with another block’s alarm', () => {
+    const group = groupWithTasks([
+      {
+        id: 'task-a',
+        title: 'A',
+        durationMinutes: 30,
+        alarms: [{ id: 'a-end', pin: 'end', offsetMinutes: 0 }],
+      },
+      { id: 'task-b', title: 'B', durationMinutes: 30, alarms: [] },
+    ])
+    const ids = collidingAlarmIds(group, 'task-b', {
+      durationMinutes: 30,
+      alarms: [{ id: 'b-start', pin: 'start', offsetMinutes: 0 }],
+    })
+    expect([...ids]).toEqual(['b-start'])
+  })
+
+  it('resolves sibling alarms against the draft duration', () => {
+    const group = groupWithTasks([
+      { id: 'task-a', title: 'A', durationMinutes: 30, alarms: [] },
+      {
+        id: 'task-b',
+        title: 'B',
+        durationMinutes: 30,
+        alarms: [{ id: 'b-soon', pin: 'start', offsetMinutes: -15 }],
+      },
+    ])
+    // 30-min draft: a's midpoint (+15) equals B's start−15 (+15).
+    const colliding = collidingAlarmIds(group, 'task-a', {
+      durationMinutes: 30,
+      alarms: [{ id: 'a-mid', pin: 'middle', offsetMinutes: 0 }],
+    })
+    expect([...colliding]).toEqual(['a-mid'])
+    // 60-min draft: a's midpoint is +30 and B's start−15 moved to +45.
+    const clear = collidingAlarmIds(group, 'task-a', {
+      durationMinutes: 60,
+      alarms: [{ id: 'a-mid', pin: 'middle', offsetMinutes: 0 }],
+    })
+    expect(clear.size).toBe(0)
+  })
+
+  it('ignores disabled rules and inert blocks', () => {
+    const group = groupWithTasks([
+      {
+        id: 'task-a',
+        title: 'A',
+        durationMinutes: 30,
+        alarms: [{ id: 'a-off', pin: 'end', offsetMinutes: 0, disabled: true }],
+      },
+      {
+        id: 'task-delay',
+        title: 'Delay',
+        durationMinutes: 10,
+        empty: true,
+        delay: true,
+        alarms: [{ id: 'd-mid', pin: 'middle', offsetMinutes: 0 }],
+      },
+      { id: 'task-b', title: 'B', durationMinutes: 30, alarms: [] },
+    ])
+    // +30 matches a-off's instant (disabled rule); +35 matches the delay
+    // block's midpoint (inert). Neither counts as a collision.
+    expect(
+      collidingAlarmIds(group, 'task-b', {
+        durationMinutes: 30,
+        alarms: [
+          { id: 'b-off-time', pin: 'start', offsetMinutes: -10 },
+          { id: 'b-delay-time', pin: 'start', offsetMinutes: -5 },
+        ],
+      }).size,
+    ).toBe(0)
   })
 })
 

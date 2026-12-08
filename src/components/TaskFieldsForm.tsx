@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { BlockAlarm, Task } from '../lib/tasks'
 import {
   BLOCK_ALARM_OFFSET_LIMIT_MINUTES,
@@ -142,6 +142,7 @@ export function TaskFieldsForm({
   previewGroupId,
   previewTaskId,
   onTaskEditPreview,
+  alarmCollisions,
   onSubmit,
   onCancel,
   stepMinutes = 5,
@@ -172,6 +173,13 @@ export function TaskFieldsForm({
     durationMinutes: number
     empty?: boolean
   } | null) => void
+  /** Group-aware check for alarms resolving to the same instant (the
+   * resolver arms only one per instant). Absent — e.g. block library —
+   * falls back to collisions among this block's own alarms. */
+  alarmCollisions?: (draft: {
+    durationMinutes: number
+    alarms: BlockAlarm[]
+  }) => ReadonlySet<string>
   onSubmit: (task: Omit<Task, 'id'>) => void
   onCancel: () => void
   /** Scrub / spinner grid in minutes (1, 2, 5, or 15). */
@@ -190,6 +198,35 @@ export function TaskFieldsForm({
   const [alarms, setAlarms] = useState<BlockAlarm[]>(() =>
     (initialAlarms ?? []).map((alarm) => ({ ...alarm })),
   )
+  const draftDuration = (() => {
+    const normalized = normalizeDurationFields(hours, minutes)
+    return combineDurationMinutes(normalized.hours, normalized.minutes)
+  })()
+  const collidingAlarmIdSet = useMemo(() => {
+    if (alarmCollisions) {
+      return alarmCollisions({ durationMinutes: draftDuration, alarms })
+    }
+    const byOffset = new Map<number, string>()
+    const ids = new Set<string>()
+    for (const alarm of alarms) {
+      if (alarm.disabled === true) continue
+      const base =
+        alarm.pin === 'middle'
+          ? draftDuration / 2
+          : alarm.pin === 'end'
+            ? draftDuration
+            : 0
+      const rel = base + alarm.offsetMinutes
+      const first = byOffset.get(rel)
+      if (first !== undefined) {
+        ids.add(first)
+        ids.add(alarm.id)
+      } else {
+        byOffset.set(rel, alarm.id)
+      }
+    }
+    return ids
+  }, [alarmCollisions, alarms, draftDuration])
   const [location, setLocation] = useState(initialLocation)
   const [locationOpen, setLocationOpen] = useState(
     () => autoFocusLocation || Boolean(initialLocation.trim()),
@@ -602,6 +639,15 @@ export function TaskFieldsForm({
                           onChange={(id) => updateAlarm(alarm.id, { soundId: id })}
                         />
                       </div>
+                      {collidingAlarmIdSet.has(alarm.id) && (
+                        <div
+                          className="task-form-alarm-collision"
+                          role="status"
+                        >
+                          Fires at the same time as another alarm — only one
+                          will ring
+                        </div>
+                      )}
                     </div>
                     <button
                       type="button"

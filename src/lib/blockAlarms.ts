@@ -3,6 +3,7 @@ import {
   isTaskDelay,
   isTaskDisabled,
   resolveStack,
+  type BlockAlarm,
   type BlockAlarmPin,
   type BlockGroup,
 } from './tasks'
@@ -147,6 +148,53 @@ export function resolveBlockAlarms(
       (alarm, index) => index === 0 || alarm.fireAt !== sorted[index - 1]!.fireAt,
     )
     .filter((alarm) => !disabledKeys.has(alarm.key))
+}
+
+/**
+ * Ids of `taskId`'s alarms that resolve to the same instant as another
+ * alarm — on this block or a sibling — so `resolveBlockAlarms` would not
+ * arm every one of them. `draft` substitutes the editor's unsaved duration
+ * and alarms for `taskId` before resolving, so the answer tracks the form's
+ * current state rather than the stored task.
+ */
+export function collidingAlarmIds(
+  group: Pick<BlockGroup, 'id' | 'tasks' | 'anchor'>,
+  taskId: string,
+  draft: { durationMinutes: number; alarms: BlockAlarm[] },
+): Set<string> {
+  const tasks = group.tasks.map((task) =>
+    task.id === taskId
+      ? { ...task, durationMinutes: draft.durationMinutes, alarms: draft.alarms }
+      : task,
+  )
+  const resolved = resolveStack(tasks, group.anchor)
+  const byFireAt = new Map<number, { taskId: string; alarmId: string }[]>()
+  for (const task of resolved) {
+    if (isTaskDisabled(task) || isTaskDelay(task) || task.done === true) continue
+    const blockStart = task.start.getTime()
+    const blockEnd = task.end.getTime()
+    for (const alarm of task.alarms ?? []) {
+      if (alarm.disabled === true) continue
+      const pinAt =
+        alarm.pin === 'start'
+          ? blockStart
+          : alarm.pin === 'end'
+            ? blockEnd
+            : blockStart + (blockEnd - blockStart) / 2
+      const fireAt = pinAt + alarm.offsetMinutes * MINUTE_MS
+      const bucket = byFireAt.get(fireAt)
+      if (bucket) bucket.push({ taskId: task.id, alarmId: alarm.id })
+      else byFireAt.set(fireAt, [{ taskId: task.id, alarmId: alarm.id }])
+    }
+  }
+  const colliding = new Set<string>()
+  for (const entries of byFireAt.values()) {
+    if (entries.length < 2) continue
+    for (const entry of entries) {
+      if (entry.taskId === taskId) colliding.add(entry.alarmId)
+    }
+  }
+  return colliding
 }
 
 export type ForegroundAlarmOccurrence = {

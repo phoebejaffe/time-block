@@ -5066,6 +5066,15 @@ body.is-task-reordering .block-library-body {
   gap: 0.22rem;
 }
 
+/* Wraps to its own full-width line inside the alarm card. */
+.task-form-alarm-collision {
+  flex: 0 0 100%;
+  color: var(--warn);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
 /* Scoped under the row: .task-form input's padding would otherwise win on
  * specificity and make this field taller than the sound button. */
 .task-form-alarm-row input.task-form-alarm-name {
