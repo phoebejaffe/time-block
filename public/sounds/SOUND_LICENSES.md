@@ -1,6 +1,8 @@
 # Bundled alarm sound provenance
 
-All seven sounds were downloaded from SlapAlert sound pages that describe them as “CC0 (public domain)” and link to [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Attribution is not required; these URLs are retained for provenance.
+Seven audible sounds were downloaded from SlapAlert sound pages that describe them as “CC0 (public domain)” and link to [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Attribution is not required; these URLs are retained for provenance.
+
+`timeblock-vibrate-only` is generated digital silence and is not sourced from SlapAlert.
 
 The iOS `.caf` files were converted from the linked WAV downloads. The browser-preview `.mp3` files are the linked MP3 downloads.
 

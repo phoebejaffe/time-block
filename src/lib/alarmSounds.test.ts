@@ -7,6 +7,12 @@ import {
 } from './alarmSounds'
 
 describe('alarm sounds', () => {
+  it('puts vibrate-only first without changing the audible default', () => {
+    expect(ALARM_SOUNDS[0]?.id).toBe('vibrate-only')
+    expect(ALARM_SOUNDS[0]?.label).toBe('Vibrate only')
+    expect(DEFAULT_ALARM_SOUND_ID).toBe('chime')
+  })
+
   it('uses the timeblock-<id> naming convention for native files and previews', () => {
     for (const sound of ALARM_SOUNDS) {
       expect(sound.nativeFilename).toBe(`timeblock-${sound.id}.caf`)

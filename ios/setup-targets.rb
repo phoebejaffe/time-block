@@ -78,6 +78,10 @@ end
 %w[Info.plist TimeBlockWidget.entitlements].each do |f|
   wg.new_file(f) unless wg.files.any? { |r| r.display_name == f }
 end
+marketing_version =
+  widget.build_configurations.map { |c| c.build_settings['MARKETING_VERSION'] }.find { |v| v && !v.empty? } ||
+  app.build_configurations.map { |c| c.build_settings['MARKETING_VERSION'] }.find { |v| v && !v.empty? } ||
+  '1.0'
 widget.build_configurations.each do |c|
   c.build_settings.merge!(
     'INFOPLIST_FILE' => "#{WIDGET_NAME}/Info.plist",
@@ -90,7 +94,7 @@ widget.build_configurations.each do |c|
     'CODE_SIGN_STYLE' => 'Automatic',
     'CODE_SIGN_ENTITLEMENTS' => "#{WIDGET_NAME}/#{WIDGET_NAME}.entitlements",
     'CURRENT_PROJECT_VERSION' => '1',
-    'MARKETING_VERSION' => '1.0',
+    'MARKETING_VERSION' => marketing_version,
     'GENERATE_INFOPLIST_FILE' => 'NO',
     'SKIP_INSTALL' => 'YES',
     'LD_RUNPATH_SEARCH_PATHS' => [

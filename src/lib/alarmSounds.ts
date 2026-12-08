@@ -7,6 +7,12 @@ export type AlarmSound = {
 
 export const ALARM_SOUNDS: readonly AlarmSound[] = [
   {
+    id: 'vibrate-only',
+    label: 'Vibrate only',
+    nativeFilename: 'timeblock-vibrate-only.caf',
+    previewUrl: 'sounds/timeblock-vibrate-only.mp3',
+  },
+  {
     id: 'chime',
     label: 'Chime',
     nativeFilename: 'timeblock-chime.caf',

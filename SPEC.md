@@ -519,9 +519,10 @@ cues, not calendar events.
 The editor saves a concrete bundled `soundId` on each alarm row (new rows
 default to **Chime**) and has no abstract “Default” choice. If older or
 imported data omits `soundId`, resolution falls back to the synced
-`settings.defaultAlarmSoundId`. The bundled sounds are **Chime**
-(`chime`, the factory default), **Temple**, **Bells**, **Mallet**, **Glass**,
-**Double ping**, and **Rising chime** (§12.7). Unknown future sound ids are
+`settings.defaultAlarmSoundId`. The bundled sound options are **Vibrate only**
+(`vibrate-only`, generated silence), **Chime** (`chime`, the factory
+default), **Temple**, **Bells**, **Mallet**, **Glass**, **Double ping**,
+and **Rising chime** (§12.7). Unknown future sound ids are
 preserved opaquely in synced data so newer clients do not lose them; older
 clients fall back to a safe default sound rather than failing to schedule.
 
@@ -2105,11 +2106,12 @@ without updating the plan.
 
 #### Bundled sounds and previews
 
-The seven bundled sounds are mirrored in `src/lib/alarmSounds.ts` with ids,
+The bundled sound options are mirrored in `src/lib/alarmSounds.ts` with ids,
 labels, native filenames, and web-preview URLs:
 
 | id | label | native file |
 | --- | --- | --- |
+| `vibrate-only` | Vibrate only | `timeblock-vibrate-only.caf` |
 | `chime` | Chime | `timeblock-chime.caf` |
 | `temple` | Temple | `timeblock-temple.caf` |
 | `bells` | Bells | `timeblock-bells.caf` |
@@ -2117,6 +2119,11 @@ labels, native filenames, and web-preview URLs:
 | `glass` | Glass | `timeblock-glass.caf` |
 | `double-ping` | Double ping | `timeblock-double-ping.caf` |
 | `rising-chime` | Rising chime | `timeblock-rising-chime.caf` |
+
+**Vibrate only** is a generated one-second silent CAF: AlarmKit has no
+vibration API, so the silent file suppresses audible ringing while the
+system's own alarm vibration remains. iOS controls whether/how a device
+vibrates, so this option is silent on devices without a vibration motor.
 
 Native `.caf` files live in `ios/App/App/Sounds/` and are wired into the app
 target by `ios/setup-targets.rb`; small MP3 preview copies live in
