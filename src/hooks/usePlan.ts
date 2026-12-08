@@ -11,6 +11,7 @@ import {
   moveGroupInList,
   prepareGroupForExecution,
   shiftAnchor,
+  snapshotTaskFields,
   tasksFromCheckpoint,
   type BlockGroup,
   type BlockGroupCheckpoint,
@@ -85,15 +86,7 @@ export function usePlan(options?: { getDefaultAnchor?: () => StackAnchor }) {
         if (!source) return prev
         const duplicate = createBlockGroup({
           tasks: source.tasks.map((task) =>
-            createTask({
-              title: task.title,
-              durationMinutes: task.durationMinutes,
-              ...(task.empty || task.delay ? { empty: true } : {}),
-              ...(task.delay ? { delay: true } : {}),
-              ...(task.disabled ? { disabled: true } : {}),
-              ...(task.note ? { note: task.note } : {}),
-              ...(task.location ? { location: task.location } : {}),
-            }),
+            createTask(snapshotTaskFields(task)),
           ),
           anchor: { ...source.anchor },
           ...(source.name ? { name: source.name } : {}),

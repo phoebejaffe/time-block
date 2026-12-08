@@ -1,6 +1,8 @@
 import Capacitor
+import AVFoundation
 import Foundation
 import UIKit
+import UserNotifications
 #if canImport(ActivityKit)
 import ActivityKit
 #endif
@@ -10,12 +12,16 @@ import StoreKit
 #if canImport(WidgetKit)
 import WidgetKit
 #endif
+#if canImport(AlarmKit)
+import AlarmKit
+import SwiftUI
+#endif
 
 /// JS↔native channel for the widget extension, pending actions, and the
 /// execution Live Activity. Snapshot + pending actions live in the App Group
 /// container so the widget extension can read/write the same files.
 @objc(TimeBlockBridgePlugin)
-public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
+public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDelegate {
     public let identifier = "TimeBlockBridgePlugin"
     public let jsName = "TimeBlockBridge"
     public let pluginMethods: [CAPPluginMethod] = [
@@ -26,7 +32,82 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "updateLiveActivity", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "endLiveActivity", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "drainDiag", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "appendDiag", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "readDiag", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "clearDiag", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "getDeviceIdentity", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "getAlarmCapabilities", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "requestAlarmAuthorization", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "syncAlarms", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "cancelAlarms", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "stopAlarm", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "testAlarm", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "playAlarmSoundPreview", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "stopAlarmSoundPreview", returnType: CAPPluginReturnPromise),
     ]
+
+    private var soundPreviewPlayer: AVAudioPlayer?
+    private var soundPreviewPlaybackId: String?
+
+    @objc func playAlarmSoundPreview(_ call: CAPPluginCall) {
+        guard let soundFile = call.getString("soundFile"),
+              !soundFile.isEmpty,
+              soundFile == (soundFile as NSString).lastPathComponent
+        else {
+            call.reject("Invalid sound file")
+            return
+        }
+        guard let url = Bundle.main.url(forResource: soundFile, withExtension: nil) else {
+            call.reject("Unknown sound file")
+            return
+        }
+        do {
+            teardownSoundPreviewPlayer()
+            try AVAudioSession.sharedInstance().setCategory(
+                .playback,
+                mode: .default,
+                options: .mixWithOthers)
+            try AVAudioSession.sharedInstance().setActive(true)
+            let player = try AVAudioPlayer(contentsOf: url)
+            player.delegate = self
+            player.prepareToPlay()
+            guard player.play() else {
+                try? AVAudioSession.sharedInstance().setActive(false)
+                call.reject("Sound preview did not start")
+                return
+            }
+            soundPreviewPlayer = player
+            soundPreviewPlaybackId = call.getString("playbackId")
+            call.resolve(["duration": player.duration])
+        } catch {
+            try? AVAudioSession.sharedInstance().setActive(false)
+            call.reject("Failed to play sound preview", nil, error)
+        }
+    }
+
+    @objc func stopAlarmSoundPreview(_ call: CAPPluginCall) {
+        let requestedId = call.getString("playbackId")
+        if requestedId == nil || requestedId == soundPreviewPlaybackId {
+            teardownSoundPreviewPlayer()
+        }
+        call.resolve()
+    }
+
+    private func teardownSoundPreviewPlayer() {
+        guard soundPreviewPlayer != nil else { return }
+        soundPreviewPlayer?.stop()
+        soundPreviewPlayer = nil
+        soundPreviewPlaybackId = nil
+        try? AVAudioSession.sharedInstance().setActive(
+            false,
+            options: .notifyOthersOnDeactivation)
+    }
+
+    public func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        if player === soundPreviewPlayer {
+            teardownSoundPreviewPlayer()
+        }
+    }
 
     @objc func pushSnapshot(_ call: CAPPluginCall) {
         let snapshot = call.getString("snapshot") ?? ""
@@ -49,6 +130,24 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
         call.resolve(["lines": WidgetSnapshotStore.drainDiag()])
     }
 
+    @objc func appendDiag(_ call: CAPPluginCall) {
+        guard let line = call.getString("line"), !line.isEmpty else {
+            call.reject("Missing diagnostic line")
+            return
+        }
+        WidgetSnapshotStore.diag(line)
+        call.resolve()
+    }
+
+    @objc func readDiag(_ call: CAPPluginCall) {
+        call.resolve(["text": WidgetSnapshotStore.readDiag()])
+    }
+
+    @objc func clearDiag(_ call: CAPPluginCall) {
+        WidgetSnapshotStore.clearDiag()
+        call.resolve()
+    }
+
     @objc func getStorefrontCountry(_ call: CAPPluginCall) {
         #if canImport(StoreKit)
         Task {
@@ -58,6 +157,565 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
         call.resolve(["country": ""])
         #endif
     }
+
+    // MARK: - Device identity + alarms
+
+    @objc func getDeviceIdentity(_ call: CAPPluginCall) {
+        let defaults = UserDefaults.standard
+        let key = "timeblock.installationDeviceId"
+        let deviceId: String
+        if let existing = defaults.string(forKey: key), !existing.isEmpty {
+            deviceId = existing
+        } else {
+            deviceId = UUID().uuidString
+            defaults.set(deviceId, forKey: key)
+        }
+        let deviceName = UIDevice.current.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        call.resolve([
+            "deviceId": deviceId,
+            "label": deviceName.isEmpty ? UIDevice.current.model : deviceName,
+            "platform": "ios",
+        ])
+    }
+
+    private var osVersionString: String {
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        return "\(version.majorVersion).\(version.minorVersion).\(version.patchVersion)"
+    }
+
+    private func alarmCapabilitiesPayload(
+        supported: Bool, authorization: String, delivery: String
+    ) -> [String: Any] {
+        [
+            "supported": supported,
+            "authorization": authorization,
+            "delivery": delivery,
+            "osVersion": osVersionString,
+        ]
+    }
+
+    private func currentAlarmCapabilities() -> [String: Any] {
+        #if canImport(AlarmKit)
+        if #available(iOS 26.0, *) {
+            let state = AlarmManager.shared.authorizationState
+            return alarmCapabilitiesPayload(
+                supported: true,
+                authorization: alarmAuthorizationString(state),
+                delivery: state == .denied ? "unavailable" : "alarmkit")
+        }
+        #endif
+        // The bridge itself remains a no-op here; TypeScript schedules the
+        // local-notification fallback so it can own notification permission
+        // and action registration consistently.
+        return alarmCapabilitiesPayload(
+            supported: true, authorization: "unsupported", delivery: "notifications")
+    }
+
+    @objc func getAlarmCapabilities(_ call: CAPPluginCall) {
+        call.resolve(currentAlarmCapabilities())
+    }
+
+    @objc func requestAlarmAuthorization(_ call: CAPPluginCall) {
+        #if canImport(AlarmKit)
+        if #available(iOS 26.0, *) {
+            Task {
+                do {
+                    let state = try await AlarmManager.shared.requestAuthorization()
+                    call.resolve(self.alarmCapabilitiesPayload(
+                        supported: true,
+                        authorization: self.alarmAuthorizationString(state),
+                        delivery: state == .denied ? "unavailable" : "alarmkit"))
+                } catch {
+                    var result = self.currentAlarmCapabilities()
+                    result["warning"] = error.localizedDescription
+                    call.resolve(result)
+                }
+            }
+            return
+        }
+        #endif
+        call.resolve(currentAlarmCapabilities())
+    }
+
+    @objc func syncAlarms(_ call: CAPPluginCall) {
+        guard let json = call.getString("alarms") else {
+            call.reject("Missing alarms payload")
+            return
+        }
+        let desired: [DesiredAlarm]
+        do {
+            desired = try TimeBlockAlarmStore.decodeDesiredAlarms(json)
+        } catch {
+            call.reject("Invalid alarms payload", nil, error)
+            return
+        }
+
+        #if canImport(AlarmKit)
+        if #available(iOS 26.0, *) {
+            Task {
+                let result = await self.synchronizeAlarmKit(desired)
+                call.resolve(result)
+            }
+            return
+        }
+        #endif
+        TimeBlockAlarmStore.clearState()
+        var result = currentAlarmCapabilities()
+        result["scheduled"] = 0
+        result["cancelled"] = 0
+        result["skipped"] = desired.count
+        result["active"] = 0
+        call.resolve(result)
+    }
+
+    @objc func cancelAlarms(_ call: CAPPluginCall) {
+        #if canImport(AlarmKit)
+        if #available(iOS 26.0, *) {
+            Task {
+                _ = await self.cancelAllAlarmKit()
+                call.resolve()
+            }
+            return
+        }
+        #endif
+        TimeBlockAlarmStore.clearState()
+        call.resolve()
+    }
+
+    @objc func stopAlarm(_ call: CAPPluginCall) {
+        guard let key = call.getString("key"), !key.isEmpty else {
+            call.reject("Missing alarm key")
+            return
+        }
+        #if canImport(AlarmKit)
+        if #available(iOS 26.0, *) {
+            guard let entry = TimeBlockAlarmStore.readState().alarms[key],
+                  let id = UUID(uuidString: entry.uuid)
+            else {
+                WidgetSnapshotStore.diag(
+                    "alarm-stop-missing-registration key=\(key.split(separator: ":").last ?? "")")
+                call.resolve()
+                return
+            }
+            let shortKey = String(key.split(separator: ":").last ?? Substring(key))
+            let shortId = String(id.uuidString.prefix(8))
+            Task {
+                let result = await TimeBlockAlarmControl.stopOneShot(id: id)
+                WidgetSnapshotStore.diag(
+                    "alarm-stop key=\(shortKey) id=\(shortId) attempts=\(result.attempts) final=\(result.finalState) stopError=\(result.stopError ?? "none") cancelError=\(result.cancelError ?? "none")")
+                call.resolve()
+            }
+            return
+        }
+        #endif
+        call.resolve()
+    }
+
+    /// Settings-page diagnostic: schedule a one-shot alarm through whichever
+    /// delivery path this device actually uses, outside the run desired-set.
+    @objc func testAlarm(_ call: CAPPluginCall) {
+        let title = call.getString("title") ?? "Time Block test alarm"
+        let body = call.getString("body") ?? ""
+        let inSeconds = TimeInterval(max(1, call.getInt("inSeconds") ?? 15))
+        let soundFile = call.getString("soundFile")
+        #if canImport(AlarmKit)
+        if #available(iOS 26.0, *) {
+            Task {
+                let delivery = await self.scheduleTestAlarmKit(
+                    title: title, body: body, soundFile: soundFile, inSeconds: inSeconds)
+                call.resolve(["delivery": delivery])
+            }
+            return
+        }
+        #endif
+        Task {
+            let delivery = await self.scheduleTestNotification(
+                title: title, body: body, soundFile: soundFile, inSeconds: inSeconds)
+            call.resolve(["delivery": delivery])
+        }
+    }
+
+    #if canImport(AlarmKit)
+    @available(iOS 26.0, *)
+    private func scheduleTestAlarmKit(
+        title: String, body: String, soundFile: String?, inSeconds: TimeInterval
+    ) async -> String {
+        let manager = AlarmManager.shared
+        if manager.authorizationState != .authorized {
+            _ = try? await manager.requestAuthorization()
+        }
+        guard manager.authorizationState == .authorized else { return "unavailable" }
+        // Each test replaces the previous one so repeated taps can't stack
+        // registrations; desired-set sync leaves testAlarmIds alone.
+        var state = TimeBlockAlarmStore.readState()
+        for raw in state.testAlarmIds {
+            if let id = UUID(uuidString: raw) {
+                _ = await TimeBlockAlarmControl.stopOneShot(id: id)
+            }
+        }
+        state.testAlarmIds = []
+        let id = UUID()
+        let desired = DesiredAlarm(
+            key: "test:\(id.uuidString)",
+            fireAt: Date().addingTimeInterval(inSeconds),
+            title: title, body: body, soundFile: soundFile,
+            groupId: "test", taskId: "test")
+        do {
+            _ = try await manager.schedule(
+                id: id, configuration: makeAlarmConfiguration(for: desired, id: id))
+            state.testAlarmIds = [id.uuidString]
+            TimeBlockAlarmStore.writeState(state)
+            WidgetSnapshotStore.diag(
+                "alarm-test scheduled id=\(shortAlarmId(id)) fire=\(isoAlarmFireAtString(desired.fireAt))")
+            return "alarmkit"
+        } catch {
+            WidgetSnapshotStore.diag("alarm-test error \(error.localizedDescription)")
+            return "unavailable"
+        }
+    }
+    #endif
+
+    private func scheduleTestNotification(
+        title: String, body: String, soundFile: String?, inSeconds: TimeInterval
+    ) async -> String {
+        let center = UNUserNotificationCenter.current()
+        let settings = await center.notificationSettings()
+        var authorized = settings.authorizationStatus == .authorized
+            || settings.authorizationStatus == .provisional
+            || settings.authorizationStatus == .ephemeral
+        if !authorized {
+            authorized =
+                (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
+        }
+        guard authorized else { return "unavailable" }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.interruptionLevel = .timeSensitive
+        if let soundFile,
+           soundFile == (soundFile as NSString).lastPathComponent,
+           Bundle.main.url(forResource: soundFile, withExtension: nil) != nil {
+            content.sound = UNNotificationSound(named: UNNotificationSoundName(soundFile))
+        } else {
+            content.sound = .default
+        }
+        let request = UNNotificationRequest(
+            identifier: "timeblock-test-\(UUID().uuidString)",
+            content: content,
+            trigger: UNTimeIntervalNotificationTrigger(
+                timeInterval: inSeconds, repeats: false))
+        do {
+            try await center.add(request)
+            WidgetSnapshotStore.diag("alarm-test scheduled via notifications")
+            return "notifications"
+        } catch {
+            WidgetSnapshotStore.diag("alarm-test-notification error \(error.localizedDescription)")
+            return "unavailable"
+        }
+    }
+
+    #if canImport(AlarmKit)
+    @available(iOS 26.0, *)
+    private func alarmAuthorizationString(_ state: AlarmManager.AuthorizationState) -> String {
+        switch state {
+        case .authorized: return "authorized"
+        case .denied: return "denied"
+        case .notDetermined: return "notDetermined"
+        @unknown default: return "unknown"
+        }
+    }
+
+    @available(iOS 26.0, *)
+    private func bundledAlarmSound(_ soundFile: String?) -> ActivityKit.AlertConfiguration.AlertSound {
+        guard let soundFile,
+              !soundFile.isEmpty,
+              soundFile == (soundFile as NSString).lastPathComponent,
+              Bundle.main.url(forResource: soundFile, withExtension: nil) != nil
+        else { return .default }
+        return .named(soundFile)
+    }
+
+    private static let isoFireAtFormatter: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+
+    @available(iOS 26.0, *)
+    private func isoAlarmFireAtString(_ date: Date) -> String {
+        Self.isoFireAtFormatter.string(from: date)
+    }
+
+    @available(iOS 26.0, *)
+    private func makeAlarmConfiguration(
+        for desired: DesiredAlarm, id: UUID
+    ) -> AlarmManager.AlarmConfiguration<TimeBlockAlarmMetadata> {
+        // AlarmKit alerts have a single title surface (unlike fallback
+        // notifications, which also render body text), so carry the timing
+        // phrase there rather than leaving users with only the block name.
+        let alertTitleText = desired.body.isEmpty
+            ? desired.title
+            : "\(desired.title) — \(desired.body)"
+        let title = LocalizedStringResource(stringLiteral: alertTitleText)
+        let delayButton = AlarmButton(
+            text: "Delay 5 min", textColor: .white, systemImageName: "clock")
+        // The stopButton overload is the only alert initializer present in the
+        // original iOS 26.0 SDK. iOS 26.1 deprecates/ignores that button in
+        // favor of system Stop, but keeps the overload, so using it is the
+        // compile-compatible intersection across AlarmKit SDK minor versions.
+        let alert = AlarmPresentation.Alert(
+            title: title,
+            stopButton: AlarmButton(
+                text: "Stop", textColor: .white, systemImageName: "stop.fill"),
+            secondaryButton: delayButton,
+            secondaryButtonBehavior: .custom)
+        let attributes = AlarmAttributes<TimeBlockAlarmMetadata>(
+            presentation: AlarmPresentation(alert: alert),
+            metadata: TimeBlockAlarmMetadata(
+                key: desired.key,
+                groupId: desired.groupId,
+                taskId: desired.taskId,
+                title: desired.title,
+                body: desired.body,
+                fireAt: desired.fireAt),
+            tintColor: .orange)
+        return AlarmManager.AlarmConfiguration.alarm(
+            schedule: .fixed(desired.fireAt),
+            attributes: attributes,
+            secondaryIntent: DelayFiveMinutesIntent(
+                alarmId: id.uuidString,
+                groupId: desired.groupId,
+                taskId: desired.taskId,
+                alarmFireAt: isoAlarmFireAtString(desired.fireAt)),
+            sound: bundledAlarmSound(desired.soundFile))
+    }
+
+    @available(iOS 26.0, *)
+    private func recentlyDueOrAlerting(_ alarm: Alarm, now: Date) -> Bool {
+        if alarm.state == .alerting { return true }
+        guard let schedule = alarm.schedule,
+              case .fixed(let fireDate) = schedule
+        else { return false }
+        // A routine desired-set sync can cross the fire instant while it is
+        // awaiting the daemon. Never let that race delete a one-shot alarm
+        // that is due right now; explicit cancelAlarms still removes it.
+        return fireDate <= now && now.timeIntervalSince(fireDate) <= 120
+    }
+
+    @available(iOS 26.0, *)
+    private func shortAlarmId(_ id: UUID) -> String {
+        String(id.uuidString.prefix(8))
+    }
+
+    private func shortAlarmKey(_ key: String) -> String {
+        key.split(separator: ":").last.map(String.init) ?? key
+    }
+
+    @available(iOS 26.0, *)
+    private func systemAlarmDescription(_ alarm: Alarm) -> String {
+        var fire = "unscheduled"
+        if let schedule = alarm.schedule,
+           case .fixed(let fireDate) = schedule {
+            fire = isoAlarmFireAtString(fireDate)
+        }
+        return "\(shortAlarmId(alarm.id)) state=\(alarm.state) fire=\(fire)"
+    }
+
+    @available(iOS 26.0, *)
+    private func desiredAlarmDescription(_ alarm: DesiredAlarm) -> String {
+        let sound = alarm.soundFile ?? "default"
+        return "\(shortAlarmKey(alarm.key)) fire=\(isoAlarmFireAtString(alarm.fireAt)) title=\"\(alarm.title)\" sound=\(sound)"
+    }
+
+    private func summarizeAlarmList(_ descriptions: [String], limit: Int = 16) -> String {
+        if descriptions.isEmpty { return "none" }
+        let shown = descriptions.prefix(limit).joined(separator: " | ")
+        let remaining = descriptions.count - min(descriptions.count, limit)
+        return remaining > 0 ? "\(shown) | …\(remaining) more" : shown
+    }
+
+    @available(iOS 26.0, *)
+    private func synchronizeAlarmKit(_ desired: [DesiredAlarm]) async -> [String: Any] {
+        var result = currentAlarmCapabilities()
+        let manager = AlarmManager.shared
+        guard manager.authorizationState == .authorized else {
+            let cancelled = await cancelAllAlarmKit()
+            result["scheduled"] = 0
+            result["cancelled"] = cancelled
+            result["skipped"] = desired.count
+            result["active"] = 0
+            result["warning"] = "Alarm authorization is not granted"
+            return result
+        }
+
+        let now = Date()
+        let future = desired
+            .filter { $0.fireAt > now }
+            .sorted { $0.fireAt < $1.fireAt }
+        let skipped = desired.count - future.count
+        let stored = TimeBlockAlarmStore.readState()
+        let systemAlarms = (try? manager.alarms) ?? []
+        let systemIds = Set(systemAlarms.map { $0.id })
+        let systemById = Dictionary(uniqueKeysWithValues: systemAlarms.map { ($0.id, $0) })
+        WidgetSnapshotStore.diag(
+            "alarm-sync-begin auth=\(alarmAuthorizationString(manager.authorizationState)) desired=\(desired.count) future=\(future.count) stored=\(stored.alarms.count) system=\(systemAlarms.count) desiredList=[\(summarizeAlarmList(future.map(desiredAlarmDescription)))] systemList=[\(summarizeAlarmList(systemAlarms.map(systemAlarmDescription)))]")
+
+        // Reuse the existing system alarm only when this exact payload is
+        // already active. Replacements intentionally receive a fresh UUID:
+        // AlarmKit presentations are Live-Activity-backed, and reusing a just-
+        // cancelled id can leave the system alert surface in a degraded state.
+        var reusableByKey: [String: (id: UUID, signature: String)] = [:]
+        var reusableIds = Set<UUID>()
+        for alarm in future {
+            let signature = TimeBlockAlarmStore.signature(for: alarm)
+            guard let entry = stored.alarms[alarm.key],
+                  entry.signature == signature,
+                  let id = UUID(uuidString: entry.uuid),
+                  systemIds.contains(id)
+            else { continue }
+            reusableByKey[alarm.key] = (id, signature)
+            reusableIds.insert(id)
+            WidgetSnapshotStore.diag(
+                "alarm-reuse key=\(shortAlarmKey(alarm.key)) id=\(shortAlarmId(id))")
+        }
+
+        var cancelledIds = Set<UUID>()
+        var preservedDueEntries: [String: AlarmSyncState.Entry] = [:]
+        let cancelAlarm = { (id: UUID, reason: String) in
+            guard !cancelledIds.contains(id), !reusableIds.contains(id) else { return }
+            let before = systemById[id].map(self.systemAlarmDescription) ?? "not-in-system-list"
+            try? manager.stop(id: id)
+            try? manager.cancel(id: id)
+            cancelledIds.insert(id)
+            WidgetSnapshotStore.diag(
+                "alarm-cancel id=\(self.shortAlarmId(id)) reason=\(reason) before=\(before)")
+        }
+
+        for (key, entry) in stored.alarms {
+            guard let id = UUID(uuidString: entry.uuid) else { continue }
+            if let systemAlarm = systemById[id], recentlyDueOrAlerting(systemAlarm, now: now) {
+                WidgetSnapshotStore.diag(
+                    "alarm-preserve-due id=\(shortAlarmId(id)) key=\(shortAlarmKey(key)) state=\(systemAlarm.state)")
+                preservedDueEntries[key] = entry
+                continue
+            }
+            cancelAlarm(id, "stored-not-reusable")
+        }
+        // `syncAlarms` is a full desired-set reconciliation for this app's
+        // AlarmKit namespace, so untracked system alarms are stale — except
+        // ones due/alerting right now, which must survive the fire-time race.
+        let testIds = Set(stored.testAlarmIds.compactMap { UUID(uuidString: $0) })
+        var staleTestIds = Set<UUID>()
+        for alarm in systemAlarms where !reusableIds.contains(alarm.id) {
+            // Diagnostic test alarms aren't desired-set members: keep pending
+            // and alerting ones, harvest registrations that fired and went stale.
+            if testIds.contains(alarm.id) {
+                let stillPending =
+                    alarm.schedule.map { schedule -> Bool in
+                        guard case .fixed(let fireDate) = schedule else { return false }
+                        return fireDate > now
+                    } ?? false
+                if stillPending || recentlyDueOrAlerting(alarm, now: now) {
+                    continue
+                }
+                staleTestIds.insert(alarm.id)
+                cancelAlarm(alarm.id, "test-alarm-stale")
+                continue
+            }
+            if recentlyDueOrAlerting(alarm, now: now) {
+                WidgetSnapshotStore.diag(
+                    "alarm-preserve-due id=\(shortAlarmId(alarm.id)) untracked=true state=\(alarm.state)")
+                continue
+            }
+            cancelAlarm(alarm.id, "system-not-desired")
+        }
+
+        var nextState = AlarmSyncState()
+        nextState.alarms = preservedDueEntries
+        nextState.testAlarmIds = stored.testAlarmIds.filter { raw in
+            guard let id = UUID(uuidString: raw) else { return false }
+            return systemIds.contains(id) && !staleTestIds.contains(id)
+        }
+        var scheduled = 0
+        var warnings: [String] = []
+        for (index, alarm) in future.enumerated() {
+            let signature = TimeBlockAlarmStore.signature(for: alarm)
+            if let reusable = reusableByKey[alarm.key] {
+                nextState.alarms[alarm.key] = AlarmSyncState.Entry(
+                    uuid: reusable.id.uuidString, signature: reusable.signature)
+                continue
+            }
+
+            let id = UUID()
+            do {
+                let scheduledAlarm = try await manager.schedule(
+                    id: id,
+                    configuration: makeAlarmConfiguration(for: alarm, id: id))
+                scheduled += 1
+                nextState.alarms[alarm.key] = AlarmSyncState.Entry(
+                    uuid: id.uuidString, signature: signature)
+                WidgetSnapshotStore.diag(
+                    "alarm-scheduled key=\(shortAlarmKey(alarm.key)) id=\(shortAlarmId(id)) fire=\(isoAlarmFireAtString(alarm.fireAt)) state=\(scheduledAlarm.state) title=\"\(alarm.title)\"")
+            } catch {
+                // AlarmManager IPC can report failure after the daemon has
+                // committed the alarm. Treat a newly visible registration as
+                // success rather than dropping a real alarm from our state.
+                let registered = (try? manager.alarms.contains { $0.id == id }) ?? false
+                if registered {
+                    scheduled += 1
+                    nextState.alarms[alarm.key] = AlarmSyncState.Entry(
+                        uuid: id.uuidString, signature: signature)
+                    WidgetSnapshotStore.diag(
+                        "alarm-schedule-ipc-error-but-registered key=\(shortAlarmKey(alarm.key)) id=\(shortAlarmId(id)) error=\(error.localizedDescription)")
+                    continue
+                }
+                WidgetSnapshotStore.diag(
+                    "alarm-schedule-error key=\(shortAlarmKey(alarm.key)) id=\(shortAlarmId(id)) fire=\(isoAlarmFireAtString(alarm.fireAt)) error=\(error.localizedDescription)")
+                if let alarmError = error as? AlarmManager.AlarmError,
+                   alarmError == .maximumLimitReached {
+                    warnings.append(
+                        "AlarmKit system alarm limit reached; \(future.count - index) alarm(s) were not scheduled")
+                    break
+                }
+                warnings.append("\(alarm.title): \(error.localizedDescription)")
+            }
+        }
+        TimeBlockAlarmStore.writeState(nextState)
+        let postSyncSystemAlarms = (try? manager.alarms) ?? []
+        WidgetSnapshotStore.diag(
+            "alarm-sync desired=\(desired.count) future=\(future.count) reusable=\(reusableIds.count) newly=\(scheduled) cancelled=\(cancelledIds.count) active=\(nextState.alarms.count) postSystem=\(postSyncSystemAlarms.count) postSystemList=[\(summarizeAlarmList(postSyncSystemAlarms.map(systemAlarmDescription)))]")
+
+        result["scheduled"] = nextState.alarms.count
+        result["newlyScheduled"] = scheduled
+        result["cancelled"] = cancelledIds.count
+        result["skipped"] = skipped
+        result["active"] = nextState.alarms.count
+        if !warnings.isEmpty {
+            let warning = warnings.joined(separator: "; ")
+            WidgetSnapshotStore.diag("alarm-sync warning \(warning)")
+            result["warning"] = warning
+        }
+        return result
+    }
+
+    @available(iOS 26.0, *)
+    private func cancelAllAlarmKit() async -> Int {
+        let manager = AlarmManager.shared
+        var ids = Set(((try? manager.alarms) ?? []).map { $0.id })
+        for entry in TimeBlockAlarmStore.readState().alarms.values {
+            if let id = UUID(uuidString: entry.uuid) { ids.insert(id) }
+        }
+        var outcomes: [String] = []
+        for id in ids.sorted(by: { $0.uuidString < $1.uuidString }) {
+            let result = await TimeBlockAlarmControl.stopOneShot(id: id)
+            outcomes.append("\(shortAlarmId(id)):\(result.finalState)")
+        }
+        TimeBlockAlarmStore.clearState()
+        WidgetSnapshotStore.diag(
+            "alarm-cancel-all count=\(ids.count) ids=\(ids.map(shortAlarmId).sorted().joined(separator: ",")) outcomes=\(outcomes.joined(separator: ","))")
+        return ids.count
+    }
+    #endif
 
     // MARK: - Live Activity
 
@@ -217,11 +875,11 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin {
                 let apnsEnv = "production"
                 #endif
                 if #available(iOS 17.2, *) {
-                    Task { [weak self] in
+                    Task { [self] in
                         func emit(_ token: Data) {
                             let hex = token.map { String(format: "%02x", $0) }.joined()
                             WidgetSnapshotStore.diag("LA \(fresh.id) push token \(hex)")
-                            self?.notifyListeners("laPushToken", data: [
+                            self.notifyListeners("laPushToken", data: [
                                 "activityId": fresh.id, "token": hex, "env": apnsEnv,
                             ])
                         }

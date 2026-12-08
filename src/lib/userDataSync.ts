@@ -34,6 +34,62 @@ import {
 } from './billing'
 import { getFirestoreDb } from './firebase'
 
+export type ExecutionOwner = {
+  deviceId: string
+  platform: 'ios' | 'web'
+  label: string
+  startedAt: string
+  alarmDelivery?:
+    | 'unknown'
+    | 'alarmkit'
+    | 'notifications'
+    | 'partial'
+    | 'unavailable'
+}
+
+const ALARM_DELIVERIES = new Set<NonNullable<ExecutionOwner['alarmDelivery']>>([
+  'unknown',
+  'alarmkit',
+  'notifications',
+  'partial',
+  'unavailable',
+])
+
+/** Robustly normalize synced execution ownership; malformed/legacy data becomes absent. */
+export function normalizeExecutionOwner(raw: unknown): ExecutionOwner | null {
+  if (!raw || typeof raw !== 'object') return null
+  const value = raw as Partial<ExecutionOwner>
+  if (
+    typeof value.deviceId !== 'string' ||
+    !value.deviceId ||
+    (value.platform !== 'ios' && value.platform !== 'web') ||
+    typeof value.startedAt !== 'string' ||
+    !value.startedAt ||
+    Number.isNaN(Date.parse(value.startedAt))
+  ) {
+    return null
+  }
+  const label =
+    typeof value.label === 'string' && value.label.trim()
+      ? value.label
+      : value.platform === 'ios'
+        ? 'This iPhone'
+        : 'Web browser'
+  return {
+    deviceId: value.deviceId,
+    platform: value.platform,
+    label,
+    startedAt: value.startedAt,
+    ...(typeof value.alarmDelivery === 'string' &&
+    ALARM_DELIVERIES.has(value.alarmDelivery as NonNullable<ExecutionOwner['alarmDelivery']>)
+      ? {
+          alarmDelivery:
+            value.alarmDelivery as NonNullable<ExecutionOwner['alarmDelivery']>,
+        }
+      : {}),
+  }
+}
+
 /**
  * Cross-device sync via Firestore — one document per signed-in user.
  * Real-time listeners replace Drive polling; last-write-wins by `updatedAt`.
@@ -51,6 +107,8 @@ export type SyncPayload = {
   pushSnapshots: PushSnapshot[]
   /** Group currently being executed, if any. */
   executingGroupId: string | null
+  /** Device that started the run; absent for legacy/interrupted sync. */
+  executionOwner?: ExecutionOwner
   savedCalendarUsers: SavedCalendarUser[]
   settings: UserSettings
   /** Execution runs this calendar month — soft paywall meter. */
@@ -102,6 +160,7 @@ export function subscribeUserState(
         onData(null)
         return
       }
+      const executionOwner = normalizeExecutionOwner(data.executionOwner)
       onData({
         updatedAt: data.updatedAt,
         plan: data.plan as Plan,
@@ -117,6 +176,7 @@ export function subscribeUserState(
           typeof data.executingGroupId === 'string' && data.executingGroupId
             ? data.executingGroupId
             : null,
+        ...(executionOwner ? { executionOwner } : {}),
         savedCalendarUsers: normalizeSavedCalendarUsers(data.savedCalendarUsers),
         settings:
           data.settings != null

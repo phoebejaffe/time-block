@@ -1,5 +1,6 @@
-# Wires the Swift sources + TimeBlockWidget extension target into
-# App.xcodeproj, and registers TimeBlockBridgePlugin in capacitor.config.json
+# Wires the Swift sources, alarm sound resources, and TimeBlockWidget
+# extension target into App.xcodeproj, and registers TimeBlockBridgePlugin in
+# capacitor.config.json
 # (`cap sync`/`cap update` regenerate packageClassList from node_modules
 # plugins only, wiping the entry). Idempotent — safe to re-run (e.g. after
 # `npx cap add ios` regenerates the project). Requires `gem install xcodeproj`.
@@ -23,12 +24,32 @@ def add_source(target, group, file)
   ref
 end
 
+def add_resource(target, group, file)
+  ref = group.files.find { |f| f.display_name == file } || group.new_file(file)
+  target.resources_build_phase.add_file_reference(ref) unless
+    target.resources_build_phase.files_references.include?(ref)
+  ref
+end
+
 # --- app target: plugin + shared sources -------------------------------------
 add_source(app, app_group, 'TimeBlockBridgePlugin.swift')
 shared = project.main_group.find_subpath('Shared') ||
          project.main_group.new_group('Shared', 'Shared')
-shared_refs = %w[WidgetSnapshotStore.swift TimeBlockActivityAttributes.swift].map do |f|
+shared_refs = %w[
+  WidgetSnapshotStore.swift
+  TimeBlockActivityAttributes.swift
+  TimeBlockAlarmStore.swift
+  TimeBlockAlarmIntents.swift
+].map do |f|
   add_source(app, shared, f)
+end
+sounds_group = app_group.find_subpath('Sounds') ||
+               app_group.new_group('Sounds', 'Sounds')
+sounds_dir = File.join(ROOT, 'App', 'Sounds')
+if File.directory?(sounds_dir)
+  Dir.children(sounds_dir).grep(/\.caf\z/).sort.each do |f|
+    add_resource(app, sounds_group, f)
+  end
 end
 app_group.new_file('App.entitlements') unless
   app_group.files.any? { |f| f.display_name == 'App.entitlements' }
@@ -48,6 +69,7 @@ wg = project.main_group.find_subpath(WIDGET_NAME) ||
   TimeBlockWidget.swift
   TimeBlockIntents.swift
   TimeBlockLiveActivity.swift
+  TimeBlockAlarmLiveActivity.swift
 ].each { |f| add_source(widget, wg, f) }
 shared_refs.each do |ref|
   widget.source_build_phase.add_file_reference(ref) unless
@@ -56,6 +78,10 @@ end
 %w[Info.plist TimeBlockWidget.entitlements].each do |f|
   wg.new_file(f) unless wg.files.any? { |r| r.display_name == f }
 end
+marketing_version =
+  widget.build_configurations.map { |c| c.build_settings['MARKETING_VERSION'] }.find { |v| v && !v.empty? } ||
+  app.build_configurations.map { |c| c.build_settings['MARKETING_VERSION'] }.find { |v| v && !v.empty? } ||
+  '1.0'
 widget.build_configurations.each do |c|
   c.build_settings.merge!(
     'INFOPLIST_FILE' => "#{WIDGET_NAME}/Info.plist",
@@ -68,7 +94,7 @@ widget.build_configurations.each do |c|
     'CODE_SIGN_STYLE' => 'Automatic',
     'CODE_SIGN_ENTITLEMENTS' => "#{WIDGET_NAME}/#{WIDGET_NAME}.entitlements",
     'CURRENT_PROJECT_VERSION' => '1',
-    'MARKETING_VERSION' => '1.0',
+    'MARKETING_VERSION' => marketing_version,
     'GENERATE_INFOPLIST_FILE' => 'NO',
     'SKIP_INSTALL' => 'YES',
     'LD_RUNPATH_SEARCH_PATHS' => [

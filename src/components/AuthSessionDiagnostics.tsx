@@ -178,7 +178,7 @@ export function AuthSessionDiagnostics({
           {!compact && (
             <p className="auth-diagnostics-hint muted">
               After a day away, a failed reopen is usually a cold Cloud Function
-              — not an expired Google login. The app retries automatically;{' '}
+              — not an expired Google sign-in. The app retries automatically;{' '}
               <strong>{recoverLabel}</strong> does the same call without the
               Google consent popup.
             </p>

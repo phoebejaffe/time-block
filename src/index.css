@@ -450,6 +450,31 @@ body.is-sidebar-resizing .main-panel {
   font-size: 0.8rem;
 }
 
+.task-form-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.task-form-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.26rem 0.6rem;
+  border: 1px dashed var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-muted);
+  font: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.task-form-chip:hover {
+  color: var(--ink);
+  border-color: var(--ink-muted);
+}
+
 .stack-anchor {
   gap: 0.28rem;
   padding-top: 0;
@@ -573,12 +598,18 @@ body.is-sidebar-resizing .main-panel {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 1rem;
+  padding: calc(1rem + env(safe-area-inset-top, 0px))
+    calc(1rem + env(safe-area-inset-right, 0px))
+    calc(1rem + env(safe-area-inset-bottom, 0px))
+    calc(1rem + env(safe-area-inset-left, 0px));
   background: rgba(26, 31, 28, 0.35);
 }
 
 .modal-dialog {
   width: min(22rem, 100%);
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
   border-radius: var(--radius);
   border: 1px solid var(--line);
   background: #fffcf6;
@@ -700,6 +731,7 @@ body.is-sidebar-resizing .main-panel {
 }
 
 .modal-header {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -719,6 +751,14 @@ body.is-sidebar-resizing .main-panel {
 }
 
 .modal-body {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.5rem 1rem 1rem;
+}
+
+.modal-dialog > .modal-form {
+  min-height: 0;
+  overflow-y: auto;
   padding: 0.5rem 1rem 1rem;
 }
 
@@ -1031,7 +1071,7 @@ body.is-datetime-scrubbing .task-form-duration input {
 }
 
 .settings-dialog {
-  max-height: min(96vh, calc(100vh - 1.5rem));
+  max-height: 90vh;
   width: min(40rem, calc(100vw - 1.5rem));
   display: flex;
   flex-direction: column;
@@ -1896,6 +1936,11 @@ body.is-datetime-scrubbing .task-form-duration input {
   width: max-content;
 }
 
+.alarm-sound-menu {
+  min-width: 0;
+  width: max-content;
+}
+
 .task-new-commit {
   display: inline-flex;
   align-items: center;
@@ -2135,7 +2180,7 @@ body.is-datetime-scrubbing .task-form-duration input {
 }
 
 .archived-plans-dialog {
-  max-height: min(92vh, 52rem);
+  max-height: min(90vh, 52rem);
 }
 
 .archived-plans-dialog .archived-plans-body {
@@ -2639,23 +2684,13 @@ body.is-datetime-scrubbing .task-form-duration input {
   padding: 0.45rem 0.65rem;
 }
 
-.block-group-running {
-  background: color-mix(in srgb, var(--group-color, var(--accent)) 12%, var(--group));
-  box-shadow: 0 2px 14px
-    color-mix(in srgb, var(--group-color, var(--accent)) 30%, transparent);
-}
-
-.block-group-collapsed.block-group-running {
-  border-color: color-mix(
-    in srgb,
-    var(--group-color, var(--accent)) 38%,
-    var(--line)
-  );
+.task-sidebar:not(.task-sidebar-execution) .block-group-running {
+  background: color-mix(in srgb, var(--group-accent, var(--accent)) 16%, var(--group));
+  border-color: color-mix(in srgb, var(--group-accent, var(--accent)) 40%, var(--line));
+  border-left-color: var(--group-accent, var(--accent));
   box-shadow:
-    inset 0 0 0 1px
-      color-mix(in srgb, var(--group-color, var(--accent)) 20%, transparent),
-    0 2px 14px
-      color-mix(in srgb, var(--group-color, var(--accent)) 30%, transparent);
+    0 6px 14px rgba(0, 0, 0, 0.26),
+    0 0 0 1px color-mix(in srgb, var(--group-accent, var(--accent)) 28%, transparent);
 }
 
 .block-group-collapsed-row {
@@ -3433,6 +3468,7 @@ body.is-task-reordering .block-library-body {
 
 .calendar-body .fc .fc-timegrid-slot-label {
   position: relative;
+  padding-right: 4px;
 }
 
 .calendar-body .fc .fc-timegrid-slot-label.calendar-previous-day-slot-label-cell[data-time$=':30:00']::after,
@@ -4404,6 +4440,130 @@ body.is-task-reordering .block-library-body {
   }
 }
 
+
+.execution-alarms {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  max-height: 22vh;
+  overflow: hidden;
+  border-bottom: 1px solid var(--line);
+  background: #fff6b8;
+  padding: 0.45rem 0.9rem 0.55rem;
+}
+
+.execution-alarms > summary {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.4rem;
+  cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  list-style: none;
+  user-select: none;
+}
+
+.execution-alarms > summary::-webkit-details-marker {
+  display: none;
+}
+
+.execution-alarms > summary::before {
+  content: '▸';
+  color: var(--ink-muted);
+  font-size: 0.72rem;
+}
+
+.execution-alarms[open] > summary::before {
+  content: '▾';
+}
+
+.execution-alarms-count {
+  min-width: 1.2rem;
+  padding: 0.05rem 0.32rem;
+  border-radius: 999px;
+  background: rgba(196, 52, 45, 0.12);
+  color: #a92f29;
+  font-size: 0.68rem;
+  text-align: center;
+}
+
+.execution-alarms-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-top: 0.45rem;
+}
+
+.execution-alarms-copy,
+.execution-alarms-footnote,
+.execution-alarms-empty {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 0.73rem;
+  line-height: 1.35;
+}
+
+.execution-alarms-warning {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.73rem;
+  line-height: 1.35;
+}
+
+.execution-alarms-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.execution-alarm-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  min-width: 0;
+  font-size: 0.76rem;
+}
+
+.execution-alarm-disable {
+  width: 1.35rem;
+  height: 1.35rem;
+  margin-top: -0.08rem;
+}
+
+.execution-alarm-disable.is-active {
+  color: var(--danger);
+}
+
+.execution-alarm-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.05rem;
+  min-width: 0;
+}
+
+.execution-alarm-title {
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.execution-alarm-title.is-disabled {
+  opacity: 0.52;
+}
+
+.execution-alarm-meta {
+  color: var(--ink-muted);
+  font-size: 0.68rem;
+  line-height: 1.25;
+}
+
 /* ----- Landing page (signed-out web home) ----- */
 
 .landing {
@@ -4788,4 +4948,373 @@ body.is-task-reordering .block-library-body {
   .landing-details-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* ---- Block alarms ---- */
+
+/* Bell indicator on task / library rows; mirrors .task-note-icon. */
+.task-alarm-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  margin-left: 0.3rem;
+  color: var(--warn);
+  vertical-align: middle;
+  transform: translateY(3px);
+}
+
+.task-alarm-icon svg {
+  display: block;
+}
+
+.task-alarm-count {
+  position: absolute;
+  right: -1px;
+  bottom: 1px;
+  font-size: 0.56rem;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  text-shadow:
+    -1px 0 0 #fff,
+    1px 0 0 #fff,
+    0 -1px 0 #fff,
+    0 1px 0 #fff,
+    -1px -1px 0 #fff,
+    1px -1px 0 #fff,
+    -1px 1px 0 #fff,
+    1px 1px 0 #fff,
+    0 0 3px #fff;
+}
+
+/* Alarms editor inside the block form: compact warning-colored cards. */
+.task-form-alarms {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  font-size: 0.78rem;
+}
+
+.task-form-alarm-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.28rem;
+  min-width: 0;
+  padding: 0.32rem 0.38rem;
+  border: 1px solid color-mix(in srgb, var(--warn) 34%, var(--line));
+  border-left: 3px solid var(--warn);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--warn) 8%, #fffdf8);
+}
+
+.task-form-alarm-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.24rem;
+  row-gap: 0.34rem;
+  min-width: 0;
+}
+
+.task-form-alarm-timing,
+.task-form-alarm-controls {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.task-form-alarm-timing {
+  gap: 0.18rem;
+}
+
+.task-form-alarm-controls {
+  gap: 0.22rem;
+}
+
+/* Scoped under the row: .task-form input's padding would otherwise win on
+ * specificity and make this field taller than the sound button. */
+.task-form-alarm-row input.task-form-alarm-name {
+  flex: 0 1 auto;
+  width: 8rem;
+  min-width: 5rem;
+}
+
+/* Every control on the row shares one height; native select/input metrics
+ * otherwise drift by platform. */
+.task-form-alarm-row select,
+.task-form-alarm-row input,
+.task-form-alarm-row .task-form-alarm-sound-btn {
+  height: 1.62rem;
+  padding-top: 0.24rem;
+  padding-bottom: 0.24rem;
+  border: 1px solid color-mix(in srgb, var(--warn) 16%, var(--line));
+  border-radius: 7px;
+  font-size: 0.78rem;
+}
+
+.task-form-alarm-row input.task-form-alarm-name {
+  padding-left: 0.35rem;
+  padding-right: 0.35rem;
+}
+
+.task-form-alarm-disable {
+  flex: 0 0 auto;
+  align-self: flex-start;
+  margin-top: 0.12rem;
+}
+
+.task-form-alarm-row input[type='number'] {
+  width: calc(2ch + 0.8rem);
+  min-width: calc(2ch + 0.8rem);
+  padding: 0.24rem 0.24rem;
+  border-radius: 7px;
+  text-align: center;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.task-form-alarm-row input[type='number']::-webkit-outer-spin-button,
+.task-form-alarm-row input[type='number']::-webkit-inner-spin-button {
+  margin: 0;
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.task-form-alarm-row select {
+  width: auto;
+  padding: 0.24rem 0.5rem 0.24rem 0.35rem;
+  border-radius: 7px;
+  font: inherit;
+  font-size: 0.78rem;
+}
+
+.task-form-alarm-sound-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  max-width: 7rem;
+  padding: 0.24rem 0.35rem;
+  border: 1px solid color-mix(in srgb, var(--warn) 16%, var(--line));
+  background: #fffdf8;
+  border-radius: 7px;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.task-form-alarm-sound-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.task-form-alarm-sound-btn svg {
+  flex-shrink: 0;
+  color: var(--ink-muted);
+}
+
+.alarm-sound-option {
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.alarm-sound-option-label {
+  flex: 1 1 auto;
+}
+
+.task-form-alarm-disable.is-active {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink-muted) 12%, transparent);
+}
+
+.task-form-alarm-row.is-disabled {
+  border-color: color-mix(in srgb, var(--ink-muted) 25%, var(--line));
+  border-left-color: color-mix(in srgb, var(--ink-muted) 60%, transparent);
+  background: color-mix(in srgb, var(--ink-muted) 8%, #fffdf8);
+}
+
+.task-form-alarm-row.is-disabled .task-form-alarm-timing,
+.task-form-alarm-row.is-disabled .task-form-alarm-sound-btn,
+.task-form-alarm-row.is-disabled .task-form-alarm-name,
+.task-form-alarm-row.is-disabled .task-form-alarm-disable,
+.task-form-alarm-row.is-disabled .task-form-alarm-delete {
+  opacity: 0.52;
+}
+
+.task-form-alarm-delete {
+  flex: 0 0 auto;
+  align-self: flex-start;
+  margin-top: 0.12rem;
+}
+
+/* Sound preview play/stop button. */
+.sound-preview-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.sound-preview-btn:hover {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+}
+
+.sound-preview-btn.is-playing {
+  color: var(--accent);
+}
+
+.sound-preview-btn svg {
+  display: block;
+}
+
+.settings-sound-row {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+/*
+ * Axis alarm markers (day view): a small red bell at the right edge of
+ * the gutter, vertically centered on each alarm's fire time, next to the
+ * day columns. Injected into the per-slot label cells by CalendarView's
+ * row pass; top is the fire time's fraction of that 15-minute row,
+ * centered by the -1px offset. task-alarm-line + data-group-id let
+ * stack drags translate markers with their blocks.
+ */
+.calendar-shell .fc .axis-alarm-marker {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: 2px;
+  color: #ff3b30;
+  opacity: 0.8;
+  pointer-events: none;
+}
+
+.calendar-shell .fc .axis-alarm-marker svg {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  transform: translateX(1px);
+  stroke-width: 2;
+}
+
+.calendar-shell .fc .axis-alarm-marker.is-faded {
+  opacity: 0.25;
+}
+
+.settings-checkbox-field {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.alarm-diagnostics {
+  margin-top: 0.5rem;
+}
+
+.alarm-diagnostics-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin: 0.55rem 0;
+}
+
+.alarm-diagnostics-log {
+  max-height: 18rem;
+  overflow: auto;
+  margin: 0;
+  padding: 0.6rem;
+  border-radius: 8px;
+  background: var(--paper-2);
+  font-size: 0.68rem;
+  line-height: 1.35;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.foreground-alarm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 4000;
+  display: grid;
+  place-items: center;
+  padding: calc(1.25rem + env(safe-area-inset-top, 0px))
+    calc(1.25rem + env(safe-area-inset-right, 0px))
+    calc(1.25rem + env(safe-area-inset-bottom, 0px))
+    calc(1.25rem + env(safe-area-inset-left, 0px));
+  background: rgb(20 12 4 / 0.48);
+  backdrop-filter: blur(5px);
+}
+
+.foreground-alarm-card {
+  width: min(24rem, 100%);
+  padding: 1.4rem;
+  border: 1px solid rgb(255 154 61 / 0.6);
+  border-radius: 20px;
+  background: var(--paper);
+  box-shadow: 0 24px 80px rgb(0 0 0 / 0.35);
+  text-align: center;
+  animation: foreground-alarm-pulse 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes foreground-alarm-pulse {
+  from { box-shadow: 0 24px 80px rgb(0 0 0 / 0.35), 0 0 0 rgb(255 123 0 / 0.0); }
+  to { box-shadow: 0 24px 80px rgb(0 0 0 / 0.35), 0 0 34px rgb(255 123 0 / 0.26); }
+}
+
+.foreground-alarm-icon {
+  font-size: 2.4rem;
+  line-height: 1;
+}
+
+.foreground-alarm-timing {
+  margin: 0.55rem 0 0.15rem;
+  color: var(--ink-muted);
+  font-size: 0.9rem;
+}
+
+.foreground-alarm-card h2 {
+  margin: 0.2rem 0 0.35rem;
+  font-size: 1.45rem;
+}
+
+.foreground-alarm-body {
+  margin: 0;
+  color: var(--ink-muted);
+}
+
+.foreground-alarm-audio-note {
+  margin: 0.65rem 0 0;
+  color: var(--ink-muted);
+  font-size: 0.8rem;
+}
+
+.foreground-alarm-actions {
+  display: flex;
+  justify-content: center;
+  gap: 0.7rem;
+  margin-top: 1.2rem;
+}
+
+.foreground-alarm-stop {
+  min-width: 7rem;
 }

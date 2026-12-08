@@ -1,0 +1,343 @@
+import {
+  LocalNotifications,
+  type LocalNotificationSchema,
+} from '@capacitor/local-notifications'
+import { getAlarmSound } from './alarmSounds'
+import type { ResolvedBlockAlarm } from './blockAlarms'
+import { logDiagnostic } from './appDiagnostics'
+import { notificationId } from './blockNotifications'
+import { RUN_ALARM_ACTION_TYPE } from './iosNotifications'
+import { TimeBlockBridge, type SyncAlarmsResult } from './nativeBridge'
+import {
+  isTaskDisabled,
+  resolveStack,
+  type BlockGroup,
+} from './tasks'
+
+/** The fields the alarm surfaces need out of a resolved block alarm. */
+export type RunAlarmView = Pick<
+  ResolvedBlockAlarm,
+  | 'key'
+  | 'groupId'
+  | 'taskId'
+  | 'alarmId'
+  | 'fireAt'
+  | 'taskTitle'
+  | 'name'
+  | 'alertTitle'
+  | 'alertBody'
+  | 'effectiveSoundId'
+  | 'timingLabel'
+>
+
+export const RUN_ALARM_NOTIFICATION_NAMESPACE = 'timeblock-run-alarm'
+export const DELAY5_GRACE_MS = 10 * 60_000
+export const RECENTLY_DUE_ALARM_GRACE_MS = 120_000
+/** iOS silently drops pending local notifications past 64 per app, and
+ * block-start notifications (§12.5) share that budget. */
+export const FALLBACK_PENDING_NOTIFICATION_LIMIT = 64
+export const TEST_ALARM_LEAD_SECONDS = 15
+
+/** Bundled Core Audio filename for an effective sound id, when one is known. */
+export function alarmSoundFile(soundId: string): string | undefined {
+  return getAlarmSound(soundId)?.nativeFilename
+}
+
+export async function syncNativeRunAlarms(
+  alarms: RunAlarmView[],
+): Promise<SyncAlarmsResult | void> {
+  logDiagnostic('alarm', 'native-sync-request', { desiredCount: alarms.length })
+  const result = await TimeBlockBridge.syncAlarms({
+    alarms: JSON.stringify(
+      alarms.map((alarm) => {
+        const soundFile = alarmSoundFile(alarm.effectiveSoundId)
+        return {
+          key: alarm.key,
+          fireAt: new Date(alarm.fireAt).toISOString(),
+          title: alarm.alertTitle,
+          body: alarm.alertBody,
+          ...(soundFile ? { soundFile } : {}),
+          groupId: alarm.groupId,
+          taskId: alarm.taskId,
+        }
+      }),
+    ),
+  })
+  logDiagnostic('alarm', 'native-sync-returned', {
+    result: result && typeof result === 'object' ? result : null,
+  })
+  return result
+}
+
+export async function cancelNativeRunAlarms(): Promise<void> {
+  logDiagnostic('alarm', 'native-cancel-request')
+  await TimeBlockBridge.cancelAlarms()
+  logDiagnostic('alarm', 'native-cancel-complete')
+}
+
+/** Settings-page diagnostic: a real one-shot alarm ~15s out through whichever path this device uses. */
+export async function scheduleTestAlarm(
+  soundId: string,
+): Promise<{ delivery: 'alarmkit' | 'notifications' | 'unavailable' }> {
+  const soundFile = alarmSoundFile(soundId)
+  return TimeBlockBridge.testAlarm({
+    title: 'Time Block test alarm',
+    body: 'This is what a block alarm looks and sounds like.',
+    inSeconds: TEST_ALARM_LEAD_SECONDS,
+    ...(soundFile ? { soundFile } : {}),
+  })
+}
+
+function fingerprint(alarm: RunAlarmView): string {
+  return JSON.stringify([
+    alarm.fireAt,
+    alarm.alertTitle,
+    alarm.alertBody,
+    alarm.effectiveSoundId,
+    alarm.taskId,
+  ])
+}
+
+/** Local-notification schema for the pre-iOS-26 fallback surface. */
+export function fallbackAlarmNotificationSchemas(
+  alarms: RunAlarmView[],
+): LocalNotificationSchema[] {
+  return alarms.map((alarm) => {
+    const soundFile = alarmSoundFile(alarm.effectiveSoundId)
+    return {
+      id: notificationId(`${RUN_ALARM_NOTIFICATION_NAMESPACE}:${alarm.key}`),
+      title: alarm.alertTitle,
+      body: alarm.alertBody,
+      schedule: { at: new Date(alarm.fireAt), allowWhileIdle: true },
+      actionTypeId: RUN_ALARM_ACTION_TYPE,
+      interruptionLevel: 'timeSensitive',
+      ...(soundFile ? { sound: soundFile } : {}),
+      extra: {
+        alarmNamespace: RUN_ALARM_NOTIFICATION_NAMESPACE,
+        fingerprint: fingerprint(alarm),
+        fireAt: alarm.fireAt,
+        groupId: alarm.groupId,
+        taskId: alarm.taskId,
+      },
+    }
+  })
+}
+
+type PendingFallbackNotification = {
+  id: number
+  extra?: {
+    alarmNamespace?: unknown
+    fingerprint?: unknown
+    fireAt?: unknown
+  }
+}
+
+/** Diff pending fallback notifications by stable namespaced id plus payload fingerprint. */
+export function reconcileFallbackAlarmNotifications(
+  pending: PendingFallbackNotification[],
+  desired: LocalNotificationSchema[],
+  nowMs = Date.now(),
+): { cancel: number[]; schedule: LocalNotificationSchema[] } {
+  const ours = pending.filter(
+    (n) => n.extra?.alarmNamespace === RUN_ALARM_NOTIFICATION_NAMESPACE,
+  )
+  const desiredById = new Map(desired.map((n) => [n.id, n]))
+  const cancel = ours
+    .filter((n) => {
+      const next = desiredById.get(n.id)
+      const stale = !next || next.extra?.fingerprint !== n.extra?.fingerprint
+      if (!stale) return false
+      const fireAt = n.extra?.fireAt
+      // A reconcile can cross the fire instant while local-notification
+      // delivery is slightly late. Don't rescind an alarm that is due now;
+      // the next reconcile after the grace window cleans it up.
+      return !(
+        typeof fireAt === 'number' &&
+        fireAt <= nowMs &&
+        nowMs - fireAt <= RECENTLY_DUE_ALARM_GRACE_MS
+      )
+    })
+    .map((n) => n.id)
+  const pendingUnchanged = new Set(
+    ours
+      .filter((n) => {
+        const next = desiredById.get(n.id)
+        return next && next.extra?.fingerprint === n.extra?.fingerprint
+      })
+      .map((n) => n.id),
+  )
+  return {
+    cancel,
+    schedule: desired.filter((n) => !pendingUnchanged.has(n.id)),
+  }
+}
+
+/** Reconcile fallback alarm notifications without touching legacy block-start notifications. */
+export async function syncFallbackAlarmNotifications(
+  alarms: RunAlarmView[],
+): Promise<{ scheduled: number; warning: string | null }> {
+  const desired = fallbackAlarmNotificationSchemas(alarms)
+  const { notifications: pending } = await LocalNotifications.getPending()
+  const ours = pending.filter(
+    (n) => n.extra?.alarmNamespace === RUN_ALARM_NOTIFICATION_NAMESPACE,
+  ) as PendingFallbackNotification[]
+  // Clamp the desired set to the pending-notification budget actually left
+  // after other app notifications (block-start alerts share the 64 cap);
+  // otherwise iOS silently drops the overflow.
+  const budget = Math.max(
+    0,
+    FALLBACK_PENDING_NOTIFICATION_LIMIT - (pending.length - ours.length),
+  )
+  const capped =
+    desired.length <= budget
+      ? desired
+      : [...desired]
+          .sort((a, b) => Number(a.extra?.fireAt) - Number(b.extra?.fireAt))
+          .slice(0, budget)
+  const warning =
+    capped.length < desired.length
+      ? `iOS limits pending notifications, so the latest ${desired.length - capped.length} alarm${desired.length - capped.length === 1 ? '' : 's'} won't fire`
+      : null
+  const { cancel, schedule } = reconcileFallbackAlarmNotifications(ours, capped)
+  logDiagnostic('alarm', 'fallback-reconcile', {
+    desiredCount: desired.length,
+    cappedCount: capped.length,
+    warning,
+    pendingCount: ours.length,
+    cancelIds: cancel,
+    scheduleCount: schedule.length,
+    schedule: schedule.map((notification) => ({
+      id: notification.id,
+      fireAt: notification.extra?.fireAt,
+      title: notification.title,
+    })),
+  })
+  if (cancel.length) {
+    await LocalNotifications.cancel({
+      notifications: cancel.map((id) => ({ id })),
+    })
+  }
+  if (schedule.length) {
+    await LocalNotifications.schedule({ notifications: schedule })
+  }
+
+  const desiredIds = new Set(capped.map((n) => n.id))
+  const { notifications: delivered } =
+    await LocalNotifications.getDeliveredNotifications()
+  const staleDelivered = delivered
+    .filter(
+      (n) =>
+        n.extra?.alarmNamespace === RUN_ALARM_NOTIFICATION_NAMESPACE &&
+        !desiredIds.has(n.id),
+    )
+    .map((n) => n.id)
+  if (staleDelivered.length) {
+    await LocalNotifications.removeDeliveredNotificationsById({
+      ids: staleDelivered,
+    })
+    logDiagnostic('alarm', 'fallback-remove-stale-delivered', { ids: staleDelivered })
+  }
+  return { scheduled: capped.length, warning }
+}
+
+export async function cancelFallbackAlarmNotifications(): Promise<void> {
+  const { notifications: pending } = await LocalNotifications.getPending()
+  const ours = pending
+    .filter((n) => n.extra?.alarmNamespace === RUN_ALARM_NOTIFICATION_NAMESPACE)
+    .map((n) => ({ id: n.id }))
+  if (ours.length) await LocalNotifications.cancel({ notifications: ours })
+
+  const { notifications: delivered } =
+    await LocalNotifications.getDeliveredNotifications()
+  const deliveredIds = delivered
+    .filter((n) => n.extra?.alarmNamespace === RUN_ALARM_NOTIFICATION_NAMESPACE)
+    .map((n) => n.id)
+  if (deliveredIds.length) {
+    await LocalNotifications.removeDeliveredNotificationsById({
+      ids: deliveredIds,
+    })
+  }
+  logDiagnostic('alarm', 'fallback-cancel-complete', {
+    pendingCancelled: ours.length,
+    deliveredRemoved: deliveredIds.length,
+  })
+}
+
+/**
+ * Routine reconciliation with no future desired alarms. Unlike explicit
+ * cancellation, this lets the native/fallback surfaces preserve an alarm that
+ * is currently alerting or just crossed its fire time.
+ */
+export async function syncEmptyRunAlarmSurfaces(): Promise<void> {
+  await Promise.allSettled([
+    syncNativeRunAlarms([]),
+    syncFallbackAlarmNotifications([]),
+  ])
+}
+
+/** Cancel both alarm surfaces; a missing native method must not skip fallback cleanup. */
+export async function cancelAllRunAlarms(): Promise<void> {
+  await Promise.allSettled([
+    cancelNativeRunAlarms(),
+    cancelFallbackAlarmNotifications(),
+  ])
+}
+
+export async function checkFallbackAlarmPermission(): Promise<'granted' | 'prompt' | 'denied'> {
+  const res = await LocalNotifications.checkPermissions()
+  return res.display === 'granted'
+    ? 'granted'
+    : res.display === 'denied'
+      ? 'denied'
+      : 'prompt'
+}
+
+export async function requestFallbackAlarmPermission(): Promise<boolean> {
+  const res = await LocalNotifications.requestPermissions()
+  return res.display === 'granted'
+}
+
+/**
+ * Pick the block a Delay-5 alarm action should extend: the active block, or
+ * the most recently ended block still inside the overrun grace window.
+ * Returns the task id so callers mutate the authoritative task object.
+ */
+export function selectDelay5TargetId(
+  group: Pick<BlockGroup, 'tasks' | 'anchor'>,
+  now: Date = new Date(),
+  graceMs = DELAY5_GRACE_MS,
+  alarmFireAt?: Date,
+): string | null {
+  const resolved = resolveStack(group.tasks, group.anchor).filter(
+    (task) => !isTaskDisabled(task) && task.done !== true,
+  )
+  const activeAt = (ms: number) =>
+    resolved.find(
+      (task) => task.start.getTime() <= ms && task.end.getTime() > ms,
+    )
+  const justEndedAt = (ms: number) => {
+    let best: { id: string; endMs: number } | null = null
+    for (const task of resolved) {
+      const endMs = task.end.getTime()
+      const elapsed = ms - endMs
+      if (elapsed < 0 || elapsed > graceMs) continue
+      if (!best || endMs > best.endMs) best = { id: task.id, endMs }
+    }
+    return best
+  }
+
+  // Alarm actions mean “the block that was current when this alarm fired”.
+  // A one-millisecond epsilon makes exact end/start boundary alarms resolve
+  // to the block that was ending rather than the block about to begin.
+  const fireAtMs = alarmFireAt?.getTime()
+  if (typeof fireAtMs === 'number' && Number.isFinite(fireAtMs)) {
+    const atFireTime =
+      activeAt(fireAtMs - 1) ?? justEndedAt(fireAtMs)
+    if (atFireTime) return atFireTime.id
+  }
+
+  const nowMs = now.getTime()
+  const active = activeAt(nowMs)
+  if (active) return active.id
+  return justEndedAt(nowMs)?.id ?? null
+}

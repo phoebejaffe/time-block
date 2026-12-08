@@ -5,6 +5,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from 'react'
 import type { GoogleCalendar, SyncProgress } from '../lib/calendarApi'
 import type {
@@ -26,7 +27,6 @@ import {
   formatDurationMinutes,
   fromLocalTimeValue,
   getStackEndStatus,
-  groupEventColors,
   groupSidebarAccentColor,
   isGroupEnabled,
   isGroupExecutableNow,
@@ -39,6 +39,7 @@ import {
   optionalNote,
   resolveSavedBlocksFromKeys,
   resolveStack,
+  snapshotTaskFields,
   stackDayBoundaryOffsets,
   stackDayKey,
   stackDurationMinutes,
@@ -64,6 +65,7 @@ import { CommitCalendarInvite } from './CommitCalendarInvite'
 import { BlockLibraryModal } from './BlockLibraryModal'
 import { TaskFieldsForm } from './TaskFieldsForm'
 import {
+  AlarmCountBadge,
   BlockIcon,
   DelayedIcon,
   DisableBlockIcon,
@@ -188,6 +190,8 @@ type TaskSidebarProps = {
   executingGroupId?: string | null
   /** Planning sidebar vs single-group execution panel. */
   mode?: 'planning' | 'execution'
+  /** Optional run-alarm status/controls rendered at the top in execution mode. */
+  executionAlarms?: ReactNode
   onAddGroup: () => void
   onSetGroupEnabled: (groupId: string, enabled: boolean) => void
   onSetGroupName: (groupId: string, name: string) => void
@@ -265,6 +269,7 @@ export function TaskSidebar({
   onIntendedEndChange,
   executingGroupId = null,
   mode = 'planning',
+  executionAlarms = null,
   onAddGroup,
   onSetGroupEnabled,
   onSetGroupName,
@@ -511,6 +516,8 @@ export function TaskSidebar({
           </div>
         </div>
       )}
+
+      {mode === 'execution' && executionAlarms}
 
       <div className="block-groups" ref={blockGroupsRef}>
         {groups.map((group, index) => (
@@ -888,6 +895,7 @@ export function TaskSidebar({
       durationMinutes: task.durationMinutes,
       empty: isTaskEmpty(task) || undefined,
       note: optionalNote(task.note),
+      alarms: task.alarms,
       location: optionalLocation(task.location),
     })
     onReplaceBlockLibrary(
@@ -1402,13 +1410,7 @@ export function BlockGroupPanel({
     const blocks = resolveSavedBlocksFromKeys(blockLibrary, librarySelection)
     if (blocks.length === 0) return
     onAddFromLibrary(
-      blocks.map((b) => ({
-        title: b.title,
-        durationMinutes: b.durationMinutes,
-        ...(b.empty ? { empty: true } : {}),
-        ...(b.note ? { note: b.note } : {}),
-        ...(b.location ? { location: b.location } : {}),
-      })),
+      blocks.map(snapshotTaskFields),
       pendingInsertIndex ?? tasks.length,
     )
     setLibrarySelection([])
@@ -1483,7 +1485,6 @@ export function BlockGroupPanel({
   const endingVerb = hasEnded ? 'Ended' : 'Ending'
   const groupStyle = {
     ['--group-accent' as string]: groupSidebarAccentColor(group.color),
-    ['--group-color' as string]: groupEventColors(group.color).backgroundColor,
   }
 
   useEffect(() => {
@@ -2004,6 +2005,7 @@ export function BlockGroupPanel({
               durationMinutes: next.durationMinutes,
               ...(next.empty ? { empty: true } : {}),
               ...(next.note ? { note: next.note } : {}),
+              ...(next.alarms ? { alarms: next.alarms } : {}),
               ...(next.location ? { location: next.location } : {}),
             },
             customInsertIndex ?? tasks.length,
@@ -2380,6 +2382,8 @@ export function BlockGroupPanel({
                   initialDuration={task.durationMinutes}
                   initialEmpty={task.empty === true}
                   initialNote={task.note ?? ''}
+                  initialAlarms={task.alarms}
+                  allowAlarms={!isTaskDelay(task)}
                   initialLocation={task.location ?? ''}
                   autoFocusNote={focusNoteOnEdit}
                   autoFocusLocation={focusLocationOnEdit}
@@ -2405,6 +2409,9 @@ export function BlockGroupPanel({
                     else delete updated.empty
                     if (next.note) updated.note = next.note
                     else delete updated.note
+                    if (next.alarms) {
+                      updated.alarms = next.alarms
+                    } else delete updated.alarms
                     if (next.location) updated.location = next.location
                     else delete updated.location
                     onUpdate(updated)
@@ -2464,6 +2471,7 @@ export function BlockGroupPanel({
                           <NoteIcon />
                         </span>
                       )}
+                      <AlarmCountBadge count={task.alarms?.length ?? 0} />
                       {location && (
                         <span
                           className="task-note-icon"
@@ -2685,6 +2693,9 @@ export function BlockGroupPanel({
                                             <NoteIcon />
                                           </span>
                                         )}
+                                        <AlarmCountBadge
+                                          count={block.alarms?.length ?? 0}
+                                        />
                                         {location && (
                                           <span
                                             className="task-note-icon"

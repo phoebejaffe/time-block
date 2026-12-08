@@ -101,10 +101,23 @@ Two data domains are kept deliberately separate:
 ### 4.1 Task (a "block")
 
 ```ts
+type BlockAlarmPin = 'start' | 'middle' | 'end'
+
+type BlockAlarm = {
+  id: string               // uuid/stable within the task copy
+  pin: BlockAlarmPin
+  offsetMinutes: number    // signed integer, clamped to ±24h
+  soundId?: string         // concrete bundled sound; omitted legacy/imported
+                            // rows use the synced default alarm sound
+  name?: string            // optional label; becomes the fired alert's title
+  disabled?: boolean       // true = rule is kept but suppressed until re-enabled
+}
+
 type Task = {
   id: string               // uuid
   title: string
   durationMinutes: number  // integer >= 1
+  alarms?: BlockAlarm[]    // optional run cues; omitted when empty (§4.10)
   empty?: boolean          // true = "spacer": reserves time in the stack but
                             // is never sent to Google Calendar
   delay?: boolean          // true = "I got delayed" spacer (implies empty);
@@ -123,6 +136,14 @@ type Task = {
 
 - Duration is always rounded to a positive integer minute count; the UI
   nudges it in 5-minute steps (arrow keys, or by "scrubbing" — see §7).
+- **`alarms`** are optional planning data for run-time cues (§4.10). A block
+  can carry several alarms, each pinned to its start, exact midpoint, or end
+  with a signed minute offset. They synchronize with the block everywhere the
+  block is copied, are editable on web and iOS (including in the block
+  library), and never become Google Calendar events or part of the
+  calendar-push fingerprint. An individually disabled alarm rule stays with
+  the block but does not resolve, render as a calendar alarm line, or
+  schedule until re-enabled.
 - An "empty" task is a placeholder that still consumes time in the stack
   layout (e.g. a deliberate gap). It's still rendered as an event on the
   in-app calendar overlay — with desaturated/muted colors and a reduced
@@ -264,6 +285,7 @@ type BlockGroupCheckpoint = {
     delay?: boolean
     disabled?: boolean
     note?: string
+    alarms?: BlockAlarm[]
     location?: string
   }>
   savedAt: string  // ISO
@@ -278,9 +300,8 @@ making one-off adjustments (e.g. a daily routine that gets tweaked day to
 day but should be easy to reset).
 
 - **Save as default** / **Update default** snapshots the group's current
-  tasks (title, duration, `empty`/`delay`/`disabled` flags, `note`,
-  `location`, and order — no
-  ids) and its current anchor (kind + datetime) as the checkpoint,
+  tasks (title, duration, `empty`/`delay`/`disabled` flags, `note`, alarm
+  rules, `location`, and order — no task ids) and its current anchor (kind + datetime) as the checkpoint,
   overwriting any previous one. The menu label is **Save as default** when
   there is no checkpoint yet, and **Update default** once one exists
   (including when offering an update after drift).
@@ -289,7 +310,8 @@ day but should be easy to reset).
   is no checkpoint yet or the current group has "drifted" from it.
 - **Drift** is computed by comparing the group's current tasks against the
   checkpoint's tasks, in order, by title/duration/empty-state/delay/disabled/`note`/`location`
-  (ids ignored; differing lengths always count as drifted), **and** — when
+  and alarm pin/offset/sound/name (task and alarm ids ignored; differing lengths
+  always count as drifted), **and** — when
   the checkpoint includes an `anchor` — by comparing anchor `kind` and local
   clock time (`HH:mm`). Changing Starts/Ends or the anchor time therefore
   shows Revert. Legacy checkpoints without `anchor` only compare tasks.
@@ -305,7 +327,7 @@ day but should be easy to reset).
 ### 4.7 Block library (reusable individual blocks, organized by category)
 
 ```ts
-type SavedBlock = { id: string; title: string; durationMinutes: number; empty?: boolean; note?: string; location?: string }
+type SavedBlock = { id: string; title: string; durationMinutes: number; empty?: boolean; note?: string; alarms?: BlockAlarm[]; location?: string }
 type BlockLibraryCategory = { id: string; name: string; blocks: SavedBlock[] }
 type BlockLibrary = { categories: BlockLibraryCategory[]; updatedAt: string }
 ```
@@ -320,14 +342,18 @@ menu). Each saved block row is draggable as a whole: a click on its title or
 duration opens editing, while a drag reorders within a category or moves the
 block between categories, including empty categories. Short vertical touch
 swipes remain normal list scrolling. A plan-row **Add to library** menu item can also append the
-current block (title/duration/`empty`/`note`/`location`) into a chosen category. When adding
+current block (title/duration/`empty`/`note`/alarm rules/`location`) into a chosen category. When adding
 blocks from the library into a group, the user multi-selects blocks (in the
 picker they're numbered in selection order) and they get appended to the
-group in that order as brand-new `Task`s (fresh ids, including any `note` and
-`location`).
-Library rows (and the picker) show a note icon when the saved block has a
-note and a pin icon when it has a `location`; hovering an icon shows the
-text.
+group in that order as brand-new `Task`s (fresh task ids, including any `note`,
+`location`, and deep-copied alarm rules). Library rows (and the picker) show
+a note icon when the saved block has a note and a pin icon when it has a
+`location`; hovering an icon shows the text. They
+likewise show a small amber bell icon when the saved block has alarms, using the
+same bottom-right overlapping count when there is more than one. Alarm
+editing is available in the library editor on every platform, because
+web-built reusable blocks may later be run
+on an iPhone.
 
 ### 4.8 Calendar-push tracking (making "Add"/"Update" idempotent and drift-aware)
 
@@ -390,6 +416,7 @@ type ArchivedPlanTask = {
   delay?: boolean
   disabled?: boolean
   note?: string
+  alarms?: BlockAlarm[]
   location?: string
 }
 
@@ -425,7 +452,7 @@ type PlanArchive = { folders: ArchiveFolder[]; updatedAt: string }
   with Move up / Move down.
 - **Archive** (plan ··· menu) takes the live group off Home and writes a
   snapshot into Unfiled: name, color, tasks (title/duration/empty/delay/
-  disabled/`note`/`location` — no live ids, no `done`), optional checkpoint, calendar guests
+  disabled/`note`/alarm rules/`location` — no live task ids, no `done`), optional checkpoint, calendar guests
   per Google calendar, and anchor kind +
   clock time. Google events already pushed for that group are left alone
   (same as collapsing a group). Disabled on the last remaining Home group
@@ -438,6 +465,66 @@ type PlanArchive = { folders: ArchiveFolder[]; updatedAt: string }
   Duplicate). Push history does not come along. After add, the new
   group is scrolled into view and expanded. The archive modal stays open so
   several plans can be restored in one sitting.
+
+### 4.10 Block alarms (run cues)
+
+Block alarms are reusable **planning data** attached to blocks; simply
+configuring one never schedules a device alarm. They become live only while
+the plan is running, and in v1 only on the iOS device that started the run
+(§7.9, §12.7). They are editable on web/desktop as well as iOS — including
+inside the block library — because users may build a plan or reusable block
+on one device and later start its run on an iPhone.
+
+Each alarm resolves from the block geometry produced by `resolveStack` —
+never from separately stored times:
+
+- `pin: 'start'` uses the block start, `pin: 'end'` uses the block end, and
+  `pin: 'middle'` uses the exact temporal midpoint (`start + duration / 2`,
+  preserving sub-minute precision internally even though offsets are whole
+  minutes).
+- `fireAt = pinTime + offsetMinutes`. The offset is signed: negative means
+  before the pin, zero means at the pin, positive means after it. Thus “5
+  minutes before end” is `end/-5`, “at the middle” is `middle/0`, and “10
+  minutes after start” is `start/+10`. End-relative alarms may therefore fire
+  after the block has ended, and start-relative alarms before it starts.
+- Offsets normalize to integer minutes clamped to ±24 hours. A block may have
+  multiple alarms; resolution sorts them chronologically. The stable key for
+  one occurrence is `groupId:taskId:alarmId`.
+- Resolution is pure and recomputed from the authoritative plan whenever the
+  anchor, ordering, durations, alarm rules, or done/disabled flags change.
+  Editing duration therefore moves midpoint/end-pinned alarms, and delay
+  spacers move alarms on later blocks through the normal stack shift.
+- **Disabled** blocks never produce alarms. An individually disabled alarm
+  rule (`alarm.disabled: true`) likewise never resolves or schedules while
+  remaining part of the reusable block configuration; this persistent flag
+  is distinct from the owner device's run-only off switches (§12.7). Blocks
+  marked **done** during a run stop producing future alarms. Empty blocks may
+  carry alarms because
+  they still reserve meaningful time. Delay spacers (`delay: true`) do not
+  produce alarms while marked as delays, and their editors omit alarm
+  controls; any retained rules are inert unless the block is converted back
+  to a normal empty block.
+- An alarm whose fire time is already in the past when alarms are scheduled
+  or reconciled is ignored for that scheduling pass. Past configured alarms
+  may still be shown faded on the execution calendar (§8.3).
+
+Alarm rules copy with the block through checkpoints, plan duplication, the
+block library, archived plans/restores, export/import, and undo snapshots.
+Checkpoint and library matching compares alarm pin/offset/sound/name/disabled in
+order and ignores alarm ids, just as task ids are ignored. Alarms do not
+affect Google
+Calendar push contents or push drift fingerprints — they are in-app/run-only
+cues, not calendar events.
+
+The editor saves a concrete bundled `soundId` on each alarm row (new rows
+default to **Chime**) and has no abstract “Default” choice. If older or
+imported data omits `soundId`, resolution falls back to the synced
+`settings.defaultAlarmSoundId`. The bundled sound options are **Vibrate only**
+(`vibrate-only`, generated silence), **Chime** (`chime`, the factory
+default), **Temple**, **Bells**, **Mallet**, **Glass**, **Double ping**,
+and **Rising chime** (§12.7). Unknown future sound ids are
+preserved opaquely in synced data so newer clients do not lose them; older
+clients fall back to a safe default sound rather than failing to schedule.
 
 ## 5. Authentication & authorization
 
@@ -665,10 +752,13 @@ Top to bottom:
      Archive / Delete) — expand it again by tapping
      the name. Archive is disabled on the last Home group and while
      that group is in a run. If this group is currently executing (§7.9),
-     the collapsed row is highlighted (green wash, no grayscale) and keeps
+     the collapsed row is highlighted (light grey washed with a touch of the
+     plan's color, plus a soft drop shadow; no grayscale) and keeps
      a **Running** button; clicking it
      expands the group (`enabled: true`) and reopens the run modal.
-   - **Expanded** group:
+   - **Expanded** group — if this group is currently executing (§7.9), its
+     panel carries the same running highlight: the grey background washed
+     with a touch of the plan's color and a soft drop shadow:
      - **Name row**: the group's name (or its synthesized "Unnamed N"
        label), always visible above the anchor controls — tapping the name
        collapses the group (hides it from the calendar); a **Start plan** /
@@ -712,14 +802,17 @@ Top to bottom:
        was last pushed, or a "calendar" glyph if it's out of sync since
        the last push; then a **disable** icon-button and a "···" overflow
        menu (always reserved space so long titles can't crowd them out).
-       A note icon appears after the duration when the block has a `note`,
+       A note icon appears after the duration when the block has a `note`
        and a pin icon when it has a `location`
-       (hover shows the text).
+       (hover shows the text). An amber bell icon appears after that when the
+       block has alarms; when there is more than one, a small count
+       overlaps the bell's bottom-right corner with a white outline for
+       legibility.
        The menu has **Edit** / **Add note** (label swaps to **Edit note**
        when the block already has a note) / **Add location** (label swaps
        to **Edit location** when the block already has a location) /
        **Add to library** (omitted on delay spacers
-       and when an identical title/duration/`empty`/`note`/`location` block already exists in
+       and when an identical title/duration/`empty`/`note`/alarm-rule/`location` block already exists in
        the library) / — separator — / **Delete**. **Add note** / **Edit note**
        opens the inline editor with the note field shown and focused;
        **Add location** / **Edit location** does the same for the location
@@ -727,7 +820,7 @@ Top to bottom:
        **Add to library** opens
        a small modal to pick a target category (or name a new one if the
        library is empty), with **Add** and **Add and open library**; saves
-       title/duration/`empty`/`note`/`location` into that category. **Add and open library**
+       title/duration/`empty`/`note`/alarm rules/`location` into that category. **Add and open library**
        then opens the block library modal scrolled to the new block, which
        is highlighted in green for 4 seconds then fades over 2 seconds. The
        disable control (bell-with-X) toggles `disabled` —
@@ -748,20 +841,47 @@ Top to bottom:
        when the block already has that field, or opened via the ··· menu or
        the block row's **Add note** / **Add location**; picking the menu item
        again while the field is open hides it — labels swap to **Hide
-       note** / **Hide location** — without clearing saved text), separate hours
-       and minutes duration fields on the first row, then a ··· overflow
-       menu plus Cancel/Save (or Cancel/Add) on the same action row —
-       wrapping to a second line when the editor is narrow. The menu holds
-       **Empty block** (a toggle, highlighted while on), **Add note** /
-       **Edit note** / **Hide note**, and **Add location** /
-       **Edit location** / **Hide location**; the ··· button is
-       highlighted whenever the block has `empty`, a note, or a location.
-       See §7.7 for its interaction details.
+       note** / **Hide location** — without clearing saved text), separate
+       hours and minutes duration fields on their own row, compact alarm
+       cards below that (omitted only on delay spacers), a dashed **Add
+       alarm** chip just above the bottom action row, and a right-aligned
+       ··· overflow menu plus Cancel/Save (or Cancel/Add) on that action
+       row — wrapping when the editor is narrow. The menu holds **Add note** /
+       **Edit note** / **Hide note**, **Add location** /
+       **Edit location** / **Hide location**, and finally **Convert to empty
+       block** / **Convert to normal block** (a toggle, highlighted while
+       `empty` is on); the ··· button is highlighted whenever the block has
+       `empty`, a note, or a location. The alarm area allows any number of
+       compact alarm cards, rendered with a subtle yellow/orange alarm
+       treatment rather than a leading alarm icon. The first line of a card
+       holds a single timing dropdown — options are before/At/after the
+       start, At the middle, and before/At/after the end — with a minutes
+       input plus “m” appearing beside it only for the offset options (the
+       input selects its text on focus so typing replaces it). The
+       bundled-sound picker — a dropdown listing every sound with an inline
+       play/pause preview beside each — and the delete button sit on the
+       right beside the timing controls when they fit, immediately before the
+       persistent disable/enable icon at the trailing edge of the first line.
+       A short optional name input is grouped left-aligned beside the sound
+       picker; a named alarm fires with that name as its alert title and the
+       block title appended to the body, while unnamed alarms keep the block
+       title as the title. The delete button sits at the card's trailing
+       edge, right of the disable icon. When space is tight, the name input
+       and sound picker wrap together onto a second line, still left-aligned.
+       Alarms default to **at the start**; picking an offset option while
+       minutes is zero seeds it to 5, and entering 0 collapses back to the
+       matching "at" option. New sound rows default to **Chime** and there
+       is no “Default” entry.
+       **Add alarm** appends another card. Sound previews use
+       browser-friendly copies of the bundled sounds; starting one stops
+       any other preview and previews stop when the editor/modal unmounts.
+       See §7.7 for duration/time interaction details.
      - **"Add new" row** (bottom of the list, when not actively adding or
        editing): two side-by-side triggers — **"Library block"** opens a
        **block library picker** dropdown (grouped by category, each block
-       showing its title + duration and a note/pin icon when it has a
-       note/location, multi-selectable with a running numeric
+       showing its title + duration, a note/pin icon when it has a
+       note/location, and a
+       bell/count when it has alarms, multi-selectable with a running numeric
        selection order, plus an "Add N block(s)" confirm button; a filter
        field at the top narrows the list by block title — categories with no
        matching blocks are hidden, selections survive filtering, and the
@@ -805,7 +925,11 @@ Top to bottom:
 
 All modals share a common shell: a full-screen semi-transparent backdrop
 (click-outside or Escape to close), a centered dialog with a header
-(title + "×" close button) and a body, rendered via a portal. Dialogs sit
+(title + "×" close button) and a body, rendered via a portal. Dialogs are
+capped at 90vh (some variants lower) inside a safe-area-inset backdrop, so
+the header — and its close button — always stays below the status bar /
+notch on iOS; the header is pinned and over-tall bodies scroll inside the
+dialog. Dialogs sit
 above page-level dropdowns and the execution modal; dropdowns opened from
 inside a dialog sit above that dialog; nested dialogs (rename-inside-
 library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
@@ -858,7 +982,14 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
     inputs); **Quick undo** and **Major undo** windows in seconds (`0s`
     disables undo).
   - **Running Plans**: auto-end a run N hours after the last active block
-    (default 2).
+    (default 2); **Default alarm sound** (the bundled sound used by alarms
+    without a per-alarm override, with a preview button); a **Test alarm**
+    button on iOS, which schedules a real one-shot alarm ~15 seconds out
+    through the device's actual delivery path so delivery, sound, and
+    permissions can be verified; and **Show Live
+    Activity while a plan runs** (default on), which controls whether iOS
+    shows the current block and upcoming alarms on the lock screen/Dynamic
+    Island.
   - **App**: export/import JSON for the block library and for Home plans
     + archived plans (import confirms replace); session diagnostics.
   Closed via header "×", click-outside, or Escape.
@@ -869,8 +1000,9 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
   / Move up / Move down (either omitted if not applicable) / — separator
   — / Delete category, which asks for confirmation via a native dialog
   first), its own reorderable list of blocks using the same task-row/
-  task-editor UI as the sidebar (including the ··· options menu; rows show
-  a note/pin icon when the saved block has a `note`/`location`; library
+  task-editor UI as the sidebar (including the ··· options menu and the
+  alarm rows; rows show a note/pin icon when the saved block has a
+  `note`/`location` and a bell/count when it has alarms; library
   rows keep their own ··· menu for Edit / Duplicate / Delete), and
   an "New block +" button; plus a "New category +" button below the list
   that opens a nested name dialog (Create — same pattern as New folder),
@@ -927,7 +1059,7 @@ fresh — plain `location.reload()` is not enough on GitHub Pages / Safari),
 `public/privacy.html` and `public/terms.html` pages on the deployed site,
 opened in a new tab — these exist for the OAuth consent screen and App
 Store listing),
-then either "Log out" or "Log in" depending on session state, — separator — /
+then either "Sign out" or "Sign in" depending on session state, — separator — /
 a small non-interactive line showing the app's build timestamp (for diagnosing
 which deployed version is running). Session diagnostics live under
 Settings → App.
@@ -1026,15 +1158,15 @@ for running one group against the clock:
    hour after end), and no other group is already executing. While **this**
    group is executing, the same button stays available (labeled **Running**)
    even if the group is collapsed, to expand it and reopen the run modal.
-2. Entering execution: persist `executingGroupId` on the user sync document;
-   pin the occurrence `now` belongs to — the stored one when `now` is within
-   an hour of its stack (e.g. a plan still running past midnight), otherwise
-   the clock time remapped onto today's local day — and, if needed, flip
-   to `anchor.kind: 'start'` via `toggleAnchorPreservingStack` while preserving
-   that occurrence (including a previous-day start for an early Ends
-   plan); set
-   `intendedEndAt` from the resolved stack end if not already set for this
-   run; turn the group on (`enabled: true`) if it was collapsed; open a
+2. Entering execution: persist `executingGroupId` plus `executionOwner` on
+   the user sync document as one atomic pair (§8.4); pin the occurrence
+   `now` belongs to — the stored one when `now` is within an hour of its
+   stack (e.g. a plan still running past midnight), otherwise the clock time
+   remapped onto today's local day — and, if needed, flip to
+   `anchor.kind: 'start'` via `toggleAnchorPreservingStack` while preserving
+   that occurrence (including a previous-day start for an early Ends plan);
+   set `intendedEndAt` from the resolved stack end if not already set for
+   this run; turn the group on (`enabled: true`) if it was collapsed; open a
    full-screen **execution modal**. Reopening a run (Running button or the
    top banner) also expands the group.
 3. **Execution modal** shows a centered toolbar title `Running "…"` between
@@ -1065,33 +1197,56 @@ for running one group against the clock:
    (minimum 5). When now is outside the stack, append at the end — after the
    stack ends, size from stack end to now (minimum 5); otherwise use 5
    minutes. Always available in the execution view (not disabled by time).
-4. **Current block**: while wall-clock now falls inside a non-disabled
+4. **Alarms**: when the running group has alarm rules, the execution sidebar
+   includes a light-yellow **Alarms** section capped at 22vh; when its
+   contents exceed that height the summary stays fixed and the body scrolls.
+   On the iOS device that owns the run it lists upcoming alarms
+   chronologically with fire time, block
+   title, timing phrase, effective sound, and a per-run disable/enable icon.
+   Those run-only
+   disables are stored locally on the owner device (never synced), survive
+   reloading during the same run, and reset for the next run because native
+   alarms can be managed only by the device that armed them. Other devices
+   show read-only timing/status copy: an iOS owner is named when known;
+   `alarmDelivery` distinguishes system alarms, regular-notification
+   fallback, partially scheduled alarms, unavailable alarms, and unknown/
+   legacy state; and a web-owned run explains that runs started on the web do
+   not schedule alarms in v1. The owner device suppresses redundant positive
+   status copy (“alarms are active here”) and the “controls are available on
+   the device that started this run” footnote; actionable warnings remain.
+   The section does not add a redundant “no upcoming alarms” message when
+   nothing remains. Reopening or merely viewing a run never re-arms alarms
+   or changes ownership. While at least one future alarm remains enabled,
+   the owner sees a note that ending the run turns its alarms off; that note
+   is suppressed when no alarms are coming. Ending a run cancels alarms
+   immediately rather than waiting for the normal sync debounce.
+5. **Current block**: while wall-clock now falls inside a non-disabled
    block's resolved range (`start ≤ now < end`), that row shows a 2px red
    left border (padding reduced by the same amount so content does not
    indent).
-5. **Finished toggle**: beside each non-delay block, a clickable pending icon
+6. **Finished toggle**: beside each non-delay block, a clickable pending icon
    (circle with three dots) or green check when `done`. Starts pending; click
    the icon to toggle `done`. Clicking the row title/main area opens the
    inline editor (same as planning) so duration/title edits stay one tap away.
    Delay spacers omit the control but keep matching empty space so rows
    align; clicking a delay row's title still opens the editor. Cleared with
    `intendedEndAt` when execution ends.
-6. **End time**: above the status block, show scrubbable **Start** and
+7. **End time**: above the status block, show scrubbable **Start** and
    **Intended End** time inputs. The status block shows green **Ending on
    time at …**, green **✨ Ending early at … (Xm early)**, or red
    **Ending late at … (Xm late)** — switching **Ending** → **Ended** once
    wall-clock now is at or past the stack's actual end.
-7. **← Plan mode** / Escape leaves `executingGroupId` set and shows a
+8. **← Plan mode** / Escape leaves `executingGroupId` set and shows a
    light-grey **top banner** with left-aligned `Running "…"` (click to
    reopen the modal) and plain-text **End run** flush right. **End run**
-   (banner or modal) clears `executingGroupId` and that group's
+   (banner or modal) clears `executingGroupId`/`executionOwner` and that group's
    `intendedEndAt` and any task `done` flags. After ending execution,
    the user may flip the group back to Ends in planning if they want. Only
    one group may execute at a time. Collapsing the executing group in the
    planning sidebar still leaves the run active: the collapsed
    row is highlighted and its **Running** button expands the group and
    reopens the modal. Execution mode itself never shows a collapsed group.
-8. **Auto-end**: a run ends on its own (same as **End run**) once wall-clock
+9. **Auto-end**: a run ends on its own (same as **End run**) once wall-clock
    now is N hours or more after the last non-disabled block in the executing
    group (N from Settings, default 2), using the stored anchor times (not
    remapped onto today). If the
@@ -1179,6 +1334,24 @@ whenever the calendar's visible date range changes.
   per-event for WCAG-contrast against that event's background color (black
   or white, whichever has the higher contrast), with a soft outline in the
   opposite color so it stays legible over any group color.
+- **Alarm lines**: each configured block alarm renders as a small red
+  bell marker in the time gutter (day view only): a pure-red bell icon
+  at 80% opacity at the right edge of the axis cell next to the day
+  columns, vertically centered
+  on the exact fire time (each axis cell covers one 15-minute slot, so
+  the mark's `top` is the fire time's fraction of that slot). Markers
+  never intercept pointer events. They come from the same `resolveStack`
+  geometry as blocks, including exact midpoint pins, and are omitted for
+  disabled blocks and individually disabled alarm rules. In planning/
+  non-execution views configured marks keep the normal red emphasis. In
+  execution, alarms already past when the run started — or that have
+  since passed and are no longer armed — render faded at about 25%
+  opacity; alarms disabled only for this run are hidden outright. The
+  gutter is shared across columns in 3-day/week views, so markers are
+  suppressed there. Because each marker carries the group's id, the
+  live stack-drag transform slides it along with its blocks. Unlike the
+  previous in-block lines, gutter marks also cover alarms whose fire
+  time lands outside every block.
 - **Dragging any one block** in a stack visually moves the **entire
   group's** blocks together by the same delta, in real time, while
   dragging — not just the one grabbed event — by directly transforming the
@@ -1262,13 +1435,42 @@ whenever the calendar's visible date range changes.
 - One document per user at `users/{uid}` containing: `updatedAt` (ISO),
   `plan` (each group's checkpoint travels inline with it), `blockLibrary`,
   `targetCalendarId`, `pushedEvents`, `pushSnapshots`, `executingGroupId`
-  (string or null — which group is in execution mode, if any),
+  (string or null — which group is in execution mode, if any), optional
+  `executionOwner` metadata for that run,
   `savedCalendarUsers` (address book of `{ id, name, email }` for calendar
   invites; unique by lowercased email),
   `settings` (user preferences: default new-plan anchor, default Custom
   block minutes, time step, Quick/Major undo seconds (`0s` disables undo),
-  execution auto-end hours, hidden calendar ids, visible overlay calendar
-  ids — see §7.4).
+  execution auto-end hours, default alarm sound, execution Live Activity
+  enabled, hidden calendar ids, visible overlay calendar ids — see §7.4).
+- **`executionOwner`** is informational sync metadata, not a presence or
+  health guarantee:
+
+  ```ts
+  type ExecutionOwner = {
+    deviceId: string
+    platform: 'ios' | 'web'
+    label: string       // device name on iOS; “Web browser” on web
+    startedAt: string   // ISO
+    alarmDelivery?:
+      | 'unknown'
+      | 'alarmkit'
+      | 'notifications'
+      | 'partial'
+      | 'unavailable'
+  }
+  ```
+
+  It is written when a **new** run starts, on any platform, and cleared
+  together with `executingGroupId` on explicit end, auto-end, stale/deleted
+  group cleanup, sign-out/reset, and every other end path — the pair is
+  mutated through one set/clear API so they cannot drift. Web runs
+  deliberately record `platform: 'web'` so other devices can distinguish
+  “started on web, no alarms in v1” from missing legacy ownership metadata.
+  An iOS owner updates `alarmDelivery` after capability/permission/
+  scheduling is known. Malformed or absent owner data is treated as unknown;
+  it never proves that alarms are or are not active. Run-only alarm disables
+  and the native schedules themselves are **not** synced (§10, §12.7).
 - **Archived plans** sync separately at
   `users/{uid}/fragments/planArchive` (`updatedAt` + `planArchive`). Lazy-loaded
   on first open of the Archived plans modal (or before the first Archive action
@@ -1289,7 +1491,7 @@ whenever the calendar's visible date range changes.
     back (to avoid re-processing your own write as if it were a remote
     change).
 - **On local edits** (to plan, block library, saved users, settings, target calendar, push
-  history, or executing group id), debounce ~2 seconds of inactivity, then
+  history, or execution state), debounce ~2 seconds of inactivity, then
   overwrite the
   whole main document with a fresh `updatedAt` — last-write-wins at the
   document level; no field-level merge/CRDT logic. Archived-plan edits debounce
@@ -1460,7 +1662,10 @@ touch the in-app plan/tasks at all — it only removes calendar-side events.
 | Saved calendar users | Firestore `users/{uid}.savedCalendarUsers` | Yes |
 | User settings (prefs) | Firestore `users/{uid}.settings` | Yes |
 | Target calendar id | Firestore `users/{uid}.targetCalendarId` | Yes |
-| Executing group id | Firestore `users/{uid}.executingGroupId` | Yes |
+| Executing group id + execution-owner metadata | Firestore `users/{uid}.executingGroupId` / `.executionOwner` | Yes |
+| Run-only alarm disables + owner run record | `localStorage` on the iOS owner device | No |
+| Native run-alarm schedules/sync state | AlarmKit / LocalNotifications + App Group/native state on the owner device | No |
+| Installation/device identity for execution ownership | iOS UserDefaults, with a `localStorage` web/fallback id | No |
 | Calendar push history (events + snapshots) | Firestore `users/{uid}.pushedEvents` / `.pushSnapshots` | Yes |
 | Usage meter (`{monthKey, runs}`) | Firestore `users/{uid}.usage` | Yes |
 | Supporter entitlement (`{pro?}`) | Firestore `users/{uid}.billing` | Yes |
@@ -1533,7 +1738,10 @@ platform-specific work lives behind it:
 
 A refresh failure is classified, never fatal:
 
-- HTTP 401 → session cleared → sign-in gate.
+- HTTP 401 or `invalid_grant` (any relay format — the client normalizes the
+  error name and message match onto the same path) → session cleared →
+  sign-in gate. A dead refresh token is never recoverable, so it must not
+  degrade into a permanent "offline" banner.
 - Network/timeout/other → **degraded**: `session.offline` stays signed in,
   `App.tsx` shows an "Offline" banner, `useCalendarEvents` skips Calendar API calls,
   and commit/delete-to-calendar actions show a notice instead of running.
@@ -1571,21 +1779,32 @@ enqueued while the app is already foreground produces no state change;
 - `delay` → same path as the in-app "I got delayed" (insert delay spacer);
   when the group is executing it also opens the execution view
 - `skip` → mark the block `disabled`
+- `delay5` → extend the active or just-ended current block by 5 minutes and
+  reconcile dependent run alarms (§12.7)
 
 Notification actions arrive through the LocalNotifications event channel
 directly and dispatch the same way.
 
 ### 12.5 Block notifications
 
-`src/lib/blockNotifications.ts` derives the desired alert set from the
-snapshot (pure, tested): one alert at each non-done, non-delay block start
-and a "plan complete" alert at the last block's end, over the next 24h.
-`src/lib/iosNotifications.ts` registers the `TIMEBLOCK_BLOCK` action type
-(Done / Delay 10 min / Skip), reconciles pending alerts against the desired
-set on every snapshot push, clears delivered alerts whose block ended, was
-done, or vanished (a "plan complete" alert clears once the group has no live
-blocks left), and cancels all on sign-out. Permission is
-requested on first execution start — never on cold launch.
+`src/lib/blockNotifications.ts` can derive the legacy automatic alert set
+from the snapshot (pure, tested): one alert at each non-done, non-delay
+block start and a "plan complete" alert at the last block's end, over the
+next 24h. `src/lib/iosNotifications.ts` still carries the matching helper
+implementation: registering the `TIMEBLOCK_BLOCK` action type (Done / Delay
+10 min / Skip), reconciling pending alerts against the desired set on every
+snapshot push, clearing delivered alerts whose block ended, was done, or
+vanished (a "plan complete" alert clears once the group has no live blocks
+left), and cancelling all on sign-out.
+
+Those automatic block-start/finish notifications are **currently disabled**
+in favor of the Live Activity; the app registers the action type and cancels
+old pending alerts, but does not schedule new ones. If they are re-enabled,
+permission should be requested on first execution start — never on cold
+launch — and an automatic block-start notification should be suppressed when
+a user-defined run alarm is already scheduled at that same block start.
+Run-alarm fallback notifications use a separate namespace/action type so the
+two systems cannot cancel or duplicate each other (§12.7).
 
 ### 12.6 Widget + Live Activity
 
@@ -1597,11 +1816,20 @@ requested on first execution start — never on cold launch.
   rolls onto the next block without needing the app open.
 - **Live Activity** (`TimeBlockActivityAttributes`): started when execution
   begins (`pushType: .token`), updated on each snapshot push while running,
-  ended when execution ends. Failed starts retry up to 4× (end→request is
+  ended when execution ends. The synced **Show Live Activity while a plan
+  runs** setting is on by default to preserve behavior; turning it off
+  prevents starts/updates and retires any existing activity. Failed starts retry up to 4× (end→request is
   serialized so stale activities can't hit the system limit); an update
   that finds zero live activities (dismissed/expired) triggers a restart.
   Content state bakes the whole group, so current-block + countdown derive
-  from `Date()` vs. block times.
+  from `Date()` vs. block times. On the alarm-owning iOS device it can also
+  carry optional `upcomingAlarms` entries (`key`, absolute `fireAt`, and
+  block title) for the owner's enabled run alarms — past entries included so
+  the UI can dim marks whose fire time already passed — letting the lock
+  screen/expanded Dynamic Island show the next one or two alarms without
+  displacing the current-block countdown/actions. The field is optional so
+  older Swift decoders remain tolerant and the widget snapshot version does
+  not change.
 - **Seam renders via APNs** (the `la` backend — see `server/README.md`):
   iOS delivers app-side updates but doesn't draw them on continuously-
   presented surfaces; a priority-10 APNs update push forces the render.
@@ -1650,6 +1878,14 @@ requested on first execution start — never on cold launch.
   Activities render out-of-process from an archived view tree and
   positioned overlays can silently drop on device. Ticks are dark
   cut-through lines so they stay visible against the grey elapsed fill.
+  The bar also marks run-alarm fire times from `upcomingAlarms` with red
+  ticks — positioned on the same compressed visual scale, inside whatever
+  block interval contains the fire time, and dropped when it falls outside
+  every block. Ticks whose `fireAt` already passed render at half opacity
+  (`Color.red.opacity(0.5)`); upcoming ones are full red. The block
+  progress ring likewise marks alarms firing inside the current block with
+  a red radial tick at the matching sweep angle, dimmed the same way once
+  its fire time passes.
   The expanded Dynamic Island
   left-aligns the plan name beside the camera, places the current row and
   up to two next rows at the left and a smaller clock-style ring with the
@@ -1664,10 +1900,255 @@ requested on first execution start — never on cold launch.
   down in narrow hour/minute components ("1h 5m", no seconds, the only
   live-updating system format compact enough to fit) while shorter blocks
   keep the seconds-precision timer; the minimal island remains a
-  timer glyph. Ring countdowns use `timerInterval` so they clamp at 0:00
+  timer glyph. The activity declares the `.small` supplemental family
+  (macOS menu bar, Apple Watch, CarPlay): those slots otherwise render
+  the compact leading/trailing pieces side by side and clip them, so the
+  small-family layout overlays the countdown on the ring as one compact
+  unit. The iPhone's own island compact presentation is unaffected. Ring countdowns use `timerInterval` so they clamp at 0:00
   rather than counting up past a boundary when no update is available.
 
-### 12.7 Supporter prompt scaffolding (prompt currently disabled)
+### 12.7 Run alarms (AlarmKit + notification fallback)
+
+Per-block alarm rules are synced plan data (§4.10), but their schedules are
+**device-local run state**. Only the iOS device that starts a new run arms
+them. Web/desktop-started runs intentionally schedule no alarms in v1, and
+there is no automatic “primary iPhone adopts the run” or ownership-takeover
+mechanism. Reopening a run on any device leaves ownership untouched.
+
+#### Ownership and local state
+
+- Starting a run writes synced `executionOwner` metadata beside
+  `executingGroupId` (§8.4). iOS uses a stable installation-scoped id stored
+  by the native bridge in UserDefaults and a user-facing device-name label;
+  web uses a local UUID plus “Web browser”. Older native builds may fall
+  back to the web-style local id.
+- The owner keeps a small local record — group id, owner device id, run
+  `startedAt`, whether permission was requested, and run-disabled alarm
+  keys — outside Firestore. Run-only off switches are therefore local to
+  that owner and reset when a new run starts. They are distinct from
+  `alarm.disabled`, which is persistent synced planning data edited in the
+  block editor and suppresses that rule across runs until re-enabled.
+- `executionOwner.alarmDelivery` is informational copy for other devices:
+  `alarmkit` for authorized iOS 26+ system alarms, `notifications` for the
+  iOS 18–25 fallback, `partial` when only some desired AlarmKit alarms were
+  scheduled, `unavailable` for denied permission or when none were scheduled,
+  and `unknown` initially/legacy. The owner rechecks permission when the app
+  foregrounds/reconciles, so granting permission later can recover scheduling;
+  because permission can also change while the app is closed, this is still
+  not a live health guarantee.
+- When synced execution ends, the owner no longer matches, or the user signs
+  out, the device clears the local record and cancels both alarm surfaces.
+  On launch, cleanup waits until authentication and the synced execution state
+  are resolved; a newly started run is not reconciled against stale React
+  inputs before ownership state reaches the scheduler. Ending a run locally
+  cancels immediately rather than waiting for the Firestore write debounce.
+- A synced `executionOwner` that disappears while `executingGroupId` still
+  matches the local run record is treated as *unknown* ownership, not lost —
+  an interrupted or legacy-client write can drop the field without ending the
+  run. The owner keeps its record and alarms, rebuilds the owner metadata
+  from the record, and republishes it until the field echoes back through
+  sync; only a contradicting owner or a different/ended run clears the
+  record.
+
+#### Scheduling lifecycle
+
+`src/lib/blockAlarms.ts` resolves configured rules into absolute future
+alarm instances. `src/lib/runAlarmScheduler.ts` owns the device-local
+scheduling state machine: it recomputes the desired set when tasks, ordering,
+durations, anchor, done/disabled state, alarm definitions, default sound, or
+run-only disables change, debounces that input, and serializes native
+schedule/cancel operations so overlapping writes cannot interleave.
+`src/hooks/useRunAlarms.ts` is only the thin React binding that publishes
+inputs and subscribes to scheduler state. The scheduler instance lives in a
+ref and is destroyed on unmount; a React StrictMode remount recreates a
+destroyed instance before inputs are republished. Past fire times are ignored for
+new scheduling; disabled and done blocks are suppressed (§4.10). Because
+delay spacers shift `resolveStack`, “I’m delayed” automatically moves later
+alarms rather than leaving stale times. When a run begins, alarms that
+resolve into the past on the prepared stack are never armed — the app
+instead shows a toast reporting how many alarms are already in the past
+and won't fire (resolved against `prepareGroupForExecution`'s geometry).
+
+- **iOS 26+:** use AlarmKit, exposed through the bridge methods
+  `getAlarmCapabilities()`, `requestAlarmAuthorization()`,
+  `syncAlarms({ alarms: string })`, and `cancelAlarms()`. Permission is
+  requested only when a newly started iOS run has actionable future/enabled
+  alarm instances — not on cold launch, not for alarm-free runs, and not
+  merely because inert past/suppressed rules exist. `Info.plist` carries
+  `NSAlarmKitUsageDescription` — AlarmKit has no App ID capability or
+  entitlement, so `App.entitlements` must not declare
+  `com.apple.developer.alarmkit` (device signing rejects it). The
+  deployment target remains iOS 18 and AlarmKit code is conditional.
+- Each desired alarm serializes as `{key, fireAt, title, body, soundFile?,
+  groupId, taskId}` — `title` is the alarm's optional `name` when set (with
+  the block title appended to `body`), else the block title. Native
+  scheduling uses one-shot fixed schedules (no
+  repeating alarms, countdown timers, or generic snooze). A small native
+  sync-state file records key → UUID/payload signature. An unchanged desired
+  alarm keeps its existing system UUID; a new or changed payload is scheduled
+  under a fresh UUID after the old one is cancelled, avoiding reuse of a
+  just-cancelled Live-Activity-backed AlarmKit identifier. Relaunches can
+  therefore cancel stale/changed alarms and schedule missing ones.
+  System-limit or per-alarm scheduling failures are reported as warnings
+  rather than hidden.
+- Routine desired-set reconciliation must not rescind an alarm at the moment
+  it is due: AlarmKit instances currently alerting — or fixed one-shot alarms
+  no more than about two minutes past their fire time — survive routine sync
+  even though they are no longer future desired instances. Explicit run-end,
+  ownership loss, sign-out, or unavailable-permission cleanup still cancels
+  them. The widget extension also declares an AlarmKit
+  `ActivityConfiguration` for `AlarmAttributes<TimeBlockAlarmMetadata>` so
+  the system's Live-Activity-backed alarm presentation has a render target.
+- **Test alarm** (Settings → Running Plans, iOS only): the bridge's
+  `testAlarm` method schedules a real one-shot ~15 seconds out so users can
+  verify delivery, sound, and permission end-to-end. On iOS 26+ it registers
+  an AlarmKit alarm tracked under `testAlarmIds` in the native sync-state
+  file — desired-set reconciliation leaves test registrations alone while
+  they are pending or alerting and harvests stale ones, and each test
+  replaces the previous registration; explicit `cancelAlarms` still removes
+  them. On iOS 18–25 it posts a time-sensitive local notification (requesting
+  authorization when needed). The call resolves with which path delivered —
+  `alarmkit`, `notifications`, or `unavailable`.
+  Time Block draws the scheduled/countdown/paused surroundings while the
+  system owns the initial ringing alert itself. The persistent alerting
+  Lock Screen/Dynamic Island surface also carries native **Stop** and
+  **Delay 5** controls, because the full-screen system alert can collapse
+  or disappear while the alarm continues to ring.
+- AlarmKit's system alert does not reliably appear while the host app is
+  foreground. To preserve the product requirement that alarms fire in that
+  state too, the owner app watches its scheduler clock for an enabled alarm's
+  fire-time crossing while visible and shows a modal in-app alarm with the
+  selected sound looping, **Stop**, and **Delay 5 min**. The in-app alert is
+  eligible for the same ~two-minute recently-due window the native surfaces
+  preserve, so a late fire timer in a visible-but-throttled webview still
+  alerts. An alarm whose
+  `fireAt` precedes the run's `startedAt` — already past when the run
+  began — never triggers this in-app alert. Stop/dismiss is
+  occurrence-local and does not delete or persistently disable the alarm rule;
+  Stop and Delay 5 min also ask the native side to stop the corresponding
+  alerting AlarmKit instance when one is registered. Native dismissal is
+  verified rather than fire-and-forget: Stop/Delay retry briefly across
+  AlarmKit's transition into `alerting` and cancel the one-shot registration,
+  preventing an invisible still-ringing alarm from overlapping or degrading
+  the next alarm when the in-app button wins the fire-time race. Delay 5 min
+  applies the same block-extension behavior as native alarm actions. This in-app surface
+  is only a foreground supplement — background, locked, force-quit, and reboot
+  delivery remain the job of AlarmKit or the notification fallback.
+- **iOS 18–25:** schedule the same future instances as ordinary local
+  notifications with the selected bundled sound, `timeSensitive`
+  interruption level (`App.entitlements` declares
+  `com.apple.developer.usernotifications.time-sensitive`, so Focus/Do Not
+  Disturb breakthrough works where the user allows time-sensitive
+  notifications), and a distinct run-alarm namespace.
+  This is a best-effort fallback: it cannot guarantee breaking through
+  Silent mode or Focus configurations that filter time-sensitive alerts. If AlarmKit exists but permission is
+  denied, the app does **not** silently substitute lesser notifications; it
+  marks alarms unavailable and shows the permission warning instead.
+- The fallback reconciles pending and delivered notifications by stable
+  namespaced id plus payload fingerprint, independently of the older
+  automatic block-start notification implementation (§12.5). Like AlarmKit
+  routine sync, it preserves a pending notification that just crossed its
+  fire time (about two minutes) so reconciliation cannot rescind a due alarm
+  merely because system delivery is slightly late. iOS caps pending local
+  notifications at 64 per app (a budget block-start notifications share), so
+  the fallback clamps the desired set to the budget left — keeping the
+  soonest alarms — and reports `partial`/`unavailable` delivery plus a
+  scheduling warning rather than letting the overflow silently never fire.
+
+#### Diagnostics
+
+Alarm scheduling uses a persistent local diagnostics log rather than relying
+on transient console output. Native AlarmKit reconciliation records the
+desired future set, existing system alarm ids/states/fire dates, reuse,
+cancel, due-preservation, scheduling errors, and post-sync verification. The
+TypeScript scheduler records run arming/clearing, permission/capability
+decisions, reconciliation inputs/results, foreground/background transitions,
+fallback-notification diffs, and observed fire-time crossings. Entries live
+in the shared app-group `Library/Caches/timeblock-diagnostics.log` (older
+root-level `diag.log` contents are migrated there because `devicectl` cannot
+copy files at the app-group root), are trimmed to a bounded recent history,
+survive force-quits, and can be reviewed/copied/cleared from Settings → App →
+Alarm diagnostics. On a development-connected phone,
+`scripts/pull-ios-diagnostics.sh` copies the same file to the Mac with
+`devicectl`. The log is diagnostic evidence, not proof that iOS presented an
+alert: once an alarm is handed to AlarmKit or local notifications, delivery
+belongs to the OS.
+
+Already-scheduled native alarms belong to the OS once armed. That means
+they still fire after the app is force-quit, closed, offline, or rebooted —
+good for reliability — but edits or run-end performed on another device
+cannot reach the iPhone during that time. Cancellation/rescheduling is
+best-effort and happens when the owner app next becomes active and
+reconciles; there is no APNs/cloud cancellation path in v1.
+
+#### Delay 5 min
+
+AlarmKit alerts use a custom secondary **Delay 5 min** action rather than
+AlarmKit's generic snooze. The custom intent first performs the same
+verified stop/cancel as foreground Stop, enqueues a `delay5` pending action,
+and opens Time Block; the iOS
+18–25 notification fallback exposes the same action where supported. The app
+then mutates the authoritative plan model:
+
+- choose the active non-disabled, non-done block when one contains the
+  action time;
+- otherwise, if the alarm is being answered shortly after a block ended,
+  treat that just-ended/overrunning block as current within a short grace
+  window (about 10 minutes);
+- extend the chosen block's duration by 5 minutes. Repeated presses compound
+  intentionally;
+- if no plausible current/overrunning block exists, show a notice and make
+  no plan change.
+
+Extending the block shifts subsequent blocks through normal stack
+resolution. Dependent midpoint/end/start-offset alarms are then reconciled;
+some may become future alarms again after the extension. This schedule-aware
+behavior is why v1 does not offer a generic snooze button that re-rings
+without updating the plan.
+
+#### Bundled sounds and previews
+
+The bundled sound options are mirrored in `src/lib/alarmSounds.ts` with ids,
+labels, native filenames, and web-preview URLs:
+
+| id | label | native file |
+| --- | --- | --- |
+| `vibrate-only` | Vibrate only | `timeblock-vibrate-only.caf` |
+| `chime` | Chime | `timeblock-chime.caf` |
+| `temple` | Temple | `timeblock-temple.caf` |
+| `bells` | Bells | `timeblock-bells.caf` |
+| `mallet` | Mallet | `timeblock-mallet.caf` |
+| `glass` | Glass | `timeblock-glass.caf` |
+| `double-ping` | Double ping | `timeblock-double-ping.caf` |
+| `rising-chime` | Rising chime | `timeblock-rising-chime.caf` |
+
+**Vibrate only** is a generated one-second silent CAF: AlarmKit has no
+vibration API, so the silent file suppresses audible ringing while the
+system's own alarm vibration remains. iOS controls whether/how a device
+vibrates, so this option is silent on devices without a vibration motor.
+
+Native `.caf` files live in `ios/App/App/Sounds/` and are wired into the app
+target by `ios/setup-targets.rb`; small MP3 preview copies live in
+`public/sounds/`. Sound selectors preview through a singleton audio helper —
+starting one preview stops another, and playback stops when the picker/
+editor unmounts. In the iOS shell previews play the bundled `.caf` through a
+small native `AVAudioPlayer` bridge so WKWebView does not publish the short
+preview as a Now Playing media item; browsers use the MP3 copies. Selecting
+**Default sound** previews the effective synced default. AlarmKit uses
+`.named(soundFile)` only when the bundled file exists and otherwise falls
+back safely to the system default; fallback
+notifications likewise omit unknown sound files rather than failing to
+schedule.
+
+All seven sounds come from SlapAlert pages that mark them **CC0 / public
+domain**; attribution is not required. Exact source and asset URLs are
+preserved in `public/sounds/SOUND_LICENSES.md` for provenance. Additional
+`.wav`/`.aiff`/`.caf` candidates can be converted to mono 44.1kHz `.caf` and
+added to `ios/App/App/Sounds/`; MP3/M4R/OGG are not final native bundle
+formats because local notifications expect Core Audio-compatible sound
+files.
+
+### 12.8 Supporter prompt scaffolding (prompt currently disabled)
 
 `users/{uid}.usage` counts execution runs per calendar month
 (`{monthKey, runs}`, reset on rollover via `incrementUsage`/`normalizeUsage`

@@ -8,17 +8,72 @@ import type { LaPushRegistration } from './laPush'
  * @capacitor/local-notifications' own event channel instead.
  */
 export type PendingAction = {
-  type: 'done' | 'delay' | 'skip'
+  type: 'done' | 'delay' | 'delay5' | 'skip'
   groupId: string
   taskId?: string
+  /** Fire time when the action came from a run alarm. */
+  alarmFireAt?: string
+}
+
+export type NativeDeviceIdentity = {
+  deviceId: string
+  label: string
+  platform: 'ios'
+}
+
+export type AlarmDelivery =
+  | 'unknown'
+  | 'alarmkit'
+  | 'notifications'
+  | 'partial'
+  | 'unavailable'
+
+export type AlarmCapabilityDelivery = Exclude<AlarmDelivery, 'partial'>
+
+export type AlarmCapabilities = {
+  supported: boolean
+  authorization: string
+  delivery: AlarmCapabilityDelivery
+  osVersion: string
+}
+
+export type SyncAlarmsResult = {
+  scheduled?: number
+  warning?: string
+}
+
+export type TestAlarmResult = {
+  delivery: 'alarmkit' | 'notifications' | 'unavailable'
 }
 
 export interface TimeBlockBridgePlugin {
   pushSnapshot(options: { snapshot: string }): Promise<void>
   consumePendingActions(): Promise<{ actions: PendingAction[] }>
-  /** Extension/native diagnostic lines appended to the shared diag file. */
+  /** Legacy destructive diagnostic drain kept for compatibility with older web bundles. */
   drainDiag(): Promise<{ lines: string[] }>
+  appendDiag(options: { line: string }): Promise<void>
+  readDiag(): Promise<{ text: string }>
+  clearDiag(): Promise<void>
   getStorefrontCountry(): Promise<{ country: string }>
+  getDeviceIdentity(): Promise<NativeDeviceIdentity>
+  getAlarmCapabilities(): Promise<AlarmCapabilities>
+  requestAlarmAuthorization(): Promise<AlarmCapabilities>
+  /** Desired future run alarms, serialized as a JSON array by iosAlarms.ts. */
+  syncAlarms(options: { alarms: string }): Promise<SyncAlarmsResult | void>
+  cancelAlarms(): Promise<void>
+  stopAlarm(options: { key: string }): Promise<void>
+  /** One-shot diagnostic alarm through the real delivery path (not desired-set managed). */
+  testAlarm(options: {
+    title: string
+    body: string
+    inSeconds: number
+    soundFile?: string
+  }): Promise<TestAlarmResult>
+  playAlarmSoundPreview(options: {
+    soundFile: string
+    playbackId: string
+  }): Promise<{ duration: number }>
+  stopAlarmSoundPreview(options: { playbackId?: string }): Promise<void>
   startLiveActivity(options: { activity: string }): Promise<void>
   /** count = activities updated; 0 means none alive (restart), -1 N/A. */
   updateLiveActivity(options: { activity: string }): Promise<{ count: number }>
@@ -30,9 +85,24 @@ export interface TimeBlockBridgePlugin {
   ): Promise<PluginListenerHandle>
 }
 
+export type LiveActivityUpcomingAlarm = {
+  key: string
+  /** Absolute alarm fire time. */
+  fireAt: string
+  /** Title of the block the alarm belongs to. */
+  blockTitle: string
+}
+
 export type LiveActivityState = {
   group: WidgetSnapshot['groups'][number]
   startedAt: string
+  /**
+   * All of the alarm-owner's enabled run alarms — including already-fired
+   * entries so the widget can dim their ticks. The field keeps its original
+   * name for wire compatibility (server/la.js converts `fireAt` under this
+   * key) and stays optional so older Swift decoders remain tolerant.
+   */
+  upcomingAlarms?: LiveActivityUpcomingAlarm[]
 }
 
 export function serializeSnapshot(snapshot: WidgetSnapshot): string {
@@ -42,8 +112,14 @@ export function serializeSnapshot(snapshot: WidgetSnapshot): string {
 export function serializeActivity(
   group: WidgetSnapshot['groups'][number],
   startedAt: Date,
+  upcomingAlarms: LiveActivityUpcomingAlarm[] = [],
 ): string {
-  return JSON.stringify({ group, startedAt: startedAt.toISOString() })
+  const state: LiveActivityState = {
+    group,
+    startedAt: startedAt.toISOString(),
+    ...(upcomingAlarms.length > 0 ? { upcomingAlarms } : {}),
+  }
+  return JSON.stringify(state)
 }
 
 export const TimeBlockBridge =

@@ -63,9 +63,9 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
             length and title. Each block row also has a disable icon and a{' '}
             <strong>···</strong> menu for Edit, Add note, Add location, Add to
             library, and Delete. The editor&apos;s own <strong>···</strong> menu
-            holds Empty block, a note that is written onto the Google Calendar
-            event as its description, and a location that becomes the
-            event&apos;s location.
+            holds the empty-block toggle, a note that is written onto the
+            Google Calendar event as its description, and a location that
+            becomes the event&apos;s location.
           </p>
           <p>
             Need a gap that isn&apos;t a real task? Mark a block empty so it holds

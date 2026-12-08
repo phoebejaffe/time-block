@@ -42,9 +42,11 @@ import {
   scrollTopForSlotMinChange,
 } from '../lib/calendarFit'
 import {
+  TASK_ALARM_LINE_CLASS,
   TASK_STACK_CLASS,
   useTaskStackDrag,
 } from '../hooks/useTaskStackDrag'
+import { resolveBlockAlarms } from '../lib/blockAlarms'
 import {
   CalendarToolbar,
   type CalendarViewType,
@@ -53,6 +55,11 @@ import {
 const NARROW_BREAKPOINT = 560
 /** Touch: hold before stack drag so vertical swipes scroll the calendar. */
 const TASK_EVENT_LONG_PRESS_MS = 400
+
+// Bell glyph matching BellIcon — emitted as a string because axis alarm
+// markers are injected imperatively into FullCalendar-owned label cells.
+const AXIS_BELL_SVG =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><circle cx="12" cy="20" r="3" fill="currentColor" stroke="none"/></svg>'
 
 function setCalendarDragging(active: boolean) {
   document.body.classList.toggle('is-calendar-dragging', active)
@@ -91,6 +98,15 @@ type CalendarViewProps = {
    * anchor on another day). New object identity re-triggers the navigation.
    */
   focusDay?: { day: Date } | null
+  /**
+   * Execution-mode alarm rendering: alarms on the running group that are
+   * disabled for this run are hidden, and past/ignored alarms render faded.
+   * Planning view omits this prop — all configured lines keep full emphasis.
+   */
+  executionAlarmState?: {
+    groupId?: string | null
+    disabledAlarmKeys?: string[]
+  }
 }
 
 type ResolvedTaskEvent = {
@@ -330,6 +346,7 @@ export function CalendarView({
   scrollTasksIntoViewOnMount = false,
   initialDate,
   focusDay = null,
+  executionAlarmState,
 }: CalendarViewProps) {
   const calendarRef = useRef<FullCalendar>(null)
   const shellRef = useRef<HTMLDivElement>(null)
@@ -396,6 +413,44 @@ export function CalendarView({
     }
     return map
   }, [groups])
+  /**
+   * Resolved fire times for visible enabled groups. Same resolveStack
+   * geometry as blocks (inside resolveBlockAlarms), so marks follow
+   * duration edits, delays, and anchor moves. Rendered as gutter lines in
+   * the axis column by the row pass below; groupId lets stack drags
+   * translate them with the blocks.
+   */
+  const axisAlarms = useMemo(() => {
+    const axis: {
+      key: string
+      fireAt: number
+      fired: boolean
+      groupId: string
+    }[] = []
+    const nowMs = Date.now()
+    const disabledKeys = new Set(
+      executionAlarmState?.disabledAlarmKeys ?? [],
+    )
+    const executingGroupId = executionAlarmState?.groupId ?? null
+
+    for (const group of groups) {
+      if (!isGroupEnabled(group)) continue
+      for (const alarm of resolveBlockAlarms(group)) {
+        const inExecution =
+          executingGroupId != null && executingGroupId === group.id
+        // Run-disabled alarms are hidden outright in execution.
+        if (inExecution && disabledKeys.has(alarm.key)) continue
+        axis.push({
+          key: alarm.key,
+          fireAt: alarm.fireAt,
+          fired: inExecution && alarm.fireAt <= nowMs,
+          groupId: group.id,
+        })
+      }
+    }
+    return axis
+  }, [groups, executionAlarmState])
+
   const resolvedTaskEventsRef = useRef(resolvedTaskEvents)
   resolvedTaskEventsRef.current = resolvedTaskEvents
 
@@ -816,12 +871,17 @@ export function CalendarView({
     return () => scroller.removeEventListener('scroll', capture)
   }, [calendarHeight, slotRange.maxMinutes, slotRange.minMinutes, zoom])
 
+  // One pass over the slat rows: adjacent-day cell classes plus axis
+  // alarm markers. Each row's label td anchors markers for alarms whose
+  // fire time lands in that 15-minute slot (top = fraction of the row).
+  // Minutes are relative to logicalViewDay, same as the class pass.
   useLayoutEffect(() => {
     const body = calendarBodyRef.current
     if (!body) return
     const rows = body.querySelectorAll<HTMLTableRowElement>(
       '.fc-timegrid-slots tr',
     )
+    const dayStartMs = logicalViewDay().getTime()
     rows.forEach((row, index) => {
       const label = row.querySelector<HTMLElement>('.fc-timegrid-slot-label')
       if (!label) return
@@ -841,8 +901,25 @@ export function CalendarView({
         'calendar-next-day-slot-label-cell',
         nextDay,
       )
+      label
+        .querySelectorAll(':scope > .axis-alarm-marker')
+        .forEach((el) => el.remove())
+      // The gutter is one shared column in multi-day views, so a mark
+      // would be ambiguous — day view only.
+      if (viewType !== 'timeGridDay') return
+      for (const alarm of axisAlarms) {
+        const offset = (alarm.fireAt - dayStartMs) / 60_000 - minutes
+        if (offset < 0 || offset >= CALENDAR_SLOT_MINUTES) continue
+        const marker = document.createElement('div')
+        marker.className = `axis-alarm-marker ${TASK_ALARM_LINE_CLASS}${alarm.fired ? ' is-faded' : ''}`
+        marker.dataset.groupId = alarm.groupId
+        marker.style.top = `calc(${(offset / CALENDAR_SLOT_MINUTES) * 100}% - 1px)`
+        marker.setAttribute('aria-hidden', 'true')
+        marker.innerHTML = AXIS_BELL_SVG
+        label.appendChild(marker)
+      }
     })
-  }, [groups, calendarHeight, slotRange.maxMinutes, slotRange.minMinutes, zoom, viewType])
+  }, [groups, axisAlarms, calendarHeight, slotRange.maxMinutes, slotRange.minMinutes, zoom, viewType])
 
   function handleSlotLabelClassNames(arg: SlotLabelContentArg): string[] {
     const offset = localDayOffset(arg.date, logicalViewDay())

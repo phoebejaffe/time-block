@@ -221,6 +221,26 @@ export function DelayedIcon() {
   )
 }
 
+/** Bell outline — block alarm. */
+export function BellIcon() {
+  return (
+    <svg
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+      <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+    </svg>
+  )
+}
+
 /** Notebook with text lines — block note (Google Calendar description). */
 export function NoteIcon() {
   return (
@@ -241,6 +261,21 @@ export function NoteIcon() {
       <path d="M8 16H14" />
       <path d="M8 12H16" />
     </svg>
+  )
+}
+
+/** Bell + optional count badge used wherever a block's alarm rules are indicated. */
+export function AlarmCountBadge({ count }: { count: number }) {
+  if (count <= 0) return null
+  return (
+    <span
+      className="task-alarm-icon"
+      title={`${count} alarm${count === 1 ? '' : 's'}`}
+      aria-hidden
+    >
+      <BellIcon />
+      {count > 1 && <span className="task-alarm-count">{count}</span>}
+    </span>
   )
 }
 

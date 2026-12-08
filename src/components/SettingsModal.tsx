@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { AlarmDiagnostics } from './AlarmDiagnostics'
 import { AuthSessionDiagnostics } from './AuthSessionDiagnostics'
 import { ReadOnlyIcon, TrashIcon } from './icons'
 import {
@@ -30,6 +31,10 @@ import {
   type TimeStepMinutes,
 } from '../lib/userSettings'
 import { TimeScrubInput } from './TimeScrubInput'
+import { SoundPreviewButton } from './SoundPreviewButton'
+import { ALARM_SOUNDS, DEFAULT_ALARM_SOUND_ID } from '../lib/alarmSounds'
+import { scheduleTestAlarm, TEST_ALARM_LEAD_SECONDS } from '../lib/iosAlarms'
+import { isIOS } from '../lib/platform'
 
 type SettingsSectionId =
   | 'planning'
@@ -127,6 +132,7 @@ export function SettingsModal({
   const [addingUser, setAddingUser] = useState(false)
   const [peopleError, setPeopleError] = useState<string | null>(null)
   const [dataError, setDataError] = useState<string | null>(null)
+  const [testingAlarm, setTestingAlarm] = useState(false)
   const libraryFileRef = useRef<HTMLInputElement>(null)
   const plansFileRef = useRef<HTMLInputElement>(null)
   const titleId = useId()
@@ -155,6 +161,25 @@ export function SettingsModal({
 
   function patch(partial: Partial<UserSettings>) {
     onChangeSettings(normalizeUserSettings({ ...settings, ...partial }))
+  }
+
+  async function onTestAlarm() {
+    if (testingAlarm) return
+    setTestingAlarm(true)
+    try {
+      const result = await scheduleTestAlarm(settings.defaultAlarmSoundId)
+      onShowNotice?.(
+        result.delivery === 'unavailable'
+          ? 'Could not schedule the test alarm — check alarm and notification permissions in Settings.'
+          : `Test alarm scheduled — it fires in about ${TEST_ALARM_LEAD_SECONDS} seconds.`,
+      )
+    } catch {
+      onShowNotice?.(
+        'Could not schedule the test alarm — the app may need an update.',
+      )
+    } finally {
+      setTestingAlarm(false)
+    }
   }
 
   function addUser(event: React.FormEvent) {
@@ -624,6 +649,78 @@ export function SettingsModal({
                     <span className="muted">hours</span>
                   </div>
                 </label>
+
+                <h3 className="settings-section-title settings-section-title-spaced">
+                  Alarms
+                </h3>
+                <p className="muted settings-section-hint">
+                  Blocks can have alarms while a plan runs on iPhone. This is
+                  the sound they use unless an alarm overrides it.
+                </p>
+                <label className="settings-field">
+                  <span>Default alarm sound</span>
+                  <div className="settings-inline-input settings-sound-row">
+                    <select
+                      value={
+                        ALARM_SOUNDS.some(
+                          (sound) => sound.id === settings.defaultAlarmSoundId,
+                        )
+                          ? settings.defaultAlarmSoundId
+                          : DEFAULT_ALARM_SOUND_ID
+                      }
+                      onChange={(e) =>
+                        patch({ defaultAlarmSoundId: e.target.value })
+                      }
+                      aria-label="Default alarm sound"
+                    >
+                      {ALARM_SOUNDS.map((sound) => (
+                        <option key={sound.id} value={sound.id}>
+                          {sound.label}
+                        </option>
+                      ))}
+                    </select>
+                    <SoundPreviewButton
+                      soundId={settings.defaultAlarmSoundId}
+                    />
+                  </div>
+                </label>
+                {isIOS() && (
+                  <div className="settings-field">
+                    <div className="settings-inline-input">
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        disabled={testingAlarm}
+                        onClick={onTestAlarm}
+                      >
+                        {testingAlarm ? 'Scheduling…' : 'Test alarm'}
+                      </button>
+                      <span className="muted">
+                        Fires a real alarm {TEST_ALARM_LEAD_SECONDS} seconds
+                        out with the default sound — leave the app or lock the
+                        screen to see how it arrives.
+                      </span>
+                    </div>
+                  </div>
+                )}
+
+                <h3 className="settings-section-title settings-section-title-spaced">
+                  Live Activity
+                </h3>
+                <p className="muted settings-section-hint">
+                  Show the current block and upcoming alarms on your iPhone
+                  lock screen while a plan runs.
+                </p>
+                <label className="settings-field settings-checkbox-field">
+                  <input
+                    type="checkbox"
+                    checked={settings.executionLiveActivityEnabled}
+                    onChange={(e) =>
+                      patch({ executionLiveActivityEnabled: e.target.checked })
+                    }
+                  />
+                  <span>Show Live Activity while a plan runs</span>
+                </label>
               </section>
             )}
 
@@ -757,6 +854,15 @@ export function SettingsModal({
                     Diagnostics unavailable until Google auth has started.
                   </p>
                 )}
+
+                <h3 className="settings-section-title settings-section-title-spaced">
+                  Alarm diagnostics
+                </h3>
+                <p className="muted settings-section-hint">
+                  Persistent local evidence for alarm scheduling and
+                  reconciliation on this device.
+                </p>
+                <AlarmDiagnostics onShowNotice={onShowNotice} />
               </section>
             )}
           </div>

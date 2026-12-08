@@ -27,6 +27,7 @@ private func nextBlock(_ state: TimeBlockActivityAttributes.ContentState)
     return state.group.blocks.first { $0.startAt > now && !$0.done }
 }
 
+
 private func upcomingBlocks(_ state: TimeBlockActivityAttributes.ContentState)
     -> [WidgetSnapshot.Block]
 {
@@ -64,6 +65,22 @@ private func planSummary(_ state: TimeBlockActivityAttributes.ContentState) -> S
 
 private func accent(_ context: LAContext) -> Color {
     Color(hex: context.attributes.groupColor) ?? .green
+}
+
+/// Compact countdown content shared by the island's trailing slot and the
+/// small-family overlay: blocks an hour or longer count down in narrow
+/// hour/minute components since seconds-precision timers can't fit.
+@ViewBuilder
+private func compactCountdown(_ state: TimeBlockActivityAttributes.ContentState)
+    -> some View
+{
+    if let current = currentBlock(state),
+       current.endAt.timeIntervalSince(current.startAt) >= 3600 {
+        Text(.dateRange(endingAt: current.endAt), format: .hoursMinutesNarrow)
+    } else if let date = currentBlock(state)?.endAt
+        ?? nextBlock(state)?.startAt {
+        Text(date, style: .timer)
+    }
 }
 
 /// Mini-agenda row for a non-current block: "11:35 AM  Out the door".
@@ -134,6 +151,15 @@ private struct CompressionBreakMark: View {
     }
 }
 
+/// A red mark on the plan bar where a run alarm fires; `width` is the
+/// spacer's share of the bar's total visual width — the distance from the
+/// previous tick, so an HStack of them lands each mark on its position.
+private struct PlanBarAlarmTick: Identifiable {
+    let id: String
+    let width: CGFloat
+    let fired: Bool
+}
+
 /// Whole-plan progress bar with tick marks at each block boundary. Blocks
 /// longer than 45 minutes are allotted a fixed 45-minute visual duration and
 /// carry a compression mark, so an overnight block cannot dominate the bar.
@@ -190,10 +216,71 @@ private struct PlanBar: View {
                                 }
                         }
                     }
+                    // Alarm ticks use the same construct as the boundary
+                    // ticks above — an HStack of clear spacers with the mark
+                    // overlaid on each trailing edge, widths being deltas
+                    // between consecutive tick positions. Stacking spacers in
+                    // a ZStack instead anchors every mark at the layer's
+                    // center in the archived render tree.
+                    HStack(spacing: 0) {
+                        ForEach(alarmTicks(state, segments: segments)) { tick in
+                            Color.clear
+                                .frame(
+                                    width: geo.size.width * tick.width,
+                                    height: barHeight)
+                                .overlay(alignment: .trailing) {
+                                    Rectangle()
+                                        .fill(tick.fired ? Color.red.opacity(0.5) : Color.red)
+                                        .frame(width: 1.5, height: 10)
+                                }
+                        }
+                        Spacer(minLength: 0)
+                    }
                 }
             }
             .frame(height: 10)
             .offset(y: 2)
+        }
+    }
+
+    /// Tick widths (deltas between consecutive positions) for every alarm
+    /// whose fire time lands inside a block interval — including past fire
+    /// times, which render dimmed. Alarms outside the whole plan span have
+    /// no markable position.
+    private func alarmTicks(
+        _ state: TimeBlockActivityAttributes.ContentState,
+        segments: [PlanBarSegment],
+    ) -> [PlanBarAlarmTick] {
+        let now = Date()
+        var positioned: [(fraction: CGFloat, id: String, fired: Bool)] = []
+        var offset: CGFloat = 0
+        for segment in segments {
+            let width = segment.widthFraction
+            let duration = segment.interval.upperBound
+                .timeIntervalSince(segment.interval.lowerBound)
+            if duration > 0 {
+                for alarm in state.upcomingAlarms ?? [] {
+                    let t = alarm.fireAt
+                    let inside = t >= segment.interval.lowerBound
+                        && (t < segment.interval.upperBound
+                            || (segment.isLast && t == segment.interval.upperBound))
+                    guard inside else { continue }
+                    let frac = CGFloat(
+                        t.timeIntervalSince(segment.interval.lowerBound) / duration)
+                    positioned.append((
+                        fraction: offset + width * frac,
+                        id: alarm.key,
+                        fired: t <= now))
+                }
+            }
+            offset += width
+        }
+        positioned.sort { $0.fraction < $1.fraction }
+        var cursor: CGFloat = 0
+        return positioned.map { tick in
+            let width = max(0, tick.fraction - cursor)
+            cursor = tick.fraction
+            return PlanBarAlarmTick(id: tick.id, width: width, fired: tick.fired)
         }
     }
 
@@ -268,36 +355,77 @@ private struct BlockRing: View {
     let showsTimer: Bool
 
     var body: some View {
-        if let current = currentBlock(context.state) {
-            ZStack {
-                ProgressView(
-                    timerInterval: current.startAt...current.endAt,
-                    countsDown: false
-                ) {
-                    EmptyView()
-                } currentValueLabel: {
-                    EmptyView()
+        let now = Date()
+        let tickLength = max(3, diameter * 0.12)
+        let tickWidth = max(1.5, diameter * 0.03)
+        return Group {
+            if let current = currentBlock(context.state) {
+                ZStack {
+                    ProgressView(
+                        timerInterval: current.startAt...current.endAt,
+                        countsDown: false
+                    ) {
+                        EmptyView()
+                    } currentValueLabel: {
+                        EmptyView()
+                    }
+                    .progressViewStyle(.circular)
+                    .tint(accent(context))
+                    // Radial red ticks for alarms firing inside this block —
+                    // angle matches the ring's elapsed sweep (0° at top).
+                    ForEach(ringAlarms(current, context.state), id: \.key) { alarm in
+                        ZStack {
+                            Rectangle()
+                                .fill(alarm.fireAt <= now
+                                    ? Color.red.opacity(0.5)
+                                    : Color.red)
+                                .frame(width: tickWidth, height: tickLength)
+                                .offset(y: -(diameter / 2 - tickLength / 2))
+                        }
+                        .frame(width: diameter, height: diameter)
+                        .rotationEffect(.radians(ringAngle(alarm, in: current)))
+                    }
+                    if showsTimer {
+                        // timerInterval text clamps at 0:00 — unlike .timer, it never
+                        // counts UP past the boundary when the view can't re-render.
+                        pieTimer(current.startAt...current.endAt)
+                    }
                 }
-                .progressViewStyle(.circular)
-                .tint(accent(context))
-                if showsTimer {
-                    // timerInterval text clamps at 0:00 — unlike .timer, it never
-                    // counts UP past the boundary when the view can't re-render.
-                    pieTimer(current.startAt...current.endAt)
+                .frame(width: diameter, height: diameter)
+            } else if let next = nextBlock(context.state) {
+                ZStack {
+                    Circle().stroke(
+                        Color.secondary.opacity(0.35),
+                        lineWidth: max(2, diameter / 15))
+                    if showsTimer {
+                        pieTimer(Date()...next.startAt)
+                    }
                 }
+                .frame(width: diameter, height: diameter)
             }
-            .frame(width: diameter, height: diameter)
-        } else if let next = nextBlock(context.state) {
-            ZStack {
-                Circle().stroke(
-                    Color.secondary.opacity(0.35),
-                    lineWidth: max(2, diameter / 15))
-                if showsTimer {
-                    pieTimer(Date()...next.startAt)
-                }
-            }
-            .frame(width: diameter, height: diameter)
         }
+    }
+
+    /// Alarms firing inside the current block — the only ones that have a
+    /// position on the ring.
+    private func ringAlarms(
+        _ block: WidgetSnapshot.Block,
+        _ state: TimeBlockActivityAttributes.ContentState,
+    ) -> [TimeBlockActivityAttributes.UpcomingAlarm] {
+        (state.upcomingAlarms ?? []).filter {
+            $0.fireAt >= block.startAt && $0.fireAt < block.endAt
+        }
+    }
+
+    /// Radians clockwise from 12 o'clock, matching the circular
+    /// ProgressView's elapsed sweep.
+    private func ringAngle(
+        _ alarm: TimeBlockActivityAttributes.UpcomingAlarm,
+        in block: WidgetSnapshot.Block,
+    ) -> Double {
+        let duration = block.endAt.timeIntervalSince(block.startAt)
+        guard duration > 0 else { return 0 }
+        return 2 * .pi * alarm.fireAt.timeIntervalSince(block.startAt) / duration
     }
 
     private func pieTimer(_ interval: ClosedRange<Date>) -> some View {
@@ -365,6 +493,41 @@ private struct IslandBlockRows: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
+        }
+    }
+}
+
+/// Small-family presentation (macOS menu bar, Apple Watch, CarPlay).
+/// Those slots render the iPhone compact leading/trailing pieces side by
+/// side by default and clip both, so instead the countdown overlays the
+/// ring as one compact unit — the count may overlap the ring a little.
+private struct SmallFamilyView: View {
+    let context: LAContext
+
+    var body: some View {
+        ZStack {
+            BlockRing(context: context, diameter: 22, showsTimer: false)
+            compactCountdown(context.state)
+                .font(.caption2.monospacedDigit().weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .shadow(color: .black.opacity(0.7), radius: 2)
+        }
+    }
+}
+
+/// Lock screen in most presentations; the compact overlay in small-family
+/// contexts. The iPhone's own Dynamic Island never uses this branch — its
+/// compact presentation keeps the separate leading/trailing pieces.
+private struct ActivityContent: View {
+    let context: LAContext
+    @Environment(\.activityFamily) private var activityFamily
+
+    var body: some View {
+        if activityFamily == .small {
+            SmallFamilyView(context: context)
+        } else {
+            LockScreenView(context: context)
         }
     }
 }
@@ -447,7 +610,7 @@ private struct LockScreenView: View {
 struct TimeBlockLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: TimeBlockActivityAttributes.self) { context in
-            LockScreenView(context: context)
+            ActivityContent(context: context)
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
@@ -477,25 +640,16 @@ struct TimeBlockLiveActivity: Widget {
                     Image(systemName: "timer")
                 }
             } compactTrailing: {
-                if let current = currentBlock(context.state),
-                   current.endAt.timeIntervalSince(current.startAt) >= 3600 {
-                    Text(.dateRange(endingAt: current.endAt), format: .hoursMinutesNarrow)
-                        .font(.caption2.monospacedDigit())
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                        .frame(width: 34, alignment: .trailing)
-                } else if let date = currentBlock(context.state)?.endAt
-                    ?? nextBlock(context.state)?.startAt {
-                    Text(date, style: .timer)
-                        .font(.caption2.monospacedDigit())
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .frame(width: 34, alignment: .trailing)
-                }
+                compactCountdown(context.state)
+                    .font(.caption2.monospacedDigit())
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
+                    .frame(width: 34, alignment: .trailing)
             } minimal: {
                 Image(systemName: "timer")
             }
             .contentMargins([.leading, .trailing], 22, for: .expanded)
         }
+        .supplementalActivityFamilies([.small])
     }
 }

@@ -1,0 +1,190 @@
+import { describe, expect, it, vi } from 'vitest'
+import { LocalNotifications } from '@capacitor/local-notifications'
+import {
+  fallbackAlarmNotificationSchemas,
+  reconcileFallbackAlarmNotifications,
+  selectDelay5TargetId,
+  syncFallbackAlarmNotifications,
+  RUN_ALARM_NOTIFICATION_NAMESPACE,
+  type RunAlarmView,
+} from './iosAlarms'
+import type { BlockGroup, Task } from './tasks'
+
+vi.mock('@capacitor/local-notifications', () => ({
+  LocalNotifications: {
+    getPending: vi.fn(async () => ({ notifications: [] })),
+    getDeliveredNotifications: vi.fn(async () => ({ notifications: [] })),
+    cancel: vi.fn(async () => {}),
+    schedule: vi.fn(async () => {}),
+    removeDeliveredNotificationsById: vi.fn(async () => {}),
+    checkPermissions: vi.fn(async () => ({ display: 'granted' })),
+    requestPermissions: vi.fn(async () => ({ display: 'granted' })),
+  },
+}))
+
+vi.mock('./nativeBridge', () => ({
+  TimeBlockBridge: {
+    syncAlarms: vi.fn(async () => ({})),
+    cancelAlarms: vi.fn(async () => {}),
+  },
+}))
+
+function task(id: string, durationMinutes: number, extra: Partial<Task> = {}): Task {
+  return { id, title: id, durationMinutes, ...extra }
+}
+
+function group(tasks: Task[]): Pick<BlockGroup, 'tasks' | 'anchor'> {
+  return {
+    tasks,
+    anchor: { kind: 'start', at: '2026-10-01T10:00:00.000Z' },
+  }
+}
+
+function at(time: string): Date {
+  return new Date(`2026-10-01T${time}:00.000Z`)
+}
+
+describe('selectDelay5TargetId', () => {
+  it('selects the active non-disabled, not-done block', () => {
+    expect(
+      selectDelay5TargetId(group([task('a', 30), task('b', 30)]), at('10:10')),
+    ).toBe('a')
+    expect(
+      selectDelay5TargetId(group([task('a', 30), task('b', 30)]), at('10:35')),
+    ).toBe('b')
+  })
+
+  it('treats a just-ended block as overrunning within ten minutes', () => {
+    const g = group([task('a', 30)])
+    expect(selectDelay5TargetId(g, at('10:30'))).toBe('a')
+    expect(selectDelay5TargetId(g, at('10:39'))).toBe('a')
+  })
+
+  it('uses the alarm fire time to choose the ending block at exact boundaries', () => {
+    const g = group([task('a', 30), task('b', 30)])
+    expect(selectDelay5TargetId(g, at('10:30'), undefined, at('10:30'))).toBe('a')
+    expect(selectDelay5TargetId(g, at('10:31'), undefined, at('10:30'))).toBe('a')
+  })
+
+  it('uses the in-progress block for alarms whose fire time falls inside it', () => {
+    const g = group([task('a', 30), task('b', 30)])
+    expect(selectDelay5TargetId(g, at('10:35'), undefined, at('10:35'))).toBe('b')
+  })
+
+  it('returns null after the grace window or before the stack starts', () => {
+    const g = group([task('a', 30)])
+    expect(selectDelay5TargetId(g, at('10:41'))).toBeNull()
+    expect(selectDelay5TargetId(g, at('09:59'))).toBeNull()
+  })
+
+  it('ignores done and disabled blocks', () => {
+    expect(
+      selectDelay5TargetId(
+        group([task('done', 30, { done: true }), task('next', 30)]),
+        at('10:35'),
+      ),
+    ).toBe('next')
+    expect(
+      selectDelay5TargetId(
+        group([task('off', 30, { disabled: true }), task('next', 30)]),
+        at('10:10'),
+      ),
+    ).toBe('next')
+    expect(
+      selectDelay5TargetId(group([task('done', 30, { done: true })]), at('10:35')),
+    ).toBeNull()
+  })
+})
+
+
+function runAlarm(fireAt: number, overrides: Partial<RunAlarmView> = {}): RunAlarmView {
+  return {
+    key: 'group-1:task-1:alarm-1',
+    groupId: 'group-1',
+    taskId: 'task-1',
+    alarmId: 'alarm-1',
+    fireAt,
+    taskTitle: 'Deep work',
+    alertTitle: 'Deep work',
+    alertBody: 'Ends in 5 mins',
+    effectiveSoundId: 'chime',
+    timingLabel: '5 min before end',
+    ...overrides,
+  }
+}
+
+describe('fallback alarm notification reconciliation', () => {
+  it('passes bundled sound filenames with their extension', () => {
+    const [schema] = fallbackAlarmNotificationSchemas([runAlarm(1_000)])
+    expect(schema.sound).toBe('timeblock-chime.caf')
+    expect(schema.extra?.alarmNamespace).toBe(RUN_ALARM_NOTIFICATION_NAMESPACE)
+  })
+
+  it('does not cancel a pending alarm that just became due', () => {
+    const fireAt = 100_000
+    const [schema] = fallbackAlarmNotificationSchemas([runAlarm(fireAt)])
+    const pending = [
+      {
+        id: schema.id,
+        extra: {
+          alarmNamespace: RUN_ALARM_NOTIFICATION_NAMESPACE,
+          fingerprint: schema.extra?.fingerprint,
+          fireAt,
+        },
+      },
+    ]
+
+    expect(
+      reconcileFallbackAlarmNotifications(pending, [], fireAt + 30_000).cancel,
+    ).toEqual([])
+    expect(
+      reconcileFallbackAlarmNotifications(pending, [], fireAt + 121_000).cancel,
+    ).toEqual([schema.id])
+  })
+
+  it('still cancels or replaces stale alarms before their fire time', () => {
+    const fireAt = 100_000
+    const [schema] = fallbackAlarmNotificationSchemas([runAlarm(fireAt)])
+    const pending = [
+      {
+        id: schema.id,
+        extra: {
+          alarmNamespace: RUN_ALARM_NOTIFICATION_NAMESPACE,
+          fingerprint: 'stale',
+          fireAt,
+        },
+      },
+    ]
+
+    expect(
+      reconcileFallbackAlarmNotifications(pending, [schema], fireAt - 1_000).cancel,
+    ).toEqual([schema.id])
+    expect(
+      reconcileFallbackAlarmNotifications(pending, [schema], fireAt - 1_000).schedule,
+    ).toEqual([schema])
+  })
+
+  it('clamps desired alarms to the pending-notification budget left by other alerts', async () => {
+    const foreign = Array.from({ length: 60 }, (_, i) => ({
+      id: 10_000 + i,
+      title: `block-${i}`,
+      body: '',
+      extra: {},
+    }))
+    vi.mocked(LocalNotifications.getPending).mockResolvedValueOnce({
+      notifications: foreign,
+    })
+    const alarms = Array.from({ length: 10 }, (_, i) =>
+      runAlarm(1_000_000 + i * 60_000, { key: `k${i}`, alarmId: `a${i}` }),
+    )
+
+    const result = await syncFallbackAlarmNotifications(alarms)
+
+    expect(result.scheduled).toBe(4)
+    expect(result.warning).toBeTruthy()
+    expect(
+      vi.mocked(LocalNotifications.schedule).mock.calls.at(-1)?.[0]
+        .notifications,
+    ).toHaveLength(4)
+  })
+})

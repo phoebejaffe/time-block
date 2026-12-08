@@ -8,6 +8,7 @@ import {
   saveUserState,
   subscribePlanArchive,
   subscribeUserState,
+  type ExecutionOwner,
 } from '../lib/userDataSync'
 import {
   loadLegacyPushedEvents,
@@ -95,6 +96,9 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
   const [executingGroupId, setExecutingGroupIdState] = useState<string | null>(
     null,
   )
+  const [executionOwner, setExecutionOwnerState] = useState<ExecutionOwner | null>(
+    null,
+  )
   const [savedCalendarUsers, setSavedCalendarUsers] = useState<
     SavedCalendarUser[]
   >([])
@@ -138,6 +142,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     pushedEvents,
     pushSnapshots,
     executingGroupId,
+    executionOwner,
     savedCalendarUsers,
     settings,
     usage,
@@ -151,6 +156,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     pushedEvents,
     pushSnapshots,
     executingGroupId,
+    executionOwner,
     savedCalendarUsers,
     settings,
     usage,
@@ -237,6 +243,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       pushedEvents: unknown
       pushSnapshots: unknown
       executingGroupId?: unknown
+      executionOwner?: unknown
       savedCalendarUsers?: unknown
       settings?: unknown
       usage?: unknown
@@ -270,12 +277,21 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
         typeof remote.executingGroupId === 'string' && remote.executingGroupId
           ? remote.executingGroupId
           : null
-      const planGroups = migrated?.groups ?? []
-      setExecutingGroupIdState(
-        remoteExecuting && planGroups.some((g) => g.id === remoteExecuting)
-          ? remoteExecuting
-          : null,
+      const planGroupIds = new Set(
+        (migrated?.groups ?? []).map((group) => group.id),
       )
+      const nextExecutingGroupId =
+        remoteExecuting && planGroupIds.has(remoteExecuting)
+          ? remoteExecuting
+          : null
+      const nextExecutionOwner =
+        nextExecutingGroupId && remote.executionOwner
+          ? (remote.executionOwner as ExecutionOwner)
+          : null
+      stateRef.current.executingGroupId = nextExecutingGroupId
+      stateRef.current.executionOwner = nextExecutionOwner
+      setExecutingGroupIdState(nextExecutingGroupId)
+      setExecutionOwnerState(nextExecutionOwner)
       setSavedCalendarUsers(
         normalizeSavedCalendarUsers(remote.savedCalendarUsers),
       )
@@ -305,6 +321,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       pushedEvents: pe,
       pushSnapshots: ps,
       executingGroupId: eg,
+      executionOwner: eo,
       savedCalendarUsers: su,
       settings: st,
       usage: us,
@@ -319,6 +336,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       pushedEvents: pe,
       pushSnapshots: ps,
       executingGroupId: eg,
+      ...(eg && eo ? { executionOwner: eo } : {}),
       savedCalendarUsers: su,
       settings: st,
       usage: us,
@@ -527,7 +545,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     return () => {
       if (pushTimerRef.current) clearTimeout(pushTimerRef.current)
     }
-  }, [plan, blockLibrary, targetCalendarId, pushedEvents, pushSnapshots, executingGroupId, savedCalendarUsers, settings, usage, billing, signedIn, firebaseUser, loading, pushNow])
+  }, [plan, blockLibrary, targetCalendarId, pushedEvents, pushSnapshots, executingGroupId, executionOwner, savedCalendarUsers, settings, usage, billing, signedIn, firebaseUser, loading, pushNow])
 
   // Debounced push when archived plans change (after first load).
   useEffect(() => {
@@ -587,9 +605,42 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     setTargetCalendarIdState(id)
   }, [])
 
-  const setExecutingGroupId = useCallback((id: string | null) => {
-    setExecutingGroupIdState(id)
+  /** Atomically start/replace the synced run state — the id and owner never drift apart. */
+  const setExecution = useCallback((groupId: string, owner: ExecutionOwner) => {
+    stateRef.current.executingGroupId = groupId
+    stateRef.current.executionOwner = owner
+    setExecutingGroupIdState(groupId)
+    setExecutionOwnerState(owner)
   }, [])
+
+  /** Atomically end/clear the synced run state. */
+  const clearExecution = useCallback(() => {
+    stateRef.current.executingGroupId = null
+    stateRef.current.executionOwner = null
+    setExecutingGroupIdState(null)
+    setExecutionOwnerState(null)
+  }, [])
+
+  const setExecutionAlarmDelivery = useCallback(
+    (
+      deviceId: string,
+      alarmDelivery: NonNullable<ExecutionOwner['alarmDelivery']>,
+    ) => {
+      const owner = stateRef.current.executionOwner
+      if (
+        !stateRef.current.executingGroupId ||
+        !owner ||
+        owner.deviceId !== deviceId ||
+        owner.alarmDelivery === alarmDelivery
+      ) {
+        return
+      }
+      const next = { ...owner, alarmDelivery }
+      stateRef.current.executionOwner = next
+      setExecutionOwnerState(next)
+    },
+    [],
+  )
 
   const replaceSavedCalendarUsers = useCallback((next: SavedCalendarUser[]) => {
     setSavedCalendarUsers(normalizeSavedCalendarUsers(next))
@@ -676,7 +727,10 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     setTargetCalendarIdState('')
     setPushedEvents([])
     setPushSnapshots([])
+    stateRef.current.executingGroupId = null
+    stateRef.current.executionOwner = null
     setExecutingGroupIdState(null)
+    setExecutionOwnerState(null)
     setSavedCalendarUsers([])
     setSettings(defaultUserSettings())
     setUsage(emptyUsage(new Date()))
@@ -697,6 +751,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     pushedEvents,
     pushSnapshots,
     executingGroupId,
+    executionOwner,
     savedCalendarUsers,
     settings,
     usage,
@@ -714,7 +769,9 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     replaceBlockLibrary,
     replacePlanArchive,
     setTargetCalendarId,
-    setExecutingGroupId,
+    setExecution,
+    clearExecution,
+    setExecutionAlarmDelivery,
     replaceSavedCalendarUsers,
     replaceSettings,
     patchSettings,

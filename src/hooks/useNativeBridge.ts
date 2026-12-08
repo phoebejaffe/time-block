@@ -5,6 +5,7 @@ import {
   TimeBlockBridge,
   serializeActivity,
   serializeSnapshot,
+  type LiveActivityUpcomingAlarm,
   type PendingAction,
 } from '../lib/nativeBridge'
 import {
@@ -42,11 +43,17 @@ export function useNativeBridge({
   executingGroupId,
   signedIn,
   onAction,
+  executionLiveActivityEnabled = true,
+  upcomingAlarms = [],
 }: {
   groups: BlockGroup[]
   executingGroupId: string | null
   signedIn: boolean
   onAction: (action: PendingAction) => void
+  /** Settings toggle; false prevents starts/updates and retires any existing activity. */
+  executionLiveActivityEnabled?: boolean
+  /** Owner-device enabled alarms (past + future) to serialize into the activity state. */
+  upcomingAlarms?: LiveActivityUpcomingAlarm[]
 }): void {
   const onActionRef = useRef(onAction)
   onActionRef.current = onAction
@@ -59,6 +66,7 @@ export function useNativeBridge({
   const laPushRegistration = useRef<LaPushRegistration | null>(null)
   const laLastActivityId = useRef<string | null>(null)
   const laPublishedGroup = useRef<string | null>(null)
+  const laEndedForDisabledSetting = useRef(false)
   const boundaryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [laRetryTick, setLaRetryTick] = useState(0)
 
@@ -87,14 +95,6 @@ export function useNativeBridge({
         }
       } catch {
         // bridge absent (web dev) — nothing to drain
-      }
-      try {
-        const { lines } = await TimeBlockBridge.drainDiag()
-        if (!cancelled) {
-          lines.forEach((line) => console.log(`[TimeBlock:ext] ${line}`))
-        }
-      } catch {
-        // older native builds lack drainDiag — skip silently
       }
     }
 
@@ -205,8 +205,20 @@ export function useNativeBridge({
             }
           })
       }
-      if (executing) {
-        const activity = serializeActivity(executing, now)
+      if (executionLiveActivityEnabled) laEndedForDisabledSetting.current = false
+      if (!executionLiveActivityEnabled) {
+        // The settings toggle is authoritative even across relaunches, where
+        // liveActivityGroupId is unknown — end any native activity outright.
+        liveActivityGroupId.current = null
+        laSignature.current = null
+        laAttributes.current = null
+        if (!laEndedForDisabledSetting.current) {
+          laEndedForDisabledSetting.current = true
+          void TimeBlockBridge.endLiveActivity().catch(warn('endLiveActivity'))
+          publishEnd()
+        }
+      } else if (executing) {
+        const activity = serializeActivity(executing, now, upcomingAlarms)
         // When the rendered content changes, replace the activity instead
         // of updating it: iOS can permanently brick an activity's
         // update-render channel, while Activity.request always renders.
@@ -225,6 +237,7 @@ export function useNativeBridge({
           g: executing,
           cur: curBlock?.id ?? null,
           nxt: nextBlock?.id ?? null,
+          alarms: upcomingAlarms,
         })
         // When the seam-push backend is reachable (signed-in + endpoint
         // configured + a push token was issued — iOS 17.2+ only) one
@@ -283,7 +296,7 @@ export function useNativeBridge({
         // changes — the backend derives seam times from the baked blocks,
         // so no per-seam publish is needed. Token events clear
         // laPublishedGroup to force a republish.
-        const groupJson = JSON.stringify(executing)
+        const groupJson = JSON.stringify({ group: executing, alarms: upcomingAlarms })
         if (
           laPushRegistration.current &&
           groupJson !== laPublishedGroup.current
@@ -326,5 +339,5 @@ export function useNativeBridge({
       clearTimeout(timer)
       if (boundaryTimer.current) clearTimeout(boundaryTimer.current)
     }
-  }, [groups, executingGroupId, signedIn, laRetryTick])
+  }, [groups, executingGroupId, signedIn, executionLiveActivityEnabled, upcomingAlarms, laRetryTick])
 }

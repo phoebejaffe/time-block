@@ -532,7 +532,9 @@ async function postAuth(
           'OAuth client mismatch: the auth backend client ID must match VITE_GOOGLE_CLIENT_ID in .env.'
       }
       const error = new Error(message) as Error & { status?: number }
-      error.status = resp.status
+      // A dead refresh token is a hard auth failure regardless of the
+      // status the function relayed — map it onto the 401 sign-out path.
+      error.status = data.error === 'invalid_grant' ? 401 : resp.status
       throw error
     }
     return data
@@ -649,7 +651,12 @@ export async function refreshAccessToken(
         lastError = message
 
         // 401 → refresh token revoked or expired; require a fresh sign-in.
-        if ((err as { status?: number }).status === 401) {
+        // `invalid_grant` in the message covers relay formats and the
+        // native iOS SDK surfacing the same Google error without a status.
+        if (
+          (err as { status?: number }).status === 401 ||
+          /\binvalid_grant\b/.test(message)
+        ) {
           clearStoredSession()
           sessionDegraded = false
           recordRefreshAttempt(

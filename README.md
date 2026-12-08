@@ -7,11 +7,11 @@ Your plan, block library, archived plans, settings, guest lists, and sync state 
 ## What you can do
 
 - **Plan** — Build one or more plans (ordered blocks with durations). Anchor each plan with **Starts** or **Ends**; scrub times and drag stacks on the calendar.
-- **Run** — **Start plan** when you're near the plan's time window; track progress, mark blocks finished, insert delays, and sync while executing.
+- **Run** — **Start plan** when you're near the plan's time window; track progress, mark blocks finished, insert delays, and sync while executing. On iPhone, per-block alarms can fire while the plan runs.
 - **Sync to Google Calendar** — **Add to calendar** / **Update calendar** on one or more writable calendars; invite guests without sending email.
 - **Block library** — Reusable blocks organized by category; add from the picker or a block's ··· menu.
 - **Archived plans** — Archive plans off Home; search, folder, and **Duplicate plan** back when needed.
-- **Settings** — Synced prefs for defaults, hidden calendars, time/duration step (1–15 min), undo windows, auto-end timing, export/import, and saved guest users.
+- **Settings** — Synced prefs for defaults, hidden calendars, time/duration step (1–15 min), undo windows, auto-end timing, default alarm sound, Live Activity, export/import, and saved guest users.
 
 See **How Time Block works** in the app menu for a user-facing walkthrough.
 
@@ -83,9 +83,11 @@ gcloud functions deploy auth ...
 The repo also builds the same SPA as a native iOS app via **Capacitor**
 (iOS 18+). Native-only features: Google sign-in through the iOS SDK (the web
 popup flow can't run in a webview), cold-launch offline from the Firestore
-cache, block-start notifications with **Done / Delay 10m / Skip** actions, a
-current/next-block home & lock-screen widget (incl. StandBy), and an
-execution Live Activity. Plans/steps:
+cache, per-block run alarms armed on the iPhone that starts the run
+(AlarmKit on iOS 26+, local-notification fallback on iOS 18–25) with bundled
+sounds and a **Delay 5 min** action, a current/next-block home & lock-screen
+widget (incl. StandBy), and an execution Live Activity that can show
+upcoming alarms. Runs started on the web do not fire alarms in v1. Plans/steps:
 
 ```bash
 npm run ios:sync   # build the web bundle + copy it into ios/
@@ -93,10 +95,18 @@ npm run ios        # sync + open Xcode
 ```
 
 Prereqs: full Xcode (not just Command Line Tools) and, for device builds, an
-Apple Developer account. After `cap add`/`cap sync` regenerates the project,
+Apple Developer account. Use an Xcode/SDK new enough to include AlarmKit for
+the iOS 26+ system-alarm path; older SDKs still build the notification
+fallback path. After `cap add`/`cap sync` regenerates the project,
 re-run `ruby ios/setup-targets.rb` (needs `gem install xcodeproj`) — it
-re-wires the bridge plugin and the `TimeBlockWidget` extension target into
-the pbxproj.
+re-wires the bridge plugin, alarm helper/intent sources, bundled alarm
+sounds, and the `TimeBlockWidget` extension target into the pbxproj. The
+`NSAlarmKitUsageDescription` permission string is already in
+`ios/App/App/Info.plist` — that's all AlarmKit needs (plus runtime
+`AlarmManager.requestAuthorization()`). There is no AlarmKit App ID
+capability or `com.apple.developer.alarmkit` entitlement; declaring that
+key makes device signing fail, so it is deliberately absent from
+`App.entitlements`.
 
 Before first run on device:
 
@@ -122,19 +132,21 @@ Before first run on device:
    `https://timeblock.day/privacy.html`.
 
 Native layout: `ios/App/App/TimeBlockBridgePlugin.swift` is the JS↔native
-bridge (snapshot push, pending-action queue, storefront, Live Activity);
-`ios/App/Shared/` holds the Codable snapshot contract + App Group store
-(compiled into both targets); `ios/App/TimeBlockWidget/` is the WidgetKit
-extension (widget, Live Activity, AppIntents).
+bridge (snapshot push, pending-action queue, storefront, run-alarm sync, Live
+Activity); `ios/App/Shared/` holds the Codable snapshot contract + App Group
+store plus shared alarm store/intents (compiled into both targets);
+`ios/App/App/Sounds/` holds the bundled Core Audio alarm sounds;
+`ios/App/TimeBlockWidget/` is the WidgetKit extension (widget, Live Activity,
+AppIntents).
 
 ## How it works (technical)
 
 1. **Sign in** — Google's authorization-code flow exchanges a code for access + refresh tokens via the backend in `server/`. The refresh token keeps Calendar API access working long-term. The returned ID token also signs you into Firebase Auth for Firestore.
-2. **Load user data** — On sign-in, a Firestore listener on `users/{uid}` loads the live plan, block library, archived plans, settings, saved calendar users, target calendar id, push history, and executing group id. Edits from another device show up in real time; local writes debounce ~2s.
+2. **Load user data** — On sign-in, a Firestore listener on `users/{uid}` loads the live plan, block library, archived plans, settings, saved calendar users, target calendar id, push history, and execution state (`executingGroupId` plus ownership metadata). Edits from another device show up in real time; local writes debounce ~2s.
 3. **Calendars** — Toggle which calendars appear on the grid (hidden ids from Settings are omitted). Events load for the visible FullCalendar range.
-4. **Plan & execute** — Groups and tasks are edited in memory via `usePlan`; stack times are derived from anchor + tasks (`resolveStack`). Execution mode locks one group to Starts, tracks `intendedEndAt` and per-block `done`, and syncs `executingGroupId` across devices.
+4. **Plan & execute** — Groups and tasks are edited in memory via `usePlan`; stack times are derived from anchor + tasks (`resolveStack`). Execution mode locks one group to Starts, tracks `intendedEndAt` and per-block `done`, and syncs `executingGroupId`/`executionOwner` across devices. An iOS owner arms device-local run alarms; web-started runs do not fire alarms in v1.
 5. **Add / Update calendar** — Push resolved blocks to writable calendars; track `PushedEvent` / `PushSnapshot` for idempotent updates and drift icons. Optional guests per calendar (`sendUpdates: none`).
-6. **Settings** — `users/{uid}.settings` holds planning defaults, hidden calendar ids, time step, undo seconds, and auto-end hours.
+6. **Settings** — `users/{uid}.settings` holds planning defaults, hidden calendar ids, time step, undo seconds, auto-end hours, default alarm sound, and the execution Live Activity toggle.
 
 For every interaction and data field, see [`SPEC.md`](./SPEC.md). For navigating the codebase, see [`AGENTS.md`](./AGENTS.md).
 

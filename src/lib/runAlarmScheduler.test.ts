@@ -1,0 +1,412 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { RunAlarmScheduler } from './runAlarmScheduler'
+import type { BlockGroup } from './tasks'
+import type { ExecutionOwner } from './userDataSync'
+
+const alarmStorage = vi.hoisted(() => ({
+  record: null as {
+    groupId: string
+    startedAt: string
+    ownerDeviceId: string
+    disabledAlarmKeys: string[]
+    authorizationRequested?: boolean
+  } | null,
+}))
+
+const bridge = vi.hoisted(() => ({
+  appendDiag: vi.fn(async () => {}),
+  readDiag: vi.fn(async () => ({ text: '' })),
+  clearDiag: vi.fn(async () => {}),
+  getDeviceIdentity: vi.fn(async () => ({
+    deviceId: 'native-device',
+    label: 'Test iPhone',
+    platform: 'ios' as const,
+  })),
+  getAlarmCapabilities: vi.fn(async () => ({
+    supported: true,
+    authorization: 'authorized',
+    delivery: 'alarmkit' as const,
+    osVersion: '26.0.0',
+  })),
+  requestAlarmAuthorization: vi.fn(async () => ({
+    supported: true,
+    authorization: 'authorized',
+    delivery: 'alarmkit' as const,
+    osVersion: '26.0.0',
+  })),
+  syncAlarms: vi.fn(
+    async (
+      _options: { alarms: string },
+    ): Promise<{ scheduled?: number; warning?: string }> => ({ scheduled: 1 }),
+  ),
+  cancelAlarms: vi.fn(async () => {}),
+}))
+
+vi.mock('./alarmRunStorage', () => ({
+  clearRunAlarmRecord: vi.fn(() => {
+    alarmStorage.record = null
+  }),
+  loadRunAlarmRecord: vi.fn(() => alarmStorage.record),
+  saveRunAlarmRecord: vi.fn((record: NonNullable<typeof alarmStorage.record>) => {
+    alarmStorage.record = record
+  }),
+}))
+
+vi.mock('./nativeBridge', () => ({
+  TimeBlockBridge: bridge,
+}))
+
+vi.mock('./platform', () => ({
+  isIOS: () => true,
+}))
+
+vi.mock('@capacitor/local-notifications', () => ({
+  LocalNotifications: {
+    getPending: vi.fn(async () => ({ notifications: [] })),
+    getDeliveredNotifications: vi.fn(async () => ({ notifications: [] })),
+    cancel: vi.fn(async () => {}),
+    schedule: vi.fn(async () => {}),
+    removeDeliveredNotificationsById: vi.fn(async () => {}),
+    checkPermissions: vi.fn(async () => ({ display: 'granted' })),
+    requestPermissions: vi.fn(async () => ({ display: 'granted' })),
+  },
+}))
+
+function groupWithFutureAlarm(): BlockGroup {
+  return {
+    id: 'group-1',
+    anchor: { kind: 'start', at: '2026-10-01T10:00:00.000Z' },
+    tasks: [
+      {
+        id: 'task-1',
+        title: 'Deep work',
+        durationMinutes: 30,
+        alarms: [{ id: 'alarm-1', pin: 'end', offsetMinutes: -5 }],
+      },
+    ],
+  }
+}
+
+function owner(deviceId: string): ExecutionOwner {
+  return {
+    deviceId,
+    platform: 'ios',
+    label: 'Test iPhone',
+    startedAt: '2026-10-01T09:59:00.000Z',
+    alarmDelivery: 'unknown',
+  }
+}
+
+async function flushOperations(): Promise<void> {
+  for (let i = 0; i < 12; i++) await Promise.resolve()
+}
+
+describe('RunAlarmScheduler', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-10-01T10:00:00.000Z'))
+    vi.clearAllMocks()
+    bridge.syncAlarms.mockResolvedValue({ scheduled: 1 })
+    alarmStorage.record = null
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('does not trigger a redundant sync when delivery is published to the owner', async () => {
+    const scheduler = new RunAlarmScheduler(true)
+    const localOwner = owner('native-device')
+    const group = groupWithFutureAlarm()
+    const inputFor = (executionOwner: ExecutionOwner): Parameters<
+      RunAlarmScheduler['setInput']
+    >[0] => ({
+      group,
+      executingGroupId: group.id,
+      executionOwner,
+      signedIn: true,
+      syncLoading: false,
+      ownershipReady: true,
+      defaultSoundId: 'chime',
+      onDeliveryChange: (_deviceId, delivery) => {
+        scheduler.setInput(
+          inputFor({ ...executionOwner, alarmDelivery: delivery }),
+        )
+      },
+    })
+
+    scheduler.armRun(group.id, localOwner)
+    scheduler.setInput(inputFor(localOwner))
+    await vi.advanceTimersByTimeAsync(349)
+    expect(bridge.syncAlarms).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    await flushOperations()
+
+    expect(bridge.syncAlarms).toHaveBeenCalledTimes(1)
+    const payload = JSON.parse(
+      bridge.syncAlarms.mock.calls[0]![0].alarms,
+    ) as Array<Record<string, unknown>>
+    expect(payload).toEqual([
+      {
+        key: 'group-1:task-1:alarm-1',
+        fireAt: '2026-10-01T10:25:00.000Z',
+        title: 'Deep work',
+        body: 'Ends in 5 mins',
+        soundFile: 'timeblock-chime.caf',
+        groupId: 'group-1',
+        taskId: 'task-1',
+      },
+    ])
+    scheduler.destroy()
+  })
+
+  it('keeps an existing run while synced ownership is unresolved', async () => {
+    const localOwner = owner('native-device')
+    const group = groupWithFutureAlarm()
+    alarmStorage.record = {
+      groupId: group.id,
+      startedAt: localOwner.startedAt,
+      ownerDeviceId: localOwner.deviceId,
+      disabledAlarmKeys: [],
+    }
+
+    const reloaded = new RunAlarmScheduler(true)
+    reloaded.setInput({
+      group: undefined,
+      executingGroupId: null,
+      executionOwner: null,
+      signedIn: false,
+      syncLoading: false,
+      ownershipReady: false,
+      defaultSoundId: 'chime',
+    })
+    await flushOperations()
+
+    expect(alarmStorage.record).not.toBeNull()
+    expect(bridge.cancelAlarms).not.toHaveBeenCalled()
+
+    reloaded.setInput({
+      group,
+      executingGroupId: group.id,
+      executionOwner: localOwner,
+      signedIn: true,
+      syncLoading: false,
+      ownershipReady: true,
+      defaultSoundId: 'chime',
+    })
+    await vi.advanceTimersByTimeAsync(350)
+    await flushOperations()
+
+    expect(bridge.syncAlarms).toHaveBeenCalledTimes(1)
+    expect(bridge.cancelAlarms).not.toHaveBeenCalled()
+    reloaded.destroy()
+  })
+
+  it('clears an existing run after session restoration confirms sign-out', async () => {
+    const localOwner = owner('native-device')
+    const group = groupWithFutureAlarm()
+    alarmStorage.record = {
+      groupId: group.id,
+      startedAt: localOwner.startedAt,
+      ownerDeviceId: localOwner.deviceId,
+      disabledAlarmKeys: [],
+    }
+
+    const scheduler = new RunAlarmScheduler(true)
+    scheduler.setInput({
+      group: undefined,
+      executingGroupId: null,
+      executionOwner: null,
+      signedIn: false,
+      syncLoading: false,
+      ownershipReady: false,
+      defaultSoundId: 'chime',
+    })
+    await flushOperations()
+    expect(alarmStorage.record).not.toBeNull()
+    expect(bridge.cancelAlarms).not.toHaveBeenCalled()
+
+    scheduler.setInput({
+      group: undefined,
+      executingGroupId: null,
+      executionOwner: null,
+      signedIn: false,
+      syncLoading: false,
+      ownershipReady: true,
+      defaultSoundId: 'chime',
+    })
+    await flushOperations()
+
+    expect(alarmStorage.record).toBeNull()
+    expect(bridge.cancelAlarms).toHaveBeenCalledTimes(1)
+    scheduler.destroy()
+  })
+
+  it('does not clear a newly armed run after device identity is already ready', async () => {
+    const scheduler = new RunAlarmScheduler(true)
+    const localOwner = owner('native-device')
+    const group = groupWithFutureAlarm()
+    scheduler.setInput({
+      group: undefined,
+      executingGroupId: null,
+      executionOwner: null,
+      signedIn: true,
+      syncLoading: false,
+      ownershipReady: true,
+      defaultSoundId: 'chime',
+    })
+    await flushOperations()
+
+    scheduler.armRun(group.id, localOwner)
+    scheduler.setInput({
+      group,
+      executingGroupId: group.id,
+      executionOwner: localOwner,
+      signedIn: true,
+      syncLoading: false,
+      ownershipReady: true,
+      defaultSoundId: 'chime',
+    })
+    await vi.advanceTimersByTimeAsync(350)
+    await flushOperations()
+
+    expect(scheduler.getSnapshot().isOwner).toBe(true)
+    expect(bridge.syncAlarms).toHaveBeenCalledTimes(1)
+    expect(bridge.cancelAlarms).not.toHaveBeenCalled()
+    scheduler.destroy()
+  })
+
+  it('republishes ownership when a sync drops the owner field mid-run', async () => {
+    const scheduler = new RunAlarmScheduler(true)
+    const localOwner = owner('native-device')
+    const group = groupWithFutureAlarm()
+    const onOwnershipRestore = vi.fn()
+    const inputFor = (
+      executionOwner: ExecutionOwner | null,
+    ): Parameters<RunAlarmScheduler['setInput']>[0] => ({
+      group,
+      executingGroupId: group.id,
+      executionOwner,
+      signedIn: true,
+      syncLoading: false,
+      ownershipReady: true,
+      defaultSoundId: 'chime',
+      onOwnershipRestore,
+    })
+
+    scheduler.armRun(group.id, localOwner)
+    scheduler.setInput(inputFor(localOwner))
+    await vi.advanceTimersByTimeAsync(350)
+    await flushOperations()
+    expect(scheduler.getSnapshot().isOwner).toBe(true)
+
+    // A legacy/interrupted sync drops the field while the group still runs.
+    scheduler.setInput(inputFor(null))
+    await flushOperations()
+
+    expect(alarmStorage.record).not.toBeNull()
+    expect(bridge.cancelAlarms).not.toHaveBeenCalled()
+    expect(onOwnershipRestore).toHaveBeenCalledWith(
+      group.id,
+      expect.objectContaining({
+        deviceId: localOwner.deviceId,
+        startedAt: localOwner.startedAt,
+        label: localOwner.label,
+        platform: 'ios',
+      }),
+    )
+    expect(scheduler.getSnapshot().isOwner).toBe(true)
+
+    // Repeated identical owner-less inputs can't silently disarm either.
+    scheduler.setInput(inputFor(null))
+    await flushOperations()
+    expect(scheduler.getSnapshot().isOwner).toBe(true)
+    expect(alarmStorage.record).not.toBeNull()
+    scheduler.destroy()
+  })
+
+  it('clears the run when a different synced owner contradicts the record', async () => {
+    const scheduler = new RunAlarmScheduler(true)
+    const localOwner = owner('native-device')
+    const group = groupWithFutureAlarm()
+    const inputFor = (
+      executionOwner: ExecutionOwner,
+    ): Parameters<RunAlarmScheduler['setInput']>[0] => ({
+      group,
+      executingGroupId: group.id,
+      executionOwner,
+      signedIn: true,
+      syncLoading: false,
+      ownershipReady: true,
+      defaultSoundId: 'chime',
+    })
+
+    scheduler.armRun(group.id, localOwner)
+    scheduler.setInput(inputFor(localOwner))
+    await vi.advanceTimersByTimeAsync(350)
+    await flushOperations()
+    expect(scheduler.getSnapshot().isOwner).toBe(true)
+
+    scheduler.setInput(inputFor(owner('other-device')))
+    await flushOperations()
+
+    expect(alarmStorage.record).toBeNull()
+    expect(bridge.cancelAlarms).toHaveBeenCalled()
+    expect(scheduler.getSnapshot().isOwner).toBe(false)
+    scheduler.destroy()
+  })
+
+  it.each([
+    { scheduled: 0, expectedDelivery: 'unavailable' as const },
+    { scheduled: 1, expectedDelivery: 'partial' as const },
+  ])(
+    'reports native scheduling warnings as $expectedDelivery',
+    async ({ scheduled, expectedDelivery }) => {
+      bridge.syncAlarms.mockResolvedValue({
+        scheduled,
+        warning: 'AlarmKit limit reached',
+      })
+      const scheduler = new RunAlarmScheduler(true)
+      const localOwner = owner('native-device')
+      const group = groupWithFutureAlarm()
+      const inputFor = (
+        executionOwner: ExecutionOwner,
+      ): Parameters<RunAlarmScheduler['setInput']>[0] => ({
+        group,
+        executingGroupId: group.id,
+        executionOwner,
+        signedIn: true,
+        syncLoading: false,
+        ownershipReady: true,
+        defaultSoundId: 'chime',
+        onDeliveryChange: (_deviceId, delivery) => {
+          scheduler.setInput(
+            inputFor({ ...executionOwner, alarmDelivery: delivery }),
+          )
+        },
+      })
+
+      scheduler.setInput({
+        group: undefined,
+        executingGroupId: null,
+        executionOwner: null,
+        signedIn: true,
+        syncLoading: false,
+        ownershipReady: true,
+        defaultSoundId: 'chime',
+      })
+      await flushOperations()
+      scheduler.armRun(group.id, localOwner)
+      scheduler.setInput(inputFor(localOwner))
+      await vi.advanceTimersByTimeAsync(350)
+      await flushOperations()
+
+      expect(scheduler.getSnapshot().delivery).toBe(expectedDelivery)
+      expect(scheduler.getSnapshot().schedulingWarning).toBe(
+        'AlarmKit limit reached',
+      )
+      expect(bridge.syncAlarms).toHaveBeenCalledTimes(1)
+      scheduler.destroy()
+    },
+  )
+})

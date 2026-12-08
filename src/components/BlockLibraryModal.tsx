@@ -14,7 +14,7 @@ import {
   touchBlockLibrary,
 } from '../lib/tasks'
 import { TaskFieldsForm } from './TaskFieldsForm'
-import { LocationIcon, NoteIcon } from './icons'
+import { AlarmCountBadge, LocationIcon, NoteIcon } from './icons'
 import { FixedMenuPortal } from './FixedMenuPortal'
 import type { NoticeOptions } from '../lib/notice'
 import { undoNoticeOptions } from '../lib/notice'
@@ -293,6 +293,7 @@ export function BlockLibraryModal({
       durationMinutes: sourceBlock.durationMinutes,
       empty: sourceBlock.empty,
       note: sourceBlock.note,
+      alarms: sourceBlock.alarms,
       location: sourceBlock.location,
     })
     const categories = libraryRef.current.categories.map((category) =>
@@ -372,6 +373,7 @@ export function BlockLibraryModal({
               durationMinutes: next.durationMinutes,
               empty: next.empty,
               note: next.note,
+              alarms: next.alarms,
               location: next.location,
             })
           : b,
@@ -960,6 +962,7 @@ function LibraryBlockRow({
           initialDuration={block.durationMinutes}
           initialEmpty={block.empty === true}
           initialNote={block.note ?? ''}
+          initialAlarms={block.alarms}
           initialLocation={block.location ?? ''}
           menuOverModal
           submitLabel="Save"
@@ -989,6 +992,7 @@ function LibraryBlockRow({
                     <NoteIcon />
                   </span>
                 )}
+                <AlarmCountBadge count={block.alarms?.length ?? 0} />
                 {location && (
                   <span className="task-note-icon" title={location} aria-hidden>
                     <LocationIcon />

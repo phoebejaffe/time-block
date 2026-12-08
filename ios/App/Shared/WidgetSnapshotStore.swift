@@ -26,8 +26,45 @@ enum WidgetSnapshotStore {
         container?.appendingPathComponent("pending-actions.json")
     }
 
-    private static var diagURL: URL? {
+    private static var legacyDiagURL: URL? {
         container?.appendingPathComponent("diag.log")
+    }
+
+    private static var diagDirectoryURL: URL? {
+        container?.appendingPathComponent("Library/Caches", isDirectory: true)
+    }
+
+    private static var diagURL: URL? {
+        diagDirectoryURL?.appendingPathComponent("timeblock-diagnostics.log")
+    }
+
+    private static let diagLock = NSLock()
+
+    /// devicectl may copy approved app-group subdirectories but not files at
+    /// the container root. Move the original root-level log into Caches while
+    /// preserving evidence recorded by versions before the move.
+    private static func migrateLegacyDiagLocked() {
+        guard let directory = diagDirectoryURL,
+              let url = diagURL,
+              let legacyURL = legacyDiagURL
+        else { return }
+        try? FileManager.default.createDirectory(
+            at: directory, withIntermediateDirectories: true)
+        guard let legacyData = try? Data(contentsOf: legacyURL),
+              !legacyData.isEmpty
+        else { return }
+        var data = legacyData
+        if data.last != UInt8(ascii: "\n") {
+            data.append(UInt8(ascii: "\n"))
+        }
+        if let handle = try? FileHandle(forWritingTo: url) {
+            handle.seekToEndOfFile()
+            handle.write(data)
+            try? handle.close()
+        } else {
+            try? data.write(to: url, options: .atomic)
+        }
+        try? FileManager.default.removeItem(at: legacyURL)
     }
 
     // MARK: - Cross-process diagnostics
@@ -38,6 +75,9 @@ enum WidgetSnapshotStore {
 
     static func diag(_ line: String) {
         guard let url = diagURL else { return }
+        diagLock.lock()
+        defer { diagLock.unlock() }
+        migrateLegacyDiagLocked()
         let stamp = ISO8601DateFormatter().string(from: Date())
         let entry = "\(stamp) \(line)\n"
         if let handle = try? FileHandle(forWritingTo: url) {
@@ -47,22 +87,42 @@ enum WidgetSnapshotStore {
         } else {
             try? entry.write(to: url, atomically: true, encoding: .utf8)
         }
-        // Trim when it grows so a dead app can't fill the container.
+        // Keep enough history to reconstruct several edit/reschedule cycles.
+        // Trim from the middle so the newest lines survive force-quits.
         if let size = try? FileManager.default
             .attributesOfItem(atPath: url.path)[.size] as? Int,
-           size > 65_536,
+           size > 131_072,
            let data = try? Data(contentsOf: url) {
-            try? data.suffix(32_768).write(to: url, options: .atomic)
+            var suffix = data.suffix(65_536)
+            if let newline = suffix.firstIndex(of: UInt8(ascii: "\n")),
+               newline < suffix.endIndex {
+                suffix = suffix.suffix(from: suffix.index(after: newline))
+            }
+            try? suffix.write(to: url, options: .atomic)
         }
     }
 
-    /// Read all logged lines and clear the file.
-    static func drainDiag() -> [String] {
-        guard let url = diagURL,
-              let data = try? Data(contentsOf: url),
-              let text = String(data: data, encoding: .utf8)
-        else { return [] }
+    static func readDiag() -> String {
+        guard let url = diagURL else { return "" }
+        diagLock.lock()
+        defer { diagLock.unlock() }
+        migrateLegacyDiagLocked()
+        guard let data = try? Data(contentsOf: url) else { return "" }
+        return String(data: data, encoding: .utf8) ?? ""
+    }
+
+    static func clearDiag() {
+        guard let url = diagURL else { return }
+        diagLock.lock()
+        defer { diagLock.unlock() }
         try? FileManager.default.removeItem(at: url)
+    }
+
+    /// Compatibility shim for older app builds; new diagnostics use readDiag
+    /// so history survives instead of being consumed by the console poller.
+    static func drainDiag() -> [String] {
+        let text = readDiag()
+        clearDiag()
         return text.split(separator: "\n").map(String.init)
     }
 
@@ -137,13 +197,15 @@ enum WidgetSnapshotStore {
 }
 
 struct PendingAction: Codable {
-    var type: String // "done" | "delay" (widget/LA FIFO; "skip" arrives via notification events)
+    var type: String // "done" | "delay" | "delay5" (widget/LA/alarm FIFO; "skip" arrives via notification events)
     var groupId: String
     var taskId: String?
+    var alarmFireAt: String?
 
     var jsObject: [String: Any] {
         var obj: [String: Any] = ["type": type, "groupId": groupId]
         if let taskId { obj["taskId"] = taskId }
+        if let alarmFireAt { obj["alarmFireAt"] = alarmFireAt }
         return obj
     }
 }
