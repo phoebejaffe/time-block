@@ -74,13 +74,14 @@ test.describe('block library', () => {
     await row.getByLabel('Alarm timing').selectOption('after-end')
 
     async function positions() {
-      const [timing, sound, disable, rowBox] = await Promise.all([
+      const [timing, sound, disable, deleteButton, rowBox] = await Promise.all([
         row.locator('.task-form-alarm-timing').boundingBox(),
         row.locator('.task-form-alarm-controls').boundingBox(),
         row.getByLabel('Disable alarm').boundingBox(),
+        row.getByLabel('Delete alarm').boundingBox(),
         row.boundingBox(),
       ])
-      if (!timing || !sound || !disable || !rowBox) {
+      if (!timing || !sound || !disable || !deleteButton || !rowBox) {
         throw new Error('Missing alarm layout element')
       }
       return {
@@ -89,26 +90,25 @@ test.describe('block library', () => {
         timingY: timing.y,
         timingBottom: timing.y + timing.height,
         disableBottom: disable.y + disable.height,
-        disableRightGap: rowBox.x + rowBox.width - (disable.x + disable.width),
-        soundDisableGap: disable.x - (sound.x + sound.width),
+        deleteRightGap:
+          rowBox.x + rowBox.width - (deleteButton.x + deleteButton.width),
+        disableBeforeDelete: disable.x + disable.width <= deleteButton.x + 1,
       }
     }
 
     await page.setViewportSize({ width: 760, height: 800 })
     await expect.poll(async () => (await positions()).sameLine).toBe(true)
     let layout = await positions()
-    expect(layout.disableRightGap).toBeLessThan(12)
-    expect(layout.soundDisableGap).toBeGreaterThanOrEqual(0)
-    expect(layout.soundDisableGap).toBeLessThan(10)
+    expect(layout.deleteRightGap).toBeLessThan(12)
+    expect(layout.disableBeforeDelete).toBe(true)
 
     await page.setViewportSize({ width: 340, height: 800 })
     await expect.poll(async () => (await positions()).sameLine).toBe(false)
     layout = await positions()
     expect(layout.soundY).toBeGreaterThan(layout.timingY + 10)
     expect(layout.disableBottom).toBeLessThanOrEqual(layout.timingBottom + 1)
-    expect(layout.disableRightGap).toBeLessThan(12)
-    expect(layout.soundDisableGap).toBeGreaterThanOrEqual(0)
-    expect(layout.soundDisableGap).toBeLessThan(10)
+    expect(layout.deleteRightGap).toBeLessThan(12)
+    expect(layout.disableBeforeDelete).toBe(true)
   })
 
 })
