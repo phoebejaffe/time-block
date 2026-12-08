@@ -21,6 +21,7 @@ import { getAlarmSound } from '../lib/alarmSounds'
 import { TimeBlockBridge } from '../lib/nativeBridge'
 import { isIOS } from '../lib/platform'
 import type { ExecutionOwner } from '../lib/userDataSync'
+import { useKeyboardOpen } from '../hooks/useKeyboardOpen'
 import { groupHasAlarmRules, type RunAlarmsController } from '../hooks/useRunAlarms'
 import type { RunAlarmView } from '../lib/iosAlarms'
 import { CalendarView } from './CalendarView'
@@ -107,10 +108,11 @@ function ExecutionAlarmsPanel({
     ? ownerAlarmCopy(runAlarms)
     : nonOwnerAlarmCopy(executionOwner)
   const [open, setOpen] = useState(true)
+  const keyboardOpen = useKeyboardOpen()
 
   return (
     <details
-      className="execution-alarms"
+      className={keyboardOpen ? 'execution-alarms is-keyboard-open' : 'execution-alarms'}
       open={open}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >

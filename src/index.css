@@ -4447,9 +4447,15 @@ body.is-task-reordering .block-library-body {
   flex-direction: column;
   max-height: 22vh;
   overflow: hidden;
-  border-bottom: 1px solid var(--line);
+  border-top: 1px solid var(--line);
   background: #fff6b8;
   padding: 0.45rem 0.9rem 0.55rem;
+}
+
+/* Hidden rather than unmounted so the collapsed/open state survives a
+   keyboard appearance. */
+.execution-alarms.is-keyboard-open {
+  display: none;
 }
 
 .execution-alarms > summary {

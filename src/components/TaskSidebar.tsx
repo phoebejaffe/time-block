@@ -190,7 +190,7 @@ type TaskSidebarProps = {
   executingGroupId?: string | null
   /** Planning sidebar vs single-group execution panel. */
   mode?: 'planning' | 'execution'
-  /** Optional run-alarm status/controls rendered at the top in execution mode. */
+  /** Optional run-alarm status/controls pinned to the bottom in execution mode. */
   executionAlarms?: ReactNode
   onAddGroup: () => void
   onSetGroupEnabled: (groupId: string, enabled: boolean) => void
@@ -517,8 +517,6 @@ export function TaskSidebar({
         </div>
       )}
 
-      {mode === 'execution' && executionAlarms}
-
       <div className="block-groups" ref={blockGroupsRef}>
         {groups.map((group, index) => (
           <BlockGroupPanel
@@ -618,6 +616,8 @@ export function TaskSidebar({
           </div>
         )}
       </div>
+
+      {mode === 'execution' && executionAlarms}
 
       {modal === 'commit' && modalGroup && (
         <Modal

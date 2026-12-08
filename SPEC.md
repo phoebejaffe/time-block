@@ -1198,9 +1198,11 @@ for running one group against the clock:
    stack ends, size from stack end to now (minimum 5); otherwise use 5
    minutes. Always available in the execution view (not disabled by time).
 4. **Alarms**: when the running group has alarm rules, the execution sidebar
-   includes a light-yellow **Alarms** section capped at 22vh; when its
-   contents exceed that height the summary stays fixed and the body scrolls.
-   On the iOS device that owns the run it lists upcoming alarms
+   includes a light-yellow **Alarms** section pinned to the bottom of the
+   pane and capped at 22vh; when its contents exceed that height the summary
+   stays fixed and the body scrolls. While a software keyboard is up the
+   section hides entirely (detected via the visual viewport) so it can't
+   cover the input. On the iOS device that owns the run it lists upcoming alarms
    chronologically with fire time, block
    title, timing phrase, effective sound, and a per-run disable/enable icon.
    Those run-only
