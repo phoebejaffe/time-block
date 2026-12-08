@@ -5041,7 +5041,7 @@ body.is-task-reordering .block-library-body {
   height: 1.62rem;
   padding-top: 0.24rem;
   padding-bottom: 0.24rem;
-  border: 1px solid color-mix(in srgb, var(--warn) 28%, var(--line));
+  border: 1px solid color-mix(in srgb, var(--warn) 16%, var(--line));
   border-radius: 7px;
   font-size: 0.78rem;
 }
@@ -5088,7 +5088,7 @@ body.is-task-reordering .block-library-body {
   gap: 0.3rem;
   max-width: 7rem;
   padding: 0.24rem 0.35rem;
-  border: 1px solid color-mix(in srgb, var(--warn) 28%, var(--line));
+  border: 1px solid color-mix(in srgb, var(--warn) 16%, var(--line));
   background: #fffdf8;
   border-radius: 7px;
   color: var(--ink);
