@@ -54,7 +54,15 @@ npm run lint     # oxlint
 npm run preview  # preview a production build
 npm run ios:sync # build web bundle + copy into ios/
 npm run ios      # sync + open in Xcode
+scripts/push-ios-device.sh [device] # sync + xcodebuild + devicectl install (default: $TIMEBLOCK_IOS_DEVICE or "Phoebe Pone")
 ```
+
+**Installing on a device:** Xcode only packages the web bundle from the
+last `ios:sync` — it never rebuilds it, so an Xcode-only build ships stale
+code. `scripts/push-ios-device.sh` does the whole flow headlessly. Do NOT
+use `npx cap run ios`: it misreads `capacitor.config.ts`'s URL `scheme`
+('https') as an Xcode scheme name and fails — use the script or Xcode's
+Cmd+R after `ios:sync`.
 
 The iOS app (Capacitor, iOS 18+) wraps the same SPA. `npm run ios:sync`
 already chains `ruby ios/setup-targets.rb` — `cap sync` regenerates
