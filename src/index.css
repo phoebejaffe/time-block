@@ -5031,11 +5031,23 @@ body.is-task-reordering .block-library-body {
   flex: 0 1 auto;
   width: 8rem;
   min-width: 5rem;
-  padding: 0.24rem 0.35rem;
+}
+
+/* Every control on the row shares one height; native select/input metrics
+ * otherwise drift by platform. */
+.task-form-alarm-row select,
+.task-form-alarm-row input,
+.task-form-alarm-row .task-form-alarm-sound-btn {
+  height: 1.62rem;
+  padding-top: 0.24rem;
+  padding-bottom: 0.24rem;
   border-radius: 7px;
-  font: inherit;
   font-size: 0.78rem;
-  line-height: 1.3;
+}
+
+.task-form-alarm-row input.task-form-alarm-name {
+  padding-left: 0.35rem;
+  padding-right: 0.35rem;
 }
 
 .task-form-alarm-disable {
