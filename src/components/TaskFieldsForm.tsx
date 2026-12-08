@@ -9,6 +9,10 @@ import {
   stepDurationMinutes,
 } from '../lib/tasks'
 import { DEFAULT_ALARM_SOUND_ID } from '../lib/alarmSounds'
+import {
+  describeAlarmCollision,
+  type AlarmCollision,
+} from '../lib/blockAlarms'
 import { AlarmSoundSelect } from './AlarmSoundSelect'
 import { BellIcon, DisableBlockIcon, TrashIcon } from './icons'
 import { useFixedMenu } from '../hooks/useFixedMenu'
@@ -179,7 +183,7 @@ export function TaskFieldsForm({
   alarmCollisions?: (draft: {
     durationMinutes: number
     alarms: BlockAlarm[]
-  }) => ReadonlySet<string>
+  }) => ReadonlyMap<string, AlarmCollision>
   onSubmit: (task: Omit<Task, 'id'>) => void
   onCancel: () => void
   /** Scrub / spinner grid in minutes (1, 2, 5, or 15). */
@@ -202,12 +206,11 @@ export function TaskFieldsForm({
     const normalized = normalizeDurationFields(hours, minutes)
     return combineDurationMinutes(normalized.hours, normalized.minutes)
   })()
-  const collidingAlarmIdSet = useMemo(() => {
+  const collidingAlarmMap = useMemo(() => {
     if (alarmCollisions) {
       return alarmCollisions({ durationMinutes: draftDuration, alarms })
     }
-    const byOffset = new Map<number, string>()
-    const ids = new Set<string>()
+    const byOffset = new Map<number, BlockAlarm[]>()
     for (const alarm of alarms) {
       if (alarm.disabled === true) continue
       const base =
@@ -217,15 +220,31 @@ export function TaskFieldsForm({
             ? draftDuration
             : 0
       const rel = base + alarm.offsetMinutes
-      const first = byOffset.get(rel)
-      if (first !== undefined) {
-        ids.add(first)
-        ids.add(alarm.id)
-      } else {
-        byOffset.set(rel, alarm.id)
+      const bucket = byOffset.get(rel)
+      if (bucket) bucket.push(alarm)
+      else byOffset.set(rel, [alarm])
+    }
+    // Same-block alarms share their key prefix once inserted, so the
+    // smallest id wins — the same ordering resolveBlockAlarms applies.
+    const collisions = new Map<string, AlarmCollision>()
+    for (const bucket of byOffset.values()) {
+      if (bucket.length < 2) continue
+      const ranked = [...bucket].sort((a, b) => a.id.localeCompare(b.id))
+      for (const alarm of ranked) {
+        collisions.set(alarm.id, {
+          fires: alarm === ranked[0],
+          others: ranked
+            .filter((other) => other !== alarm)
+            .map((other) => ({
+              taskTitle: '',
+              sameTask: true,
+              ...(other.name?.trim() ? { name: other.name.trim() } : {}),
+              fires: other === ranked[0],
+            })),
+        })
       }
     }
-    return ids
+    return collisions
   }, [alarmCollisions, alarms, draftDuration])
   const [location, setLocation] = useState(initialLocation)
   const [locationOpen, setLocationOpen] = useState(
@@ -561,6 +580,7 @@ export function TaskFieldsForm({
       {allowAlarms && alarms.length > 0 && (
         <div className="task-form-alarms" role="group" aria-label="Alarms">
           {alarms.map((alarm) => {
+                const collision = collidingAlarmMap.get(alarm.id)
                 const relation = alarm.offsetMinutes > 0 ? 'after' : 'before'
                 const minutesAbs = Math.abs(alarm.offsetMinutes)
                 const timingKey = `${alarm.offsetMinutes === 0 ? 'at' : relation}-${alarm.pin}`
@@ -639,13 +659,12 @@ export function TaskFieldsForm({
                           onChange={(id) => updateAlarm(alarm.id, { soundId: id })}
                         />
                       </div>
-                      {collidingAlarmIdSet.has(alarm.id) && (
+                      {collision && (
                         <div
                           className="task-form-alarm-collision"
                           role="status"
                         >
-                          Fires at the same time as another alarm — only one
-                          will ring
+                          {describeAlarmCollision(collision)}
                         </div>
                       )}
                     </div>

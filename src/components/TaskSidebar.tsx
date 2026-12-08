@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react'
 import type { GoogleCalendar, SyncProgress } from '../lib/calendarApi'
-import { collidingAlarmIds } from '../lib/blockAlarms'
+import { collidingAlarms } from '../lib/blockAlarms'
 import type {
   AnchorChangeOptions,
   BlockGroup,
@@ -2006,7 +2006,7 @@ export function BlockGroupPanel({
             alarms: draft.alarms,
           }
           const at = customInsertIndex ?? tasks.length
-          return collidingAlarmIds(
+          return collidingAlarms(
             {
               ...group,
               tasks: [
@@ -2417,7 +2417,7 @@ export function BlockGroupPanel({
                   previewTaskId={task.id}
                   onTaskEditPreview={onTaskEditPreview}
                   alarmCollisions={(draft) =>
-                    collidingAlarmIds(group, task.id, draft)
+                    collidingAlarms(group, task.id, draft)
                   }
                   onCancel={() => {
                     setFocusNoteOnEdit(false)

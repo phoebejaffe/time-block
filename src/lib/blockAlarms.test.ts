@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
-  collidingAlarmIds,
+  collidingAlarms,
   describeAlarm,
+  describeAlarmCollision,
   resolveBlockAlarms,
+  type AlarmCollision,
+  type AlarmCollisionOther,
 } from './blockAlarms'
 import type { BlockGroup, Task } from './tasks'
 
@@ -338,12 +341,12 @@ describe('resolveBlockAlarms', () => {
   })
 })
 
-describe('collidingAlarmIds', () => {
+describe('collidingAlarms', () => {
   it('flags every draft alarm sharing an instant with a sibling on the same block', () => {
     const group = groupWithTasks([
       { id: 'task-a', title: 'A', durationMinutes: 60, alarms: [] },
     ])
-    const ids = collidingAlarmIds(group, 'task-a', {
+    const collisions = collidingAlarms(group, 'task-a', {
       durationMinutes: 60,
       alarms: [
         { id: 'start-plus-half', pin: 'start', offsetMinutes: 30 },
@@ -351,10 +354,22 @@ describe('collidingAlarmIds', () => {
         { id: 'solo', pin: 'end', offsetMinutes: 0 },
       ],
     })
-    expect([...ids].sort()).toEqual(['middle', 'start-plus-half'])
+    expect([...collisions.keys()].sort()).toEqual([
+      'middle',
+      'start-plus-half',
+    ])
+    // Smallest alarm key wins, matching resolveBlockAlarms' dedup.
+    expect(collisions.get('middle')).toMatchObject({
+      fires: true,
+      others: [{ sameTask: true, fires: false }],
+    })
+    expect(collisions.get('start-plus-half')).toMatchObject({
+      fires: false,
+      others: [{ sameTask: true, fires: true }],
+    })
   })
 
-  it('flags a draft alarm colliding with another block’s alarm', () => {
+  it('reports which side fires when colliding with another block’s alarm', () => {
     const group = groupWithTasks([
       {
         id: 'task-a',
@@ -364,11 +379,98 @@ describe('collidingAlarmIds', () => {
       },
       { id: 'task-b', title: 'B', durationMinutes: 30, alarms: [] },
     ])
-    const ids = collidingAlarmIds(group, 'task-b', {
+    const collisions = collidingAlarms(group, 'task-b', {
       durationMinutes: 30,
       alarms: [{ id: 'b-start', pin: 'start', offsetMinutes: 0 }],
     })
-    expect([...ids]).toEqual(['b-start'])
+    // 'group-1:task-a:a-end' sorts first, so the sibling's rule wins.
+    expect(collisions.get('b-start')).toMatchObject({
+      fires: false,
+      others: [{ taskTitle: 'A', sameTask: false, fires: true }],
+    })
+  })
+
+  it('marks the edited block’s alarm as the winner when its key sorts first', () => {
+    const group = groupWithTasks([
+      { id: 'task-a', title: 'A', durationMinutes: 30, alarms: [] },
+      {
+        id: 'task-b',
+        title: 'B',
+        durationMinutes: 30,
+        alarms: [{ id: 'b-start', pin: 'start', offsetMinutes: 0 }],
+      },
+    ])
+    const collisions = collidingAlarms(group, 'task-a', {
+      durationMinutes: 30,
+      alarms: [{ id: 'a-end', pin: 'end', offsetMinutes: 0 }],
+    })
+    expect(collisions.get('a-end')).toMatchObject({
+      fires: true,
+      others: [{ taskTitle: 'B', sameTask: false, fires: false }],
+    })
+  })
+
+  it('carries the other rule’s name through to the collision info', () => {
+    const group = groupWithTasks([
+      {
+        id: 'task-a',
+        title: 'A',
+        durationMinutes: 30,
+        alarms: [
+          {
+            id: 'a-end',
+            pin: 'end',
+            offsetMinutes: 0,
+            name: 'Wrap up',
+          },
+        ],
+      },
+      { id: 'task-b', title: 'B', durationMinutes: 30, alarms: [] },
+    ])
+    const collisions = collidingAlarms(group, 'task-b', {
+      durationMinutes: 30,
+      alarms: [{ id: 'b-start', pin: 'start', offsetMinutes: 0 }],
+    })
+    expect(collisions.get('b-start')!.others[0]).toMatchObject({
+      name: 'Wrap up',
+      taskTitle: 'A',
+    })
+  })
+
+  it('lists every other rule when three alarms share an instant', () => {
+    const group = groupWithTasks([
+      {
+        id: 'task-a',
+        title: 'A',
+        durationMinutes: 60,
+        alarms: [{ id: 'a-mid', pin: 'middle', offsetMinutes: 0 }],
+      },
+      { id: 'task-b', title: 'B', durationMinutes: 30, alarms: [] },
+    ])
+    // a's midpoint and both of b's start−30 rules land at +30.
+    const collisions = collidingAlarms(group, 'task-b', {
+      durationMinutes: 30,
+      alarms: [
+        { id: 'b-one', pin: 'start', offsetMinutes: -30 },
+        { id: 'b-two', pin: 'start', offsetMinutes: -30 },
+      ],
+    })
+    expect(collisions.size).toBe(2)
+    // 'group-1:task-a:a-mid' sorts first, so the sibling block's rule wins.
+    expect(collisions.get('b-one')).toMatchObject({
+      fires: false,
+      others: [
+        { taskTitle: 'A', sameTask: false, fires: true },
+        { taskTitle: 'B', sameTask: true, fires: false },
+      ],
+    })
+    expect(collisions.get('b-two')).toMatchObject({
+      fires: false,
+      others: [
+        { taskTitle: 'A', sameTask: false, fires: true },
+        { taskTitle: 'B', sameTask: true, fires: false },
+      ],
+    })
   })
 
   it('resolves sibling alarms against the draft duration', () => {
@@ -382,13 +484,13 @@ describe('collidingAlarmIds', () => {
       },
     ])
     // 30-min draft: a's midpoint (+15) equals B's start−15 (+15).
-    const colliding = collidingAlarmIds(group, 'task-a', {
+    const colliding = collidingAlarms(group, 'task-a', {
       durationMinutes: 30,
       alarms: [{ id: 'a-mid', pin: 'middle', offsetMinutes: 0 }],
     })
-    expect([...colliding]).toEqual(['a-mid'])
+    expect([...colliding.keys()]).toEqual(['a-mid'])
     // 60-min draft: a's midpoint is +30 and B's start−15 moved to +45.
-    const clear = collidingAlarmIds(group, 'task-a', {
+    const clear = collidingAlarms(group, 'task-a', {
       durationMinutes: 60,
       alarms: [{ id: 'a-mid', pin: 'middle', offsetMinutes: 0 }],
     })
@@ -416,7 +518,7 @@ describe('collidingAlarmIds', () => {
     // +30 matches a-off's instant (disabled rule); +35 matches the delay
     // block's midpoint (inert). Neither counts as a collision.
     expect(
-      collidingAlarmIds(group, 'task-b', {
+      collidingAlarms(group, 'task-b', {
         durationMinutes: 30,
         alarms: [
           { id: 'b-off-time', pin: 'start', offsetMinutes: -10 },
@@ -424,6 +526,93 @@ describe('collidingAlarmIds', () => {
         ],
       }).size,
     ).toBe(0)
+  })
+})
+
+describe('describeAlarmCollision', () => {
+  function collision(
+    fires: boolean,
+    others: Partial<AlarmCollisionOther>[],
+  ): AlarmCollision {
+    return {
+      fires,
+      others: others.map((other) => ({
+        taskTitle: 'Deep work',
+        sameTask: false,
+        fires: false,
+        ...other,
+      })),
+    }
+  }
+
+  it('tells the winning alarm which block it suppresses', () => {
+    expect(describeAlarmCollision(collision(true, [{}]))).toBe(
+      'This alarm will ring, but is suppressing an alarm on "Deep work" which is set for the same time',
+    )
+  })
+
+  it('tells the suppressed alarm which block wins', () => {
+    expect(describeAlarmCollision(collision(false, [{ fires: true }]))).toBe(
+      'This alarm will NOT ring because an alarm on "Deep work" is set for the same time',
+    )
+  })
+
+  it('uses a generic descriptor for same-block siblings', () => {
+    expect(
+      describeAlarmCollision(
+        collision(true, [{ sameTask: true, taskTitle: 'A' }]),
+      ),
+    ).toBe(
+      'This alarm will ring, but is suppressing another alarm on this block which is set for the same time',
+    )
+    expect(
+      describeAlarmCollision(
+        collision(false, [{ sameTask: true, fires: true, taskTitle: 'A' }]),
+      ),
+    ).toBe(
+      'This alarm will NOT ring because another alarm on this block is set for the same time',
+    )
+  })
+
+  it('identifies a named alarm on another block', () => {
+    expect(
+      describeAlarmCollision(
+        collision(false, [{ name: 'Wrap up', fires: true }]),
+      ),
+    ).toBe(
+      'This alarm will NOT ring because the "Wrap up" alarm on "Deep work" is set for the same time',
+    )
+  })
+
+  it('lists every suppressed alarm on the winning card', () => {
+    expect(
+      describeAlarmCollision(
+        collision(true, [{ taskTitle: 'A' }, { taskTitle: 'B' }]),
+      ),
+    ).toBe(
+      'This alarm will ring, but is suppressing an alarm on "A" and an alarm on "B" which are set for the same time',
+    )
+  })
+
+  it('names only the winner when several alarms share the instant', () => {
+    expect(
+      describeAlarmCollision(
+        collision(false, [
+          { taskTitle: 'B', fires: false },
+          { taskTitle: 'A', fires: true },
+        ]),
+      ),
+    ).toBe(
+      'This alarm will NOT ring because an alarm on "A" is set for the same time',
+    )
+  })
+
+  it('falls back to Untitled for blank block titles', () => {
+    expect(
+      describeAlarmCollision(collision(false, [{ taskTitle: '  ', fires: true }])),
+    ).toBe(
+      'This alarm will NOT ring because an alarm on "Untitled" is set for the same time',
+    )
   })
 })
 

@@ -876,9 +876,16 @@ Top to bottom:
        is no “Default” entry.
        A card whose resolved instant collides with another alarm's — a
        sibling on the same block or an alarm on a neighboring block —
-       gains a full-width warning line ("Fires at the same time as another
-       alarm — only one will ring"), computed by re-resolving the group
-       with the form's draft duration and alarms. **Add alarm** appends
+       gains a full-width warning line naming which side wins, computed
+       by re-resolving the group with the form's draft duration and
+       alarms. The winning rule (the smallest alarm key, matching the
+       resolver's dedup tie-break) reads "This alarm will ring, but is
+       suppressing an alarm on "X" which is set for the same time"; each
+       suppressed rule reads "This alarm will NOT ring because an alarm
+       on "X" is set for the same time". Same-block siblings are named
+       generically ("another alarm on this block"); a colliding rule
+       with a name is identified as 'the "name" alarm on "X"', and the
+       winning card lists every suppressed rule. **Add alarm** appends
        another card. Sound previews use
        browser-friendly copies of the bundled sounds; starting one stops
        any other preview and previews stop when the editor/modal unmounts.
