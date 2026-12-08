@@ -170,3 +170,23 @@ export function foregroundAlarmOccurrenceKey(
 ): string {
   return `${alarm.key}:${alarm.fireAt}`
 }
+
+/** Alarm fire time for lists/previews — clock time, plus a date when not today. */
+export function formatAlarmTime(fireAt: number): string {
+  const date = new Date(fireAt)
+  const now = new Date()
+  const sameDay =
+    date.getFullYear() === now.getFullYear() &&
+    date.getMonth() === now.getMonth() &&
+    date.getDate() === now.getDate()
+  const time = new Intl.DateTimeFormat(undefined, {
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(date)
+  if (sameDay) return time
+  const day = new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    day: 'numeric',
+  }).format(date)
+  return `${day}, ${time}`
+}

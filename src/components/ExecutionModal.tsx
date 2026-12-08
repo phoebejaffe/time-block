@@ -18,6 +18,7 @@ import type { NoticeOptions } from '../lib/notice'
 import type { PushedEvent, PushSnapshot } from '../lib/pushedEvents'
 import type { SavedCalendarUser } from '../lib/savedCalendarUsers'
 import { getAlarmSound } from '../lib/alarmSounds'
+import { formatAlarmTime } from '../lib/blockAlarms'
 import { TimeBlockBridge } from '../lib/nativeBridge'
 import { isIOS } from '../lib/platform'
 import type { ExecutionOwner } from '../lib/userDataSync'
@@ -32,25 +33,6 @@ import { DisableBlockIcon } from './icons'
 function alarmSoundLabel(soundId: string): string {
   if (!soundId) return 'Default sound'
   return getAlarmSound(soundId)?.label ?? soundId
-}
-
-function formatAlarmTime(fireAt: number): string {
-  const date = new Date(fireAt)
-  const now = new Date()
-  const sameDay =
-    date.getFullYear() === now.getFullYear() &&
-    date.getMonth() === now.getMonth() &&
-    date.getDate() === now.getDate()
-  const time = new Intl.DateTimeFormat(undefined, {
-    hour: 'numeric',
-    minute: '2-digit',
-  }).format(date)
-  if (sameDay) return time
-  const day = new Intl.DateTimeFormat(undefined, {
-    month: 'short',
-    day: 'numeric',
-  }).format(date)
-  return `${day}, ${time}`
 }
 
 function nonOwnerAlarmCopy(owner: ExecutionOwner | null): string {
@@ -104,10 +86,22 @@ function ExecutionAlarmsPanel({
   const owner = runAlarms.isOwner
   const webOwned = !owner && executionOwner?.platform === 'web'
   const alarmsShown = !webOwned ? runAlarms.upcomingAlarms : []
-  const enabledCount = alarmsShown.filter(
+  const enabledShown = alarmsShown.filter(
     (alarm) => !runAlarms.disabledAlarmKeys.includes(alarm.key),
-  ).length
+  )
+  const enabledCount = enabledShown.length
   const allMuted = alarmsShown.length > 0 && enabledCount === 0
+  const collapsedSummary =
+    enabledShown.length > 0
+      ? `${enabledShown.length} will fire: ${enabledShown
+          .slice(0, 3)
+          .map((alarm) => formatAlarmTime(alarm.fireAt))
+          .join(', ')}${
+          enabledShown.length > 3 ? `, +${enabledShown.length - 3} more` : ''
+        }`
+      : alarmsShown.length > 0
+        ? 'All muted for this run'
+        : ''
   const copy = owner
     ? ownerAlarmCopy(runAlarms)
     : nonOwnerAlarmCopy(executionOwner)
@@ -128,6 +122,9 @@ function ExecutionAlarmsPanel({
               ? `${enabledCount}/${alarmsShown.length}`
               : alarmsShown.length}
           </span>
+        )}
+        {collapsedSummary && (
+          <span className="execution-alarms-summary">{collapsedSummary}</span>
         )}
       </summary>
       <div className="execution-alarms-body">

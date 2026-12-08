@@ -4495,6 +4495,23 @@ body.is-task-reordering .block-library-body {
   text-align: center;
 }
 
+/* One-line "N will fire: …" preview kept to the collapsed bar only; the
+   expanded body lists the same alarms with times. */
+.execution-alarms-summary {
+  margin-left: auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-muted);
+  font-size: 0.72rem;
+  font-weight: 500;
+}
+
+.execution-alarms[open] .execution-alarms-summary {
+  display: none;
+}
+
 .execution-alarms-body {
   display: flex;
   flex-direction: column;

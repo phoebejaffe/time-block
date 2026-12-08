@@ -28,6 +28,7 @@ import {
 import { logDiagnostic } from './lib/appDiagnostics'
 import {
   foregroundAlarmOccurrenceKey,
+  formatAlarmTime,
   resolveBlockAlarms,
 } from './lib/blockAlarms'
 import { TimeBlockBridge } from './lib/nativeBridge'
@@ -549,11 +550,13 @@ export default function App() {
     }
 
     const now = new Date()
-    const pastAlarmCount = group
-      ? resolveBlockAlarms(prepareGroupForExecution(group, now)).filter(
-          (alarm) => alarm.fireAt <= now.getTime(),
-        ).length
-      : 0
+    const resolvedRunAlarms = group
+      ? resolveBlockAlarms(prepareGroupForExecution(group, now))
+      : []
+    const upcomingRunAlarms = resolvedRunAlarms.filter(
+      (alarm) => alarm.fireAt > now.getTime(),
+    )
+    const pastAlarmCount = resolvedRunAlarms.length - upcomingRunAlarms.length
     const identity = await getDeviceIdentity()
     const owner = {
       deviceId: identity.deviceId,
@@ -571,11 +574,41 @@ export default function App() {
     userData.recordRun()
     setExecutionModalOpen(true)
     clear()
+    const alarmNotes: string[] = []
+    if (upcomingRunAlarms.length > 0) {
+      if (identity.platform === 'ios') {
+        const times = upcomingRunAlarms
+          .slice(0, 4)
+          .map((alarm) => formatAlarmTime(alarm.fireAt))
+        const extra = upcomingRunAlarms.length - times.length
+        alarmNotes.push(
+          `${upcomingRunAlarms.length} alarm${upcomingRunAlarms.length === 1 ? '' : 's'} will fire: ${times.join(', ')}${extra > 0 ? `, +${extra} more` : ''}.`,
+        )
+        const caps = await TimeBlockBridge.getAlarmCapabilities().catch(
+          () => null,
+        )
+        if (
+          caps &&
+          (caps.delivery === 'unavailable' ||
+            caps.authorization.toLowerCase() === 'denied')
+        ) {
+          alarmNotes.push(
+            'Alarms may not deliver — check alarm or notification permission in Settings.',
+          )
+        }
+      } else {
+        alarmNotes.push(
+          `${upcomingRunAlarms.length} alarm${upcomingRunAlarms.length === 1 ? '' : 's'} configured, but runs started on the web don't schedule alarms.`,
+        )
+      }
+    }
     if (pastAlarmCount > 0) {
-      show(
-        'info',
+      alarmNotes.push(
         `${pastAlarmCount} alarm${pastAlarmCount === 1 ? ' is' : 's are'} already in the past and won't fire.`,
       )
+    }
+    if (alarmNotes.length > 0) {
+      show('info', alarmNotes.join(' '))
     }
   }
 

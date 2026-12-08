@@ -1209,7 +1209,10 @@ for running one group against the clock:
    an "N of M on" count; muting covers alarms resolved later too, and
    un-muting restores the individual switches exactly as they were.
    Re-enabling a single alarm while muted keeps the rest muted. The summary
-   badge shows enabled/total whenever some upcoming alarms are muted.
+   badge shows enabled/total whenever some upcoming alarms are muted. While
+   collapsed, the summary bar also carries a one-line right-aligned preview
+   — "N will fire: 9:00, 9:30, +2 more" from the enabled upcoming alarms (or
+   "All muted for this run") — hidden once the section is expanded.
    Those run-only
    disables are stored locally on the owner device (never synced), survive
    reloading during the same run, and reset for the next run because native
@@ -1986,8 +1989,12 @@ new scheduling; disabled and done blocks are suppressed (§4.10). Because
 delay spacers shift `resolveStack`, “I’m delayed” automatically moves later
 alarms rather than leaving stale times. When a run begins, alarms that
 resolve into the past on the prepared stack are never armed — the app
-instead shows a toast reporting how many alarms are already in the past
-and won't fire (resolved against `prepareGroupForExecution`'s geometry).
+instead shows a toast (resolved against `prepareGroupForExecution`'s
+geometry) that previews the upcoming alarms: on iOS, "N alarms will fire:
+9:00, 9:30, +2 more" plus a permission warning when alarm delivery is
+unavailable or denied; on the web, a note that the configured alarms won't
+schedule because web-started runs arm none in v1. The same toast reports
+how many alarms are already in the past and won't fire.
 
 - **iOS 26+:** use AlarmKit, exposed through the bridge methods
   `getAlarmCapabilities()`, `requestAlarmAuthorization()`,
