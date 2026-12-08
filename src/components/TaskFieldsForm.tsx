@@ -586,7 +586,7 @@ export function TaskFieldsForm({
                           type="text"
                           className="task-form-alarm-name"
                           value={alarm.name ?? ''}
-                          placeholder="Name (optional)"
+                          placeholder="Name"
                           aria-label="Alarm name"
                           maxLength={80}
                           onChange={(e) =>

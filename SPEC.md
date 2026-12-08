@@ -861,12 +861,12 @@ Top to bottom:
        play/pause preview beside each — and the delete button sit on the
        right beside the timing controls when they fit, immediately before the
        persistent disable/enable icon at the trailing edge of the first line.
-       An optional name input is grouped beside the sound picker; a named
-       alarm fires with that name as its alert title and the block title
-       appended to the body, while unnamed alarms keep the block title as the
-       title. The delete button sits at the card's trailing edge, right of the
-       disable icon. When space is tight, the name input and sound picker
-       wrap together onto a second line and remain right-aligned.
+       A short optional name input is grouped left-aligned beside the sound
+       picker; a named alarm fires with that name as its alert title and the
+       block title appended to the body, while unnamed alarms keep the block
+       title as the title. The delete button sits at the card's trailing
+       edge, right of the disable icon. When space is tight, the name input
+       and sound picker wrap together onto a second line, still left-aligned.
        Alarms default to **at the start**; picking an offset option while
        minutes is zero seeds it to 5, and entering 0 collapses back to the
        matching "at" option. New sound rows default to **Chime** and there

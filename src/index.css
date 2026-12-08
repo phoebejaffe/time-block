@@ -5023,13 +5023,12 @@ body.is-task-reordering .block-library-body {
 
 .task-form-alarm-controls {
   gap: 0.22rem;
-  margin-left: auto;
 }
 
 .task-form-alarm-name {
   flex: 0 1 auto;
-  width: 7rem;
-  min-width: 4.5rem;
+  width: 5rem;
+  min-width: 3.5rem;
   padding: 0.24rem 0.35rem;
   border-radius: 7px;
   font: inherit;
