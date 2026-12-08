@@ -919,7 +919,11 @@ Top to bottom:
 
 All modals share a common shell: a full-screen semi-transparent backdrop
 (click-outside or Escape to close), a centered dialog with a header
-(title + "×" close button) and a body, rendered via a portal. Dialogs sit
+(title + "×" close button) and a body, rendered via a portal. Dialogs are
+capped at 90vh (some variants lower) inside a safe-area-inset backdrop, so
+the header — and its close button — always stays below the status bar /
+notch on iOS; the header is pinned and over-tall bodies scroll inside the
+dialog. Dialogs sit
 above page-level dropdowns and the execution modal; dropdowns opened from
 inside a dialog sit above that dialog; nested dialogs (rename-inside-
 library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
@@ -1046,7 +1050,7 @@ fresh — plain `location.reload()` is not enough on GitHub Pages / Safari),
 `public/privacy.html` and `public/terms.html` pages on the deployed site,
 opened in a new tab — these exist for the OAuth consent screen and App
 Store listing),
-then either "Log out" or "Log in" depending on session state, — separator — /
+then either "Sign out" or "Sign in" depending on session state, — separator — /
 a small non-interactive line showing the app's build timestamp (for diagnosing
 which deployed version is running). Session diagnostics live under
 Settings → App.
@@ -1337,6 +1341,15 @@ whenever the calendar's visible date range changes.
   marker lives inside its block's own element, it inherits every block
   movement for free — overlap lanes, zoom, and the live stack-drag
   transform — and the dragged block's marker rides the drag mirror.
+  In day view only, every resolved alarm also draws a tick in the time
+  gutter: a tiny bell icon plus a 4px-wide, 2px-tall red notch at the
+  right edge of the axis cell, vertically centered on the exact fire
+  time (each axis cell covers one 15-minute slot, so the mark's `top`
+  is the fire time's fraction of that slot). The gutter is shared
+  across columns in 3-day/week views, so axis ticks are suppressed
+  there. Axis ticks cover alarms the in-block lines can't place
+  (fire times outside every block) and use the same 25% fade for
+  past alarms in execution.
 - **Dragging any one block** in a stack visually moves the **entire
   group's** blocks together by the same delta, in real time, while
   dragging — not just the one grabbed event — by directly transforming the

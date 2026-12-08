@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import FullCalendar from '@fullcalendar/react'
 import type {
   DateSpanApi,
@@ -46,6 +47,7 @@ import {
   TASK_STACK_CLASS,
   useTaskStackDrag,
 } from '../hooks/useTaskStackDrag'
+import { BellIcon } from './icons'
 import { isAlarmPast, resolveBlockAlarms } from '../lib/blockAlarms'
 import {
   CalendarToolbar,
@@ -437,6 +439,7 @@ export function CalendarView({
       string,
       { key: string; fraction: number; fired: boolean }[]
     >()
+    const axis: { key: string; fireAt: number; fired: boolean }[] = []
     const nowMs = Date.now()
     const rawDisabled = executionAlarmState?.disabledAlarmKeys
     const disabledKeys: ReadonlySet<string> =
@@ -455,6 +458,8 @@ export function CalendarView({
           executingGroupId != null && executingGroupId === group.id
         // Run-disabled alarms are hidden outright in execution.
         if (inExecution && disabledKeys.has(alarm.key)) continue
+        const fired = inExecution && isAlarmPast(alarm, nowMs)
+        axis.push({ key: alarm.key, fireAt: alarm.fireAt, fired })
         const container = blocks.find((task, index) => {
           const startMs = task.start.getTime()
           const endMs = task.end.getTime()
@@ -468,16 +473,11 @@ export function CalendarView({
         const span = container.end.getTime() - container.start.getTime()
         if (span <= 0) continue
         const list = map.get(container.taskId) ?? []
-        list.push({
-          key: alarm.key,
-          fraction:
-            (alarm.fireAt - container.start.getTime()) / span,
-          fired: inExecution && isAlarmPast(alarm, nowMs),
-        })
+        list.push({ key: alarm.key, fraction: (alarm.fireAt - container.start.getTime()) / span, fired })
         map.set(container.taskId, list)
       }
     }
-    return map
+    return { byTask: map, axis }
   }, [groups, resolvedTaskEvents, executionAlarmState])
 
   const resolvedTaskEventsRef = useRef(resolvedTaskEvents)
@@ -818,6 +818,38 @@ export function CalendarView({
     }
   }, [groups])
 
+  /**
+   * Axis alarm ticks (day view): every resolved alarm gets a bell+tick at
+   * its exact fire time, portaled into FC's `.fc-timegrid-axis-chunk` —
+   * which is position:relative and exactly as tall as the slot range, so
+   * `top: fraction*100%` lands precisely. Fractions are minutes relative
+   * to the view day's midnight, so alarms in adjacent-day spillover
+   * slots place correctly too.
+   */
+  const axisMarkers = useMemo(() => {
+    const span = slotRange.maxMinutes - slotRange.minMinutes
+    if (span <= 0) return []
+    const dayStartMs = startOfLocalDay(logicalViewDay()).getTime()
+    return alarmLines.axis
+      .map((alarm) => ({
+        ...alarm,
+        fraction:
+          ((alarm.fireAt - dayStartMs) / 60_000 - slotRange.minMinutes) /
+          span,
+      }))
+      .filter((alarm) => alarm.fraction >= 0 && alarm.fraction < 1)
+  }, [alarmLines, slotRange.minMinutes, slotRange.maxMinutes, groups])
+
+  const [axisChunkEl, setAxisChunkEl] = useState<HTMLElement | null>(null)
+  // FC rebuilds the axis chunk on view/range changes — re-query every render.
+  useEffect(() => {
+    const el =
+      calendarBodyRef.current?.querySelector<HTMLElement>(
+        '.fc-timegrid-axis-chunk',
+      ) ?? null
+    setAxisChunkEl((prev) => (prev === el ? prev : el))
+  })
+
   // First layout: center the now-indicator instead of keeping the fixed
   // scrollTime. Execution's mount-fit owns its own initial scroll.
   useLayoutEffect(() => {
@@ -1016,8 +1048,8 @@ export function CalendarView({
           source: 'task',
           taskId: task.taskId,
           groupId: task.groupId,
-          ...(alarmLines.get(task.taskId)
-            ? { alarmLines: alarmLines.get(task.taskId) }
+          ...(alarmLines.byTask.get(task.taskId)
+            ? { alarmLines: alarmLines.byTask.get(task.taskId) }
             : {}),
         },
       }
@@ -1243,6 +1275,26 @@ export function CalendarView({
           moreLinkClick="popover"
         />
       </div>
+
+      {axisChunkEl != null &&
+        viewType === 'timeGridDay' &&
+        axisMarkers.length > 0 &&
+        createPortal(
+          <div className="axis-alarm-layer">
+            {axisMarkers.map((marker) => (
+              <span
+                key={marker.key}
+                className={`axis-alarm-marker${marker.fired ? ' is-faded' : ''}`}
+                style={{ top: `${marker.fraction * 100}%` }}
+                aria-hidden
+              >
+                <BellIcon />
+                <span className="axis-alarm-marker-line" />
+              </span>
+            ))}
+          </div>,
+          axisChunkEl,
+        )}
     </div>
   )
 }

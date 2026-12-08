@@ -598,12 +598,18 @@ body.is-sidebar-resizing .main-panel {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 1rem;
+  padding: calc(1rem + env(safe-area-inset-top, 0px))
+    calc(1rem + env(safe-area-inset-right, 0px))
+    calc(1rem + env(safe-area-inset-bottom, 0px))
+    calc(1rem + env(safe-area-inset-left, 0px));
   background: rgba(26, 31, 28, 0.35);
 }
 
 .modal-dialog {
   width: min(22rem, 100%);
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
   border-radius: var(--radius);
   border: 1px solid var(--line);
   background: #fffcf6;
@@ -725,6 +731,7 @@ body.is-sidebar-resizing .main-panel {
 }
 
 .modal-header {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -744,6 +751,14 @@ body.is-sidebar-resizing .main-panel {
 }
 
 .modal-body {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.5rem 1rem 1rem;
+}
+
+.modal-dialog > .modal-form {
+  min-height: 0;
+  overflow-y: auto;
   padding: 0.5rem 1rem 1rem;
 }
 
@@ -1056,7 +1071,7 @@ body.is-datetime-scrubbing .task-form-duration input {
 }
 
 .settings-dialog {
-  max-height: min(96vh, calc(100vh - 1.5rem));
+  max-height: 90vh;
   width: min(40rem, calc(100vw - 1.5rem));
   display: flex;
   flex-direction: column;
@@ -2165,7 +2180,7 @@ body.is-datetime-scrubbing .task-form-duration input {
 }
 
 .archived-plans-dialog {
-  max-height: min(92vh, 52rem);
+  max-height: min(90vh, 52rem);
 }
 
 .archived-plans-dialog .archived-plans-body {
@@ -5149,6 +5164,46 @@ body.is-task-reordering .block-library-body {
   opacity: 0.25;
 }
 
+/*
+ * Axis alarm markers (day view): a tiny bell + 4px red tick hugging the
+ * right edge of the time gutter at each alarm's exact fire time. The
+ * layer overlays FC's .fc-timegrid-axis-chunk (position:relative, same
+ * height as the slot range); top is the fire time's fraction of the
+ * range, and translateY(-50%) centers the mark on it.
+ */
+.calendar-shell .fc .axis-alarm-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.calendar-shell .fc .axis-alarm-marker {
+  position: absolute;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  transform: translateY(-50%);
+  color: var(--danger);
+  pointer-events: none;
+}
+
+.calendar-shell .fc .axis-alarm-marker svg {
+  width: 8px;
+  height: 8px;
+  margin-right: 1px;
+}
+
+.calendar-shell .fc .axis-alarm-marker-line {
+  width: 4px;
+  height: 2px;
+  background: var(--danger);
+}
+
+.calendar-shell .fc .axis-alarm-marker.is-faded {
+  opacity: 0.25;
+}
+
 .settings-checkbox-field {
   flex-direction: row;
   align-items: center;
@@ -5186,7 +5241,10 @@ body.is-task-reordering .block-library-body {
   z-index: 4000;
   display: grid;
   place-items: center;
-  padding: 1.25rem;
+  padding: calc(1.25rem + env(safe-area-inset-top, 0px))
+    calc(1.25rem + env(safe-area-inset-right, 0px))
+    calc(1.25rem + env(safe-area-inset-bottom, 0px))
+    calc(1.25rem + env(safe-area-inset-left, 0px));
   background: rgb(20 12 4 / 0.48);
   backdrop-filter: blur(5px);
 }
