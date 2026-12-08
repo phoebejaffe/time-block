@@ -1332,32 +1332,23 @@ whenever the calendar's visible date range changes.
   or white, whichever has the higher contrast), with a soft outline in the
   opposite color so it stays legible over any group color.
 - **Alarm lines**: each configured block alarm renders as a thin red
-  horizontal marker *inside* the block that contains its fire time — a 2px
-  `danger`-colored line at 70% opacity, absolutely positioned at the fire
-  time's fraction of that block's height within the event's clipped label
-  frame (above the block background, below the time/title text). An alarm
-  firing outside every block of its group (e.g. before the first or after
-  the last) has no markable position and is not drawn; an alarm at the last
-  block's exact end draws at its bottom edge. Markers never intercept
-  pointer events. Lines come from the same `resolveStack` geometry as
-  blocks, including exact midpoint pins, and are omitted for disabled
-  blocks and individually disabled alarm rules. In planning/non-execution
-  views configured lines keep the normal
-  red emphasis. In execution, alarms already past when the run started — or
-  that have since passed and are no longer armed — render faded at about 25%
-  opacity; alarms disabled only for this run are hidden outright. Because a
-  marker lives inside its block's own element, it inherits every block
-  movement for free — overlap lanes, zoom, and the live stack-drag
-  transform — and the dragged block's marker rides the drag mirror.
-  In day view only, every resolved alarm also draws a tick in the time
-  gutter: a tiny bell icon plus a 4px-wide, 2px-tall red notch at the
-  right edge of the axis cell, vertically centered on the exact fire
-  time (each axis cell covers one 15-minute slot, so the mark's `top`
-  is the fire time's fraction of that slot). The gutter is shared
-  across columns in 3-day/week views, so axis ticks are suppressed
-  there. Axis ticks cover alarms the in-block lines can't place
-  (fire times outside every block) and use the same 25% fade for
-  past alarms in execution.
+  horizontal marker in the time gutter (day view only): a 1px pure-red
+  line at 80% opacity spanning the axis cell's width, with a tiny bell
+  icon at its right edge next to the day columns, vertically centered
+  on the exact fire time (each axis cell covers one 15-minute slot, so
+  the mark's `top` is the fire time's fraction of that slot). Markers
+  never intercept pointer events. They come from the same `resolveStack`
+  geometry as blocks, including exact midpoint pins, and are omitted for
+  disabled blocks and individually disabled alarm rules. In planning/
+  non-execution views configured marks keep the normal red emphasis. In
+  execution, alarms already past when the run started — or that have
+  since passed and are no longer armed — render faded at about 25%
+  opacity; alarms disabled only for this run are hidden outright. The
+  gutter is shared across columns in 3-day/week views, so markers are
+  suppressed there. Because each marker carries the group's id, the
+  live stack-drag transform slides it along with its blocks. Unlike the
+  previous in-block lines, gutter marks also cover alarms whose fire
+  time lands outside every block.
 - **Dragging any one block** in a stack visually moves the **entire
   group's** blocks together by the same delta, in real time, while
   dragging — not just the one grabbed event — by directly transforming the

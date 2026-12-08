@@ -5179,61 +5179,37 @@ body.is-task-reordering .block-library-body {
 }
 
 /*
- * Calendar alarm lines: thin red markers inside the block containing the
- * alarm's fire time — above the block background, below the label text.
- * Rendered inside the task event's .fc-event-main-frame (relative + clipped),
- * with `top: calc(frac*100% - frac*2px)` so a marker at either edge stays
- * fully inside the frame. First in DOM order, so the absolutely positioned
- * time label and the transformed title always paint over it.
+ * Axis alarm markers (day view): a red line spanning the time gutter at
+ * each alarm's fire time, with a tiny bell at the right edge next to the
+ * day columns. Injected into the per-slot label cells by CalendarView's
+ * row pass; top is the fire time's fraction of that 15-minute row,
+ * centered by the -1px offset. task-alarm-line + data-group-id let
+ * stack drags translate markers with their blocks.
  */
-.calendar-shell .fc .task-alarm-line {
+.calendar-shell .fc .axis-alarm-marker {
   position: absolute;
   left: 0;
   right: 0;
-  height: 2px;
-  background: var(--danger);
-  opacity: 0.7;
-  pointer-events: none;
-}
-
-.calendar-shell .fc .task-alarm-line.is-faded {
-  opacity: 0.25;
-}
-
-/*
- * Axis alarm markers (day view): a tiny bell + 4px red tick hugging the
- * right edge of the time gutter at each alarm's exact fire time. The
- * layer overlays FC's .fc-timegrid-axis-chunk (position:relative, same
- * height as the slot range); top is the fire time's fraction of the
- * range, and translateY(-50%) centers the mark on it.
- */
-.calendar-shell .fc .axis-alarm-layer {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 2;
-}
-
-.calendar-shell .fc .axis-alarm-marker {
-  position: absolute;
-  right: 0;
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  transform: translateY(-50%);
-  color: var(--danger);
+  height: 2px;
+  color: #ff3b30;
+  opacity: 0.8;
   pointer-events: none;
+}
+
+.calendar-shell .fc .axis-alarm-marker-line {
+  flex: 1;
+  height: 1px;
+  background: currentColor;
 }
 
 .calendar-shell .fc .axis-alarm-marker svg {
   width: 8px;
   height: 8px;
-  margin-right: 1px;
-}
-
-.calendar-shell .fc .axis-alarm-marker-line {
-  width: 4px;
-  height: 2px;
-  background: var(--danger);
+  flex-shrink: 0;
+  margin-left: 1px;
+  stroke-width: 2;
 }
 
 .calendar-shell .fc .axis-alarm-marker.is-faded {
