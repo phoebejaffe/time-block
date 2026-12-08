@@ -113,6 +113,36 @@ export function PrototypeLab() {
       </header>
 
       <LabSection
+        tag="A2"
+        title="Quick-add line"
+        hint="A persistent single input: type `25 Pack lunch`, Enter, the block lands in the list, input stays for the next. Paste a multi-line list into it and it routes to the text card."
+      >
+        <QuickAddLine
+          defaultDurationMinutes={DEFAULT_MINUTES}
+          onAdd={append}
+          onPasteMultiline={(text) =>
+            setPasteSeed({ text, index: null })
+          }
+        />
+        <LabEcho tasks={group.tasks} />
+      </LabSection>
+
+      <LabSection
+        tag="D2"
+        title="Text entry as modal"
+        hint="Same card, ···-menu-style: a button opens it as a modal (backdrop/Escape/×). Same parser, different chrome — which feels right?"
+      >
+        <button
+          type="button"
+          className="btn btn-primary"
+          onClick={() => setTextModalOpen(true)}
+        >
+          Add blocks from text…
+        </button>
+        <LabEcho tasks={group.tasks} />
+      </LabSection>
+
+      <LabSection
         tag="A1 + D3"
         title="Real plan panel — chained add + paste-intercept"
         hint="This is the real sidebar component. A1: the Custom editor stays open after each Add (fields reset, title refocused). D3: paste multi-line text into the Custom title field — it opens the text-entry card with your paste."
@@ -195,21 +225,6 @@ export function PrototypeLab() {
       </LabSection>
 
       <LabSection
-        tag="A2"
-        title="Quick-add line"
-        hint="A persistent single input: type `25 Pack lunch`, Enter, the block lands in the list, input stays for the next. Paste a multi-line list into it and it routes to the text card."
-      >
-        <QuickAddLine
-          defaultDurationMinutes={DEFAULT_MINUTES}
-          onAdd={append}
-          onPasteMultiline={(text) =>
-            setPasteSeed({ text, index: null })
-          }
-        />
-        <LabEcho tasks={group.tasks} />
-      </LabSection>
-
-      <LabSection
         tag="A3"
         title="Spreadsheet grid"
         hint="Title + minutes cells, Tab flows across, Enter jumps to the next row, a blank row always trails. Paste a two-column selection from Sheets/Notes (either column order)."
@@ -231,21 +246,6 @@ export function PrototypeLab() {
           autoFocus={false}
           onSubmit={append}
         />
-        <LabEcho tasks={group.tasks} />
-      </LabSection>
-
-      <LabSection
-        tag="D2"
-        title="Text entry as modal"
-        hint="Same card, ···-menu-style: a button opens it as a modal (backdrop/Escape/×). Same parser, different chrome — which feels right?"
-      >
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={() => setTextModalOpen(true)}
-        >
-          Add blocks from text…
-        </button>
         <LabEcho tasks={group.tasks} />
       </LabSection>
 

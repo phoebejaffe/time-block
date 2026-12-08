@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Task } from '../../lib/tasks'
 import { formatDurationMinutes } from '../../lib/tasks'
 import { parseBlockText, type ParsedBlockLine } from '../../lib/blockText'
@@ -7,9 +7,6 @@ const PLACEHOLDER = [
   'One block per line:',
   '30 Pack lunch',
   'Gym — 1h',
-  'Read chapter 4 (20m)',
-  '~15 Buffer',
-  'Just a title (uses default)',
 ].join('\n')
 
 function PreviewRow({ line }: { line: ParsedBlockLine }) {
@@ -55,6 +52,7 @@ export function BlockTextEntry({
   onCancel,
 }: BlockTextEntryProps) {
   const [text, setText] = useState(initialText)
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
   const parsed = useMemo(
     () => parseBlockText(text, { defaultDurationMinutes }),
     [text, defaultDurationMinutes],
@@ -62,6 +60,19 @@ export function BlockTextEntry({
   const count = parsed.tasks.length
   const label =
     submitLabel ?? `Add ${count} block${count === 1 ? '' : 's'}`
+
+  // Grow with content; empty falls back to `rows` (placeholder would
+  // otherwise inflate scrollHeight past the 3-row floor).
+  useLayoutEffect(() => {
+    const el = textareaRef.current
+    if (!el) return
+    if (!text) {
+      el.style.height = ''
+      return
+    }
+    el.style.height = 'auto'
+    el.style.height = `${el.scrollHeight}px`
+  }, [text])
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -75,8 +86,9 @@ export function BlockTextEntry({
   return (
     <div className="lab-text-entry">
       <textarea
+        ref={textareaRef}
         className="lab-text-input"
-        rows={8}
+        rows={3}
         value={text}
         autoFocus={autoFocus}
         placeholder={PLACEHOLDER}

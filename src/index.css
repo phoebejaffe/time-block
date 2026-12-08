@@ -5663,7 +5663,10 @@ body.is-task-reordering .block-library-body {
 
 .lab-text-input {
   width: 100%;
-  min-height: 6rem;
+  /* ~3 rows at the size below; JS auto-grows it as the user types. */
+  min-height: 5.3rem;
+  max-height: 45vh;
+  overflow-y: auto;
   resize: vertical;
   font: inherit;
   font-size: 0.92rem;
