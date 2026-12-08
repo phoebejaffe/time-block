@@ -31,3 +31,6 @@ dist-ssr
 /playwright-report/
 /.playwright-mcp/
 *.p8
+
+# Personal project journal — kept locally, never committed
+HISTORY.md
