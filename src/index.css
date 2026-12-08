@@ -5027,9 +5027,9 @@ body.is-task-reordering .block-library-body {
 
 .task-form-alarm-name {
   flex: 0 1 auto;
-  width: 5rem;
-  min-width: 3.5rem;
-  padding: 0.24rem 0.35rem;
+  width: 8rem;
+  min-width: 5rem;
+  padding: 0.1rem 0.35rem;
   border-radius: 7px;
   font: inherit;
   font-size: 0.78rem;
