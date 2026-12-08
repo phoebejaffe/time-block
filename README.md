@@ -102,11 +102,11 @@ re-run `ruby ios/setup-targets.rb` (needs `gem install xcodeproj`) — it
 re-wires the bridge plugin, alarm helper/intent sources, bundled alarm
 sounds, and the `TimeBlockWidget` extension target into the pbxproj. The
 `NSAlarmKitUsageDescription` permission string is already in
-`ios/App/App/Info.plist`, and `App.entitlements` carries
-`com.apple.developer.alarmkit` — the App ID needs the AlarmKit capability
-enabled (automatic signing provisions it for development; distribution
-requires Apple's grant). If a build fails signing on that key, the App ID
-lacks the capability.
+`ios/App/App/Info.plist` — that's all AlarmKit needs (plus runtime
+`AlarmManager.requestAuthorization()`). There is no AlarmKit App ID
+capability or `com.apple.developer.alarmkit` entitlement; declaring that
+key makes device signing fail, so it is deliberately absent from
+`App.entitlements`.
 
 Before first run on device:
 

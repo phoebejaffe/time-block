@@ -1961,10 +1961,10 @@ geometry).
   requested only when a newly started iOS run has actionable future/enabled
   alarm instances — not on cold launch, not for alarm-free runs, and not
   merely because inert past/suppressed rules exist. `Info.plist` carries
-  `NSAlarmKitUsageDescription` and `App.entitlements` the
-  `com.apple.developer.alarmkit` entitlement (the App ID needs the
-  capability granted); the deployment target remains iOS 18 and
-  AlarmKit code is conditional.
+  `NSAlarmKitUsageDescription` — AlarmKit has no App ID capability or
+  entitlement, so `App.entitlements` must not declare
+  `com.apple.developer.alarmkit` (device signing rejects it). The
+  deployment target remains iOS 18 and AlarmKit code is conditional.
 - Each desired alarm serializes as `{key, fireAt, title, body, soundFile?,
   groupId, taskId}`. Native scheduling uses one-shot fixed schedules (no
   repeating alarms, countdown timers, or generic snooze). A small native
