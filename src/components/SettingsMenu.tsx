@@ -231,7 +231,7 @@ export function SettingsMenu({
                   onSignOut()
                 }}
               >
-                Log out
+                Sign out
               </button>
             )
           : onSignIn && (
@@ -245,7 +245,7 @@ export function SettingsMenu({
                   onSignIn()
                 }}
               >
-                Log in
+                Sign in
               </button>
             )}
         <div className="calendar-menu-sep" role="separator" />
