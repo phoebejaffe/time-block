@@ -3468,6 +3468,7 @@ body.is-task-reordering .block-library-body {
 
 .calendar-body .fc .fc-timegrid-slot-label {
   position: relative;
+  padding-right: 4px;
 }
 
 .calendar-body .fc .fc-timegrid-slot-label.calendar-previous-day-slot-label-cell[data-time$=':30:00']::after,

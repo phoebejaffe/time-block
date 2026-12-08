@@ -59,7 +59,7 @@ const TASK_EVENT_LONG_PRESS_MS = 400
 // Bell glyph matching BellIcon — emitted as a string because axis alarm
 // markers are injected imperatively into FullCalendar-owned label cells.
 const AXIS_BELL_SVG =
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>'
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><circle cx="12" cy="20" r="3" fill="currentColor" stroke="none"/></svg>'
 
 function setCalendarDragging(active: boolean) {
   document.body.classList.toggle('is-calendar-dragging', active)
