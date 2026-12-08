@@ -8,7 +8,12 @@ set -eu
 
 cd "$(dirname "$0")/.."
 
-DEVICE="${1:-${TIMEBLOCK_IOS_DEVICE:-Phoebe Pone}}"
+DEVICE="${1:-${TIMEBLOCK_IOS_DEVICE:-}}"
+if [ -z "$DEVICE" ]; then
+  echo "No device given — pass one as an argument or set TIMEBLOCK_IOS_DEVICE." >&2
+  echo "List devices with: xcrun devicectl list devices" >&2
+  exit 1
+fi
 
 # xcodebuild -destination wants the hex UDID; resolve a device name if needed.
 if echo "$DEVICE" | grep -qE '^[0-9A-Fa-f-]{25,}$'; then

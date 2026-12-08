@@ -54,7 +54,7 @@ npm run lint     # oxlint
 npm run preview  # preview a production build
 npm run ios:sync # build web bundle + copy into ios/
 npm run ios      # sync + open in Xcode
-scripts/push-ios-device.sh [device] # sync + xcodebuild + devicectl install (default: $TIMEBLOCK_IOS_DEVICE or "Phoebe Pone")
+scripts/push-ios-device.sh [device] # sync + xcodebuild + devicectl install (device arg or TIMEBLOCK_IOS_DEVICE required)
 ```
 
 **Installing on a device:** Xcode only packages the web bundle from the
