@@ -56,7 +56,7 @@ function nonOwnerAlarmCopy(owner: ExecutionOwner | null): string {
     return 'Alarm ownership isn’t available for this run. If alarms were armed on an iPhone, manage them there.'
   }
   if (owner.platform === 'web') {
-    return `This run is owned by ${owner.label}. Runs started on the web do not schedule alarms in this version.`
+    return 'This run is owned by this browser. Runs started on the web do not schedule alarms.'
   }
   const delivery = owner.alarmDelivery ?? 'unknown'
   if (delivery === 'alarmkit') {
