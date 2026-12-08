@@ -5026,7 +5026,7 @@ body.is-task-reordering .block-library-body {
   margin-left: 0.18rem;
   color: var(--warn);
   vertical-align: middle;
-  transform: translate(2px, 2px);
+  transform: translate(3px, 1px);
 }
 
 .task-alarm-collision-icon svg {
