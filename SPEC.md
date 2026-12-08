@@ -1240,7 +1240,13 @@ for running one group against the clock:
    light-grey **top banner** with left-aligned `Running "…"` (click to
    reopen the modal) and plain-text **End run** flush right. **End run**
    (banner or modal) clears `executingGroupId`/`executionOwner` and that group's
-   `intendedEndAt` and any task `done` flags. After ending execution,
+   `intendedEndAt` and any task `done` flags. Ending first confirms via a
+   native dialog only when alarms could still be interrupted: the owner
+   confirms while enabled future alarms remain ("End this run? Alarms for
+   this run will turn off."), and any other device confirms when an iOS —
+   or unknown — owner may still have alarms scheduled ("…may still be
+   scheduled on {device}."). Web-owned runs and runs with no upcoming
+   alarms end without a prompt. After ending execution,
    the user may flip the group back to Ends in planning if they want. Only
    one group may execute at a time. Collapsing the executing group in the
    planning sidebar still leaves the run active: the collapsed

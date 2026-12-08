@@ -1159,6 +1159,39 @@ export function shouldAutoEndExecution(
 }
 
 /**
+ * The confirmation message for ending a run, or null when ending cannot
+ * interrupt alarms. The owner warns only while enabled alarms still lie
+ * ahead; any other device warns when ending could kill alarms scheduled
+ * on the iOS owner (or on an unknown owner device). Web-owned runs
+ * schedule no alarms, so they never warn.
+ */
+export function endRunAlarmNotice(options: {
+  isOwner: boolean
+  ownerPlatform: string | undefined
+  ownerLabel?: string
+  /** Owner's enabled alarms that will still fire (run-mutes applied). */
+  enabledUpcomingCount: number
+  /** Upcoming alarm rules — owner run-mutes are invisible to non-owners. */
+  upcomingCount: number
+}): string | null {
+  if (options.isOwner) {
+    return options.enabledUpcomingCount > 0
+      ? 'End this run? Alarms for this run will turn off.'
+      : null
+  }
+  if (options.upcomingCount <= 0) return null
+  if (options.ownerPlatform === 'ios') {
+    const device =
+      options.ownerLabel?.trim() || 'the device that started this run'
+    return `End this run? Alarms may still be scheduled on ${device}.`
+  }
+  if (options.ownerPlatform == null) {
+    return 'End this run? Alarms may still be scheduled on the device that started this run.'
+  }
+  return null
+}
+
+/**
  * Compare resolved stack end to `intendedEndAt`: late, early, or on time.
  * Prefer the stored concrete occurrence when it best matches the intended end;
  * otherwise use the group's clock time remapped onto `day`.

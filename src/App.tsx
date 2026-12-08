@@ -18,7 +18,7 @@ import { useNotice } from './hooks/useNotice'
 import { usePlan } from './hooks/usePlan'
 import { useSidebarWidth } from './hooks/useSidebarWidth'
 import { useUserData } from './hooks/useUserData'
-import { useRunAlarms, groupHasAlarmRules } from './hooks/useRunAlarms'
+import { useRunAlarms } from './hooks/useRunAlarms'
 import { calendarNamesForPushedGroupDay, deleteGroupFromCalendar, syncGroupToCalendars, type SyncProgress } from './lib/calendarApi'
 import { getDeviceIdentity } from './lib/deviceIdentity'
 import {
@@ -53,6 +53,7 @@ import {
 import {
   anchorOnDay,
   applyTaskEditPreview,
+  endRunAlarmNotice,
   executionAutoEndAt,
   isGroupEnabled,
   isTaskDelay,
@@ -579,15 +580,17 @@ export default function App() {
   }
 
   function finishExecution(options: { confirmAlarms?: boolean } = {}) {
-    if (
-      options.confirmAlarms !== false &&
-      executingGroup &&
-      runAlarms.isOwner &&
-      groupHasAlarmRules(executingGroup) &&
-      !window.confirm('End this run? Alarms for this run will turn off.')
-    ) {
-      return
-    }
+    const alarmNotice =
+      options.confirmAlarms === false
+        ? null
+        : endRunAlarmNotice({
+            isOwner: runAlarms.isOwner,
+            ownerPlatform: userData.executionOwner?.platform,
+            ownerLabel: userData.executionOwner?.label,
+            enabledUpcomingCount: runAlarms.enabledUpcomingAlarms.length,
+            upcomingCount: runAlarms.upcomingAlarms.length,
+          })
+    if (alarmNotice && !window.confirm(alarmNotice)) return
     runAlarms.cancelNow()
     if (executingGroupId) {
       plan.clearIntendedEndAt(executingGroupId)

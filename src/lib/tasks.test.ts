@@ -38,6 +38,7 @@ import {
   tasksMatchCheckpoint,
   isTaskInBlockLibrary,
   applyGotDelayed,
+  endRunAlarmNotice,
   planGotDelayed,
   toggleAnchorPreservingStack,
   isGroupExecutableNow,
@@ -1590,6 +1591,78 @@ describe('execution helpers', () => {
     expect(
       canNavigateCalendarRange(day1, day2, { first, last }, 'next'),
     ).toBe(false)
+  })
+
+  it('endRunAlarmNotice warns the owner only while enabled alarms remain', () => {
+    expect(
+      endRunAlarmNotice({
+        isOwner: true,
+        ownerPlatform: 'ios',
+        enabledUpcomingCount: 2,
+        upcomingCount: 3,
+      }),
+    ).toBe('End this run? Alarms for this run will turn off.')
+    expect(
+      endRunAlarmNotice({
+        isOwner: true,
+        ownerPlatform: 'ios',
+        enabledUpcomingCount: 0,
+        upcomingCount: 3,
+      }),
+    ).toBeNull()
+  })
+
+  it('endRunAlarmNotice warns a non-owner about the iOS owner device', () => {
+    expect(
+      endRunAlarmNotice({
+        isOwner: false,
+        ownerPlatform: 'ios',
+        ownerLabel: "Phoebe's iPhone",
+        enabledUpcomingCount: 0,
+        upcomingCount: 2,
+      }),
+    ).toBe(
+      "End this run? Alarms may still be scheduled on Phoebe's iPhone.",
+    )
+    expect(
+      endRunAlarmNotice({
+        isOwner: false,
+        ownerPlatform: 'ios',
+        enabledUpcomingCount: 0,
+        upcomingCount: 0,
+      }),
+    ).toBeNull()
+  })
+
+  it('endRunAlarmNotice falls back to a generic owner and stays quiet for web runs', () => {
+    expect(
+      endRunAlarmNotice({
+        isOwner: false,
+        ownerPlatform: 'ios',
+        enabledUpcomingCount: 0,
+        upcomingCount: 1,
+      }),
+    ).toBe(
+      'End this run? Alarms may still be scheduled on the device that started this run.',
+    )
+    expect(
+      endRunAlarmNotice({
+        isOwner: false,
+        ownerPlatform: undefined,
+        enabledUpcomingCount: 0,
+        upcomingCount: 1,
+      }),
+    ).toBe(
+      'End this run? Alarms may still be scheduled on the device that started this run.',
+    )
+    expect(
+      endRunAlarmNotice({
+        isOwner: false,
+        ownerPlatform: 'web',
+        enabledUpcomingCount: 0,
+        upcomingCount: 2,
+      }),
+    ).toBeNull()
   })
 })
 
