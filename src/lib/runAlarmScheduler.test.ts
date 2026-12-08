@@ -356,6 +356,88 @@ describe('RunAlarmScheduler', () => {
     scheduler.destroy()
   })
 
+  it('keeps the last-known delivery and retries after a transient sync error', async () => {
+    bridge.syncAlarms
+      .mockRejectedValueOnce(new Error('bridge hiccup'))
+      .mockResolvedValueOnce({ scheduled: 1 })
+    const scheduler = new RunAlarmScheduler(true)
+    const localOwner = owner('native-device')
+    const group = groupWithFutureAlarm()
+    const deliveries: string[] = []
+    const inputFor = (
+      executionOwner: ExecutionOwner,
+    ): Parameters<RunAlarmScheduler['setInput']>[0] => ({
+      group,
+      executingGroupId: group.id,
+      executionOwner,
+      signedIn: true,
+      syncLoading: false,
+      ownershipReady: true,
+      defaultSoundId: 'chime',
+      onDeliveryChange: (_deviceId, delivery) => {
+        deliveries.push(delivery)
+        scheduler.setInput(
+          inputFor({ ...executionOwner, alarmDelivery: delivery }),
+        )
+      },
+    })
+
+    scheduler.armRun(group.id, localOwner)
+    scheduler.setInput(inputFor(localOwner))
+    await vi.advanceTimersByTimeAsync(350)
+    await flushOperations()
+
+    expect(bridge.syncAlarms).toHaveBeenCalledTimes(1)
+    expect(scheduler.getSnapshot().delivery).toBe('unknown')
+    expect(scheduler.getSnapshot().schedulingWarning).toBe('bridge hiccup')
+    expect(deliveries).toEqual([])
+
+    await vi.advanceTimersByTimeAsync(5_000)
+    await flushOperations()
+    expect(bridge.syncAlarms).toHaveBeenCalledTimes(2)
+    expect(deliveries).toEqual(['alarmkit'])
+    expect(scheduler.getSnapshot().delivery).toBe('alarmkit')
+    expect(scheduler.getSnapshot().schedulingWarning).toBeNull()
+    scheduler.destroy()
+  })
+
+  it('stops retrying after three consecutive failures', async () => {
+    bridge.syncAlarms.mockRejectedValue(new Error('down'))
+    const scheduler = new RunAlarmScheduler(true)
+    const localOwner = owner('native-device')
+    const group = groupWithFutureAlarm()
+    const deliveries: string[] = []
+    scheduler.armRun(group.id, localOwner)
+    scheduler.setInput({
+      group,
+      executingGroupId: group.id,
+      executionOwner: localOwner,
+      signedIn: true,
+      syncLoading: false,
+      ownershipReady: true,
+      defaultSoundId: 'chime',
+      onDeliveryChange: (_deviceId, delivery) => {
+        deliveries.push(delivery)
+      },
+    })
+
+    await vi.advanceTimersByTimeAsync(350)
+    await flushOperations()
+    await vi.advanceTimersByTimeAsync(5_000)
+    await flushOperations()
+    await vi.advanceTimersByTimeAsync(15_000)
+    await flushOperations()
+    await vi.advanceTimersByTimeAsync(60_000)
+    await flushOperations()
+    expect(bridge.syncAlarms).toHaveBeenCalledTimes(4)
+
+    await vi.advanceTimersByTimeAsync(120_000)
+    await flushOperations()
+    expect(bridge.syncAlarms).toHaveBeenCalledTimes(4)
+    expect(deliveries).toEqual([])
+    scheduler.destroy()
+  })
+
   it.each([
     { scheduled: 0, expectedDelivery: 'unavailable' as const },
     { scheduled: 1, expectedDelivery: 'partial' as const },

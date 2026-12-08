@@ -1991,6 +1991,12 @@ and won't fire (resolved against `prepareGroupForExecution`'s geometry).
   therefore cancel stale/changed alarms and schedule missing ones.
   System-limit or per-alarm scheduling failures are reported as warnings
   rather than hidden.
+- A thrown sync error is treated as transient: the scheduling warning is
+  shown and the reconcile retries with backoff (~5s, 15s, 60s, then stops),
+  but the synced `alarmDelivery` keeps its last-known value rather than
+  flipping to `unavailable`. Only authoritative failures — denied
+  permission, or a native warning with nothing scheduled — publish
+  `unavailable`.
 - Routine desired-set reconciliation must not rescind an alarm at the moment
   it is due: AlarmKit instances currently alerting — or fixed one-shot alarms
   no more than about two minutes past their fire time — survive routine sync

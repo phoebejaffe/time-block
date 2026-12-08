@@ -31,6 +31,7 @@ import type { ExecutionOwner } from './userDataSync'
 const RECONCILE_DEBOUNCE_MS = 350
 const CLOCK_INTERVAL_MS = 30_000
 const FIRE_REFRESH_DELAY_MS = 250
+const SYNC_RETRY_DELAYS_MS = [5_000, 15_000, 60_000]
 
 export type RunAlarmSchedulerInput = {
   group: BlockGroup | undefined
@@ -160,6 +161,8 @@ export class RunAlarmScheduler {
   private operationGeneration = 0
   private operationQueue: Promise<void> = Promise.resolve()
   private reconcileTimer: ReturnType<typeof setTimeout> | null = null
+  private syncRetryTimer: ReturnType<typeof setTimeout> | null = null
+  private syncRetryAttempts = 0
   private clockInterval: ReturnType<typeof setInterval> | null = null
   private fireTimer: ReturnType<typeof setTimeout> | null = null
   private passedLogKeys = new Set<string>()
@@ -212,6 +215,7 @@ export class RunAlarmScheduler {
     if (nextSignature !== this.inputSignature) {
       this.inputSignature = nextSignature
       this.operationGeneration += 1
+      this.clearSyncRetryTimer()
       this.reconcileOwnership()
     }
     this.emit()
@@ -270,6 +274,7 @@ export class RunAlarmScheduler {
     this.destroyed = true
     this.operationGeneration += 1
     if (this.reconcileTimer) clearTimeout(this.reconcileTimer)
+    this.clearSyncRetryTimer()
     if (this.clockInterval) clearInterval(this.clockInterval)
     if (this.fireTimer) clearTimeout(this.fireTimer)
     document.removeEventListener('visibilitychange', this.onForeground)
@@ -415,6 +420,8 @@ export class RunAlarmScheduler {
     this.passedLogKeys.clear()
     if (this.reconcileTimer) clearTimeout(this.reconcileTimer)
     this.reconcileTimer = null
+    this.clearSyncRetryTimer()
+    this.syncRetryAttempts = 0
     this.operationGeneration += 1
     clearRunAlarmRecord()
     this.record = null
@@ -510,6 +517,36 @@ export class RunAlarmScheduler {
     }, RECONCILE_DEBOUNCE_MS)
   }
 
+  private clearSyncRetryTimer(): void {
+    if (this.syncRetryTimer) clearTimeout(this.syncRetryTimer)
+    this.syncRetryTimer = null
+  }
+
+  /**
+   * A thrown sync error is transient: publish nothing (the last-known
+   * delivery stays authoritative) and retry briefly. Persistent causes —
+   * denied permission, a native warning — never reach the catch; they take
+   * the explicit 'unavailable'/'partial' paths in reconcileNow instead.
+   */
+  private scheduleSyncRetry(): void {
+    if (this.destroyed) return
+    if (this.syncRetryAttempts >= SYNC_RETRY_DELAYS_MS.length) {
+      logDiagnostic('alarm', 'sync-retry-exhausted')
+      return
+    }
+    const delayMs = SYNC_RETRY_DELAYS_MS[this.syncRetryAttempts]!
+    this.syncRetryAttempts += 1
+    this.clearSyncRetryTimer()
+    this.syncRetryTimer = setTimeout(() => {
+      this.syncRetryTimer = null
+      this.enqueueOperation(() => this.reconcileNow())
+    }, delayMs)
+    logDiagnostic('alarm', 'sync-retry-scheduled', {
+      attempt: this.syncRetryAttempts,
+      delayMs,
+    })
+  }
+
   private markAuthorizationRequested(): void {
     if (!this.record) return
     this.record = { ...this.record, authorizationRequested: true }
@@ -593,16 +630,17 @@ export class RunAlarmScheduler {
     const generation = this.operationGeneration
     const { group, signedIn, syncLoading, defaultSoundId } = this.input
     if (!this.computeIsOwner() || !group || !signedIn || syncLoading) return
-    if (!groupHasAlarmRules(group)) {
-      await syncEmptyRunAlarmSurfaces()
-      if (this.operationIsCurrent(generation)) {
-        this.schedulingWarning = null
-        this.emit()
-      }
-      return
-    }
-
     try {
+      if (!groupHasAlarmRules(group)) {
+        await syncEmptyRunAlarmSurfaces()
+        if (this.operationIsCurrent(generation)) {
+          this.syncRetryAttempts = 0
+          this.schedulingWarning = null
+          this.emit()
+        }
+        return
+      }
+
       const desired = resolveBlockAlarms(group, {
         nowMs: Date.now(),
         includePast: false,
@@ -612,6 +650,7 @@ export class RunAlarmScheduler {
       if (desired.length === 0) {
         await syncEmptyRunAlarmSurfaces()
         if (this.operationIsCurrent(generation)) {
+          this.syncRetryAttempts = 0
           this.schedulingWarning = null
           this.emit()
         }
@@ -667,6 +706,7 @@ export class RunAlarmScheduler {
         this.schedulingWarning = 'Alarms are unavailable on this device.'
         this.publishDelivery('unavailable', this.capabilities)
       }
+      this.syncRetryAttempts = 0
       this.emit()
     } catch (err) {
       if (!this.operationIsCurrent(generation)) return
@@ -676,7 +716,8 @@ export class RunAlarmScheduler {
       })
       this.schedulingWarning =
         err instanceof Error ? err.message : 'Could not sync alarms'
-      this.publishDelivery('unavailable', this.capabilities)
+      this.scheduleSyncRetry()
+      this.emit()
     }
   }
 }
