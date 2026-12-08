@@ -844,11 +844,11 @@ Top to bottom:
        cards below that (omitted only on delay spacers), a dashed **Add
        alarm** chip just above the bottom action row, and a right-aligned
        ··· overflow menu plus Cancel/Save (or Cancel/Add) on that action
-       row — wrapping when the editor is narrow. The menu holds **Convert
-       to empty block** / **Convert to normal block** (a toggle,
-       highlighted while `empty` is on), **Add note** / **Edit note** /
-       **Hide note**, and **Add location** / **Edit location** / **Hide
-       location**; the ··· button is highlighted whenever the block has
+       row — wrapping when the editor is narrow. The menu holds **Add note** /
+       **Edit note** / **Hide note**, **Add location** /
+       **Edit location** / **Hide location**, and finally **Convert to empty
+       block** / **Convert to normal block** (a toggle, highlighted while
+       `empty` is on); the ··· button is highlighted whenever the block has
        `empty`, a note, or a location. The alarm area allows any number of
        compact alarm cards, rendered with a subtle yellow/orange alarm
        treatment rather than a leading alarm icon. The first line of a card

@@ -700,22 +700,6 @@ export function TaskFieldsForm({
             <button
               type="button"
               role="menuitem"
-              className={[
-                'calendar-menu-item',
-                empty ? 'is-active' : '',
-              ]
-                .filter(Boolean)
-                .join(' ')}
-              onClick={() => {
-                setMenuOpen(false)
-                setEmpty((current) => !current)
-              }}
-            >
-              {empty ? 'Convert to normal block' : 'Convert to empty block'}
-            </button>
-            <button
-              type="button"
-              role="menuitem"
               className="calendar-menu-item"
               onClick={() => {
                 setMenuOpen(false)
@@ -752,6 +736,22 @@ export function TaskFieldsForm({
                 : optionalLocation(location)
                   ? 'Edit location'
                   : 'Add location'}
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              className={[
+                'calendar-menu-item',
+                empty ? 'is-active' : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+              onClick={() => {
+                setMenuOpen(false)
+                setEmpty((current) => !current)
+              }}
+            >
+              {empty ? 'Convert to normal block' : 'Convert to empty block'}
             </button>
           </FixedMenuPortal>
           <button
