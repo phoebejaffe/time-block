@@ -4947,7 +4947,7 @@ body.is-task-reordering .block-library-body {
   position: absolute;
   right: -1px;
   bottom: 1px;
-  color: var(--ink);
+  color: var(--ink-muted);
   font-size: 0.56rem;
   font-weight: 700;
   line-height: 1;
