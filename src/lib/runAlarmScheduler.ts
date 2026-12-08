@@ -261,14 +261,48 @@ export class RunAlarmScheduler {
 
   setDisabledForRun(key: string, disabled: boolean): void {
     if (!this.computeIsOwner() || !key || !this.record) return
-    const keys = new Set(this.record.disabledAlarmKeys)
-    if (disabled) keys.add(key)
-    else keys.delete(key)
-    this.record = { ...this.record, disabledAlarmKeys: [...keys] }
+    if (this.record.muteAllForRun && !disabled) {
+      // Re-enabling one alarm while muted swaps the blanket mute for an
+      // explicit set so that alarm — and only it — comes back.
+      const { muteAllForRun: _muted, ...rest } = this.record
+      const allKeys = this.input.group
+        ? resolveBlockAlarms(this.input.group, {
+            nowMs: this.nowMs,
+            defaultSoundId: this.input.defaultSoundId,
+          }).map((alarm) => alarm.key)
+        : []
+      this.record = {
+        ...rest,
+        disabledAlarmKeys: allKeys.filter((k) => k !== key),
+      }
+    } else {
+      const keys = new Set(this.record.disabledAlarmKeys)
+      if (disabled) keys.add(key)
+      else keys.delete(key)
+      this.record = { ...this.record, disabledAlarmKeys: [...keys] }
+    }
     saveRunAlarmRecord(this.record)
     logDiagnostic('alarm', disabled ? 'run-alarm-disabled' : 'run-alarm-enabled', {
       key: key.split(':').at(-1) ?? key,
     })
+    this.operationGeneration += 1
+    this.scheduleReconcile()
+    this.emit()
+  }
+
+  /**
+   * Run-only blanket mute. Per-key disables are kept, so un-muting restores
+   * exactly the individual switches the user had before.
+   */
+  setMutedForRun(muted: boolean): void {
+    if (!this.computeIsOwner() || !this.record) return
+    const { muteAllForRun: _muted, ...rest } = this.record
+    this.record = muted ? { ...rest, muteAllForRun: true } : rest
+    saveRunAlarmRecord(this.record)
+    logDiagnostic(
+      'alarm',
+      muted ? 'run-alarms-muted-all' : 'run-alarms-unmuted-all',
+    )
     this.operationGeneration += 1
     this.scheduleReconcile()
     this.emit()
@@ -300,10 +334,24 @@ export class RunAlarmScheduler {
     this.emit()
   }
 
+  /** Recorded per-key disables plus every resolved alarm when blanket-muted. */
+  private effectiveDisabledKeys(): Set<string> {
+    const keys = new Set(this.record?.disabledAlarmKeys ?? [])
+    if (this.record?.muteAllForRun && this.input.group) {
+      for (const alarm of resolveBlockAlarms(this.input.group, {
+        nowMs: this.nowMs,
+        defaultSoundId: this.input.defaultSoundId,
+      })) {
+        keys.add(alarm.key)
+      }
+    }
+    return keys
+  }
+
   private logNewlyPassedAlarms(): void {
     const group = this.input.group
     if (!group || !this.computeIsOwner()) return
-    const disabled = new Set(this.record?.disabledAlarmKeys ?? [])
+    const disabled = this.effectiveDisabledKeys()
     for (const alarm of resolveBlockAlarms(group, {
       nowMs: this.nowMs,
       defaultSoundId: this.input.defaultSoundId,
@@ -360,7 +408,7 @@ export class RunAlarmScheduler {
 
   private computeSnapshot(): RunAlarmSchedulerSnapshot {
     const isOwner = this.computeIsOwner()
-    const disabledAlarmKeys = isOwner ? (this.record?.disabledAlarmKeys ?? []) : []
+    const disabledAlarmKeys = isOwner ? [...this.effectiveDisabledKeys()] : []
     const group = this.input.group
     const hasRules = group ? groupHasAlarmRules(group) : false
     const allAlarms =
@@ -648,7 +696,7 @@ export class RunAlarmScheduler {
       const desired = resolveBlockAlarms(group, {
         nowMs: Date.now(),
         includePast: false,
-        disabledAlarmKeys: this.record?.disabledAlarmKeys ?? [],
+        disabledAlarmKeys: [...this.effectiveDisabledKeys()],
         defaultSoundId,
       })
       if (desired.length === 0) {

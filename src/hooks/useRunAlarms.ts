@@ -13,6 +13,7 @@ export { groupHasAlarmRules }
 export type RunAlarmsController = RunAlarmSchedulerSnapshot & {
   armRun: (groupId: string, owner: ExecutionOwner) => void
   setDisabledForRun: (key: string, disabled: boolean) => void
+  setMutedForRun: (muted: boolean) => void
   cancelNow: () => void
 }
 
@@ -108,6 +109,8 @@ export function useRunAlarms({
         schedulerRef.current?.armRun(groupId, owner),
       setDisabledForRun: (key: string, disabled: boolean) =>
         schedulerRef.current?.setDisabledForRun(key, disabled),
+      setMutedForRun: (muted: boolean) =>
+        schedulerRef.current?.setMutedForRun(muted),
       cancelNow: () => schedulerRef.current?.cancelNow(),
     }),
     [snapshot],

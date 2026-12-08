@@ -7,6 +7,8 @@ export type RunAlarmRecord = {
   ownerLabel?: string
   /** Run-only alarm keys disabled on the owner device. */
   disabledAlarmKeys: string[]
+  /** Run-only blanket mute; also covers alarms resolved after it was set. */
+  muteAllForRun?: boolean
   /** Permission was already requested for this run; don't reprompt on reload. */
   authorizationRequested?: boolean
 }
@@ -38,6 +40,7 @@ export function normalizeRunAlarmRecord(raw: unknown): RunAlarmRecord | null {
           (key): key is string => typeof key === 'string' && key.length > 0,
         )
       : [],
+    ...(value.muteAllForRun === true ? { muteAllForRun: true } : {}),
     ...(value.authorizationRequested === true
       ? { authorizationRequested: true }
       : {}),

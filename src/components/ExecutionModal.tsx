@@ -104,6 +104,10 @@ function ExecutionAlarmsPanel({
   const owner = runAlarms.isOwner
   const webOwned = !owner && executionOwner?.platform === 'web'
   const alarmsShown = !webOwned ? runAlarms.upcomingAlarms : []
+  const enabledCount = alarmsShown.filter(
+    (alarm) => !runAlarms.disabledAlarmKeys.includes(alarm.key),
+  ).length
+  const allMuted = alarmsShown.length > 0 && enabledCount === 0
   const copy = owner
     ? ownerAlarmCopy(runAlarms)
     : nonOwnerAlarmCopy(executionOwner)
@@ -119,7 +123,11 @@ function ExecutionAlarmsPanel({
       <summary>
         <span>Alarms</span>
         {alarmsShown.length > 0 && (
-          <span className="execution-alarms-count">{alarmsShown.length}</span>
+          <span className="execution-alarms-count">
+            {enabledCount < alarmsShown.length
+              ? `${enabledCount}/${alarmsShown.length}`
+              : alarmsShown.length}
+          </span>
         )}
       </summary>
       <div className="execution-alarms-body">
@@ -142,6 +150,42 @@ function ExecutionAlarmsPanel({
               </button>
             </p>
           )}
+        {owner && alarmsShown.length > 0 && (
+          <div className="execution-alarm-row execution-alarms-mute-all">
+            <button
+              type="button"
+              className={[
+                'icon-btn',
+                'execution-alarm-disable',
+                allMuted ? 'is-active' : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+              aria-pressed={allMuted}
+              aria-label={
+                allMuted
+                  ? 'Unmute all alarms for this run'
+                  : 'Mute all alarms for this run'
+              }
+              title={
+                allMuted
+                  ? 'Unmute all alarms for this run'
+                  : 'Mute all alarms for this run'
+              }
+              onClick={() => runAlarms.setMutedForRun(!allMuted)}
+            >
+              <DisableBlockIcon crossedOut={allMuted} />
+            </button>
+            <span className="execution-alarm-text">
+              <span className={allMuted ? 'execution-alarm-title is-disabled' : 'execution-alarm-title'}>
+                All alarms
+              </span>
+              <span className="execution-alarm-meta">
+                {enabledCount} of {alarmsShown.length} on
+              </span>
+            </span>
+          </div>
+        )}
         {alarmsShown.length > 0 ? (
           <ul className="execution-alarms-list">
             {alarmsShown.map((alarm: RunAlarmView) => {

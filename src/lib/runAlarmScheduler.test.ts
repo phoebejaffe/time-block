@@ -9,6 +9,7 @@ const alarmStorage = vi.hoisted(() => ({
     startedAt: string
     ownerDeviceId: string
     disabledAlarmKeys: string[]
+    muteAllForRun?: boolean
     authorizationRequested?: boolean
   } | null,
 }))
@@ -82,6 +83,24 @@ function groupWithFutureAlarm(): BlockGroup {
         title: 'Deep work',
         durationMinutes: 30,
         alarms: [{ id: 'alarm-1', pin: 'end', offsetMinutes: -5 }],
+      },
+    ],
+  }
+}
+
+function groupWithTwoFutureAlarms(): BlockGroup {
+  return {
+    id: 'group-1',
+    anchor: { kind: 'start', at: '2026-10-01T10:00:00.000Z' },
+    tasks: [
+      {
+        id: 'task-1',
+        title: 'Deep work',
+        durationMinutes: 30,
+        alarms: [
+          { id: 'alarm-1', pin: 'end', offsetMinutes: -5 },
+          { id: 'alarm-2', pin: 'start', offsetMinutes: 10 },
+        ],
       },
     ],
   }
@@ -491,4 +510,96 @@ describe('RunAlarmScheduler', () => {
       scheduler.destroy()
     },
   )
+
+  describe('mute all for run', () => {
+    async function armTwoAlarmRun() {
+      const scheduler = new RunAlarmScheduler(true)
+      const localOwner = owner('native-device')
+      const group = groupWithTwoFutureAlarms()
+      scheduler.armRun(group.id, localOwner)
+      scheduler.setInput({
+        group,
+        executingGroupId: group.id,
+        executionOwner: localOwner,
+        signedIn: true,
+        syncLoading: false,
+        ownershipReady: true,
+        defaultSoundId: 'chime',
+      })
+      await vi.advanceTimersByTimeAsync(350)
+      await flushOperations()
+      return scheduler
+    }
+
+    function lastSyncedPayload(): Array<Record<string, unknown>> {
+      const call = bridge.syncAlarms.mock.calls.at(-1)!
+      return JSON.parse(call[0].alarms) as Array<Record<string, unknown>>
+    }
+
+    it('mutes every alarm and clears the scheduled set', async () => {
+      const scheduler = await armTwoAlarmRun()
+      expect(lastSyncedPayload()).toHaveLength(2)
+
+      scheduler.setMutedForRun(true)
+      await vi.advanceTimersByTimeAsync(350)
+      await flushOperations()
+
+      expect(lastSyncedPayload()).toEqual([])
+      expect(scheduler.getSnapshot().enabledUpcomingAlarms).toHaveLength(0)
+      expect(scheduler.getSnapshot().disabledAlarmKeys).toEqual(
+        expect.arrayContaining([
+          'group-1:task-1:alarm-1',
+          'group-1:task-1:alarm-2',
+        ]),
+      )
+      expect(alarmStorage.record?.muteAllForRun).toBe(true)
+      scheduler.destroy()
+    })
+
+    it('restores per-key mutes when unmuted', async () => {
+      const scheduler = await armTwoAlarmRun()
+      scheduler.setDisabledForRun('group-1:task-1:alarm-1', true)
+      await vi.advanceTimersByTimeAsync(350)
+      await flushOperations()
+
+      scheduler.setMutedForRun(true)
+      await vi.advanceTimersByTimeAsync(350)
+      await flushOperations()
+      expect(lastSyncedPayload()).toEqual([])
+
+      scheduler.setMutedForRun(false)
+      await vi.advanceTimersByTimeAsync(350)
+      await flushOperations()
+
+      const payload = lastSyncedPayload()
+      expect(payload).toHaveLength(1)
+      expect(payload[0]!.key).toBe('group-1:task-1:alarm-2')
+      expect(alarmStorage.record?.muteAllForRun).toBeUndefined()
+      expect(alarmStorage.record?.disabledAlarmKeys).toEqual([
+        'group-1:task-1:alarm-1',
+      ])
+      scheduler.destroy()
+    })
+
+    it('un-mutes only the tapped alarm while muted', async () => {
+      const scheduler = await armTwoAlarmRun()
+      scheduler.setMutedForRun(true)
+      await vi.advanceTimersByTimeAsync(350)
+      await flushOperations()
+      expect(lastSyncedPayload()).toEqual([])
+
+      scheduler.setDisabledForRun('group-1:task-1:alarm-2', false)
+      await vi.advanceTimersByTimeAsync(350)
+      await flushOperations()
+
+      const payload = lastSyncedPayload()
+      expect(payload).toHaveLength(1)
+      expect(payload[0]!.key).toBe('group-1:task-1:alarm-2')
+      expect(alarmStorage.record?.muteAllForRun).toBeUndefined()
+      expect(alarmStorage.record?.disabledAlarmKeys).toEqual([
+        'group-1:task-1:alarm-1',
+      ])
+      scheduler.destroy()
+    })
+  })
 })

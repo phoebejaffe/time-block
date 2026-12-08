@@ -1205,6 +1205,11 @@ for running one group against the clock:
    cover the input. On the iOS device that owns the run it lists upcoming alarms
    chronologically with fire time, block
    title, timing phrase, effective sound, and a per-run disable/enable icon.
+   An **All alarms** row above the list offers a run-only blanket mute with
+   an "N of M on" count; muting covers alarms resolved later too, and
+   un-muting restores the individual switches exactly as they were.
+   Re-enabling a single alarm while muted keeps the rest muted. The summary
+   badge shows enabled/total whenever some upcoming alarms are muted.
    Those run-only
    disables are stored locally on the owner device (never synced), survive
    reloading during the same run, and reset for the next run because native
@@ -1937,8 +1942,9 @@ mechanism. Reopening a run on any device leaves ownership untouched.
   web uses a local UUID plus “Web browser”. Older native builds may fall
   back to the web-style local id.
 - The owner keeps a small local record — group id, owner device id, run
-  `startedAt`, whether permission was requested, and run-disabled alarm
-  keys — outside Firestore. Run-only off switches are therefore local to
+  `startedAt`, whether permission was requested, run-disabled alarm keys,
+  and a run-only blanket-mute flag — outside Firestore. Run-only off
+  switches are therefore local to
   that owner and reset when a new run starts. They are distinct from
   `alarm.disabled`, which is persistent synced planning data edited in the
   block editor and suppresses that rule across runs until re-enabled.
