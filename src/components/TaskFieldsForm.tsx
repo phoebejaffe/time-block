@@ -141,6 +141,8 @@ export function TaskFieldsForm({
   autoFocusLocation = false,
   autoFocusDuration = false,
   menuOverModal = false,
+  keepAddingOnSubmit = false,
+  onTitlePasteMultiline,
   submitLabel,
   busy,
   previewGroupId,
@@ -167,6 +169,10 @@ export function TaskFieldsForm({
   menuOverModal?: boolean
   /** Focus duration minutes when opening the editor (e.g. row tap on an existing block). */
   autoFocusDuration?: boolean
+  /** Stay mounted after each submit — fields reset for the next block. */
+  keepAddingOnSubmit?: boolean
+  /** Fired when multi-line text is pasted into the title (bulk-add seam). */
+  onTitlePasteMultiline?: (text: string) => void
   submitLabel: string
   busy?: boolean
   previewGroupId?: string
@@ -259,6 +265,7 @@ export function TaskFieldsForm({
     align: 'end',
     onClose: () => setMenuOpen(false),
   })
+  const titleRef = useRef<HTMLInputElement>(null)
   const noteRef = useRef<HTMLTextAreaElement>(null)
   const locationRef = useRef<HTMLInputElement>(null)
   const minutesRef = useRef<HTMLInputElement>(null)
@@ -484,14 +491,33 @@ export function TaskFieldsForm({
         ? { location: optionalLocation(location) }
         : {}),
     })
+    if (keepAddingOnSubmit) {
+      setTitle('')
+      setTotalDuration(initialDuration)
+      setEmpty(false)
+      setNote('')
+      setNoteOpen(false)
+      setLocation('')
+      setLocationOpen(false)
+      setAlarms((initialAlarms ?? []).map((alarm) => ({ ...alarm })))
+      titleRef.current?.focus()
+    }
   }
 
   return (
     <form className="task-form" onSubmit={handleSubmit} noValidate>
       <input
+        ref={titleRef}
         className="task-form-name"
         value={title}
         onChange={(e) => setTitle(e.target.value)}
+        onPaste={(e) => {
+          if (!onTitlePasteMultiline) return
+          const pasted = e.clipboardData.getData('text/plain')
+          if (!pasted.includes('\n')) return
+          e.preventDefault()
+          onTitlePasteMultiline(pasted)
+        }}
         placeholder="Event Name"
         aria-label="Event name"
         required
