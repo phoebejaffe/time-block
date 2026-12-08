@@ -1331,10 +1331,10 @@ whenever the calendar's visible date range changes.
   per-event for WCAG-contrast against that event's background color (black
   or white, whichever has the higher contrast), with a soft outline in the
   opposite color so it stays legible over any group color.
-- **Alarm lines**: each configured block alarm renders as a thin red
-  horizontal marker in the time gutter (day view only): a 1px pure-red
-  line at 80% opacity spanning the axis cell's width, with a tiny bell
-  icon at its right edge next to the day columns, vertically centered
+- **Alarm lines**: each configured block alarm renders as a small red
+  bell marker in the time gutter (day view only): a pure-red bell icon
+  at 80% opacity at the right edge of the axis cell next to the day
+  columns, vertically centered
   on the exact fire time (each axis cell covers one 15-minute slot, so
   the mark's `top` is the fire time's fraction of that slot). Markers
   never intercept pointer events. They come from the same `resolveStack`

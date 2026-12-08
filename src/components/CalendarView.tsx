@@ -915,7 +915,7 @@ export function CalendarView({
         marker.dataset.groupId = alarm.groupId
         marker.style.top = `calc(${(offset / CALENDAR_SLOT_MINUTES) * 100}% - 1px)`
         marker.setAttribute('aria-hidden', 'true')
-        marker.innerHTML = `<span class="axis-alarm-marker-line"></span>${AXIS_BELL_SVG}`
+        marker.innerHTML = AXIS_BELL_SVG
         label.appendChild(marker)
       }
     })

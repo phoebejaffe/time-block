@@ -5179,8 +5179,8 @@ body.is-task-reordering .block-library-body {
 }
 
 /*
- * Axis alarm markers (day view): a red line spanning the time gutter at
- * each alarm's fire time, with a tiny bell at the right edge next to the
+ * Axis alarm markers (day view): a small red bell at the right edge of
+ * the gutter, vertically centered on each alarm's fire time, next to the
  * day columns. Injected into the per-slot label cells by CalendarView's
  * row pass; top is the fire time's fraction of that 15-minute row,
  * centered by the -1px offset. task-alarm-line + data-group-id let
@@ -5192,23 +5192,18 @@ body.is-task-reordering .block-library-body {
   right: 0;
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   height: 2px;
   color: #ff3b30;
   opacity: 0.8;
   pointer-events: none;
 }
 
-.calendar-shell .fc .axis-alarm-marker-line {
-  flex: 1;
-  height: 1px;
-  background: currentColor;
-}
-
 .calendar-shell .fc .axis-alarm-marker svg {
   width: 8px;
   height: 8px;
   flex-shrink: 0;
-  margin-left: 1px;
+  transform: translateX(1px);
   stroke-width: 2;
 }
 
