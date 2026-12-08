@@ -286,12 +286,12 @@ describe('resolveBlockAlarms', () => {
       alarms.map((alarm) => [alarm.alarmId, alarm.alertBody]),
     )
     expect(bodies).toEqual({
-      'before-start': 'Starts in 5 minutes',
-      'after-start': 'Started 10 minutes ago',
+      'before-start': 'Starts in 5 mins',
+      'after-start': 'Started 10 mins ago',
       middle: 'Middle now',
-      'after-middle': 'Middle passed 10 minutes ago',
-      'before-end': 'Ends in 5 minutes',
-      'after-end': 'Ended 1 minute ago',
+      'after-middle': 'Middle passed 10 mins ago',
+      'before-end': 'Ends in 5 mins',
+      'after-end': 'Ended 1 min ago',
     })
   })
 

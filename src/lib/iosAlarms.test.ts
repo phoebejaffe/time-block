@@ -106,7 +106,7 @@ function runAlarm(fireAt: number, overrides: Partial<RunAlarmView> = {}): RunAla
     fireAt,
     taskTitle: 'Deep work',
     alertTitle: 'Deep work',
-    alertBody: 'Ends in 5 minutes',
+    alertBody: 'Ends in 5 mins',
     effectiveSoundId: 'chime',
     timingLabel: '5 min before end',
     ...overrides,

@@ -148,7 +148,7 @@ describe('RunAlarmScheduler', () => {
         key: 'group-1:task-1:alarm-1',
         fireAt: '2026-10-01T10:25:00.000Z',
         title: 'Deep work',
-        body: 'Ends in 5 minutes',
+        body: 'Ends in 5 mins',
         soundFile: 'timeblock-chime.caf',
         groupId: 'group-1',
         taskId: 'task-1',

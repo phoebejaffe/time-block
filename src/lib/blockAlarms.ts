@@ -44,7 +44,7 @@ export function alarmKey(
 }
 
 function minuteCount(minutes: number): string {
-  return `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`
+  return `${minutes} min${minutes === 1 ? '' : 's'}`
 }
 
 /** Compact natural timing label for editing/listing an alarm rule. */
