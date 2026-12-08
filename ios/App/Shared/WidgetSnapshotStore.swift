@@ -200,13 +200,11 @@ struct PendingAction: Codable {
     var type: String // "done" | "delay" | "delay5" (widget/LA/alarm FIFO; "skip" arrives via notification events)
     var groupId: String
     var taskId: String?
-    var alarmKey: String?
     var alarmFireAt: String?
 
     var jsObject: [String: Any] {
         var obj: [String: Any] = ["type": type, "groupId": groupId]
         if let taskId { obj["taskId"] = taskId }
-        if let alarmKey { obj["alarmKey"] = alarmKey }
         if let alarmFireAt { obj["alarmFireAt"] = alarmFireAt }
         return obj
     }

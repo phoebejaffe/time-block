@@ -330,11 +330,15 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         return .named(soundFile)
     }
 
-    @available(iOS 26.0, *)
-    private func isoAlarmFireAtString(_ date: Date) -> String {
+    private static let isoFireAtFormatter: ISO8601DateFormatter = {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter.string(from: date)
+        return formatter
+    }()
+
+    @available(iOS 26.0, *)
+    private func isoAlarmFireAtString(_ date: Date) -> String {
+        Self.isoFireAtFormatter.string(from: date)
     }
 
     @available(iOS 26.0, *)
@@ -377,7 +381,6 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
                 alarmId: id.uuidString,
                 groupId: desired.groupId,
                 taskId: desired.taskId,
-                alarmKey: desired.key,
                 alarmFireAt: isoAlarmFireAtString(desired.fireAt)),
             sound: bundledAlarmSound(desired.soundFile))
     }

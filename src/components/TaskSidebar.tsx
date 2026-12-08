@@ -39,6 +39,7 @@ import {
   optionalNote,
   resolveSavedBlocksFromKeys,
   resolveStack,
+  snapshotTaskFields,
   stackDayBoundaryOffsets,
   stackDayKey,
   stackDurationMinutes,
@@ -64,7 +65,7 @@ import { CommitCalendarInvite } from './CommitCalendarInvite'
 import { BlockLibraryModal } from './BlockLibraryModal'
 import { TaskFieldsForm } from './TaskFieldsForm'
 import {
-  BellIcon,
+  AlarmCountBadge,
   BlockIcon,
   DelayedIcon,
   DisableBlockIcon,
@@ -894,9 +895,7 @@ export function TaskSidebar({
       durationMinutes: task.durationMinutes,
       empty: isTaskEmpty(task) || undefined,
       note: optionalNote(task.note),
-      alarms: task.alarms?.length
-        ? task.alarms.map((a) => ({ ...a }))
-        : undefined,
+      alarms: task.alarms,
       location: optionalLocation(task.location),
     })
     onReplaceBlockLibrary(
@@ -1411,16 +1410,7 @@ export function BlockGroupPanel({
     const blocks = resolveSavedBlocksFromKeys(blockLibrary, librarySelection)
     if (blocks.length === 0) return
     onAddFromLibrary(
-      blocks.map((b) => ({
-        title: b.title,
-        durationMinutes: b.durationMinutes,
-        ...(b.empty ? { empty: true } : {}),
-        ...(b.note ? { note: b.note } : {}),
-        ...(b.alarms?.length
-          ? { alarms: b.alarms.map((a) => ({ ...a })) }
-          : {}),
-        ...(b.location ? { location: b.location } : {}),
-      })),
+      blocks.map(snapshotTaskFields),
       pendingInsertIndex ?? tasks.length,
     )
     setLibrarySelection([])
@@ -2015,9 +2005,7 @@ export function BlockGroupPanel({
               durationMinutes: next.durationMinutes,
               ...(next.empty ? { empty: true } : {}),
               ...(next.note ? { note: next.note } : {}),
-              ...(next.alarms?.length
-                ? { alarms: next.alarms.map((a) => ({ ...a })) }
-                : {}),
+              ...(next.alarms ? { alarms: next.alarms } : {}),
               ...(next.location ? { location: next.location } : {}),
             },
             customInsertIndex ?? tasks.length,
@@ -2421,8 +2409,8 @@ export function BlockGroupPanel({
                     else delete updated.empty
                     if (next.note) updated.note = next.note
                     else delete updated.note
-                    if (next.alarms?.length) {
-                      updated.alarms = next.alarms.map((a) => ({ ...a }))
+                    if (next.alarms) {
+                      updated.alarms = next.alarms
                     } else delete updated.alarms
                     if (next.location) updated.location = next.location
                     else delete updated.location
@@ -2483,20 +2471,7 @@ export function BlockGroupPanel({
                           <NoteIcon />
                         </span>
                       )}
-                      {task.alarms && task.alarms.length > 0 && (
-                        <span
-                          className="task-alarm-icon"
-                          title={`${task.alarms.length} alarm${task.alarms.length === 1 ? '' : 's'}`}
-                          aria-hidden
-                        >
-                          <BellIcon />
-                          {task.alarms.length > 1 && (
-                            <span className="task-alarm-count">
-                              {task.alarms.length}
-                            </span>
-                          )}
-                        </span>
-                      )}
+                      <AlarmCountBadge count={task.alarms?.length ?? 0} />
                       {location && (
                         <span
                           className="task-note-icon"
@@ -2718,21 +2693,9 @@ export function BlockGroupPanel({
                                             <NoteIcon />
                                           </span>
                                         )}
-                                        {block.alarms != null &&
-                                          block.alarms.length > 0 && (
-                                            <span
-                                              className="task-alarm-icon"
-                                              title={`${block.alarms.length} alarm${block.alarms.length === 1 ? '' : 's'}`}
-                                              aria-hidden
-                                            >
-                                              <BellIcon />
-                                              {block.alarms.length > 1 && (
-                                                <span className="task-alarm-count">
-                                                  {block.alarms.length}
-                                                </span>
-                                              )}
-                                            </span>
-                                          )}
+                                        <AlarmCountBadge
+                                          count={block.alarms?.length ?? 0}
+                                        />
                                         {location && (
                                           <span
                                             className="task-note-icon"

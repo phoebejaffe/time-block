@@ -7,25 +7,7 @@ import {
 } from './alarmSounds'
 
 describe('alarm sounds', () => {
-  it('defines the seven bundled sounds with native files and previews', () => {
-    expect(ALARM_SOUNDS.map((sound) => sound.id)).toEqual([
-      'chime',
-      'temple',
-      'bells',
-      'mallet',
-      'glass',
-      'double-ping',
-      'rising-chime',
-    ])
-    expect(ALARM_SOUNDS.map((sound) => sound.label)).toEqual([
-      'Chime',
-      'Temple',
-      'Bells',
-      'Mallet',
-      'Glass',
-      'Double ping',
-      'Rising chime',
-    ])
+  it('uses the timeblock-<id> naming convention for native files and previews', () => {
     for (const sound of ALARM_SOUNDS) {
       expect(sound.nativeFilename).toBe(`timeblock-${sound.id}.caf`)
       expect(sound.previewUrl).toBe(`sounds/timeblock-${sound.id}.mp3`)

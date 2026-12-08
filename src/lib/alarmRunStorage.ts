@@ -21,7 +21,6 @@ export function normalizeRunAlarmRecord(raw: unknown): RunAlarmRecord | null {
     !value.groupId ||
     typeof value.startedAt !== 'string' ||
     !value.startedAt ||
-    Number.isNaN(Date.parse(value.startedAt)) ||
     typeof value.ownerDeviceId !== 'string' ||
     !value.ownerDeviceId
   ) {
@@ -35,13 +34,9 @@ export function normalizeRunAlarmRecord(raw: unknown): RunAlarmRecord | null {
       ? { ownerLabel: value.ownerLabel }
       : {}),
     disabledAlarmKeys: Array.isArray(value.disabledAlarmKeys)
-      ? [
-          ...new Set(
-            value.disabledAlarmKeys.filter(
-              (key): key is string => typeof key === 'string' && key.length > 0,
-            ),
-          ),
-        ]
+      ? value.disabledAlarmKeys.filter(
+          (key): key is string => typeof key === 'string' && key.length > 0,
+        )
       : [],
     ...(value.authorizationRequested === true
       ? { authorizationRequested: true }

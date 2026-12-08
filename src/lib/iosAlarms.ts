@@ -3,6 +3,7 @@ import {
   type LocalNotificationSchema,
 } from '@capacitor/local-notifications'
 import { getAlarmSound } from './alarmSounds'
+import type { ResolvedBlockAlarm } from './blockAlarms'
 import { logDiagnostic } from './appDiagnostics'
 import { notificationId } from './blockNotifications'
 import { RUN_ALARM_ACTION_TYPE } from './iosNotifications'
@@ -13,29 +14,20 @@ import {
   type BlockGroup,
 } from './tasks'
 
-/** Structural mirror of the objects returned by blockAlarms.resolveBlockAlarms. */
-export type RunAlarmView = {
-  key: string
-  groupId: string
-  taskId: string
-  alarmId: string
-  fireAt: number
-  taskTitle: string
-  alertTitle: string
-  alertBody: string
-  effectiveSoundId: string
-  timingLabel: string
-}
-
-export type NativeRunAlarmPayload = {
-  key: string
-  fireAt: string
-  title: string
-  body: string
-  soundFile?: string
-  groupId: string
-  taskId: string
-}
+/** The fields the alarm surfaces need out of a resolved block alarm. */
+export type RunAlarmView = Pick<
+  ResolvedBlockAlarm,
+  | 'key'
+  | 'groupId'
+  | 'taskId'
+  | 'alarmId'
+  | 'fireAt'
+  | 'taskTitle'
+  | 'alertTitle'
+  | 'alertBody'
+  | 'effectiveSoundId'
+  | 'timingLabel'
+>
 
 export const RUN_ALARM_NOTIFICATION_NAMESPACE = 'timeblock-run-alarm'
 export const DELAY5_GRACE_MS = 10 * 60_000
@@ -49,33 +41,25 @@ export function alarmSoundFile(soundId: string): string | undefined {
   return getAlarmSound(soundId)?.nativeFilename
 }
 
-export function nativeRunAlarmPayloads(
-  alarms: RunAlarmView[],
-): NativeRunAlarmPayload[] {
-  return alarms.map((alarm) => {
-    const soundFile = alarmSoundFile(alarm.effectiveSoundId)
-    return {
-      key: alarm.key,
-      fireAt: new Date(alarm.fireAt).toISOString(),
-      title: alarm.alertTitle,
-      body: alarm.alertBody,
-      ...(soundFile ? { soundFile } : {}),
-      groupId: alarm.groupId,
-      taskId: alarm.taskId,
-    }
-  })
-}
-
-export function serializeNativeRunAlarms(alarms: RunAlarmView[]): string {
-  return JSON.stringify(nativeRunAlarmPayloads(alarms))
-}
-
 export async function syncNativeRunAlarms(
   alarms: RunAlarmView[],
 ): Promise<SyncAlarmsResult | void> {
   logDiagnostic('alarm', 'native-sync-request', { desiredCount: alarms.length })
   const result = await TimeBlockBridge.syncAlarms({
-    alarms: serializeNativeRunAlarms(alarms),
+    alarms: JSON.stringify(
+      alarms.map((alarm) => {
+        const soundFile = alarmSoundFile(alarm.effectiveSoundId)
+        return {
+          key: alarm.key,
+          fireAt: new Date(alarm.fireAt).toISOString(),
+          title: alarm.alertTitle,
+          body: alarm.alertBody,
+          ...(soundFile ? { soundFile } : {}),
+          groupId: alarm.groupId,
+          taskId: alarm.taskId,
+        }
+      }),
+    ),
   })
   logDiagnostic('alarm', 'native-sync-returned', {
     result: result && typeof result === 'object' ? result : null,
@@ -87,11 +71,6 @@ export async function cancelNativeRunAlarms(): Promise<void> {
   logDiagnostic('alarm', 'native-cancel-request')
   await TimeBlockBridge.cancelAlarms()
   logDiagnostic('alarm', 'native-cancel-complete')
-}
-
-export async function stopNativeRunAlarm(key: string): Promise<void> {
-  if (typeof TimeBlockBridge.stopAlarm !== 'function') return
-  await TimeBlockBridge.stopAlarm({ key })
 }
 
 function fingerprint(alarm: RunAlarmView): string {
@@ -120,7 +99,6 @@ export function fallbackAlarmNotificationSchemas(
       ...(soundFile ? { sound: soundFile } : {}),
       extra: {
         alarmNamespace: RUN_ALARM_NOTIFICATION_NAMESPACE,
-        alarmKey: alarm.key,
         fingerprint: fingerprint(alarm),
         fireAt: alarm.fireAt,
         groupId: alarm.groupId,

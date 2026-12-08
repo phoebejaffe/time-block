@@ -59,14 +59,12 @@ struct DelayFiveMinutesIntent: LiveActivityIntent {
     @Parameter(title: "Alarm") var alarmId: String
     @Parameter(title: "Group") var groupId: String
     @Parameter(title: "Block") var taskId: String
-    @Parameter(title: "Alarm key") var alarmKey: String
     @Parameter(title: "Fire at") var alarmFireAt: String
 
     init() {
         alarmId = ""
         groupId = ""
         taskId = ""
-        alarmKey = ""
         alarmFireAt = ""
     }
 
@@ -74,13 +72,11 @@ struct DelayFiveMinutesIntent: LiveActivityIntent {
         alarmId: String,
         groupId: String,
         taskId: String,
-        alarmKey: String,
         alarmFireAt: String
     ) {
         self.alarmId = alarmId
         self.groupId = groupId
         self.taskId = taskId
-        self.alarmKey = alarmKey
         self.alarmFireAt = alarmFireAt
     }
 
@@ -99,7 +95,6 @@ struct DelayFiveMinutesIntent: LiveActivityIntent {
                 type: "delay5",
                 groupId: groupId,
                 taskId: taskId.isEmpty ? nil : taskId,
-                alarmKey: alarmKey.isEmpty ? nil : alarmKey,
                 alarmFireAt: alarmFireAt.isEmpty ? nil : alarmFireAt))
         return .result()
     }

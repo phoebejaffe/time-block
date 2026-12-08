@@ -61,19 +61,7 @@ export type RunAlarmSchedulerSnapshot = {
   allAlarms: RunAlarmView[]
   enabledAllAlarms: RunAlarmView[]
   disabledAlarmKeys: string[]
-  executionAlarmState: {
-    isOwner: boolean
-    upcomingAlarms: RunAlarmView[]
-    enabledUpcomingAlarms: RunAlarmView[]
-    allAlarms: RunAlarmView[]
-    disabledAlarmKeys: string[]
-  }
 }
-
-function castAlarms(value: unknown): RunAlarmView[] {
-  return Array.isArray(value) ? (value as RunAlarmView[]) : []
-}
-
 
 function alarmLogDetails(alarm: RunAlarmView) {
   return {
@@ -85,40 +73,14 @@ function alarmLogDetails(alarm: RunAlarmView) {
   }
 }
 
-function alarmListLogDetails(alarms: RunAlarmView[], limit = 24) {
-  return alarms.slice(0, limit).map(alarmLogDetails)
-}
-
-function resolveAlarms(
-  group: BlockGroup,
-  nowMs: number,
-  includePast: boolean,
-  disabledAlarmKeys: string[],
-  defaultSoundId: string,
-): RunAlarmView[] {
-  return castAlarms(
-    resolveBlockAlarms(group, {
-      nowMs,
-      includePast,
-      disabledAlarmKeys,
-      defaultSoundId,
-    }),
-  )
+function alarmListLogDetails(alarms: RunAlarmView[]) {
+  return alarms.slice(0, 24).map(alarmLogDetails)
 }
 
 export function groupHasAlarmRules(group: BlockGroup): boolean {
-  return group.tasks.some((task) => {
-    const alarms = (task as { alarms?: unknown }).alarms
-    return (
-      Array.isArray(alarms) &&
-      alarms.some(
-        (alarm) =>
-          Boolean(alarm) &&
-          typeof alarm === 'object' &&
-          (alarm as { disabled?: unknown }).disabled !== true,
-      )
-    )
-  })
+  return group.tasks.some(
+    (task) => task.alarms?.some((alarm) => alarm.disabled !== true) ?? false,
+  )
 }
 
 function authorizationGranted(value: string | undefined): boolean {
@@ -333,7 +295,10 @@ export class RunAlarmScheduler {
     const group = this.input.group
     if (!group || !this.computeIsOwner()) return
     const disabled = new Set(this.record?.disabledAlarmKeys ?? [])
-    for (const alarm of resolveAlarms(group, this.nowMs, true, [], this.input.defaultSoundId)) {
+    for (const alarm of resolveBlockAlarms(group, {
+      nowMs: this.nowMs,
+      defaultSoundId: this.input.defaultSoundId,
+    })) {
       if (alarm.fireAt > this.nowMs || this.passedLogKeys.has(alarm.key)) continue
       this.passedLogKeys.add(alarm.key)
       logDiagnostic('alarm', 'fire-time-passed', {
@@ -391,11 +356,18 @@ export class RunAlarmScheduler {
     const hasRules = group ? groupHasAlarmRules(group) : false
     const allAlarms =
       group && hasRules
-        ? resolveAlarms(group, this.nowMs, true, [], this.input.defaultSoundId)
+        ? resolveBlockAlarms(group, {
+            nowMs: this.nowMs,
+            defaultSoundId: this.input.defaultSoundId,
+          })
         : []
     const upcomingAlarms =
       group && hasRules
-        ? resolveAlarms(group, this.nowMs, false, [], this.input.defaultSoundId)
+        ? resolveBlockAlarms(group, {
+            nowMs: this.nowMs,
+            includePast: false,
+            defaultSoundId: this.input.defaultSoundId,
+          })
         : []
     const disabled = new Set(disabledAlarmKeys)
     const enabledUpcomingAlarms = upcomingAlarms.filter(
@@ -414,13 +386,6 @@ export class RunAlarmScheduler {
       allAlarms,
       enabledAllAlarms,
       disabledAlarmKeys,
-      executionAlarmState: {
-        isOwner,
-        upcomingAlarms,
-        enabledUpcomingAlarms,
-        allAlarms,
-        disabledAlarmKeys,
-      },
     }
   }
 
@@ -432,13 +397,11 @@ export class RunAlarmScheduler {
   }
 
   private enqueueOperation(operation: () => Promise<void>): void {
-    this.operationQueue = this.operationQueue.then(async () => {
-      if (this.destroyed) return
-      await operation()
-    })
-    this.operationQueue = this.operationQueue.catch((err) => {
-      console.warn('[TimeBlock] run alarm operation failed', err)
-    })
+    this.operationQueue = this.operationQueue
+      .then(() => (this.destroyed ? undefined : operation()))
+      .catch((err) => {
+        console.warn('[TimeBlock] run alarm operation failed', err)
+      })
   }
 
   private clearLocalRun(reason = 'unspecified'): void {
@@ -547,14 +510,10 @@ export class RunAlarmScheduler {
     }, RECONCILE_DEBOUNCE_MS)
   }
 
-  private updateRecord(update: (current: RunAlarmRecord) => RunAlarmRecord): void {
-    if (!this.record) return
-    this.record = update(this.record)
-    saveRunAlarmRecord(this.record)
-  }
-
   private markAuthorizationRequested(): void {
-    this.updateRecord((current) => ({ ...current, authorizationRequested: true }))
+    if (!this.record) return
+    this.record = { ...this.record, authorizationRequested: true }
+    saveRunAlarmRecord(this.record)
   }
 
   private publishDelivery(next: AlarmDelivery, caps: AlarmCapabilities | null): void {
@@ -565,8 +524,7 @@ export class RunAlarmScheduler {
       next !== 'unknown' &&
       owner?.platform === 'ios' &&
       owner.alarmDelivery !== next &&
-      (owner.deviceId === this.identity.deviceId ||
-        owner.deviceId === this.localIdentity.deviceId)
+      this.ownerDeviceMatches()
     ) {
       this.input.onDeliveryChange?.(owner.deviceId, next)
     }
@@ -645,13 +603,12 @@ export class RunAlarmScheduler {
     }
 
     try {
-      const desired = resolveAlarms(
-        group,
-        Date.now(),
-        false,
-        this.record?.disabledAlarmKeys ?? [],
+      const desired = resolveBlockAlarms(group, {
+        nowMs: Date.now(),
+        includePast: false,
+        disabledAlarmKeys: this.record?.disabledAlarmKeys ?? [],
         defaultSoundId,
-      )
+      })
       if (desired.length === 0) {
         await syncEmptyRunAlarmSurfaces()
         if (this.operationIsCurrent(generation)) {
@@ -672,22 +629,18 @@ export class RunAlarmScheduler {
         const result = await syncNativeRunAlarms(desired)
         if (!this.operationIsCurrent(generation)) return
         const warning =
-          result && typeof result === 'object' && typeof result.warning === 'string'
-            ? result.warning
-            : null
+          typeof result?.warning === 'string' ? result.warning : null
         this.schedulingWarning = warning
         logDiagnostic('alarm', 'alarmkit-sync-result', {
           result: result && typeof result === 'object' ? result : null,
         })
         if (warning) {
-          const delivery =
-            result &&
-            typeof result === 'object' &&
-            typeof result.scheduled === 'number' &&
-            result.scheduled > 0
+          this.publishDelivery(
+            typeof result?.scheduled === 'number' && result.scheduled > 0
               ? 'partial'
-              : 'unavailable'
-          this.publishDelivery(delivery, this.capabilities)
+              : 'unavailable',
+            this.capabilities,
+          )
         } else {
           this.publishDelivery('alarmkit', this.capabilities)
         }

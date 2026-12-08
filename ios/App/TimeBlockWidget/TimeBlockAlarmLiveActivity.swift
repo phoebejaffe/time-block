@@ -64,7 +64,6 @@ private func alarmDelayIntent(_ context: AlarmLAContext, alarmId: String) -> Del
         alarmId: alarmId,
         groupId: metadata?.groupId ?? "",
         taskId: metadata?.taskId ?? "",
-        alarmKey: metadata?.key ?? "",
         alarmFireAt: metadata.map { formatter.string(from: $0.fireAt) } ?? "")
 }
 

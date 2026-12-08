@@ -14,7 +14,7 @@ import {
   touchBlockLibrary,
 } from '../lib/tasks'
 import { TaskFieldsForm } from './TaskFieldsForm'
-import { BellIcon, LocationIcon, NoteIcon } from './icons'
+import { AlarmCountBadge, LocationIcon, NoteIcon } from './icons'
 import { FixedMenuPortal } from './FixedMenuPortal'
 import type { NoticeOptions } from '../lib/notice'
 import { undoNoticeOptions } from '../lib/notice'
@@ -293,9 +293,7 @@ export function BlockLibraryModal({
       durationMinutes: sourceBlock.durationMinutes,
       empty: sourceBlock.empty,
       note: sourceBlock.note,
-      alarms: sourceBlock.alarms?.length
-        ? sourceBlock.alarms.map((a) => ({ ...a }))
-        : undefined,
+      alarms: sourceBlock.alarms,
       location: sourceBlock.location,
     })
     const categories = libraryRef.current.categories.map((category) =>
@@ -375,9 +373,7 @@ export function BlockLibraryModal({
               durationMinutes: next.durationMinutes,
               empty: next.empty,
               note: next.note,
-              alarms: next.alarms?.length
-                ? next.alarms.map((a) => ({ ...a }))
-                : undefined,
+              alarms: next.alarms,
               location: next.location,
             })
           : b,
@@ -996,20 +992,7 @@ function LibraryBlockRow({
                     <NoteIcon />
                   </span>
                 )}
-                {block.alarms != null && block.alarms.length > 0 && (
-                  <span
-                    className="task-alarm-icon"
-                    title={`${block.alarms.length} alarm${block.alarms.length === 1 ? '' : 's'}`}
-                    aria-hidden
-                  >
-                    <BellIcon />
-                    {block.alarms.length > 1 && (
-                      <span className="task-alarm-count">
-                        {block.alarms.length}
-                      </span>
-                    )}
-                  </span>
-                )}
+                <AlarmCountBadge count={block.alarms?.length ?? 0} />
                 {location && (
                   <span className="task-note-icon" title={location} aria-hidden>
                     <LocationIcon />

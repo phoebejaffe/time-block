@@ -90,24 +90,6 @@ export function normalizeExecutionOwner(raw: unknown): ExecutionOwner | null {
   }
 }
 
-/** Normalize the pair atomically: no live group means no owner, and stale ids clear both. */
-export function normalizeExecutionState(
-  executingGroupId: unknown,
-  executionOwner: unknown,
-  validGroupIds: Iterable<string>,
-): { executingGroupId: string | null; executionOwner: ExecutionOwner | null } {
-  const id =
-    typeof executingGroupId === 'string' && executingGroupId
-      ? executingGroupId
-      : null
-  const valid = new Set(validGroupIds)
-  const nextId = id && valid.has(id) ? id : null
-  return {
-    executingGroupId: nextId,
-    executionOwner: nextId ? normalizeExecutionOwner(executionOwner) : null,
-  }
-}
-
 /**
  * Cross-device sync via Firestore — one document per signed-in user.
  * Real-time listeners replace Drive polling; last-write-wins by `updatedAt`.

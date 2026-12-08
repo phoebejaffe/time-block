@@ -1965,8 +1965,7 @@ delay spacers shift `resolveStack`, “I’m delayed” automatically moves late
 alarms rather than leaving stale times. When a run begins, alarms that
 resolve into the past on the prepared stack are never armed — the app
 instead shows a toast reporting how many alarms are already in the past
-and won't fire (`pastBlockAlarms` against `prepareGroupForExecution`'s
-geometry).
+and won't fire (resolved against `prepareGroupForExecution`'s geometry).
 
 - **iOS 26+:** use AlarmKit, exposed through the bridge methods
   `getAlarmCapabilities()`, `requestAlarmAuthorization()`,

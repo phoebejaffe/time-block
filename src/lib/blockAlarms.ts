@@ -75,27 +75,6 @@ function alertBody(pin: BlockAlarmPin, offsetMinutes: number): string {
   return 'Middle now'
 }
 
-export function isAlarmPast(
-  alarm: Pick<ResolvedBlockAlarm, 'fireAt'>,
-  nowMs: number,
-): boolean {
-  return alarm.fireAt <= nowMs
-}
-
-/**
- * Alarms already in the past for the group's resolved stack — the set a
- * fresh run cannot fire. Resolve on the *prepared* group when checking a
- * run start so the geometry matches what actually begins.
- */
-export function pastBlockAlarms(
-  group: Pick<BlockGroup, 'id' | 'tasks' | 'anchor'>,
-  nowMs: number,
-): ResolvedBlockAlarm[] {
-  return resolveBlockAlarms(group).filter((alarm) =>
-    isAlarmPast(alarm, nowMs),
-  )
-}
-
 /**
  * Resolve every configured alarm against the group's current stack geometry.
  * Disabled and done blocks never produce alarms; empty blocks may.
@@ -118,14 +97,6 @@ export function resolveBlockAlarms(
     const blockEnd = task.end.getTime()
     for (const alarm of task.alarms ?? []) {
       if (alarm.disabled === true) continue
-      if (!alarm.id || !Number.isFinite(alarm.offsetMinutes)) continue
-      if (
-        alarm.pin !== 'start' &&
-        alarm.pin !== 'middle' &&
-        alarm.pin !== 'end'
-      ) {
-        continue
-      }
       const pinAt =
         alarm.pin === 'start'
           ? blockStart
@@ -134,7 +105,7 @@ export function resolveBlockAlarms(
             : blockStart + (blockEnd - blockStart) / 2
       const fireAt = pinAt + alarm.offsetMinutes * MINUTE_MS
       const key = alarmKey(group.id, task.id, alarm.id)
-      if (!includePast && isAlarmPast({ fireAt }, opts.nowMs!)) continue
+      if (!includePast && fireAt <= opts.nowMs!) continue
       alarms.push({
         key,
         groupId: group.id,
@@ -170,4 +141,24 @@ export function resolveBlockAlarms(
       (alarm, index) => index === 0 || alarm.fireAt !== sorted[index - 1]!.fireAt,
     )
     .filter((alarm) => !disabledKeys.has(alarm.key))
+}
+
+export type ForegroundAlarmOccurrence = {
+  alarm: Pick<
+    ResolvedBlockAlarm,
+    | 'key'
+    | 'groupId'
+    | 'fireAt'
+    | 'taskTitle'
+    | 'alertBody'
+    | 'effectiveSoundId'
+    | 'timingLabel'
+  >
+  occurrenceKey: string
+}
+
+export function foregroundAlarmOccurrenceKey(
+  alarm: Pick<ResolvedBlockAlarm, 'key' | 'fireAt'>,
+): string {
+  return `${alarm.key}:${alarm.fireAt}`
 }

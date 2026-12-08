@@ -48,7 +48,7 @@ import {
   useTaskStackDrag,
 } from '../hooks/useTaskStackDrag'
 import { BellIcon } from './icons'
-import { isAlarmPast, resolveBlockAlarms } from '../lib/blockAlarms'
+import { resolveBlockAlarms } from '../lib/blockAlarms'
 import {
   CalendarToolbar,
   type CalendarViewType,
@@ -102,7 +102,7 @@ type CalendarViewProps = {
    */
   executionAlarmState?: {
     groupId?: string | null
-    disabledAlarmKeys?: ReadonlySet<string> | string[]
+    disabledAlarmKeys?: string[]
   }
 }
 
@@ -441,11 +441,9 @@ export function CalendarView({
     >()
     const axis: { key: string; fireAt: number; fired: boolean }[] = []
     const nowMs = Date.now()
-    const rawDisabled = executionAlarmState?.disabledAlarmKeys
-    const disabledKeys: ReadonlySet<string> =
-      rawDisabled instanceof Set
-        ? rawDisabled
-        : new Set(rawDisabled ?? [])
+    const disabledKeys = new Set(
+      executionAlarmState?.disabledAlarmKeys ?? [],
+    )
     const executingGroupId = executionAlarmState?.groupId ?? null
 
     for (const group of groups) {
@@ -458,7 +456,7 @@ export function CalendarView({
           executingGroupId != null && executingGroupId === group.id
         // Run-disabled alarms are hidden outright in execution.
         if (inExecution && disabledKeys.has(alarm.key)) continue
-        const fired = inExecution && isAlarmPast(alarm, nowMs)
+        const fired = inExecution && alarm.fireAt <= nowMs
         axis.push({ key: alarm.key, fireAt: alarm.fireAt, fired })
         const container = blocks.find((task, index) => {
           const startMs = task.start.getTime()
@@ -838,7 +836,7 @@ export function CalendarView({
           span,
       }))
       .filter((alarm) => alarm.fraction >= 0 && alarm.fraction < 1)
-  }, [alarmLines, slotRange.minMinutes, slotRange.maxMinutes, groups])
+  }, [alarmLines, slotRange.minMinutes, slotRange.maxMinutes])
 
   const [axisChunkEl, setAxisChunkEl] = useState<HTMLElement | null>(null)
   // FC rebuilds the axis chunk on view/range changes — re-query every render.

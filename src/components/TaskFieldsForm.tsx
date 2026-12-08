@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { BlockAlarm, Task } from '../lib/tasks'
 import {
+  BLOCK_ALARM_OFFSET_LIMIT_MINUTES,
   combineDurationMinutes,
   optionalLocation,
   optionalNote,
@@ -13,21 +14,11 @@ import { BellIcon, DisableBlockIcon, TrashIcon } from './icons'
 import { useFixedMenu } from '../hooks/useFixedMenu'
 import { FixedMenuPortal } from './FixedMenuPortal'
 
-const MAX_ALARM_OFFSET_MINUTES = 24 * 60
-
-function newAlarmId(): string {
-  try {
-    return crypto.randomUUID()
-  } catch {
-    return `alarm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
-  }
-}
-
 function clampAlarmOffset(minutes: number): number {
   if (!Number.isFinite(minutes)) return 0
   return Math.max(
-    -MAX_ALARM_OFFSET_MINUTES,
-    Math.min(MAX_ALARM_OFFSET_MINUTES, Math.round(minutes)),
+    -BLOCK_ALARM_OFFSET_LIMIT_MINUTES,
+    Math.min(BLOCK_ALARM_OFFSET_LIMIT_MINUTES, Math.round(minutes)),
   )
 }
 
@@ -360,10 +351,6 @@ export function TaskFieldsForm({
     )
   }
 
-  function fallbackSoundId(): string {
-    return DEFAULT_ALARM_SOUND_ID
-  }
-
   function setAlarmOffset(id: string, relation: AlarmRelation, minutes: number) {
     const magnitude = clampAlarmOffset(Math.abs(minutes))
     updateAlarm(id, {
@@ -399,14 +386,13 @@ export function TaskFieldsForm({
   }
 
   function addAlarm() {
-    const id = newAlarmId()
     setAlarms((current) => [
       ...current,
       {
-        id,
+        id: crypto.randomUUID(),
         pin: 'start',
         offsetMinutes: 0,
-        soundId: fallbackSoundId(),
+        soundId: DEFAULT_ALARM_SOUND_ID,
       },
     ])
   }
@@ -415,21 +401,13 @@ export function TaskFieldsForm({
     e.preventDefault()
     if (!title.trim()) return
     const normalized = normalizeDurationFields(hours, minutes)
-    const cleanAlarms = alarms
-      .map((alarm) => ({
-        ...alarm,
-        offsetMinutes: clampAlarmOffset(alarm.offsetMinutes),
-        soundId: alarm.soundId ?? fallbackSoundId(),
-        ...(alarm.disabled === true ? { disabled: true } : {}),
-      }))
-      .map((alarm) => {
-        if (alarm.disabled !== true) delete alarm.disabled
-        return alarm
-      })
-      .filter(
-        (alarm) =>
-          alarm.pin === 'start' || alarm.pin === 'middle' || alarm.pin === 'end',
-      )
+    const cleanAlarms = alarms.map((alarm) => ({
+      id: alarm.id,
+      pin: alarm.pin,
+      offsetMinutes: clampAlarmOffset(alarm.offsetMinutes),
+      soundId: alarm.soundId ?? DEFAULT_ALARM_SOUND_ID,
+      ...(alarm.disabled === true ? { disabled: true } : {}),
+    }))
     onSubmit({
       title: title.trim(),
       durationMinutes: combineDurationMinutes(
@@ -552,7 +530,7 @@ export function TaskFieldsForm({
                   timingOption?.label ??
                   `${relation} the middle`
                 const timingWidth = timingOption?.width ?? 138
-                const soundId = alarm.soundId ?? fallbackSoundId()
+                const soundId = alarm.soundId ?? DEFAULT_ALARM_SOUND_ID
                 return (
                   <div
                     className={[
@@ -571,7 +549,7 @@ export function TaskFieldsForm({
                               type="number"
                               inputMode="numeric"
                               min={0}
-                              max={MAX_ALARM_OFFSET_MINUTES}
+                              max={BLOCK_ALARM_OFFSET_LIMIT_MINUTES}
                               value={minutesAbs}
                               aria-label="Alarm minutes"
                               onFocus={(e) => e.currentTarget.select()}

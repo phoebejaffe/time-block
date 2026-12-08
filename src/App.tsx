@@ -24,11 +24,13 @@ import { getDeviceIdentity } from './lib/deviceIdentity'
 import {
   RECENTLY_DUE_ALARM_GRACE_MS,
   selectDelay5TargetId,
-  stopNativeRunAlarm,
 } from './lib/iosAlarms'
 import { logDiagnostic } from './lib/appDiagnostics'
-import { foregroundAlarmOccurrenceKey } from './lib/foregroundAlarms'
-import { pastBlockAlarms } from './lib/blockAlarms'
+import {
+  foregroundAlarmOccurrenceKey,
+  resolveBlockAlarms,
+} from './lib/blockAlarms'
+import { TimeBlockBridge } from './lib/nativeBridge'
 import { isFirebaseConfigured } from './lib/firebase'
 import { formatError } from './lib/errors'
 import { undoNoticeOptions } from './lib/notice'
@@ -191,18 +193,12 @@ export default function App() {
       session.ready &&
       (!session.signedIn ||
         (!userData.loading && userData.status === 'synced')),
-    defaultSoundId: (
-      userData.settings as UserSettings & { defaultAlarmSoundId?: string }
-    ).defaultAlarmSoundId,
+    defaultSoundId: userData.settings.defaultAlarmSoundId,
     onDeliveryChange: userData.setExecutionAlarmDelivery,
     onOwnershipRestore: userData.setExecution,
   })
   const executionLiveActivityEnabled =
-    (
-      userData.settings as UserSettings & {
-        executionLiveActivityEnabled?: boolean
-      }
-    ).executionLiveActivityEnabled !== false
+    userData.settings.executionLiveActivityEnabled
   const liveActivityAlarms = useMemo(
     () =>
       runAlarms.isOwner
@@ -492,9 +488,7 @@ export default function App() {
       ...task,
       durationMinutes: previousDuration + 5,
     })
-    if (executingGroupId === group.id) {
-      setExecutionModalOpen(true)
-    }
+    setExecutionModalOpen(true)
     show('info', `Extended “${task.title}” by 5 minutes.`, {
       ...undoNoticeOptions(userData.settings.quickUndoSeconds, () => {
         plan.updateTask(groupId, { ...task, durationMinutes: previousDuration })
@@ -555,16 +549,15 @@ export default function App() {
 
     const now = new Date()
     const pastAlarmCount = group
-      ? pastBlockAlarms(
-          prepareGroupForExecution(group, now),
-          now.getTime(),
+      ? resolveBlockAlarms(prepareGroupForExecution(group, now)).filter(
+          (alarm) => alarm.fireAt <= now.getTime(),
         ).length
       : 0
     const identity = await getDeviceIdentity()
     const owner = {
       deviceId: identity.deviceId,
       platform: identity.platform,
-      label: identity.platform === 'web' ? 'Web browser' : identity.label,
+      label: identity.label,
       startedAt: now.toISOString(),
       ...(identity.platform === 'ios'
         ? { alarmDelivery: 'unknown' as const }
@@ -1322,7 +1315,9 @@ export default function App() {
             logDiagnostic('alarm', 'foreground-alert-stopped', {
               key: foregroundAlarm.alarm.key,
             })
-            void stopNativeRunAlarm(foregroundAlarm.alarm.key).catch((err) => {
+            void TimeBlockBridge.stopAlarm({
+              key: foregroundAlarm.alarm.key,
+            }).catch((err) => {
               logDiagnostic('alarm', 'foreground-stop-native-error', {
                 key: foregroundAlarm.alarm.key,
                 message: err instanceof Error ? err.message : String(err),
@@ -1334,7 +1329,9 @@ export default function App() {
             logDiagnostic('alarm', 'foreground-alert-delay5', {
               key: foregroundAlarm.alarm.key,
             })
-            void stopNativeRunAlarm(foregroundAlarm.alarm.key).catch((err) => {
+            void TimeBlockBridge.stopAlarm({
+              key: foregroundAlarm.alarm.key,
+            }).catch((err) => {
               logDiagnostic('alarm', 'foreground-stop-native-error', {
                 key: foregroundAlarm.alarm.key,
                 message: err instanceof Error ? err.message : String(err),

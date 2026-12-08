@@ -264,6 +264,21 @@ export function NoteIcon() {
   )
 }
 
+/** Bell + optional count badge used wherever a block's alarm rules are indicated. */
+export function AlarmCountBadge({ count }: { count: number }) {
+  if (count <= 0) return null
+  return (
+    <span
+      className="task-alarm-icon"
+      title={`${count} alarm${count === 1 ? '' : 's'}`}
+      aria-hidden
+    >
+      <BellIcon />
+      {count > 1 && <span className="task-alarm-count">{count}</span>}
+    </span>
+  )
+}
+
 /** Map pin — block location (Google Calendar location). */
 export function LocationIcon() {
   return (

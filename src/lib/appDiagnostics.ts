@@ -54,20 +54,14 @@ export function logDiagnostic(
     appendLocal(line)
     return
   }
-  if (typeof TimeBlockBridge.appendDiag === 'function') {
-    void TimeBlockBridge.appendDiag({ line }).catch(() => appendLocal(line))
-  } else {
-    appendLocal(line)
-  }
+  void TimeBlockBridge.appendDiag({ line }).catch(() => appendLocal(line))
 }
 
 export async function readDiagnostics(): Promise<string> {
   if (isIOS()) {
     try {
-      if (typeof TimeBlockBridge.readDiag === 'function') {
-        const { text } = await TimeBlockBridge.readDiag()
-        if (text) return text
-      }
+      const { text } = await TimeBlockBridge.readDiag()
+      if (text) return text
     } catch {
       // Older native builds fall through to the webview-local copy.
     }
@@ -81,7 +75,5 @@ export async function clearDiagnostics(): Promise<void> {
   } catch {
     // ignore
   }
-  if (isIOS() && typeof TimeBlockBridge.clearDiag === 'function') {
-    await TimeBlockBridge.clearDiag().catch(() => {})
-  }
+  if (isIOS()) await TimeBlockBridge.clearDiag().catch(() => {})
 }

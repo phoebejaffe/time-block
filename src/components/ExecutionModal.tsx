@@ -426,7 +426,7 @@ export function ExecutionModal({
             scrollTasksIntoViewOnMount
             executionAlarmState={{
               groupId: group.id,
-              disabledAlarmKeys: runAlarms?.disabledAlarmKeys ?? [],
+              disabledAlarmKeys: runAlarms?.disabledAlarmKeys,
             }}
           />
         </main>

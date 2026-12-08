@@ -124,17 +124,10 @@ export function listenBlockActions(
           typeof notification.extra?.taskId === 'string'
             ? notification.extra.taskId
             : undefined,
-        alarmKey:
-          typeof notification.extra?.alarmKey === 'string'
-            ? notification.extra.alarmKey
-            : undefined,
         alarmFireAt:
           typeof alarmFireAt === 'number' && Number.isFinite(alarmFireAt)
             ? new Date(alarmFireAt).toISOString()
-            : typeof alarmFireAt === 'string' &&
-                !Number.isNaN(Date.parse(alarmFireAt))
-              ? new Date(alarmFireAt).toISOString()
-              : undefined,
+            : undefined,
       })
     },
   )

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { getAlarmSound } from '../lib/alarmSounds'
 import { logDiagnostic } from '../lib/appDiagnostics'
-import type { ForegroundAlarmOccurrence } from '../lib/foregroundAlarms'
+import type { ForegroundAlarmOccurrence } from '../lib/blockAlarms'
 import { stopSoundPreview } from './SoundPreviewButton'
 
 export function ForegroundAlarmAlert({
@@ -54,7 +54,7 @@ export function ForegroundAlarmAlert({
         <div className="foreground-alarm-icon" aria-hidden>🔔</div>
         <p className="foreground-alarm-timing">{alarm.timingLabel}</p>
         <h2 id="foreground-alarm-title">{alarm.taskTitle || 'Untitled block'}</h2>
-        {alarm.alertBody ? <p className="foreground-alarm-body">{alarm.alertBody}</p> : null}
+        <p className="foreground-alarm-body">{alarm.alertBody}</p>
         {audioBlocked && (
           <p className="foreground-alarm-audio-note">
             Tap the alert once if the sound did not start.

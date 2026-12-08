@@ -218,12 +218,7 @@ export function useNativeBridge({
           publishEnd()
         }
       } else if (executing) {
-        const activityAlarms = upcomingAlarms.map((alarm) => ({
-          key: alarm.key,
-          fireAt: alarm.fireAt,
-          blockTitle: alarm.blockTitle,
-        }))
-        const activity = serializeActivity(executing, now, activityAlarms)
+        const activity = serializeActivity(executing, now, upcomingAlarms)
         // When the rendered content changes, replace the activity instead
         // of updating it: iOS can permanently brick an activity's
         // update-render channel, while Activity.request always renders.
@@ -242,7 +237,7 @@ export function useNativeBridge({
           g: executing,
           cur: curBlock?.id ?? null,
           nxt: nextBlock?.id ?? null,
-          alarms: activityAlarms,
+          alarms: upcomingAlarms,
         })
         // When the seam-push backend is reachable (signed-in + endpoint
         // configured + a push token was issued — iOS 17.2+ only) one
@@ -301,7 +296,7 @@ export function useNativeBridge({
         // changes — the backend derives seam times from the baked blocks,
         // so no per-seam publish is needed. Token events clear
         // laPublishedGroup to force a republish.
-        const groupJson = JSON.stringify({ group: executing, alarms: activityAlarms })
+        const groupJson = JSON.stringify({ group: executing, alarms: upcomingAlarms })
         if (
           laPushRegistration.current &&
           groupJson !== laPublishedGroup.current

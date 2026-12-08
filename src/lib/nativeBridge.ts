@@ -11,8 +11,7 @@ export type PendingAction = {
   type: 'done' | 'delay' | 'delay5' | 'skip'
   groupId: string
   taskId?: string
-  /** Stable alarm key/fire time when the action came from a run alarm. */
-  alarmKey?: string
+  /** Fire time when the action came from a run alarm. */
   alarmFireAt?: string
 }
 

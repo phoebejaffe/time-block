@@ -74,8 +74,8 @@ export function useRunAlarms({
       syncLoading,
       ownershipReady,
       defaultSoundId,
-      ...(onDeliveryChange ? { onDeliveryChange } : {}),
-      ...(onOwnershipRestore ? { onOwnershipRestore } : {}),
+      onDeliveryChange,
+      onOwnershipRestore,
     })
   }, [
     group,

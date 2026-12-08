@@ -14,6 +14,9 @@ const alarmStorage = vi.hoisted(() => ({
 }))
 
 const bridge = vi.hoisted(() => ({
+  appendDiag: vi.fn(async () => {}),
+  readDiag: vi.fn(async () => ({ text: '' })),
+  clearDiag: vi.fn(async () => {}),
   getDeviceIdentity: vi.fn(async () => ({
     deviceId: 'native-device',
     label: 'Test iPhone',

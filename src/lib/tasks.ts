@@ -345,7 +345,7 @@ function newId(): string {
   return crypto.randomUUID()
 }
 
-const BLOCK_ALARM_OFFSET_LIMIT_MINUTES = 24 * 60
+export const BLOCK_ALARM_OFFSET_LIMIT_MINUTES = 24 * 60
 
 function isBlockAlarmPin(pin: unknown): pin is BlockAlarmPin {
   return pin === 'start' || pin === 'middle' || pin === 'end'
@@ -425,6 +425,38 @@ function blockAlarmsMatch(
   })
 }
 
+/**
+ * Planning fields carried by checkpoints, archived plans, and library
+ * copies — ids and resolved timing excluded.
+ */
+export function snapshotTaskFields(
+  task: Pick<
+    Task,
+    | 'title'
+    | 'durationMinutes'
+    | 'empty'
+    | 'delay'
+    | 'disabled'
+    | 'note'
+    | 'alarms'
+    | 'location'
+  >,
+): BlockGroupCheckpoint['tasks'][number] {
+  const alarms = cloneBlockAlarms(task.alarms)
+  return {
+    title: task.title,
+    durationMinutes: task.durationMinutes,
+    ...(task.empty || task.delay ? { empty: true } : {}),
+    ...(task.delay ? { delay: true } : {}),
+    ...(task.disabled ? { disabled: true } : {}),
+    ...(optionalNote(task.note) ? { note: optionalNote(task.note) } : {}),
+    ...(alarms ? { alarms } : {}),
+    ...(optionalLocation(task.location)
+      ? { location: optionalLocation(task.location) }
+      : {}),
+  }
+}
+
 function cloneTask(task: Task): Task {
   const { alarms: _alarms, ...rest } = task
   const alarms = cloneBlockAlarms(task.alarms)
@@ -484,21 +516,7 @@ export function createCheckpoint(
   anchor: StackAnchor,
 ): BlockGroupCheckpoint {
   return {
-    tasks: tasks.map((t) => {
-      const alarms = cloneBlockAlarms(t.alarms)
-      return {
-        title: t.title,
-        durationMinutes: t.durationMinutes,
-        ...(t.empty || t.delay ? { empty: true } : {}),
-        ...(t.delay ? { delay: true } : {}),
-        ...(t.disabled ? { disabled: true } : {}),
-        ...(optionalNote(t.note) ? { note: optionalNote(t.note) } : {}),
-        ...(alarms ? { alarms } : {}),
-        ...(optionalLocation(t.location)
-          ? { location: optionalLocation(t.location) }
-          : {}),
-      }
-    }),
+    tasks: tasks.map(snapshotTaskFields),
     savedAt: new Date().toISOString(),
     anchor: { kind: anchor.kind, at: anchor.at },
   }
@@ -506,21 +524,7 @@ export function createCheckpoint(
 
 /** Rebuild a fresh task list (new ids) from a saved checkpoint. */
 export function tasksFromCheckpoint(checkpoint: BlockGroupCheckpoint): Task[] {
-  return checkpoint.tasks.map((t) => {
-    const alarms = cloneBlockAlarms(t.alarms)
-    return createTask({
-      title: t.title,
-      durationMinutes: t.durationMinutes,
-      ...(t.empty || t.delay ? { empty: true } : {}),
-      ...(t.delay ? { delay: true } : {}),
-      ...(t.disabled ? { disabled: true } : {}),
-      ...(optionalNote(t.note) ? { note: optionalNote(t.note) } : {}),
-      ...(alarms ? { alarms } : {}),
-      ...(optionalLocation(t.location)
-        ? { location: optionalLocation(t.location) }
-        : {}),
-    })
-  })
+  return checkpoint.tasks.map((t) => createTask(t))
 }
 
 /**
@@ -1596,19 +1600,8 @@ export function resolveSavedBlocksFromKeys(
 }
 
 export function tasksFromSavedBlocks(blocks: SavedBlock[]): Task[] {
-  return blocks.map((b) => {
-    const alarms = cloneBlockAlarms(b.alarms)
-    return createTask({
-      title: b.title,
-      durationMinutes: b.durationMinutes,
-      ...(b.empty ? { empty: true } : {}),
-      ...(optionalNote(b.note) ? { note: optionalNote(b.note) } : {}),
-      ...(alarms ? { alarms } : {}),
-      ...(optionalLocation(b.location)
-        ? { location: optionalLocation(b.location) }
-        : {}),
-    })
-  })
+  // SavedBlock carries its own id — drop it so repeat inserts get fresh ones.
+  return blocks.map(({ id: _id, ...rest }) => createTask(rest))
 }
 
 /** True if any library block matches title/duration/empty/note/alarms/location (ids ignored). */

@@ -28,16 +28,6 @@ private func nextBlock(_ state: TimeBlockActivityAttributes.ContentState)
 }
 
 
-private func nextUpcomingAlarm(_ state: TimeBlockActivityAttributes.ContentState)
-    -> TimeBlockActivityAttributes.UpcomingAlarm?
-{
-    let now = Date()
-    return state.upcomingAlarms?
-        .filter { $0.fireAt > now }
-        .sorted { $0.fireAt < $1.fireAt }
-        .first
-}
-
 private func upcomingBlocks(_ state: TimeBlockActivityAttributes.ContentState)
     -> [WidgetSnapshot.Block]
 {
@@ -90,32 +80,6 @@ private func compactCountdown(_ state: TimeBlockActivityAttributes.ContentState)
     } else if let date = currentBlock(state)?.endAt
         ?? nextBlock(state)?.startAt {
         Text(date, style: .timer)
-    }
-}
-
-/// Compact red-accented row for the next armed run alarm. Not currently
-/// rendered anywhere — alarm surfacing in the Live Activity is on hold —
-/// but kept intact for when it returns.
-private struct UpcomingAlarmRow: View {
-    let alarm: TimeBlockActivityAttributes.UpcomingAlarm
-    var prominent: Bool = false
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Image(systemName: "bell.fill")
-                .font(.caption2)
-                .foregroundStyle(.red.opacity(0.85))
-                .frame(width: 12, alignment: .leading)
-            Text(alarm.fireAt.formatted(date: .omitted, time: .shortened))
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-            Text(alarm.blockTitle)
-                .font(prominent ? .subheadline.weight(.medium) : .caption)
-                .foregroundStyle(prominent ? .primary : .secondary)
-                .lineLimit(1)
-            Spacer(minLength: 0)
-        }
     }
 }
 

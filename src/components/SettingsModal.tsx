@@ -673,7 +673,7 @@ export function SettingsModal({
                 <label className="settings-field settings-checkbox-field">
                   <input
                     type="checkbox"
-                    checked={settings.executionLiveActivityEnabled !== false}
+                    checked={settings.executionLiveActivityEnabled}
                     onChange={(e) =>
                       patch({ executionLiveActivityEnabled: e.target.checked })
                     }
