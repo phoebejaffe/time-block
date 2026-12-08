@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react'
 import type { GoogleCalendar, SyncProgress } from '../lib/calendarApi'
-import { collidingAlarms } from '../lib/blockAlarms'
+import { collidingAlarms, collidingTaskIds } from '../lib/blockAlarms'
 import type {
   AnchorChangeOptions,
   BlockGroup,
@@ -75,6 +75,7 @@ import {
   LocationIcon,
   NoteIcon,
   PendingIcon,
+  WarningIcon,
 } from './icons'
 import type { NoticeOptions } from '../lib/notice'
 import type { SessionDiagnostics } from '../lib/google'
@@ -1427,6 +1428,7 @@ export function BlockGroupPanel({
     () => resolveStack(tasks, anchor),
     [tasks, anchor],
   )
+  const collidingTasks = useMemo(() => collidingTaskIds(group), [group])
   const currentTaskId =
     mode === 'execution'
       ? (resolved.find(
@@ -2497,6 +2499,16 @@ export function BlockGroupPanel({
                         </span>
                       )}
                       <AlarmCountBadge count={task.alarms?.length ?? 0} />
+                      {collidingTasks.has(task.id) && (
+                        <span
+                          className="task-alarm-collision-icon"
+                          title="An alarm on this block shares its time with another alarm — only one will ring"
+                          aria-label="An alarm on this block shares its time with another alarm — only one will ring"
+                          role="img"
+                        >
+                          <WarningIcon />
+                        </span>
+                      )}
                       {location && (
                         <span
                           className="task-note-icon"

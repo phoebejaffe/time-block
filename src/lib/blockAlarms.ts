@@ -168,6 +168,63 @@ export type AlarmCollision = {
   others: AlarmCollisionOther[]
 }
 
+type AlarmFireBucketEntry = {
+  key: string
+  taskId: string
+  taskTitle: string
+  alarmId: string
+  name?: string
+}
+
+/** Resolved fire instant → every enabled rule landing on it. */
+function alarmFireBuckets(
+  group: Pick<BlockGroup, 'id' | 'tasks' | 'anchor'>,
+): Map<number, AlarmFireBucketEntry[]> {
+  const resolved = resolveStack(group.tasks, group.anchor)
+  const byFireAt = new Map<number, AlarmFireBucketEntry[]>()
+  for (const task of resolved) {
+    if (isTaskDisabled(task) || isTaskDelay(task) || task.done === true) continue
+    const blockStart = task.start.getTime()
+    const blockEnd = task.end.getTime()
+    for (const alarm of task.alarms ?? []) {
+      if (alarm.disabled === true) continue
+      const pinAt =
+        alarm.pin === 'start'
+          ? blockStart
+          : alarm.pin === 'end'
+            ? blockEnd
+            : blockStart + (blockEnd - blockStart) / 2
+      const fireAt = pinAt + alarm.offsetMinutes * MINUTE_MS
+      const entry: AlarmFireBucketEntry = {
+        key: alarmKey(group.id, task.id, alarm.id),
+        taskId: task.id,
+        taskTitle: task.title,
+        alarmId: alarm.id,
+        ...(alarm.name?.trim() ? { name: alarm.name.trim() } : {}),
+      }
+      const bucket = byFireAt.get(fireAt)
+      if (bucket) bucket.push(entry)
+      else byFireAt.set(fireAt, [entry])
+    }
+  }
+  return byFireAt
+}
+
+/**
+ * Ids of tasks with at least one alarm sharing its instant with another
+ * alarm — used to flag colliding blocks in collapsed rows.
+ */
+export function collidingTaskIds(
+  group: Pick<BlockGroup, 'id' | 'tasks' | 'anchor'>,
+): Set<string> {
+  const ids = new Set<string>()
+  for (const entries of alarmFireBuckets(group).values()) {
+    if (entries.length < 2) continue
+    for (const entry of entries) ids.add(entry.taskId)
+  }
+  return ids
+}
+
 /**
  * `taskId`'s alarms that resolve to the same instant as another alarm — on
  * this block or a sibling — so `resolveBlockAlarms` would not arm every one
@@ -186,42 +243,7 @@ export function collidingAlarms(
       ? { ...task, durationMinutes: draft.durationMinutes, alarms: draft.alarms }
       : task,
   )
-  const resolved = resolveStack(tasks, group.anchor)
-  const byFireAt = new Map<
-    number,
-    {
-      key: string
-      taskId: string
-      taskTitle: string
-      alarmId: string
-      name?: string
-    }[]
-  >()
-  for (const task of resolved) {
-    if (isTaskDisabled(task) || isTaskDelay(task) || task.done === true) continue
-    const blockStart = task.start.getTime()
-    const blockEnd = task.end.getTime()
-    for (const alarm of task.alarms ?? []) {
-      if (alarm.disabled === true) continue
-      const pinAt =
-        alarm.pin === 'start'
-          ? blockStart
-          : alarm.pin === 'end'
-            ? blockEnd
-            : blockStart + (blockEnd - blockStart) / 2
-      const fireAt = pinAt + alarm.offsetMinutes * MINUTE_MS
-      const entry = {
-        key: alarmKey(group.id, task.id, alarm.id),
-        taskId: task.id,
-        taskTitle: task.title,
-        alarmId: alarm.id,
-        ...(alarm.name?.trim() ? { name: alarm.name.trim() } : {}),
-      }
-      const bucket = byFireAt.get(fireAt)
-      if (bucket) bucket.push(entry)
-      else byFireAt.set(fireAt, [entry])
-    }
-  }
+  const byFireAt = alarmFireBuckets({ ...group, tasks })
   const collisions = new Map<string, AlarmCollision>()
   for (const entries of byFireAt.values()) {
     if (entries.length < 2) continue
@@ -266,9 +288,9 @@ export function describeAlarmCollision(collision: AlarmCollision): string {
   }
   if (collision.fires) {
     const verb = collision.others.length === 1 ? 'which is' : 'which are'
-    return `This alarm will ring, but is suppressing ${joinAnd(
+    return `This alarm is suppressing ${joinAnd(
       collision.others.map(describeOther),
-    )} ${verb} set for the same time`
+    )}, ${verb} set for the same time.`
   }
   const winner =
     collision.others.find((other) => other.fires) ?? collision.others[0]!

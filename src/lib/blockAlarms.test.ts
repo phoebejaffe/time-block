@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   collidingAlarms,
+  collidingTaskIds,
   describeAlarm,
   describeAlarmCollision,
   resolveBlockAlarms,
@@ -529,6 +530,76 @@ describe('collidingAlarms', () => {
   })
 })
 
+describe('collidingTaskIds', () => {
+  it('flags both sides of a cross-block collision', () => {
+    const group = groupWithTasks([
+      {
+        id: 'task-a',
+        title: 'A',
+        durationMinutes: 30,
+        alarms: [{ id: 'a-end', pin: 'end', offsetMinutes: 0 }],
+      },
+      {
+        id: 'task-b',
+        title: 'B',
+        durationMinutes: 30,
+        alarms: [{ id: 'b-start', pin: 'start', offsetMinutes: 0 }],
+      },
+      {
+        id: 'task-c',
+        title: 'C',
+        durationMinutes: 30,
+        alarms: [{ id: 'c-start', pin: 'start', offsetMinutes: 0 }],
+      },
+    ])
+    expect([...collidingTaskIds(group)].sort()).toEqual(['task-a', 'task-b'])
+  })
+
+  it('flags same-block collisions and ignores inert rules', () => {
+    const group = groupWithTasks([
+      {
+        id: 'task-a',
+        title: 'A',
+        durationMinutes: 60,
+        alarms: [
+          { id: 'a-mid', pin: 'middle', offsetMinutes: 0 },
+          { id: 'a-end-minus', pin: 'end', offsetMinutes: -30 },
+          { id: 'a-off', pin: 'start', offsetMinutes: 0, disabled: true },
+        ],
+      },
+      {
+        id: 'task-b',
+        title: 'B',
+        durationMinutes: 30,
+        alarms: [{ id: 'b-off', pin: 'end', offsetMinutes: 0, disabled: true }],
+      },
+      {
+        id: 'task-delay',
+        title: 'Delay',
+        durationMinutes: 10,
+        empty: true,
+        delay: true,
+        alarms: [{ id: 'd-start', pin: 'start', offsetMinutes: 0 }],
+      },
+    ])
+    // Only task-a's mid/end−30 pair shares an instant; b's disabled rule and
+    // the delay spacer never collide.
+    expect([...collidingTaskIds(group)]).toEqual(['task-a'])
+  })
+
+  it('is empty when nothing collides', () => {
+    const group = groupWithTasks([
+      {
+        id: 'task-a',
+        title: 'A',
+        durationMinutes: 30,
+        alarms: [{ id: 'a-start', pin: 'start', offsetMinutes: 0 }],
+      },
+    ])
+    expect(collidingTaskIds(group).size).toBe(0)
+  })
+})
+
 describe('describeAlarmCollision', () => {
   function collision(
     fires: boolean,
@@ -547,7 +618,7 @@ describe('describeAlarmCollision', () => {
 
   it('tells the winning alarm which block it suppresses', () => {
     expect(describeAlarmCollision(collision(true, [{}]))).toBe(
-      'This alarm will ring, but is suppressing an alarm on "Deep work" which is set for the same time',
+      'This alarm is suppressing an alarm on "Deep work", which is set for the same time.',
     )
   })
 
@@ -563,7 +634,7 @@ describe('describeAlarmCollision', () => {
         collision(true, [{ sameTask: true, taskTitle: 'A' }]),
       ),
     ).toBe(
-      'This alarm will ring, but is suppressing another alarm on this block which is set for the same time',
+      'This alarm is suppressing another alarm on this block, which is set for the same time.',
     )
     expect(
       describeAlarmCollision(
@@ -590,7 +661,7 @@ describe('describeAlarmCollision', () => {
         collision(true, [{ taskTitle: 'A' }, { taskTitle: 'B' }]),
       ),
     ).toBe(
-      'This alarm will ring, but is suppressing an alarm on "A" and an alarm on "B" which are set for the same time',
+      'This alarm is suppressing an alarm on "A" and an alarm on "B", which are set for the same time.',
     )
   })
 

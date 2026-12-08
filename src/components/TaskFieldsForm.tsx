@@ -661,9 +661,17 @@ export function TaskFieldsForm({
                       </div>
                       {collision && (
                         <div
-                          className="task-form-alarm-collision"
+                          className={[
+                            'task-form-alarm-collision',
+                            collision.fires ? 'is-suppressing' : '',
+                          ]
+                            .filter(Boolean)
+                            .join(' ')}
                           role="status"
                         >
+                          {!collision.fires && (
+                            <span aria-hidden>⚠️ </span>
+                          )}
                           {describeAlarmCollision(collision)}
                         </div>
                       )}
