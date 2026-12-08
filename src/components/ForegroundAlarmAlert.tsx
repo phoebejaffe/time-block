@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { getAlarmSound } from '../lib/alarmSounds'
 import { logDiagnostic } from '../lib/appDiagnostics'
 import type { ForegroundAlarmOccurrence } from '../lib/blockAlarms'
-import { stopSoundPreview } from './SoundPreviewButton'
+import { stopSoundPreview } from '../lib/soundPreview'
 
 export function ForegroundAlarmAlert({
   occurrence,

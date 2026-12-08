@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { BlockAlarm, Task } from '../lib/tasks'
 import {
   BLOCK_ALARM_OFFSET_LIMIT_MINUTES,
@@ -204,10 +204,13 @@ export function TaskFieldsForm({
   const locationRef = useRef<HTMLInputElement>(null)
   const minutesRef = useRef<HTMLInputElement>(null)
 
-  function resolveTotalMinutes(h: number | '', m: number | ''): number {
-    if (h === '' && m === '') return initialDuration
-    return combineDurationMinutes(h === '' ? 0 : h, m === '' ? 0 : m)
-  }
+  const resolveTotalMinutes = useCallback(
+    (h: number | '', m: number | ''): number => {
+      if (h === '' && m === '') return initialDuration
+      return combineDurationMinutes(h === '' ? 0 : h, m === '' ? 0 : m)
+    },
+    [initialDuration],
+  )
 
   useEffect(() => {
     if (!onTaskEditPreview || !previewGroupId || !previewTaskId) return
@@ -227,7 +230,7 @@ export function TaskFieldsForm({
     previewTaskId,
     onTaskEditPreview,
     initialTitle,
-    initialDuration,
+    resolveTotalMinutes,
   ])
 
   useEffect(() => {

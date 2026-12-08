@@ -769,7 +769,7 @@ export function CalendarView({
     return () => cancelAnimationFrame(frame)
   }, [resolvedTaskEvents])
 
-  function logicalViewDay(): Date {
+  const logicalViewDay = useCallback((): Date => {
     const anchor = groups.find(isGroupEnabled)?.anchor.at
     if (anchor) {
       const date = new Date(anchor)
@@ -778,7 +778,7 @@ export function CalendarView({
     const rangeStart = viewRangeRef.current?.start
     if (rangeStart) return rangeStart
     return startOfLocalDay()
-  }
+  }, [groups])
 
   const slotRange = useMemo(() => {
     const bounds = calendarSlotBounds(enabledPlansTimeRange(groups))
@@ -919,7 +919,7 @@ export function CalendarView({
         label.appendChild(marker)
       }
     })
-  }, [groups, axisAlarms, calendarHeight, slotRange.maxMinutes, slotRange.minMinutes, zoom, viewType])
+  }, [groups, axisAlarms, calendarHeight, slotRange.maxMinutes, slotRange.minMinutes, zoom, viewType, logicalViewDay])
 
   function handleSlotLabelClassNames(arg: SlotLabelContentArg): string[] {
     const offset = localDayOffset(arg.date, logicalViewDay())
