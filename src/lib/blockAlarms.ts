@@ -20,6 +20,8 @@ export type ResolvedBlockAlarm = {
   taskTitle: string
   empty: boolean
   soundId?: string
+  /** Optional rule label; replaces the block title as the alert title. */
+  name?: string
   effectiveSoundId: string
   timingLabel: string
   alertTitle: string
@@ -119,13 +121,17 @@ export function resolveBlockAlarms(
         taskTitle: task.title,
         empty: task.empty === true,
         ...(alarm.soundId ? { soundId: alarm.soundId } : {}),
+        ...(alarm.name ? { name: alarm.name } : {}),
         effectiveSoundId: effectiveAlarmSoundId(
           alarm.soundId,
           opts.defaultSoundId,
         ),
         timingLabel: describeAlarm(alarm.pin, alarm.offsetMinutes),
-        alertTitle: task.title.trim() || 'Block alarm',
-        alertBody: alertBody(alarm.pin, alarm.offsetMinutes),
+        alertTitle: alarm.name || task.title.trim() || 'Block alarm',
+        alertBody:
+          alarm.name && task.title.trim()
+            ? `${alertBody(alarm.pin, alarm.offsetMinutes)} — ${task.title}`
+            : alertBody(alarm.pin, alarm.offsetMinutes),
       })
     }
   }
@@ -150,6 +156,8 @@ export type ForegroundAlarmOccurrence = {
     | 'groupId'
     | 'fireAt'
     | 'taskTitle'
+    | 'name'
+    | 'alertTitle'
     | 'alertBody'
     | 'effectiveSoundId'
     | 'timingLabel'

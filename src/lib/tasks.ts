@@ -26,6 +26,8 @@ export type BlockAlarm = {
   pin: BlockAlarmPin
   offsetMinutes: number
   soundId?: string
+  /** Optional label shown in the fired alert in place of the block title. */
+  name?: string
   /** Kept with the rule but suppressed until re-enabled. */
   disabled?: boolean
 }
@@ -376,6 +378,10 @@ export function normalizeBlockAlarms(raw: unknown): BlockAlarm[] | undefined {
       typeof candidate.soundId === 'string' && candidate.soundId.trim()
         ? candidate.soundId
         : undefined
+    const name =
+      typeof candidate.name === 'string' && candidate.name.trim()
+        ? candidate.name.trim()
+        : undefined
     alarms.push({
       id,
       pin: candidate.pin,
@@ -387,6 +393,7 @@ export function normalizeBlockAlarms(raw: unknown): BlockAlarm[] | undefined {
         ),
       ),
       ...(soundId ? { soundId } : {}),
+      ...(name ? { name } : {}),
       ...(candidate.disabled === true ? { disabled: true } : {}),
     })
   }
@@ -403,6 +410,7 @@ export function cloneBlockAlarms(
     pin: alarm.pin,
     offsetMinutes: alarm.offsetMinutes,
     ...(alarm.soundId ? { soundId: alarm.soundId } : {}),
+    ...(alarm.name ? { name: alarm.name } : {}),
     ...(alarm.disabled === true ? { disabled: true } : {}),
   }))
 }
@@ -420,6 +428,7 @@ function blockAlarmsMatch(
       alarm.pin === other.pin &&
       alarm.offsetMinutes === other.offsetMinutes &&
       (alarm.soundId ?? '') === (other.soundId ?? '') &&
+      (alarm.name ?? '') === (other.name ?? '') &&
       (alarm.disabled === true) === (other.disabled === true)
     )
   })

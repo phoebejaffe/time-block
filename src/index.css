@@ -5026,6 +5026,11 @@ body.is-task-reordering .block-library-body {
   margin-left: auto;
 }
 
+.task-form-alarm-name {
+  flex: 1 1 6rem;
+  min-width: 4rem;
+}
+
 .task-form-alarm-disable {
   flex: 0 0 auto;
   align-self: flex-start;

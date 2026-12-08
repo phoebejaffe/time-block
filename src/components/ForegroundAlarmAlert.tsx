@@ -53,7 +53,9 @@ export function ForegroundAlarmAlert({
       >
         <div className="foreground-alarm-icon" aria-hidden>🔔</div>
         <p className="foreground-alarm-timing">{alarm.timingLabel}</p>
-        <h2 id="foreground-alarm-title">{alarm.taskTitle || 'Untitled block'}</h2>
+        <h2 id="foreground-alarm-title">
+          {alarm.name || alarm.taskTitle || 'Untitled block'}
+        </h2>
         <p className="foreground-alarm-body">{alarm.alertBody}</p>
         {audioBlocked && (
           <p className="foreground-alarm-audio-note">

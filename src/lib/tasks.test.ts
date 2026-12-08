@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   anchorOnDay,
   blockLibraryKey,
+  cloneBlockAlarms,
   createCheckpoint,
   createBlockGroup,
   createSavedBlock,
@@ -628,6 +629,21 @@ describe('block alarm normalization', () => {
     expect(new Set(alarms.map((alarm) => alarm.id)).size).toBe(4)
     expect(normalizeBlockAlarms([])).toBeUndefined()
     expect(normalizeBlockAlarms('nope')).toBeUndefined()
+  })
+
+  it('keeps trimmed alarm names and drops empty ones', () => {
+    const alarms = normalizeBlockAlarms([
+      { id: 'named', pin: 'start', offsetMinutes: 0, name: '  Wrap up  ' },
+      { id: 'blank', pin: 'start', offsetMinutes: 5, name: '   ' },
+      { id: 'typed', pin: 'end', offsetMinutes: 0, name: 42 },
+    ])!
+    expect(alarms).toHaveLength(3)
+    expect(alarms[0]!.name).toBe('Wrap up')
+    expect(alarms[1]).not.toHaveProperty('name')
+    expect(alarms[2]).not.toHaveProperty('name')
+    expect(
+      cloneBlockAlarms([{ id: 'a', pin: 'start', offsetMinutes: 0, name: 'X' }]),
+    ).toEqual([{ id: 'a', pin: 'start', offsetMinutes: 0, name: 'X' }])
   })
 
   it('normalizes alarms through migratePlan and omits empty arrays', () => {

@@ -288,6 +288,33 @@ describe('resolveBlockAlarms', () => {
     })
   })
 
+  it('promotes an alarm name to the alert title and keeps the block title in the body', () => {
+    const group = groupWithTasks([
+      {
+        id: 'task-a',
+        title: 'Deep work',
+        durationMinutes: 60,
+        alarms: [
+          {
+            id: 'named',
+            pin: 'end',
+            offsetMinutes: -5,
+            name: 'Time to wrap up',
+          },
+          { id: 'unnamed', pin: 'start', offsetMinutes: 0 },
+        ],
+      },
+    ])
+    const alarms = resolveBlockAlarms(group)
+    const named = alarms.find((alarm) => alarm.alarmId === 'named')!
+    const unnamed = alarms.find((alarm) => alarm.alarmId === 'unnamed')!
+    expect(named.name).toBe('Time to wrap up')
+    expect(named.alertTitle).toBe('Time to wrap up')
+    expect(named.alertBody).toBe('Ends in 5 mins — Deep work')
+    expect(unnamed.alertTitle).toBe('Deep work')
+    expect(unnamed.alertBody).toBe('Starts now')
+  })
+
   it('works with end-anchored stacks', () => {
     const group = {
       id: 'group-1',

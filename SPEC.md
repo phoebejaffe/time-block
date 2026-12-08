@@ -109,6 +109,7 @@ type BlockAlarm = {
   offsetMinutes: number    // signed integer, clamped to ±24h
   soundId?: string         // concrete bundled sound; omitted legacy/imported
                             // rows use the synced default alarm sound
+  name?: string            // optional label; becomes the fired alert's title
   disabled?: boolean       // true = rule is kept but suppressed until re-enabled
 }
 
@@ -309,7 +310,7 @@ day but should be easy to reset).
   is no checkpoint yet or the current group has "drifted" from it.
 - **Drift** is computed by comparing the group's current tasks against the
   checkpoint's tasks, in order, by title/duration/empty-state/delay/disabled/`note`/`location`
-  and alarm pin/offset/sound (task and alarm ids ignored; differing lengths
+  and alarm pin/offset/sound/name (task and alarm ids ignored; differing lengths
   always count as drifted), **and** — when
   the checkpoint includes an `anchor` — by comparing anchor `kind` and local
   clock time (`HH:mm`). Changing Starts/Ends or the anchor time therefore
@@ -509,7 +510,7 @@ never from separately stored times:
 
 Alarm rules copy with the block through checkpoints, plan duplication, the
 block library, archived plans/restores, export/import, and undo snapshots.
-Checkpoint and library matching compares alarm pin/offset/sound/disabled in
+Checkpoint and library matching compares alarm pin/offset/sound/name/disabled in
 order and ignores alarm ids, just as task ids are ignored. Alarms do not
 affect Google
 Calendar push contents or push drift fingerprints — they are in-app/run-only
@@ -860,7 +861,11 @@ Top to bottom:
        play/pause preview beside each — and the delete button sit on the
        right beside the timing controls when they fit, immediately before the
        persistent disable/enable icon at the trailing edge of the first line.
-       When space is tight, the sound picker and delete button wrap together
+       An optional name input sits between the timing controls and the sound
+       picker; a named alarm fires with that name as its alert title and the
+       block title appended to the body, while unnamed alarms keep the block
+       title as the title. When space is tight, the sound picker and delete
+       button wrap together
        onto a second line and remain right-aligned.
        Alarms default to **at the start**; picking an offset option while
        minutes is zero seeds it to 5, and entering 0 collapses back to the
@@ -1978,7 +1983,9 @@ and won't fire (resolved against `prepareGroupForExecution`'s geometry).
   `com.apple.developer.alarmkit` (device signing rejects it). The
   deployment target remains iOS 18 and AlarmKit code is conditional.
 - Each desired alarm serializes as `{key, fireAt, title, body, soundFile?,
-  groupId, taskId}`. Native scheduling uses one-shot fixed schedules (no
+  groupId, taskId}` — `title` is the alarm's optional `name` when set (with
+  the block title appended to `body`), else the block title. Native
+  scheduling uses one-shot fixed schedules (no
   repeating alarms, countdown timers, or generic snooze). A small native
   sync-state file records key → UUID/payload signature. An unchanged desired
   alarm keeps its existing system UUID; a new or changed payload is scheduled

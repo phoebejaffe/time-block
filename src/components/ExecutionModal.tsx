@@ -131,10 +131,12 @@ function ExecutionAlarmsPanel({
               const content = (
                 <span className="execution-alarm-text">
                   <span className={disabled ? 'execution-alarm-title is-disabled' : 'execution-alarm-title'}>
-                    {formatAlarmTime(alarm.fireAt)} · {alarm.taskTitle || 'Untitled block'}
+                    {formatAlarmTime(alarm.fireAt)} · {alarm.name || alarm.taskTitle || 'Untitled block'}
                   </span>
                   <span className="execution-alarm-meta">
-                    {alarm.timingLabel} · {alarmSoundLabel(alarm.effectiveSoundId)}
+                    {alarm.timingLabel}
+                    {alarm.name ? ` · ${alarm.taskTitle || 'Untitled block'}` : ''} ·{' '}
+                    {alarmSoundLabel(alarm.effectiveSoundId)}
                   </span>
                 </span>
               )

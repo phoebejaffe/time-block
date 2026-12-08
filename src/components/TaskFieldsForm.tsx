@@ -406,6 +406,7 @@ export function TaskFieldsForm({
       pin: alarm.pin,
       offsetMinutes: clampAlarmOffset(alarm.offsetMinutes),
       soundId: alarm.soundId ?? DEFAULT_ALARM_SOUND_ID,
+      ...(alarm.name?.trim() ? { name: alarm.name.trim() } : {}),
       ...(alarm.disabled === true ? { disabled: true } : {}),
     }))
     onSubmit({
@@ -580,6 +581,17 @@ export function TaskFieldsForm({
                           )}
                         </select>
                       </div>
+                      <input
+                        type="text"
+                        className="task-form-alarm-name"
+                        value={alarm.name ?? ''}
+                        placeholder="Name (optional)"
+                        aria-label="Alarm name"
+                        maxLength={80}
+                        onChange={(e) =>
+                          updateAlarm(alarm.id, { name: e.target.value })
+                        }
+                      />
                       <div className="task-form-alarm-controls">
                         <AlarmSoundSelect
                           value={soundId}
