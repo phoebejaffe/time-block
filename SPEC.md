@@ -1723,7 +1723,10 @@ platform-specific work lives behind it:
 
 A refresh failure is classified, never fatal:
 
-- HTTP 401 → session cleared → sign-in gate.
+- HTTP 401 or `invalid_grant` (any relay format — the client normalizes the
+  error name and message match onto the same path) → session cleared →
+  sign-in gate. A dead refresh token is never recoverable, so it must not
+  degrade into a permanent "offline" banner.
 - Network/timeout/other → **degraded**: `session.offline` stays signed in,
   `App.tsx` shows an "Offline" banner, `useCalendarEvents` skips Calendar API calls,
   and commit/delete-to-calendar actions show a notice instead of running.
