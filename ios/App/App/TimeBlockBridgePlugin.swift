@@ -44,6 +44,7 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         CAPPluginMethod(name: "testAlarm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "playAlarmSoundPreview", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stopAlarmSoundPreview", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise),
     ]
 
     private var soundPreviewPlayer: AVAudioPlayer?
@@ -213,6 +214,16 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
 
     @objc func getAlarmCapabilities(_ call: CAPPluginCall) {
         call.resolve(currentAlarmCapabilities())
+    }
+
+    @objc func openSettings(_ call: CAPPluginCall) {
+        guard let url = URL(string: UIApplication.openSettingsURLString) else {
+            call.reject("Settings URL unavailable")
+            return
+        }
+        DispatchQueue.main.async {
+            UIApplication.shared.open(url) { _ in call.resolve() }
+        }
     }
 
     @objc func requestAlarmAuthorization(_ call: CAPPluginCall) {

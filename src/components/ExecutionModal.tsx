@@ -18,6 +18,7 @@ import type { NoticeOptions } from '../lib/notice'
 import type { PushedEvent, PushSnapshot } from '../lib/pushedEvents'
 import type { SavedCalendarUser } from '../lib/savedCalendarUsers'
 import { getAlarmSound } from '../lib/alarmSounds'
+import { TimeBlockBridge } from '../lib/nativeBridge'
 import { isIOS } from '../lib/platform'
 import type { ExecutionOwner } from '../lib/userDataSync'
 import { groupHasAlarmRules, type RunAlarmsController } from '../hooks/useRunAlarms'
@@ -124,6 +125,21 @@ function ExecutionAlarmsPanel({
         {owner && runAlarms.schedulingWarning && (
           <p className="execution-alarms-warning">{runAlarms.schedulingWarning}</p>
         )}
+        {owner &&
+          isIOS() &&
+          (runAlarms.schedulingWarning != null ||
+            runAlarms.delivery === 'unavailable' ||
+            runAlarms.delivery === 'partial') && (
+            <p className="execution-alarms-actions">
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => void TimeBlockBridge.openSettings().catch(() => {})}
+              >
+                Open Settings
+              </button>
+            </p>
+          )}
         {alarmsShown.length > 0 ? (
           <ul className="execution-alarms-list">
             {alarmsShown.map((alarm: RunAlarmView) => {
@@ -178,9 +194,14 @@ function ExecutionAlarmsPanel({
           <p className="execution-alarms-footnote">
             Ending the run on this device turns these alarms off.
           </p>
-        ) : !owner && executionOwner?.platform === 'ios' && isIOS() ? (
+        ) : !owner && executionOwner?.platform === 'ios' ? (
           <p className="execution-alarms-footnote">
-            Alarm controls are available on the iPhone or iPad that started this run.
+            {`Alarm controls are available on ${
+              executionOwner.label?.trim() || 'the device that started this run'
+            }.`}
+            {alarmsShown.length > 0
+              ? ' Alarms muted there for this run still appear here.'
+              : ''}
           </p>
         ) : null}
       </div>

@@ -1214,6 +1214,12 @@ for running one group against the clock:
    not schedule alarms in v1. The owner device suppresses redundant positive
    status copy (“alarms are active here”) and the “controls are available on
    the device that started this run” footnote; actionable warnings remain.
+   Non-owners do see that footnote — naming the owning device — and because
+   run-mutes never leave the owner, it adds that alarms muted there for this
+   run still appear in the read-only list. On iOS, an owner showing a
+   scheduling warning or `partial`/`unavailable` delivery also gets an
+   **Open Settings** button that deep-links to the app's page in iOS
+   Settings, since denied permissions cannot be re-prompted in-app.
    The section does not add a redundant “no upcoming alarms” message when
    nothing remains. Reopening or merely viewing a run never re-arms alarms
    or changes ownership. While at least one future alarm remains enabled,

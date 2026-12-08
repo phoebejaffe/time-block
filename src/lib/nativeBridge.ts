@@ -74,6 +74,8 @@ export interface TimeBlockBridgePlugin {
     playbackId: string
   }): Promise<{ duration: number }>
   stopAlarmSoundPreview(options: { playbackId?: string }): Promise<void>
+  /** Deep-link to this app's page in iOS Settings (alarm/notification permission recovery). */
+  openSettings(): Promise<void>
   startLiveActivity(options: { activity: string }): Promise<void>
   /** count = activities updated; 0 means none alive (restart), -1 N/A. */
   updateLiveActivity(options: { activity: string }): Promise<{ count: number }>

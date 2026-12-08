@@ -4515,6 +4515,10 @@ body.is-task-reordering .block-library-body {
   line-height: 1.35;
 }
 
+.execution-alarms-actions {
+  margin: 0;
+}
+
 .execution-alarms-list {
   display: flex;
   flex-direction: column;
