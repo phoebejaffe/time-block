@@ -232,6 +232,10 @@ export class RunAlarmScheduler {
     }
     saveRunAlarmRecord(this.record)
     this.restoredOwner = null
+    // A fresh run gets a fresh sync-retry budget — a previous run's spent
+    // retries must not carry over.
+    this.clearSyncRetryTimer()
+    this.syncRetryAttempts = 0
     logDiagnostic('alarm', 'run-armed', {
       groupId,
       startedAt: owner.startedAt,
