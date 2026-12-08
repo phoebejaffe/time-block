@@ -23,6 +23,7 @@ export type RunAlarmView = Pick<
   | 'alarmId'
   | 'fireAt'
   | 'taskTitle'
+  | 'name'
   | 'alertTitle'
   | 'alertBody'
   | 'effectiveSoundId'
@@ -35,6 +36,7 @@ export const RECENTLY_DUE_ALARM_GRACE_MS = 120_000
 /** iOS silently drops pending local notifications past 64 per app, and
  * block-start notifications (§12.5) share that budget. */
 export const FALLBACK_PENDING_NOTIFICATION_LIMIT = 64
+export const TEST_ALARM_LEAD_SECONDS = 15
 
 /** Bundled Core Audio filename for an effective sound id, when one is known. */
 export function alarmSoundFile(soundId: string): string | undefined {
@@ -71,6 +73,19 @@ export async function cancelNativeRunAlarms(): Promise<void> {
   logDiagnostic('alarm', 'native-cancel-request')
   await TimeBlockBridge.cancelAlarms()
   logDiagnostic('alarm', 'native-cancel-complete')
+}
+
+/** Settings-page diagnostic: a real one-shot alarm ~15s out through whichever path this device uses. */
+export async function scheduleTestAlarm(
+  soundId: string,
+): Promise<{ delivery: 'alarmkit' | 'notifications' | 'unavailable' }> {
+  const soundFile = alarmSoundFile(soundId)
+  return TimeBlockBridge.testAlarm({
+    title: 'Time Block test alarm',
+    body: 'This is what a block alarm looks and sounds like.',
+    inSeconds: TEST_ALARM_LEAD_SECONDS,
+    ...(soundFile ? { soundFile } : {}),
+  })
 }
 
 function fingerprint(alarm: RunAlarmView): string {

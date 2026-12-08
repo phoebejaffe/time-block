@@ -33,6 +33,8 @@ import {
 import { TimeScrubInput } from './TimeScrubInput'
 import { SoundPreviewButton } from './SoundPreviewButton'
 import { ALARM_SOUNDS, DEFAULT_ALARM_SOUND_ID } from '../lib/alarmSounds'
+import { scheduleTestAlarm, TEST_ALARM_LEAD_SECONDS } from '../lib/iosAlarms'
+import { isIOS } from '../lib/platform'
 
 type SettingsSectionId =
   | 'planning'
@@ -130,6 +132,7 @@ export function SettingsModal({
   const [addingUser, setAddingUser] = useState(false)
   const [peopleError, setPeopleError] = useState<string | null>(null)
   const [dataError, setDataError] = useState<string | null>(null)
+  const [testingAlarm, setTestingAlarm] = useState(false)
   const libraryFileRef = useRef<HTMLInputElement>(null)
   const plansFileRef = useRef<HTMLInputElement>(null)
   const titleId = useId()
@@ -158,6 +161,25 @@ export function SettingsModal({
 
   function patch(partial: Partial<UserSettings>) {
     onChangeSettings(normalizeUserSettings({ ...settings, ...partial }))
+  }
+
+  async function onTestAlarm() {
+    if (testingAlarm) return
+    setTestingAlarm(true)
+    try {
+      const result = await scheduleTestAlarm(settings.defaultAlarmSoundId)
+      onShowNotice?.(
+        result.delivery === 'unavailable'
+          ? 'Could not schedule the test alarm — check alarm and notification permissions in Settings.'
+          : `Test alarm scheduled — it fires in about ${TEST_ALARM_LEAD_SECONDS} seconds.`,
+      )
+    } catch {
+      onShowNotice?.(
+        'Could not schedule the test alarm — the app may need an update.',
+      )
+    } finally {
+      setTestingAlarm(false)
+    }
   }
 
   function addUser(event: React.FormEvent) {
@@ -662,6 +684,25 @@ export function SettingsModal({
                     />
                   </div>
                 </label>
+                {isIOS() && (
+                  <div className="settings-field">
+                    <div className="settings-inline-input">
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        disabled={testingAlarm}
+                        onClick={onTestAlarm}
+                      >
+                        {testingAlarm ? 'Scheduling…' : 'Test alarm'}
+                      </button>
+                      <span className="muted">
+                        Fires a real alarm {TEST_ALARM_LEAD_SECONDS} seconds
+                        out with the default sound — leave the app or lock the
+                        screen to see how it arrives.
+                      </span>
+                    </div>
+                  </div>
+                )}
 
                 <h3 className="settings-section-title settings-section-title-spaced">
                   Live Activity

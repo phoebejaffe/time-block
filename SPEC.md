@@ -982,7 +982,10 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
     disables undo).
   - **Running Plans**: auto-end a run N hours after the last active block
     (default 2); **Default alarm sound** (the bundled sound used by alarms
-    without a per-alarm override, with a preview button); and **Show Live
+    without a per-alarm override, with a preview button); a **Test alarm**
+    button on iOS, which schedules a real one-shot alarm ~15 seconds out
+    through the device's actual delivery path so delivery, sound, and
+    permissions can be verified; and **Show Live
     Activity while a plan runs** (default on), which controls whether iOS
     shows the current block and upcoming alarms on the lock screen/Dynamic
     Island.
@@ -2002,6 +2005,16 @@ and won't fire (resolved against `prepareGroupForExecution`'s geometry).
   them. The widget extension also declares an AlarmKit
   `ActivityConfiguration` for `AlarmAttributes<TimeBlockAlarmMetadata>` so
   the system's Live-Activity-backed alarm presentation has a render target.
+- **Test alarm** (Settings → Running Plans, iOS only): the bridge's
+  `testAlarm` method schedules a real one-shot ~15 seconds out so users can
+  verify delivery, sound, and permission end-to-end. On iOS 26+ it registers
+  an AlarmKit alarm tracked under `testAlarmIds` in the native sync-state
+  file — desired-set reconciliation leaves test registrations alone while
+  they are pending or alerting and harvests stale ones, and each test
+  replaces the previous registration; explicit `cancelAlarms` still removes
+  them. On iOS 18–25 it posts a time-sensitive local notification (requesting
+  authorization when needed). The call resolves with which path delivered —
+  `alarmkit`, `notifications`, or `unavailable`.
   Time Block draws the scheduled/countdown/paused surroundings while the
   system owns the initial ringing alert itself. The persistent alerting
   Lock Screen/Dynamic Island surface also carries native **Stop** and

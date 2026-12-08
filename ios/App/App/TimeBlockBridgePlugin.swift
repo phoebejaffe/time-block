@@ -2,6 +2,7 @@ import Capacitor
 import AVFoundation
 import Foundation
 import UIKit
+import UserNotifications
 #if canImport(ActivityKit)
 import ActivityKit
 #endif
@@ -40,6 +41,7 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         CAPPluginMethod(name: "syncAlarms", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "cancelAlarms", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stopAlarm", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "testAlarm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "playAlarmSoundPreview", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stopAlarmSoundPreview", returnType: CAPPluginReturnPromise),
     ]
@@ -309,6 +311,109 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         call.resolve()
     }
 
+    /// Settings-page diagnostic: schedule a one-shot alarm through whichever
+    /// delivery path this device actually uses, outside the run desired-set.
+    @objc func testAlarm(_ call: CAPPluginCall) {
+        let title = call.getString("title") ?? "Time Block test alarm"
+        let body = call.getString("body") ?? ""
+        let inSeconds = TimeInterval(max(1, call.getInt("inSeconds") ?? 15))
+        let soundFile = call.getString("soundFile")
+        #if canImport(AlarmKit)
+        if #available(iOS 26.0, *) {
+            Task {
+                let delivery = await self.scheduleTestAlarmKit(
+                    title: title, body: body, soundFile: soundFile, inSeconds: inSeconds)
+                call.resolve(["delivery": delivery])
+            }
+            return
+        }
+        #endif
+        Task {
+            let delivery = await self.scheduleTestNotification(
+                title: title, body: body, soundFile: soundFile, inSeconds: inSeconds)
+            call.resolve(["delivery": delivery])
+        }
+    }
+
+    #if canImport(AlarmKit)
+    @available(iOS 26.0, *)
+    private func scheduleTestAlarmKit(
+        title: String, body: String, soundFile: String?, inSeconds: TimeInterval
+    ) async -> String {
+        let manager = AlarmManager.shared
+        if manager.authorizationState != .authorized {
+            _ = try? await manager.requestAuthorization()
+        }
+        guard manager.authorizationState == .authorized else { return "unavailable" }
+        // Each test replaces the previous one so repeated taps can't stack
+        // registrations; desired-set sync leaves testAlarmIds alone.
+        var state = TimeBlockAlarmStore.readState()
+        for raw in state.testAlarmIds {
+            if let id = UUID(uuidString: raw) {
+                _ = await TimeBlockAlarmControl.stopOneShot(id: id)
+            }
+        }
+        state.testAlarmIds = []
+        let id = UUID()
+        let desired = DesiredAlarm(
+            key: "test:\(id.uuidString)",
+            fireAt: Date().addingTimeInterval(inSeconds),
+            title: title, body: body, soundFile: soundFile,
+            groupId: "test", taskId: "test")
+        do {
+            _ = try await manager.schedule(
+                id: id, configuration: makeAlarmConfiguration(for: desired, id: id))
+            state.testAlarmIds = [id.uuidString]
+            TimeBlockAlarmStore.writeState(state)
+            WidgetSnapshotStore.diag(
+                "alarm-test scheduled id=\(shortAlarmId(id)) fire=\(isoAlarmFireAtString(desired.fireAt))")
+            return "alarmkit"
+        } catch {
+            WidgetSnapshotStore.diag("alarm-test error \(error.localizedDescription)")
+            return "unavailable"
+        }
+    }
+    #endif
+
+    private func scheduleTestNotification(
+        title: String, body: String, soundFile: String?, inSeconds: TimeInterval
+    ) async -> String {
+        let center = UNUserNotificationCenter.current()
+        let settings = await center.notificationSettings()
+        var authorized = settings.authorizationStatus == .authorized
+            || settings.authorizationStatus == .provisional
+            || settings.authorizationStatus == .ephemeral
+        if !authorized {
+            authorized =
+                (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
+        }
+        guard authorized else { return "unavailable" }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.interruptionLevel = .timeSensitive
+        if let soundFile,
+           soundFile == (soundFile as NSString).lastPathComponent,
+           Bundle.main.url(forResource: soundFile, withExtension: nil) != nil {
+            content.sound = UNNotificationSound(named: UNNotificationSoundName(soundFile))
+        } else {
+            content.sound = .default
+        }
+        let request = UNNotificationRequest(
+            identifier: "timeblock-test-\(UUID().uuidString)",
+            content: content,
+            trigger: UNTimeIntervalNotificationTrigger(
+                timeInterval: inSeconds, repeats: false))
+        do {
+            try await center.add(request)
+            WidgetSnapshotStore.diag("alarm-test scheduled via notifications")
+            return "notifications"
+        } catch {
+            WidgetSnapshotStore.diag("alarm-test-notification error \(error.localizedDescription)")
+            return "unavailable"
+        }
+    }
+
     #if canImport(AlarmKit)
     @available(iOS 26.0, *)
     private func alarmAuthorizationString(_ state: AlarmManager.AuthorizationState) -> String {
@@ -499,7 +604,24 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         // `syncAlarms` is a full desired-set reconciliation for this app's
         // AlarmKit namespace, so untracked system alarms are stale — except
         // ones due/alerting right now, which must survive the fire-time race.
+        let testIds = Set(stored.testAlarmIds.compactMap { UUID(uuidString: $0) })
+        var staleTestIds = Set<UUID>()
         for alarm in systemAlarms where !reusableIds.contains(alarm.id) {
+            // Diagnostic test alarms aren't desired-set members: keep pending
+            // and alerting ones, harvest registrations that fired and went stale.
+            if testIds.contains(alarm.id) {
+                let stillPending =
+                    alarm.schedule.map { schedule -> Bool in
+                        guard case .fixed(let fireDate) = schedule else { return false }
+                        return fireDate > now
+                    } ?? false
+                if stillPending || recentlyDueOrAlerting(alarm, now: now) {
+                    continue
+                }
+                staleTestIds.insert(alarm.id)
+                cancelAlarm(alarm.id, "test-alarm-stale")
+                continue
+            }
             if recentlyDueOrAlerting(alarm, now: now) {
                 WidgetSnapshotStore.diag(
                     "alarm-preserve-due id=\(shortAlarmId(alarm.id)) untracked=true state=\(alarm.state)")
@@ -510,6 +632,10 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
 
         var nextState = AlarmSyncState()
         nextState.alarms = preservedDueEntries
+        nextState.testAlarmIds = stored.testAlarmIds.filter { raw in
+            guard let id = UUID(uuidString: raw) else { return false }
+            return systemIds.contains(id) && !staleTestIds.contains(id)
+        }
         var scheduled = 0
         var warnings: [String] = []
         for (index, alarm) in future.enumerated() {

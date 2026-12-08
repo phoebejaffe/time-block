@@ -36,6 +36,10 @@ struct AlarmSyncState: Codable {
     }
 
     var alarms: [String: Entry] = [:]
+    /// Diagnostic one-shot alarms (Settings → Test alarm). Not part of the
+    /// desired-set reconciliation — kept only so routine syncs leave them
+    /// alone until they fire or go stale.
+    var testAlarmIds: [String] = []
 }
 
 enum TimeBlockAlarmStore {

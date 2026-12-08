@@ -42,6 +42,10 @@ export type SyncAlarmsResult = {
   warning?: string
 }
 
+export type TestAlarmResult = {
+  delivery: 'alarmkit' | 'notifications' | 'unavailable'
+}
+
 export interface TimeBlockBridgePlugin {
   pushSnapshot(options: { snapshot: string }): Promise<void>
   consumePendingActions(): Promise<{ actions: PendingAction[] }>
@@ -58,6 +62,13 @@ export interface TimeBlockBridgePlugin {
   syncAlarms(options: { alarms: string }): Promise<SyncAlarmsResult | void>
   cancelAlarms(): Promise<void>
   stopAlarm(options: { key: string }): Promise<void>
+  /** One-shot diagnostic alarm through the real delivery path (not desired-set managed). */
+  testAlarm(options: {
+    title: string
+    body: string
+    inSeconds: number
+    soundFile?: string
+  }): Promise<TestAlarmResult>
   playAlarmSoundPreview(options: {
     soundFile: string
     playbackId: string
