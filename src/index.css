@@ -454,29 +454,24 @@ body.is-sidebar-resizing .main-panel {
   font-size: 0.8rem;
 }
 
-.task-form-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-}
-
 .task-form-chip {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
   padding: 0.26rem 0.6rem;
-  border: 1px dashed var(--line);
+  border: 0;
   border-radius: 999px;
   background: transparent;
   color: var(--ink-muted);
   font: inherit;
   font-size: 0.78rem;
   cursor: pointer;
+  align-self: center;
 }
 
 .task-form-chip:hover {
+  background: var(--paper-2);
   color: var(--ink);
-  border-color: var(--ink-muted);
 }
 
 .stack-anchor {
@@ -1368,6 +1363,21 @@ body.is-datetime-scrubbing .task-form-duration input {
   padding: 0.4rem 0.5rem;
   background: #fff;
   color: var(--ink);
+}
+
+/* Native select arrows can't be nudged off the border — same caret as the
+   alarm sound picker everywhere instead. The alarm-row select has its own
+   tighter version of this below. */
+.task-form select,
+.modal-form select,
+.settings-field select {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 1.5rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235c6b63' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.5rem center;
+  background-size: 0.6rem;
 }
 
 .settings-inline-input {
@@ -5272,8 +5282,8 @@ body.is-task-reordering .block-library-body {
  * specificity and make this field taller than the sound button. */
 .task-form-alarm-row input.task-form-alarm-name {
   flex: 0 1 auto;
-  width: 8rem;
-  min-width: 5rem;
+  width: 7.25rem;
+  min-width: 4.5rem;
 }
 
 /* Every control on the row shares one height; native select/input metrics
@@ -5317,13 +5327,25 @@ body.is-task-reordering .block-library-body {
   -webkit-appearance: none;
 }
 
-.task-form-alarm-row select {
+/* Native select arrows sit flush on the border and can't be nudged with
+   padding — use the same caret as the alarm sound picker instead. Needs
+   .task-form in the selector to override .block-group .task-form select's
+   background. */
+.task-form .task-form-alarm-row select {
   width: auto;
-  padding: 0.24rem 0.5rem 0.24rem 0.35rem;
+  padding: 0.24rem 0.95rem 0.24rem 0.35rem;
   border-radius: 7px;
   font: inherit;
   font-size: 0.78rem;
+  -webkit-appearance: none;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235c6b63' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.3rem center;
+  background-size: 0.55rem;
 }
+
+
 
 .task-form-alarm-sound-btn {
   display: inline-flex;

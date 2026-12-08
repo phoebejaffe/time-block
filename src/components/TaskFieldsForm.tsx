@@ -38,13 +38,13 @@ type AlarmTimingOption = {
 }
 
 const ALARM_TIMING_OPTIONS: readonly AlarmTimingOption[] = [
-  { key: 'at-start', pin: 'start', relation: 'at', label: 'At the start', width: 102 },
-  { key: 'at-middle', pin: 'middle', relation: 'at', label: 'At the middle', width: 113 },
-  { key: 'at-end', pin: 'end', relation: 'at', label: 'At the end', width: 95 },
-  { key: 'before-start', pin: 'start', relation: 'before', label: 'before the start', width: 127 },
-  { key: 'after-start', pin: 'start', relation: 'after', label: 'after the start', width: 117 },
-  { key: 'before-end', pin: 'end', relation: 'before', label: 'before the end', width: 120 },
-  { key: 'after-end', pin: 'end', relation: 'after', label: 'after the end', width: 110 },
+  { key: 'at-start', pin: 'start', relation: 'at', label: 'At the start', width: 96 },
+  { key: 'at-middle', pin: 'middle', relation: 'at', label: 'At the middle', width: 107 },
+  { key: 'at-end', pin: 'end', relation: 'at', label: 'At the end', width: 89 },
+  { key: 'before-start', pin: 'start', relation: 'before', label: 'before the start', width: 121 },
+  { key: 'after-start', pin: 'start', relation: 'after', label: 'after the start', width: 111 },
+  { key: 'before-end', pin: 'end', relation: 'before', label: 'before the end', width: 114 },
+  { key: 'after-end', pin: 'end', relation: 'after', label: 'after the end', width: 104 },
 ]
 
 const SCRUB_PX = 25
@@ -747,8 +747,8 @@ export function TaskFieldsForm({
               })}
         </div>
       )}
-      {allowAlarms && (
-        <div className="task-form-chips">
+      <div className="task-form-row">
+        {allowAlarms && (
           <button
             type="button"
             className="task-form-chip"
@@ -757,9 +757,7 @@ export function TaskFieldsForm({
             <BellIcon />
             Add alarm
           </button>
-        </div>
-      )}
-      <div className="task-form-row">
+        )}
         <div className="task-form-actions">
           <button
             ref={menu.triggerRef}
