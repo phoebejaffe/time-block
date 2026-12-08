@@ -5119,8 +5119,8 @@ body.is-task-reordering .block-library-body {
 }
 
 .task-form-alarm-disable.is-active {
-  color: var(--danger);
-  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink-muted) 12%, transparent);
 }
 
 .task-form-alarm-row.is-disabled {
