@@ -4442,7 +4442,11 @@ body.is-task-reordering .block-library-body {
 
 
 .execution-alarms {
+  display: flex;
   flex: 0 0 auto;
+  flex-direction: column;
+  max-height: 22vh;
+  overflow: hidden;
   border-bottom: 1px solid var(--line);
   background: #fff6b8;
   padding: 0.45rem 0.9rem 0.55rem;
@@ -4450,6 +4454,7 @@ body.is-task-reordering .block-library-body {
 
 .execution-alarms > summary {
   display: flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 0.4rem;
   cursor: pointer;
@@ -4488,6 +4493,9 @@ body.is-task-reordering .block-library-body {
   display: flex;
   flex-direction: column;
   gap: 0.45rem;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   padding-top: 0.45rem;
 }
 
