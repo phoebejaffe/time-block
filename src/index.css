@@ -5027,8 +5027,13 @@ body.is-task-reordering .block-library-body {
 }
 
 .task-form-alarm-name {
-  flex: 1 1 6rem;
-  min-width: 4rem;
+  flex: 0 1 auto;
+  width: 7rem;
+  min-width: 4.5rem;
+  padding: 0.24rem 0.35rem;
+  border-radius: 7px;
+  font: inherit;
+  font-size: 0.78rem;
 }
 
 .task-form-alarm-disable {
@@ -5104,12 +5109,15 @@ body.is-task-reordering .block-library-body {
 }
 
 .task-form-alarm-row.is-disabled .task-form-alarm-timing,
-.task-form-alarm-row.is-disabled .task-form-alarm-sound-btn {
+.task-form-alarm-row.is-disabled .task-form-alarm-sound-btn,
+.task-form-alarm-row.is-disabled .task-form-alarm-name {
   opacity: 0.52;
 }
 
 .task-form-alarm-delete {
-  flex-shrink: 0;
+  flex: 0 0 auto;
+  align-self: flex-start;
+  margin-top: 0.12rem;
 }
 
 /* Sound preview play/stop button. */

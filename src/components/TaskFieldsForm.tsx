@@ -581,36 +581,23 @@ export function TaskFieldsForm({
                           )}
                         </select>
                       </div>
-                      <input
-                        type="text"
-                        className="task-form-alarm-name"
-                        value={alarm.name ?? ''}
-                        placeholder="Name (optional)"
-                        aria-label="Alarm name"
-                        maxLength={80}
-                        onChange={(e) =>
-                          updateAlarm(alarm.id, { name: e.target.value })
-                        }
-                      />
                       <div className="task-form-alarm-controls">
+                        <input
+                          type="text"
+                          className="task-form-alarm-name"
+                          value={alarm.name ?? ''}
+                          placeholder="Name (optional)"
+                          aria-label="Alarm name"
+                          maxLength={80}
+                          onChange={(e) =>
+                            updateAlarm(alarm.id, { name: e.target.value })
+                          }
+                        />
                         <AlarmSoundSelect
                           value={soundId}
                           menuOverModal={menuOverModal}
                           onChange={(id) => updateAlarm(alarm.id, { soundId: id })}
                         />
-                        <button
-                          type="button"
-                          className="icon-btn task-form-alarm-delete"
-                          aria-label="Delete alarm"
-                          title="Delete alarm"
-                          onClick={() =>
-                            setAlarms((current) =>
-                              current.filter((a) => a.id !== alarm.id),
-                            )
-                          }
-                        >
-                          <TrashIcon />
-                        </button>
                       </div>
                     </div>
                     <button
@@ -636,6 +623,19 @@ export function TaskFieldsForm({
                       }
                     >
                       <DisableBlockIcon />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-btn task-form-alarm-delete"
+                      aria-label="Delete alarm"
+                      title="Delete alarm"
+                      onClick={() =>
+                        setAlarms((current) =>
+                          current.filter((a) => a.id !== alarm.id),
+                        )
+                      }
+                    >
+                      <TrashIcon />
                     </button>
                   </div>
                 )
