@@ -5123,9 +5123,17 @@ body.is-task-reordering .block-library-body {
   background: color-mix(in srgb, var(--danger) 10%, transparent);
 }
 
+.task-form-alarm-row.is-disabled {
+  border-color: color-mix(in srgb, var(--ink-muted) 25%, var(--line));
+  border-left-color: color-mix(in srgb, var(--ink-muted) 60%, transparent);
+  background: color-mix(in srgb, var(--ink-muted) 8%, #fffdf8);
+}
+
 .task-form-alarm-row.is-disabled .task-form-alarm-timing,
 .task-form-alarm-row.is-disabled .task-form-alarm-sound-btn,
-.task-form-alarm-row.is-disabled .task-form-alarm-name {
+.task-form-alarm-row.is-disabled .task-form-alarm-name,
+.task-form-alarm-row.is-disabled .task-form-alarm-disable,
+.task-form-alarm-row.is-disabled .task-form-alarm-delete {
   opacity: 0.52;
 }
 
