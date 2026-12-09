@@ -101,16 +101,24 @@ function ExecutionAlarmsPanel({
         }`
       : alarmsShown.length > 0
         ? 'All muted for this run'
-        : ''
+        : webOwned
+          ? ''
+          : 'No alarms remaining'
   const copy = owner
     ? ownerAlarmCopy(runAlarms)
     : nonOwnerAlarmCopy(executionOwner)
-  const [open, setOpen] = useState(true)
+  const [open, setOpen] = useState(false)
   const keyboardOpen = useKeyboardOpen()
 
   return (
     <details
-      className={keyboardOpen ? 'execution-alarms is-keyboard-open' : 'execution-alarms'}
+      className={[
+        'execution-alarms',
+        alarmsShown.length === 0 ? 'is-empty' : '',
+        keyboardOpen ? 'is-keyboard-open' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
       open={open}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
@@ -178,7 +186,7 @@ function ExecutionAlarmsPanel({
                 All alarms
               </span>
               <span className="execution-alarm-meta">
-                {enabledCount} of {alarmsShown.length} on
+                {enabledCount} of {alarmsShown.length} armed
               </span>
             </span>
           </div>

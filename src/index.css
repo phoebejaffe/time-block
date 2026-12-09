@@ -4452,8 +4452,13 @@ body.is-task-reordering .block-library-body {
   max-height: 22vh;
   overflow: hidden;
   border-top: 1px solid var(--line);
-  background: #fff6b8;
+  background: var(--group);
   padding: 0.45rem 0.9rem 0.55rem;
+}
+
+.execution-alarms.is-empty > summary {
+  color: var(--ink-muted);
+  font-weight: 500;
 }
 
 /* Hidden rather than unmounted so the collapsed/open state survives a

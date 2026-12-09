@@ -1214,7 +1214,8 @@ for running one group against the clock:
    stack ends, size from stack end to now (minimum 5); otherwise use 5
    minutes. Always available in the execution view (not disabled by time).
 4. **Alarms**: when the running group has alarm rules, the execution sidebar
-   includes a light-yellow **Alarms** section pinned to the bottom of the
+   includes a muted-grey **Alarms** section — starting collapsed — pinned to
+   the bottom of the
    pane and capped at 22vh; when its contents exceed that height the summary
    stays fixed and the body scrolls. While a software keyboard is up the
    section hides entirely (detected via the visual viewport) so it can't
@@ -1222,13 +1223,14 @@ for running one group against the clock:
    chronologically with fire time, block
    title, timing phrase, effective sound, and a per-run disable/enable icon.
    An **All alarms** row above the list offers a run-only blanket mute with
-   an "N of M on" count; muting covers alarms resolved later too, and
+   an "N of M armed" count; muting covers alarms resolved later too, and
    un-muting restores the individual switches exactly as they were.
    Re-enabling a single alarm while muted keeps the rest muted. The summary
    badge shows enabled/total whenever some upcoming alarms are muted. While
    collapsed, the summary bar also carries a one-line right-aligned preview
    — "N will fire: 9:00, 9:30, +2 more" from the enabled upcoming alarms (or
-   "All muted for this run") — hidden once the section is expanded.
+   "All muted for this run", or "No alarms remaining" with the summary greyed
+   once nothing is left) — hidden once the section is expanded.
    Those run-only
    disables are stored locally on the owner device (never synced), survive
    reloading during the same run, and reset for the next run because native
@@ -1246,8 +1248,7 @@ for running one group against the clock:
    scheduling warning or `partial`/`unavailable` delivery also gets an
    **Open Settings** button that deep-links to the app's page in iOS
    Settings, since denied permissions cannot be re-prompted in-app.
-   The section does not add a redundant “no upcoming alarms” message when
-   nothing remains. Reopening or merely viewing a run never re-arms alarms
+   Reopening or merely viewing a run never re-arms alarms
    or changes ownership. While at least one future alarm remains enabled,
    the owner sees a note that ending the run turns its alarms off; that note
    is suppressed when no alarms are coming. Ending a run cancels alarms
