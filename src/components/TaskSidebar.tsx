@@ -5,7 +5,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type ReactNode,
 } from 'react'
 import type { GoogleCalendar, SyncProgress } from '../lib/calendarApi'
 import { collidingAlarms, collidingTaskIds } from '../lib/blockAlarms'
@@ -192,8 +191,6 @@ type TaskSidebarProps = {
   executingGroupId?: string | null
   /** Planning sidebar vs single-group execution panel. */
   mode?: 'planning' | 'execution'
-  /** Optional run-alarm status/controls pinned to the bottom in execution mode. */
-  executionAlarms?: ReactNode
   onAddGroup: () => void
   onSetGroupEnabled: (groupId: string, enabled: boolean) => void
   onSetGroupName: (groupId: string, name: string) => void
@@ -271,7 +268,6 @@ export function TaskSidebar({
   onIntendedEndChange,
   executingGroupId = null,
   mode = 'planning',
-  executionAlarms = null,
   onAddGroup,
   onSetGroupEnabled,
   onSetGroupName,
@@ -595,6 +591,7 @@ export function TaskSidebar({
             onOpenBlockLibrary={() => setBlockLibraryOpen(true)}
             timeStepMinutes={settings.timeStepMinutes}
             defaultBlockMinutes={settings.defaultBlockMinutes}
+            defaultAlarmSoundId={settings.defaultAlarmSoundId}
           />
         ))}
         {mode === 'planning' && (
@@ -618,8 +615,6 @@ export function TaskSidebar({
           </div>
         )}
       </div>
-
-      {mode === 'execution' && executionAlarms}
 
       {modal === 'commit' && modalGroup && (
         <Modal
@@ -792,6 +787,7 @@ export function TaskSidebar({
           focusBlockId={libraryFocusBlockId ?? undefined}
           quickUndoSeconds={settings.quickUndoSeconds}
           majorUndoSeconds={settings.majorUndoSeconds}
+          defaultAlarmSoundId={settings.defaultAlarmSoundId}
         />
       )}
 
@@ -969,6 +965,7 @@ export type BlockGroupPanelProps = {
   onOpenBlockLibrary?: () => void
   timeStepMinutes?: number
   defaultBlockMinutes?: number
+  defaultAlarmSoundId?: string
 }
 
 function GroupColorMenuItem({
@@ -1056,6 +1053,7 @@ export function BlockGroupPanel({
   onOpenBlockLibrary,
   timeStepMinutes = 5,
   defaultBlockMinutes = 30,
+  defaultAlarmSoundId,
 }: BlockGroupPanelProps) {
   const { tasks, anchor } = group
   const enabled = isGroupEnabled(group)
@@ -1998,6 +1996,7 @@ export function BlockGroupPanel({
         initialTitle=""
         initialDuration={defaultBlockMinutes}
         stepMinutes={timeStepMinutes}
+        defaultSoundId={defaultAlarmSoundId}
         submitLabel="Add"
         busy={busy}
         alarmCollisions={(draft) => {
@@ -2413,6 +2412,7 @@ export function BlockGroupPanel({
                   autoFocusLocation={focusLocationOnEdit}
                   autoFocusDuration={!focusNoteOnEdit && !focusLocationOnEdit}
                   stepMinutes={timeStepMinutes}
+                  defaultSoundId={defaultAlarmSoundId}
                   submitLabel="Save"
                   busy={busy}
                   previewGroupId={group.id}

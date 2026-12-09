@@ -519,7 +519,8 @@ Calendar push contents or push drift fingerprints — they are in-app/run-only
 cues, not calendar events.
 
 The editor saves a concrete bundled `soundId` on each alarm row (new rows
-default to **Vibrate only**) and has no abstract “Default” choice. If older or
+default to the synced default alarm sound) and has no abstract “Default”
+choice. If older or
 imported data omits `soundId`, resolution falls back to the synced
 `settings.defaultAlarmSoundId`. The bundled sound options are **Vibrate only**
 (`vibrate-only`, generated silence, the factory default), **Chime** (`chime`),
@@ -872,8 +873,8 @@ Top to bottom:
        and sound picker wrap together onto a second line, still left-aligned.
        Alarms default to **at the start**; picking an offset option while
        minutes is zero seeds it to 5, and entering 0 collapses back to the
-       matching "at" option. New sound rows default to **Vibrate only** and there
-       is no “Default” entry.
+       matching "at" option. New sound rows default to the synced default
+       alarm sound and there is no “Default” entry.
        A card whose resolved instant collides with another alarm's — a
        sibling on the same block or an alarm on a neighboring block —
        gains a full-width line naming which side wins, computed by
@@ -1213,10 +1214,11 @@ for running one group against the clock:
    (minimum 5). When now is outside the stack, append at the end — after the
    stack ends, size from stack end to now (minimum 5); otherwise use 5
    minutes. Always available in the execution view (not disabled by time).
-4. **Alarms**: when the running group has alarm rules, the execution sidebar
+4. **Alarms**: when the running group has alarm rules, the execution view
    includes a muted-grey **Alarms** section — starting collapsed — pinned to
    the bottom of the
-   pane and capped at 22vh; when its contents exceed that height the summary
+   screen as a full-width footer below the sidebar/calendar split and
+   capped at 22vh; when its contents exceed that height the summary
    stays fixed and the body scrolls. While a software keyboard is up the
    section hides entirely (detected via the visual viewport) so it can't
    cover the input. On the iOS device that owns the run it lists upcoming alarms

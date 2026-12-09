@@ -150,6 +150,7 @@ export function TaskFieldsForm({
   onSubmit,
   onCancel,
   stepMinutes = 5,
+  defaultSoundId = DEFAULT_ALARM_SOUND_ID,
 }: {
   initialTitle: string
   initialDuration: number
@@ -188,6 +189,8 @@ export function TaskFieldsForm({
   onCancel: () => void
   /** Scrub / spinner grid in minutes (1, 2, 5, or 15). */
   stepMinutes?: number
+  /** Synced default stamped on new alarm rows and soundless legacy rows. */
+  defaultSoundId?: string
 }) {
   const step = Math.max(1, Math.round(stepMinutes) || 5)
   const initialSplit = splitDurationMinutes(initialDuration)
@@ -451,7 +454,7 @@ export function TaskFieldsForm({
         id: crypto.randomUUID(),
         pin: 'start',
         offsetMinutes: 0,
-        soundId: DEFAULT_ALARM_SOUND_ID,
+        soundId: defaultSoundId,
       },
     ])
   }
@@ -464,7 +467,7 @@ export function TaskFieldsForm({
       id: alarm.id,
       pin: alarm.pin,
       offsetMinutes: clampAlarmOffset(alarm.offsetMinutes),
-      soundId: alarm.soundId ?? DEFAULT_ALARM_SOUND_ID,
+      soundId: alarm.soundId ?? defaultSoundId,
       ...(alarm.name?.trim() ? { name: alarm.name.trim() } : {}),
       ...(alarm.disabled === true ? { disabled: true } : {}),
     }))
@@ -591,7 +594,7 @@ export function TaskFieldsForm({
                   timingOption?.label ??
                   `${relation} the middle`
                 const timingWidth = timingOption?.width ?? 138
-                const soundId = alarm.soundId ?? DEFAULT_ALARM_SOUND_ID
+                const soundId = alarm.soundId ?? defaultSoundId
                 return (
                   <div
                     className={[

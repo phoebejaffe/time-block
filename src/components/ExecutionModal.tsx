@@ -434,7 +434,6 @@ export function ExecutionModal({
       <div className="execution-modal-body" ref={bodyRef} style={splitStyle}>
         <TaskSidebar
           mode="execution"
-          executionAlarms={executionAlarms}
           groups={groupsForSidebar}
           canDeleteGroup={false}
           writableCalendars={writableCalendars}
@@ -505,6 +504,7 @@ export function ExecutionModal({
           />
         </main>
       </div>
+      {executionAlarms}
     </div>
   )
 }

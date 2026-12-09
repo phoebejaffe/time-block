@@ -424,6 +424,7 @@ function PanelHarness() {
           library={library}
           onChange={setLibrary}
           onClose={() => setLibraryOpen(false)}
+          defaultAlarmSoundId="chime"
         />
       )}
     </div>

@@ -45,6 +45,7 @@ type BlockLibraryModalProps = {
   focusBlockId?: string
   quickUndoSeconds?: number
   majorUndoSeconds?: number
+  defaultAlarmSoundId?: string
 }
 
 type LibraryDropTarget = {
@@ -71,6 +72,7 @@ export function BlockLibraryModal({
   focusBlockId,
   quickUndoSeconds = 5,
   majorUndoSeconds = 10,
+  defaultAlarmSoundId,
 }: BlockLibraryModalProps) {
   const [editingKey, setEditingKey] = useState<string | null>(null)
   const [creatingCategory, setCreatingCategory] = useState(false)
@@ -502,6 +504,7 @@ export function BlockLibraryModal({
                 dropTarget={dropTarget}
                 onDropTargetChange={setDropTarget}
                 highlightBlockId={highlightBlockId}
+                defaultAlarmSoundId={defaultAlarmSoundId}
               />
             ))
           )}
@@ -662,6 +665,7 @@ function CategorySection({
   dropTarget,
   onDropTargetChange,
   highlightBlockId,
+  defaultAlarmSoundId,
 }: {
   category: BlockLibraryCategory
   editingKey: string | null
@@ -685,6 +689,7 @@ function CategorySection({
   dropTarget: LibraryDropTarget | null
   onDropTargetChange: (target: LibraryDropTarget | null) => void
   highlightBlockId: string | null
+  defaultAlarmSoundId?: string
 }) {
   const listRef = useRef<HTMLUListElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -827,6 +832,7 @@ function CategorySection({
             dropTarget={dropTarget}
             onDropTargetChange={onDropTargetChange}
             highlight={highlightBlockId === block.id}
+            defaultAlarmSoundId={defaultAlarmSoundId}
           />
         ))}
       </ul>
@@ -857,6 +863,7 @@ function LibraryBlockRow({
   dropTarget,
   onDropTargetChange,
   highlight,
+  defaultAlarmSoundId,
 }: {
   block: SavedBlock
   categoryId: string
@@ -875,6 +882,7 @@ function LibraryBlockRow({
   dropTarget: LibraryDropTarget | null
   onDropTargetChange: (target: LibraryDropTarget | null) => void
   highlight: boolean
+  defaultAlarmSoundId?: string
 }) {
   const rowRef = useRef<HTMLLIElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -965,6 +973,7 @@ function LibraryBlockRow({
           initialAlarms={block.alarms}
           initialLocation={block.location ?? ''}
           menuOverModal
+          defaultSoundId={defaultAlarmSoundId}
           submitLabel="Save"
           onCancel={onCancel}
           onSubmit={onUpdate}
