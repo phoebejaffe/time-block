@@ -2,27 +2,39 @@
  * Preset swatches for the plan and block color pickers, defined in OKLCH so
  * every swatch in a row carries equal perceived lightness (HSL lightness is
  * hue-skewed — greens read much brighter than blues at equal L). Plans sit
- * at OKLCH L0.50, blocks a step lighter at L0.65; chroma is uniform per row
- * except where the sRGB gamut can't reach (teal/amber clamp lower).
+ * at OKLCH L0.55, blocks a step lighter at L0.70; chroma is uniform per row
+ * except where the sRGB gamut can't reach (teal/amber/green clamp lower).
  */
 export const PLAN_COLOR_PRESETS: readonly string[] = [
-  '#a43b38', // red    OKLCH 0.50 / H25
-  '#935000', // orange OKLCH 0.50 / H60
-  '#716400', // amber  OKLCH 0.50 / H100
-  '#007835', // green  OKLCH 0.50 / H150
-  '#007176', // teal   OKLCH 0.50 / H200
-  '#2f60b2', // blue   OKLCH 0.50 / H260
-  '#714ca6', // violet OKLCH 0.50 / H300
-  '#8e4088', // magenta OKLCH 0.50 / H330
+  '#bd413f', // red    OKLCH 0.55 / H25
+  '#a75c00', // orange OKLCH 0.55 / H60
+  '#827200', // amber  OKLCH 0.55 / H100
+  '#00893d', // green  OKLCH 0.55 / H150
+  '#008287', // teal   OKLCH 0.55 / H200
+  '#346ecd', // blue   OKLCH 0.55 / H260
+  '#8156c0', // violet OKLCH 0.55 / H300
+  '#a3489d', // magenta OKLCH 0.55 / H330
+]
+
+/** Swatch names, aligned by index with both preset arrays. */
+export const COLOR_PRESET_NAMES: readonly string[] = [
+  'Red',
+  'Orange',
+  'Amber',
+  'Green',
+  'Teal',
+  'Blue',
+  'Violet',
+  'Magenta',
 ]
 
 export const BLOCK_COLOR_PRESETS: readonly string[] = [
-  '#d36c66', // red    OKLCH 0.65 / H25
-  '#c87a30', // orange OKLCH 0.65 / H60
-  '#a29015', // amber  OKLCH 0.65 / H100
-  '#4ca563', // green  OKLCH 0.65 / H150
-  '#04a3aa', // teal   OKLCH 0.65 / H200
-  '#5f8fde', // blue   OKLCH 0.65 / H260
-  '#9c7bd2', // violet OKLCH 0.65 / H300
-  '#bb70b5', // magenta OKLCH 0.65 / H330
+  '#ed756e', // red    OKLCH 0.70 / H25
+  '#e18528', // orange OKLCH 0.70 / H60
+  '#b49f00', // amber  OKLCH 0.70 / H100
+  '#4cb86a', // green  OKLCH 0.70 / H150
+  '#00b4bb', // teal   OKLCH 0.70 / H200
+  '#659dfb', // blue   OKLCH 0.70 / H260
+  '#ad87ed', // violet OKLCH 0.70 / H300
+  '#d179ca', // magenta OKLCH 0.70 / H330
 ]

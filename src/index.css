@@ -3511,7 +3511,7 @@ body.is-task-reordering .block-library-body {
 }
 
 .color-swatch-reset {
-  border-style: dashed;
+  border-style: solid;
 }
 
 .color-swatch-custom {

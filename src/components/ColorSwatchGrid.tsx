@@ -4,7 +4,7 @@ import {
   groupEventColors,
   groupSidebarAccentColor,
 } from '../lib/tasks'
-import { BLOCK_COLOR_PRESETS } from '../lib/colors'
+import { BLOCK_COLOR_PRESETS, COLOR_PRESET_NAMES } from '../lib/colors'
 import { useFixedMenu } from '../hooks/useFixedMenu'
 import { FixedMenuPortal } from './FixedMenuPortal'
 import { consumeReorderClickSuppression } from '../lib/reorderDrag'
@@ -47,8 +47,9 @@ export function ColorSwatchGrid({
           .filter(Boolean)
           .join(' ')}
         style={{
-          background: resetColor,
-          borderColor: groupEventColors(resetColor).borderColor,
+          background: '#b8b8b8',
+          borderColor: '#666',
+          boxShadow: 'inset 1px 2px 6px rgb(0 0 0 / 35%)',
         }}
         title={resetLabel}
         aria-label={resetLabel}
@@ -56,12 +57,11 @@ export function ColorSwatchGrid({
         disabled={disabled}
         onClick={() => onPick(undefined)}
       >
-        {value == null && (
-          <span style={{ color: contrastingTextColor(resetColor) }}>✓</span>
-        )}
+        {value == null && <span style={{ color: '#666' }}>✓</span>}
       </button>
-      {presets.map((hex) => {
+      {presets.map((hex, i) => {
         const selected = value === hex
+        const name = COLOR_PRESET_NAMES[i] ?? hex
         return (
           <button
             key={hex}
@@ -73,8 +73,8 @@ export function ColorSwatchGrid({
               background: hex,
               borderColor: groupEventColors(hex).borderColor,
             }}
-            title={hex}
-            aria-label={`Color ${hex}`}
+            title={name}
+            aria-label={name}
             aria-pressed={selected}
             disabled={disabled}
             onClick={() => onPick(hex)}
