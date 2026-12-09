@@ -1777,8 +1777,9 @@ body.is-datetime-scrubbing .task-form-duration input {
   border: 0;
   border-bottom: 1px solid var(--line);
   border-radius: 0;
-  /* Room for disable icon + block ··· menu. */
-  padding: calc(0.35rem + 4px) calc(0.15rem + 1.45rem + 0.05rem + 1.5rem)
+  /* Room for color dot + disable icon + block ··· menu. */
+  padding: calc(0.35rem + 4px)
+    calc(0.15rem + 1.45rem + 0.05rem + 1.45rem + 0.05rem + 1.5rem)
     calc(0.35rem + 4px) 0.5rem;
   background: transparent;
   display: flex;
