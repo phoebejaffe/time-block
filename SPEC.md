@@ -1432,9 +1432,13 @@ whenever the calendar's visible date range changes.
   time-grid scroller so content under that point stays put instead of
   stretching from the top. Starting a pinch while a block drag is in
   progress cancels the drag/discards its pending move.
-- **Fit enabled plans**: when a plan is enabled or disabled, the time grid
+- **Fit enabled plans**: when a plan **becomes enabled** — toggled on, or a
+  newly created/duplicated/stamped-back enabled plan appears — the time grid
   scrolls so every enabled stack is
-  in view — 0.5s ease-out, **centered** in the time grid. If they already
+  in view — 0.5s ease-out, **centered** in the time grid. Disabling or
+  removing a plan, resizing the viewport, and the view crossing in/out of
+  today never trigger a fit; edits to an already-enabled plan don't either
+  (only the set of enabled plans is watched). If they already
   fit in the viewport, it does not scroll. When it does scroll, if today's
   current-time bar can share that viewport with the stacks, extra space is
   kept on the now-bar side so the bar stays visible; otherwise the stacks
@@ -1444,7 +1448,8 @@ whenever the calendar's visible date range changes.
   still clamped to 0.3×). Scroll and zoom share the same 0.5s ease-out;
   zoom is not animated when it does not change. Debounced (~250ms) and
   skipped while the user is scrubbing a time, dragging a stack, or pinching
-  zoom, so it does not fight live interaction. Not run on the main
+  zoom, so it does not fight live interaction — an enable that lands
+  mid-interaction still fits once the interaction ends. Not run on the main
   calendar's first layout, which instead scrolls once to center
   today's current-time indicator in the time grid (clamped to the
   scrollable range; the fixed 6am `scrollTime` still applies when

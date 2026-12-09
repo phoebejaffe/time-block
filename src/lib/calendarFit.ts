@@ -125,13 +125,14 @@ export function calendarSlotBounds(
   }
 }
 
+/** Ids of enabled groups, in plan order — diffed to spot newly enabled plans. */
+export function enabledPlanIds(groups: BlockGroup[]): string[] {
+  return groups.filter(isGroupEnabled).map((g) => g.id)
+}
+
 /** Stable key for fit passes — changes only when plans are enabled/disabled. */
 export function enabledPlansFingerprint(groups: BlockGroup[]): string {
-  return groups
-    .filter(isGroupEnabled)
-    .map((g) => g.id)
-    .sort()
-    .join(',')
+  return enabledPlanIds(groups).sort().join(',')
 }
 
 export function scrollTopForSlotMinChange(

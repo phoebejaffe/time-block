@@ -94,7 +94,7 @@ that's relevant to it.
 | `useRunAlarms` | `src/hooks/useRunAlarms.ts` | Thin React binding for per-block run alarms; `src/lib/runAlarmScheduler.ts` owns the device-local state machine and serialized scheduling lifecycle |
 | `useNotice` | `src/hooks/useNotice.ts` | Bottom-of-screen toast state |
 | `useSidebarWidth` / `useMobileSplit` | `src/hooks/*` | Persisted desktop sidebar width / mobile split percentage |
-| `useCalendarZoom` / `useFitEnabledPlans` / `useTaskStackDrag` | `src/hooks/*` | Calendar-only interaction helpers (pinch/scroll zoom; scroll/zoom-out to keep enabled stacks in view; drag-a-whole-stack visuals) |
+| `useCalendarZoom` / `useFitEnabledPlans` / `useTaskStackDrag` | `src/hooks/*` | Calendar-only interaction helpers (pinch/scroll zoom; scroll/zoom-out when a plan becomes enabled; drag-a-whole-stack visuals) |
 
 Domain model + pure logic (no React) lives in `src/lib/`:
 

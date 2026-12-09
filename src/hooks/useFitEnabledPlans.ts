@@ -11,6 +11,7 @@ import {
   FIT_SCROLL_MS,
   calendarSlotBounds,
   clockMinutes,
+  enabledPlanIds,
   enabledPlansFingerprint,
   enabledPlansTimeRange,
   easeOut,
@@ -113,8 +114,10 @@ type UseFitEnabledPlansOptions = {
 }
 
 /**
- * Scroll (and zoom out if needed) so enabled stacks are in view. Debounced;
- * skipped while scrubbing, dragging, or pinching; no-op when already visible.
+ * Scroll (and zoom out if needed) so enabled stacks are in view. Runs only
+ * when a plan becomes enabled — or on mount for `fitOnMount`; disables,
+ * viewport resizes, and today-flips never refit. Debounced; skipped while
+ * scrubbing, dragging, or pinching; no-op when already visible.
  */
 export function useFitEnabledPlans({
   groups,
@@ -136,7 +139,11 @@ export function useFitEnabledPlans({
   zoomRef.current = zoom
   const setZoomRef = useRef(setZoomUnanchored)
   setZoomRef.current = setZoomUnanchored
+  const includeNowRef = useRef(includeNow)
+  includeNowRef.current = includeNow
   const pinchingRefStable = pinchingRef
+  // Enabled ids already accounted for; null until the first measurable pass.
+  const seenEnabledIdsRef = useRef<Set<string> | null>(null)
 
   useEffect(() => {
     const running = animRef.current
@@ -165,10 +172,6 @@ export function useFitEnabledPlans({
 
   useEffect(() => {
     if (calendarHeight < 2) return
-    if (!fitOnMount && !skippedInitialRef.current) {
-      skippedInitialRef.current = true
-      return
-    }
 
     const pinching = pinchingRefStable
     const groupsNow = groupsRef
@@ -178,14 +181,42 @@ export function useFitEnabledPlans({
     const anim = animRef.current
     const bodyEl = bodyRef
 
+    if (seenEnabledIdsRef.current == null) {
+      // fitOnMount seeds empty so its initial stack counts as newly enabled.
+      seenEnabledIdsRef.current = new Set(
+        fitOnMount ? [] : enabledPlanIds(groupsNow.current),
+      )
+    }
+
+    if (!fitOnMount && !skippedInitialRef.current) {
+      skippedInitialRef.current = true
+      return
+    }
+
     function applyFit(): 'done' | 'retry' {
       if (pinching.current || interactionBlocked()) return 'retry'
       const body = bodyEl.current
       if (!body) return 'retry'
       const scroller = findTimegridScroller(body)
       if (!scroller) return 'retry'
+
+      // Only a newly enabled plan triggers a fit; disables, deletes, and
+      // resize/today-flip reruns just update the seen set and stop.
+      const ids = enabledPlanIds(groupsNow.current)
+      const consume = () => {
+        seenEnabledIdsRef.current = new Set(ids)
+      }
+      const seen = seenEnabledIdsRef.current
+      if (seen != null && !ids.some((id) => !seen.has(id))) {
+        consume()
+        return 'done'
+      }
+
       const range = enabledPlansTimeRange(groupsNow.current)
-      if (!range) return 'done'
+      if (!range) {
+        consume()
+        return 'done'
+      }
       const slotH = slotHeightPx(scroller)
       if (slotH <= 0) return 'retry'
       const slotBounds = calendarSlotBounds(range)
@@ -203,10 +234,15 @@ export function useFitEnabledPlans({
         zoom: fromZoom,
         minZoom: CAL_ZOOM_MIN,
         paddingPx: FIT_PADDING_PX,
-        nowMinutes: includeNow ? clockMinutes(new Date()) : undefined,
+        nowMinutes: includeNowRef.current
+          ? clockMinutes(new Date())
+          : undefined,
       })
 
-      if (fit.kind === 'visible') return 'done'
+      if (fit.kind === 'visible') {
+        consume()
+        return 'done'
+      }
 
       const toZoom = fit.kind === 'zoom' ? fit.zoom : fromZoom
       const fromScroll = scroller.scrollTop
@@ -223,6 +259,7 @@ export function useFitEnabledPlans({
         running: anim,
         durationMs: FIT_SCROLL_MS,
       })
+      consume()
       return 'done'
     }
 
@@ -243,7 +280,6 @@ export function useFitEnabledPlans({
     fingerprint,
     calendarHeight,
     fitOnMount,
-    includeNow,
     bodyRef,
     pinchingRefStable,
   ])

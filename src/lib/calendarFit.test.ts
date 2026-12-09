@@ -8,6 +8,7 @@ import {
   clockMinutes,
   contentYForMinutes,
   easeOut,
+  enabledPlanIds,
   enabledPlansFingerprint,
   enabledPlansTimeRange,
   fitAnimFrame,
@@ -167,6 +168,14 @@ describe('enabledPlansTimeRange', () => {
     expect(enabledPlansFingerprint([renamed])).toBe(
       enabledPlansFingerprint([group]),
     )
+  })
+
+  it('enabledPlanIds lists only enabled groups in plan order', () => {
+    const a = createBlockGroup({ id: 'a' })
+    const b = createBlockGroup({ id: 'b', enabled: false })
+    const c = createBlockGroup({ id: 'c' })
+    expect(enabledPlanIds([a, b, c])).toEqual(['a', 'c'])
+    expect(enabledPlanIds([])).toEqual([])
   })
 })
 
