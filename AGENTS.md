@@ -316,11 +316,11 @@ months**, **Hide forever**. Snooze/hide state should sync across devices
 This repo uses stacked feature branches. When the user types `gt ls`
 (Graphite-style "log stacks"), render every local branch as an ASCII
 tree rooted at `main` — branch names only, no SHAs — with `+N`
-commit counts ahead of each branch's parent and `  <--` beside the
+commit counts ahead of each branch's parent and ` ⭐` beside the
 checked-out branch's name, e.g.:
 
 ```
-main  <--
+main ⭐
  └─ feat/block-colors  +5
    └─ feat/compact-time-format  +1
 ```
