@@ -7,10 +7,10 @@ import {
 } from './alarmSounds'
 
 describe('alarm sounds', () => {
-  it('puts vibrate-only first without changing the audible default', () => {
+  it('puts vibrate-only first and makes it the default', () => {
     expect(ALARM_SOUNDS[0]?.id).toBe('vibrate-only')
     expect(ALARM_SOUNDS[0]?.label).toBe('Vibrate only')
-    expect(DEFAULT_ALARM_SOUND_ID).toBe('chime')
+    expect(DEFAULT_ALARM_SOUND_ID).toBe('vibrate-only')
   })
 
   it('uses the timeblock-<id> naming convention for native files and previews', () => {
@@ -26,13 +26,13 @@ describe('alarm sounds', () => {
     expect(getAlarmSound(undefined)).toBeUndefined()
   })
 
-  it('resolves override, default, and chime fallback', () => {
-    expect(DEFAULT_ALARM_SOUND_ID).toBe('chime')
+  it('resolves override, default, and vibrate-only fallback', () => {
+    expect(DEFAULT_ALARM_SOUND_ID).toBe('vibrate-only')
     expect(effectiveAlarmSoundId('glass', 'temple')).toBe('glass')
     expect(effectiveAlarmSoundId(undefined, 'temple')).toBe('temple')
     expect(effectiveAlarmSoundId('', 'temple')).toBe('temple')
-    expect(effectiveAlarmSoundId('future', 'temple')).toBe('chime')
-    expect(effectiveAlarmSoundId(undefined, 'future')).toBe('chime')
-    expect(effectiveAlarmSoundId(undefined, undefined)).toBe('chime')
+    expect(effectiveAlarmSoundId('future', 'temple')).toBe('vibrate-only')
+    expect(effectiveAlarmSoundId(undefined, 'future')).toBe('vibrate-only')
+    expect(effectiveAlarmSoundId(undefined, undefined)).toBe('vibrate-only')
   })
 })

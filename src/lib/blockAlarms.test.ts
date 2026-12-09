@@ -258,7 +258,7 @@ describe('resolveBlockAlarms', () => {
     expect(alarms.map((alarm) => alarm.effectiveSoundId)).toEqual([
       'glass',
       'temple',
-      'chime',
+      'vibrate-only',
     ])
     expect(alarms[0]!.soundId).toBe('glass')
     expect(alarms[1]).not.toHaveProperty('soundId')

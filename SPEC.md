@@ -519,11 +519,11 @@ Calendar push contents or push drift fingerprints — they are in-app/run-only
 cues, not calendar events.
 
 The editor saves a concrete bundled `soundId` on each alarm row (new rows
-default to **Chime**) and has no abstract “Default” choice. If older or
+default to **Vibrate only**) and has no abstract “Default” choice. If older or
 imported data omits `soundId`, resolution falls back to the synced
 `settings.defaultAlarmSoundId`. The bundled sound options are **Vibrate only**
-(`vibrate-only`, generated silence), **Chime** (`chime`, the factory
-default), **Temple**, **Bells**, **Mallet**, **Glass**, **Double ping**,
+(`vibrate-only`, generated silence, the factory default), **Chime** (`chime`),
+**Temple**, **Bells**, **Mallet**, **Glass**, **Double ping**,
 and **Rising chime** (§12.7). Unknown future sound ids are
 preserved opaquely in synced data so newer clients do not lose them; older
 clients fall back to a safe default sound rather than failing to schedule.
@@ -872,7 +872,7 @@ Top to bottom:
        and sound picker wrap together onto a second line, still left-aligned.
        Alarms default to **at the start**; picking an offset option while
        minutes is zero seeds it to 5, and entering 0 collapses back to the
-       matching "at" option. New sound rows default to **Chime** and there
+       matching "at" option. New sound rows default to **Vibrate only** and there
        is no “Default” entry.
        A card whose resolved instant collides with another alarm's — a
        sibling on the same block or an alarm on a neighboring block —
@@ -1255,7 +1255,7 @@ for running one group against the clock:
 5. **Current block**: while wall-clock now falls inside a non-disabled
    block's resolved range (`start ≤ now < end`), that row shows a 2px red
    left border (padding reduced by the same amount so content does not
-   indent).
+   indent) and its title renders bold.
 6. **Finished toggle**: beside each non-delay block, a clickable pending icon
    (circle with three dots) or green check when `done`. Starts pending; click
    the icon to toggle `done`. Clicking the row title/main area opens the

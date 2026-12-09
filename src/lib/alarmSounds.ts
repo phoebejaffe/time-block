@@ -56,13 +56,13 @@ export const ALARM_SOUNDS: readonly AlarmSound[] = [
   },
 ]
 
-export const DEFAULT_ALARM_SOUND_ID = 'chime'
+export const DEFAULT_ALARM_SOUND_ID = 'vibrate-only'
 
 export function getAlarmSound(id: string | undefined): AlarmSound | undefined {
   return ALARM_SOUNDS.find((sound) => sound.id === id)
 }
 
-/** Resolve an optional per-alarm override over the synced default, falling back to chime. */
+/** Resolve an optional per-alarm override over the synced default, falling back to vibrate-only. */
 export function effectiveAlarmSoundId(
   soundId: string | undefined,
   defaultSoundId: string = DEFAULT_ALARM_SOUND_ID,

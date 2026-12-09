@@ -43,16 +43,16 @@ describe('normalizeUserSettings', () => {
 
   it('defaults alarm fields and preserves unknown sound ids opaquely', () => {
     const defaults = defaultUserSettings()
-    expect(defaults.defaultAlarmSoundId).toBe('chime')
+    expect(defaults.defaultAlarmSoundId).toBe('vibrate-only')
     expect(defaults.executionLiveActivityEnabled).toBe(true)
-    expect(normalizeUserSettings({}).defaultAlarmSoundId).toBe('chime')
+    expect(normalizeUserSettings({}).defaultAlarmSoundId).toBe('vibrate-only')
     expect(
       normalizeUserSettings({ defaultAlarmSoundId: 'not-a-built-in' })
         .defaultAlarmSoundId,
     ).toBe('not-a-built-in')
     expect(
       normalizeUserSettings({ defaultAlarmSoundId: '  ' }).defaultAlarmSoundId,
-    ).toBe('chime')
+    ).toBe('vibrate-only')
     expect(
       normalizeUserSettings({ executionLiveActivityEnabled: 'no' })
         .executionLiveActivityEnabled,
