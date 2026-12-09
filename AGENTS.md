@@ -311,6 +311,24 @@ with right-aligned controls: **Snooze for a day**, **Snooze for three
 months**, **Hide forever**. Snooze/hide state should sync across devices
 (the user doc) when implemented.
 
+## Branch-stack view (`gt ls`)
+
+This repo uses stacked feature branches. When the user types `gt ls`
+(Graphite-style "log stacks"), render every local branch as an ASCII
+tree rooted at `origin/main`/`main` — branch names only, no SHAs —
+with `+N` commit counts ahead of each branch's parent, e.g.:
+
+```
+origin/main = main
+ └─ feat/block-colors  +5
+   └─ feat/compact-time-format  +1
+```
+
+Also note stray state worth attention: unpushed commits, stashes,
+untracked files, uncommitted work in the tree. `git branch -vv` plus
+`git rev-list --count <parent>..<branch>` per branch is enough to build
+it; don't fetch or mutate anything just to draw the picture.
+
 ## Before you finish a change
 
 1. Run `npm run build` (typecheck) and `npm run test`; run `npm run lint`
