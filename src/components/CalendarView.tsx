@@ -118,8 +118,8 @@ type ResolvedTaskEvent = {
   empty?: boolean
   /** Effective fill color — the block's own color, else the group's. */
   color?: string
-  /** The plan's own color — drives the left accent border. */
-  groupColor?: string
+  /** Plan-color accent for the left bar (desaturated for empty blocks). */
+  planAccent: string
 }
 
 /** Lay out visible groups once; calendar UI reads times from here. */
@@ -131,15 +131,19 @@ function buildResolvedTaskEvents(groups: BlockGroup[]): ResolvedTaskEvent[] {
         .filter((task) => !isTaskDisabled(task))
         .map((task) => {
           const color = task.color ?? group.color
+          const empty = isTaskEmpty(task)
+          const groupColors = groupEventColors(group.color)
           return {
             taskId: task.id,
             groupId: group.id,
             title: task.title,
             start: task.start,
             end: task.end,
-            ...(isTaskEmpty(task) ? { empty: true } : {}),
+            ...(empty ? { empty: true } : {}),
             ...(color ? { color } : {}),
-            ...(group.color ? { groupColor: group.color } : {}),
+            planAccent: empty
+              ? desaturateEventColors(groupColors, 0.5).backgroundColor
+              : groupColors.backgroundColor,
           }
         }),
     )
@@ -990,11 +994,6 @@ export function CalendarView({
     const local: EventInput[] = resolvedTaskEvents.map((task) => {
       const base = groupEventColors(task.color)
       const colors = task.empty ? desaturateEventColors(base, 0.5) : base
-      const planAccent = (
-        task.empty
-          ? desaturateEventColors(groupEventColors(task.groupColor), 0.5)
-          : groupEventColors(task.groupColor)
-      ).backgroundColor
       return {
         id: `task:${task.taskId}`,
         title: task.title,
@@ -1016,7 +1015,6 @@ export function CalendarView({
           source: 'task',
           taskId: task.taskId,
           groupId: task.groupId,
-          planAccent,
         },
       }
     })
@@ -1188,6 +1186,20 @@ export function CalendarView({
           eventDurationEditable={false}
           eventLongPressDelay={TASK_EVENT_LONG_PRESS_MS}
           events={events}
+          eventsSet={() => {
+            const shell = shellRef.current
+            if (!shell) return
+            for (const el of shell.querySelectorAll<HTMLElement>(
+              '.fc-event[data-task-id]',
+            )) {
+              const accent = resolvedTaskEventsRef.current.find(
+                (task) => task.taskId === el.dataset.taskId,
+              )?.planAccent
+              if (accent) {
+                el.style.setProperty('--task-event-plan-accent', accent)
+              }
+            }
+          }}
           datesSet={handleDatesSet}
           eventAllow={handleEventAllow}
           eventDragStart={stackDragEnabled ? handleDragStart : undefined}
@@ -1199,9 +1211,13 @@ export function CalendarView({
           eventDidMount={(info) => {
             const groupId = info.event.extendedProps.groupId
             const taskId = info.event.extendedProps.taskId
-            const planAccent = info.event.extendedProps.planAccent
-            if (typeof planAccent === 'string') {
-              info.el.style.borderLeft = `5px solid ${planAccent}`
+            if (typeof taskId === 'string') {
+              const accent = resolvedTaskEventsRef.current.find(
+                (task) => task.taskId === taskId,
+              )?.planAccent
+              if (accent) {
+                info.el.style.setProperty('--task-event-plan-accent', accent)
+              }
             }
             if (typeof groupId === 'string') {
               info.el.dataset.groupId = groupId

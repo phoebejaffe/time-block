@@ -3709,10 +3709,42 @@ body.is-task-reordering .block-library-body {
   padding: 1px 3px 0;
 }
 
-/* White hairline between the plan-color accent border and the block fill. */
+/*
+ * Plan-color accent bar + white hairline, painted as a ::before on
+ * .fc-event-main. A pseudo-element means FullCalendar's inline border-color
+ * rewrites can't stomp it, and it spans edge-to-edge with no corner miter.
+ * The accent color comes from --task-event-plan-accent (set in eventDidMount
+ * and re-applied in eventsSet for in-place event updates).
+ */
+.calendar-shell .fc .fc-timegrid-event.task-event .fc-event-main::before,
+.calendar-shell .fc .fc-daygrid-event.task-event .fc-event-main::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  left: -1px;
+  width: 6px;
+  background: linear-gradient(
+    to right,
+    var(--task-event-plan-accent, transparent) 0 5px,
+    rgb(255 255 255 / 50%) 5px 6px
+  );
+  /* Compact modes shift .fc-event-main up so labels overflow tiny boxes —
+     counter-translate so the bar stays glued to the event edge. */
+  transform: translateY(calc(2px * var(--compact-t, 0)));
+}
+
+/* Make room for the accent bar + hairline (5px + 1px past the 1px border). */
 .calendar-shell .fc .fc-timegrid-event.task-event .fc-event-main,
 .calendar-shell .fc .fc-daygrid-event.task-event .fc-event-main {
-  border-left: 1px solid rgb(255 255 255 / 50%);
+  padding-left: 9px;
+}
+
+/* Short/compact variants override main padding — give them the same room. */
+.calendar-shell .fc .fc-timegrid-event-short.task-event .fc-event-main,
+.calendar-shell .fc .fc-timegrid-event.task-event.event-sm .fc-event-main,
+.calendar-shell .fc .fc-timegrid-event.task-event.event-xs .fc-event-main {
+  padding-left: 9px;
 }
 
 .calendar-shell .fc .fc-timegrid-event.task-event .fc-event-main-frame {

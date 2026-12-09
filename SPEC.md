@@ -1387,10 +1387,11 @@ whenever the calendar's visible date range changes.
   desaturated/muted colors instead of being omitted, and excluding
   `disabled` tasks entirely): each carries the
   block's `color` falling back to the group's color (or its muted variant
-  for spacers), plus a solid 5px left border in the *group's* color edged
-  by a 1px half-opacity white inner line so a
-  multi-color plan still reads as one stack (the event's left corners are
-  squared so the accent runs straight), is move-only
+  for spacers), plus a 5px accent bar in the *group's* color along the left
+  edge — painted as a pseudo-element over the border area so it runs flush
+  corner-to-corner with no miter and can't be stomped by FullCalendar's
+  inline border updates — edged by a 1px half-opacity white hairline, so a
+  multi-color plan still reads as one stack, is move-only
   (`startEditable: true`, `durationEditable: false` — duration is owned by
   the plan, resizing is explicitly reverted), and tracks its source
   task/group id as custom metadata for click/drag handling. Each event's

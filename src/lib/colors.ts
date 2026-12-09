@@ -1,26 +1,28 @@
 /**
- * Preset swatches for the plan and block color pickers. Plan presets share
- * the default green's weight (≈S60/L38); block presets are the same hues a
- * step lighter (≈S52/L50) so a stack reads cohesive when mixed.
+ * Preset swatches for the plan and block color pickers, defined in OKLCH so
+ * every swatch in a row carries equal perceived lightness (HSL lightness is
+ * hue-skewed — greens read much brighter than blues at equal L). Plans sit
+ * at OKLCH L0.50, blocks a step lighter at L0.65; chroma is uniform per row
+ * except where the sRGB gamut can't reach (teal/amber clamp lower).
  */
 export const PLAN_COLOR_PRESETS: readonly string[] = [
-  '#9b2727', // red
-  '#9b6127', // orange
-  '#9b9127', // amber
-  '#279b44', // green
-  '#27919b', // teal
-  '#274e9b', // blue
-  '#61279b', // violet
-  '#9b2791', // magenta
+  '#a43b38', // red    OKLCH 0.50 / H25
+  '#935000', // orange OKLCH 0.50 / H60
+  '#716400', // amber  OKLCH 0.50 / H100
+  '#007835', // green  OKLCH 0.50 / H150
+  '#007176', // teal   OKLCH 0.50 / H200
+  '#2f60b2', // blue   OKLCH 0.50 / H260
+  '#714ca6', // violet OKLCH 0.50 / H300
+  '#8e4088', // magenta OKLCH 0.50 / H330
 ]
 
 export const BLOCK_COLOR_PRESETS: readonly string[] = [
-  '#c23d3d', // red
-  '#c2803d', // orange
-  '#c2b73d', // amber
-  '#3dc25e', // green
-  '#3db7c2', // teal
-  '#3d69c2', // blue
-  '#803dc2', // violet
-  '#c23db7', // magenta
+  '#d36c66', // red    OKLCH 0.65 / H25
+  '#c87a30', // orange OKLCH 0.65 / H60
+  '#a29015', // amber  OKLCH 0.65 / H100
+  '#4ca563', // green  OKLCH 0.65 / H150
+  '#04a3aa', // teal   OKLCH 0.65 / H200
+  '#5f8fde', // blue   OKLCH 0.65 / H260
+  '#9c7bd2', // violet OKLCH 0.65 / H300
+  '#bb70b5', // magenta OKLCH 0.65 / H330
 ]
