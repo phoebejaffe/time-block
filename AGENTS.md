@@ -203,7 +203,9 @@ testing.
   app-wide (picker + commit modal). Overlay checkboxes persist as
   `visibleCalendarIds` (synced; empty means none shown). Time step is 1, 2, 5, or 15 minutes.
   Quick/Major undo seconds (`0` disables undo) feed `undoNoticeOptions`.
-- **Plan block rows** — disable icon stays on the row; Edit / Add note /
+- **Plan block rows** — each row shows its resolved start time, muted and
+  right-aligned just left of the row buttons (omitted on disabled blocks);
+  disable icon stays on the row; Edit / Add note /
   Add to library / Delete live in a per-block ··· menu (`TaskBlockMenu` in
   `TaskSidebar.tsx`). Optional `Task.note` is pushed as the Google Calendar
   event description (above the Time Block stamp).

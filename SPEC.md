@@ -803,7 +803,9 @@ Top to bottom:
        then, if the task is currently reflected on Google Calendar for the
        day in view, a small icon — a checkmark if it exactly matches what
        was last pushed, or a "calendar" glyph if it's out of sync since
-       the last push; then a **disable** icon-button and a "···" overflow
+       the last push; then the block's resolved **start time**
+       right-aligned in muted text (omitted on disabled blocks); then a
+       **disable** icon-button and a "···" overflow
        menu (always reserved space so long titles can't crowd them out).
        A note icon appears after the duration when the block has a `note`
        and a pin icon when it has a `location`

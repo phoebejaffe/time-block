@@ -2526,6 +2526,11 @@ export function BlockGroupPanel({
                         ))}
                     </span>
                   </div>
+                  {resolvedTask && !isTaskDisabled(task) && (
+                    <span className="muted task-time">
+                      {timeFmt.format(resolvedTask.start)}
+                    </span>
+                  )}
                   <div
                     className="task-card-icons"
                     onPointerDown={(e) => e.stopPropagation()}
