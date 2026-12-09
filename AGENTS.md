@@ -313,22 +313,27 @@ months**, **Hide forever**. Snooze/hide state should sync across devices
 
 ## Branch-stack view (`gt ls`)
 
-This repo uses stacked feature branches. When the user types `gt ls`
-(Graphite-style "log stacks"), render every local branch as an ASCII
-tree rooted at `main` — branch names only, no SHAs — with `+N`
-commit counts ahead of each branch's parent and ` ⭐` beside the
-checked-out branch's name, e.g.:
+This repo uses stacked feature branches, managed with git machete. `gt`
+is a `~/.zshrc` wrapper for `git machete`; `gt ls` runs
+`git machete status` and prints the stack tree rooted at `main`, marking
+the checked-out branch with `*`:
 
 ```
-main ⭐
- └─ feat/block-colors  +5
-   └─ feat/compact-time-format  +1
+main *
+|
+o-feat/block-colors
+  |
+  o-feat/compact-time-format
+    |
+    o-feat/lab-block-entry-prototypes
 ```
 
-Also note stray state worth attention: unpushed commits, stashes,
-untracked files, uncommitted work in the tree. `git branch -vv` plus
-`git rev-list --count <parent>..<branch>` per branch is enough to build
-it; don't fetch or mutate anything just to draw the picture.
+The layout lives in `.git/machete` (local, uncommitted) and was seeded by
+`git machete discover --roots=main`. If branches are added or the stack
+changes, re-run `git machete discover` or `git machete edit`; don't fetch
+or mutate anything just to draw the picture. Also note stray state worth
+attention: unpushed commits, stashes, untracked files, uncommitted work in
+the tree (`git status`/`git stash list` are enough).
 
 ## Before you finish a change
 
