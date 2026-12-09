@@ -195,6 +195,25 @@ export function groupEventColors(color?: string): {
   return { backgroundColor: trimmed, borderColor: trimmed }
 }
 
+/**
+ * Calendar event fill: lighten a color toward white until its luminance
+ * clears the point where `contrastingTextColor` picks black (with margin),
+ * so plan events always render dark text regardless of the chosen color.
+ */
+const EVENT_FILL_MIN_LUMINANCE = 0.55
+export function calendarEventFillColor(color?: string): string {
+  const { backgroundColor } = groupEventColors(color)
+  let t = 1
+  while (
+    t > 0.2 &&
+    (hexLuminance(mixHex(backgroundColor, '#ffffff', t)) ?? 0) <
+      EVENT_FILL_MIN_LUMINANCE
+  ) {
+    t -= 0.05
+  }
+  return mixHex(backgroundColor, '#ffffff', t)
+}
+
 /** Relative luminance 0–1 (WCAG) for contrast checks. */
 function hexLuminance(hex: string): number | null {
   const rgb = hexToRgb(hex)

@@ -21,6 +21,7 @@ import {
   isTaskDisabled,
   isTaskEmpty,
   groupEventColors,
+  calendarEventFillColor,
   desaturateEventColors,
   formatCalendarRange,
   pickViewDate,
@@ -993,7 +994,13 @@ export function CalendarView({
 
     const local: EventInput[] = resolvedTaskEvents.map((task) => {
       const base = groupEventColors(task.color)
-      const colors = task.empty ? desaturateEventColors(base, 0.5) : base
+      const fill = calendarEventFillColor(task.color)
+      const colors = task.empty
+        ? desaturateEventColors(
+            { backgroundColor: fill, borderColor: base.borderColor },
+            0.5,
+          )
+        : { backgroundColor: fill, borderColor: base.borderColor }
       return {
         id: `task:${task.taskId}`,
         title: task.title,
@@ -1092,7 +1099,7 @@ export function CalendarView({
       : undefined
     const start = resolved?.start ?? arg.event.start
     const timeText = start ? formatTaskEventTime(start) : ''
-    const groupBg = groupEventColors(resolved?.color).backgroundColor
+    const groupBg = calendarEventFillColor(resolved?.color)
     const textStyle = taskEventTextStyle(groupBg)
 
     return (

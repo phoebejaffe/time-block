@@ -123,6 +123,24 @@ private struct PlanBarSegment: Identifiable {
     let fillState: FillState
     /// The block's own color, falling back to the group accent.
     let color: Color
+    /// Muted variant painted under the unfilled track so upcoming blocks
+    /// still read as their color instead of uniform track grey.
+    let trackColor: Color
+}
+
+/// Muted variant of a block color for the unfilled bar track: mostly the
+/// dark backing grey with enough hue to tell segments apart.
+private func mutedTrackColor(_ hex: String) -> Color {
+    var raw = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+    if raw.hasPrefix("#") { raw.removeFirst() }
+    guard raw.count == 6, let value = UInt32(raw, radix: 16) else {
+        return Color(white: 0.18)
+    }
+    let base = 0.18, mix = 0.5
+    func channel(_ shift: UInt32) -> Double {
+        Double((value >> shift) & 0xff) / 255 * mix + base * (1 - mix)
+    }
+    return Color(red: channel(16), green: channel(8), blue: channel(0))
 }
 
 /// Zigzag compression mark, drawn as a dark interruption with a light center.
@@ -182,13 +200,21 @@ private struct PlanBar: View {
                 ZStack {
                     // Opaque backing: the stock tracks are translucent and the
                     // activity background is translucent over the wallpaper, so
-                    // without a solid surface behind the bar the track gray
+                    // without a solid surface behind the bar the track
                     // composits unpredictably — sometimes into invisibility.
-                    Capsule()
-                        .fill(Color(white: 0.18))
-                        // slightly shorter than the stock fill so it doesn't
-                        // peek out above/below the green
-                        .frame(height: barHeight - 1.5)
+                    // Each segment's share carries the block's muted color so
+                    // unreached stretches stay identifiable.
+                    HStack(spacing: 0) {
+                        ForEach(segments) { segment in
+                            segment.trackColor
+                                .frame(
+                                    width: geo.size.width * segment.widthFraction,
+                                    // slightly shorter than the stock fill so it
+                                    // doesn't peek out above/below it
+                                    height: barHeight - 1.5)
+                        }
+                    }
+                    .clipShape(Capsule())
                     HStack(spacing: 0) {
                         ForEach(segments) { segment in
                             fill(for: segment)
@@ -237,6 +263,24 @@ private struct PlanBar: View {
                                 }
                         }
                         Spacer(minLength: 0)
+                    }
+                    // "Now" marker — same spacer-and-overlay construct as the
+                    // ticks. It doesn't animate between re-renders; the APNs
+                    // seam updates at each block boundary keep it honest.
+                    if let nowFraction = nowBarFraction(state) {
+                        let dotSize: CGFloat = 9
+                        HStack(spacing: 0) {
+                            Color.clear
+                                .frame(
+                                    width: max(
+                                        0, geo.size.width * nowFraction - dotSize / 2),
+                                    height: barHeight)
+                            Circle()
+                                .fill(accent)
+                                .overlay(Circle().stroke(.white, lineWidth: 1.2))
+                                .frame(width: dotSize, height: dotSize)
+                            Spacer(minLength: 0)
+                        }
                     }
                 }
             }
@@ -315,6 +359,35 @@ private struct PlanBar: View {
         }
     }
 
+    /// `now` as a fraction along the bar's compressed visual scale — elapsed
+    /// blocks count their full (possibly squashed) width, the block holding
+    /// `now` contributes its elapsed share scaled by its compression. Nil
+    /// when `now` falls outside the plan's block span.
+    private func nowBarFraction(_ state: TimeBlockActivityAttributes.ContentState)
+        -> CGFloat?
+    {
+        let blocks = state.group.blocks.filter { $0.endAt > $0.startAt }
+        let total = blocks.reduce(0) { $0 + visualDuration(of: $1) }
+        guard total > 0 else { return nil }
+        let now = Date()
+        var elapsed: TimeInterval = 0
+        for block in blocks {
+            let duration = block.endAt.timeIntervalSince(block.startAt)
+            if now >= block.endAt {
+                elapsed += visualDuration(of: block)
+            } else if now > block.startAt {
+                elapsed += now.timeIntervalSince(block.startAt) / duration
+                    * visualDuration(of: block)
+                return CGFloat(elapsed / total)
+            } else {
+                break
+            }
+        }
+        // Past the last block's end, before the first's start, or inside a
+        // gap — outside the bar's span either way.
+        return nil
+    }
+
     private func visualDuration(of block: WidgetSnapshot.Block) -> TimeInterval {
         let duration = block.endAt.timeIntervalSince(block.startAt)
         return duration > 45 * 60 ? 45 * 60 : duration
@@ -343,7 +416,8 @@ private struct PlanBar: View {
                 compressed: block.endAt.timeIntervalSince(block.startAt) > 45 * 60,
                 isLast: index == blocks.count - 1,
                 fillState: fillState,
-                color: Color(hex: block.color ?? state.group.color) ?? accent)
+                color: Color(hex: block.color ?? state.group.color) ?? accent,
+                trackColor: mutedTrackColor(block.color ?? state.group.color))
         }
     }
 }
