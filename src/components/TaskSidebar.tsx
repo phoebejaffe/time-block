@@ -1290,11 +1290,11 @@ export function BlockGroupPanel({
   const dropLineActive = dragIndex !== null || insertDragSource !== null
 
   useEffect(() => {
-    if (mode !== 'execution') return
+    if (mode !== 'execution' && !isExecutingPlan) return
     setNowMs(Date.now())
     const id = window.setInterval(() => setNowMs(Date.now()), 15_000)
     return () => window.clearInterval(id)
-  }, [mode])
+  }, [mode, isExecutingPlan])
 
   useEffect(() => {
     dropLineIndexRef.current = dropLineIndex
@@ -1428,7 +1428,7 @@ export function BlockGroupPanel({
   )
   const collidingTasks = useMemo(() => collidingTaskIds(group), [group])
   const currentTaskId =
-    mode === 'execution'
+    mode === 'execution' || isExecutingPlan
       ? (resolved.find(
           (task) =>
             !isTaskDisabled(task) &&

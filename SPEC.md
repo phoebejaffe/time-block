@@ -1262,7 +1262,9 @@ for running one group against the clock:
 5. **Current block**: while wall-clock now falls inside a non-disabled
    block's resolved range (`start ≤ now < end`), that row shows a 2px red
    left border (padding reduced by the same amount so content does not
-   indent) and its title renders bold.
+   indent), and its title renders at full 700-weight bold. On Home, the
+   running plan's live block title carries the same bold styling (no red
+   border) while its run is active.
 6. **Finished toggle**: beside each non-delay block, a clickable pending icon
    (circle with three dots) or green check when `done`. Starts pending; click
    the icon to toggle `done`. Clicking the row title/main area opens the

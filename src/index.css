@@ -344,8 +344,8 @@ body.is-sidebar-resizing .main-panel {
   padding-left: calc(0.5rem - 2px);
 }
 
-.task-sidebar-execution .block-group .task-card.task-card-current .task-title-text {
-  font-weight: 600;
+.block-group .task-card.task-card-current .task-title-text {
+  font-weight: 700;
 }
 
 .task-sidebar-execution .block-group .stack-anchor input,
