@@ -54,6 +54,8 @@ export type Task = {
   note?: string
   /** Optional location; pushed as the Google Calendar event location. */
   location?: string
+  /** Optional per-block overlay color (hex); inherits the group color when unset. In-app only — never pushed to Google. */
+  color?: string
 }
 
 /**
@@ -70,6 +72,7 @@ export type BlockGroupCheckpoint = {
     note?: string
     alarms?: BlockAlarm[]
     location?: string
+    color?: string
   }>
   savedAt: string
   /** Anchor at save time; older checkpoints may omit this. */
@@ -112,6 +115,12 @@ export function optionalNote(note: string | undefined | null): string | undefine
 /** Trimmed location, or undefined when blank. */
 export function optionalLocation(location: string | undefined | null): string | undefined {
   const trimmed = location?.trim()
+  return trimmed ? trimmed : undefined
+}
+
+/** Trimmed color, or undefined when blank. */
+export function optionalColor(color: string | undefined | null): string | undefined {
+  const trimmed = color?.trim()
   return trimmed ? trimmed : undefined
 }
 
@@ -218,6 +227,12 @@ function mixHex(a: string, b: string, amountA = 0.75): string {
     rgbA[1] * t + rgbB[1] * (1 - t),
     rgbA[2] * t + rgbB[2] * (1 - t),
   )
+}
+
+/** Black or white text against a hex fill (WCAG luminance split at 0.45). */
+export function contrastingTextColor(hex: string): '#000000' | '#ffffff' {
+  const luminance = hexLuminance(hex)
+  return luminance != null && luminance > 0.45 ? '#000000' : '#ffffff'
 }
 
 /** Minimum contrast vs white for a thin sidebar accent (WCAG UI/graphic). */
@@ -449,6 +464,7 @@ export function snapshotTaskFields(
     | 'note'
     | 'alarms'
     | 'location'
+    | 'color'
   >,
 ): BlockGroupCheckpoint['tasks'][number] {
   const alarms = cloneBlockAlarms(task.alarms)
@@ -463,6 +479,7 @@ export function snapshotTaskFields(
     ...(optionalLocation(task.location)
       ? { location: optionalLocation(task.location) }
       : {}),
+    ...(optionalColor(task.color) ? { color: optionalColor(task.color) } : {}),
   }
 }
 
@@ -557,7 +574,8 @@ export function tasksMatchCheckpoint(
       (optionalNote(task.note) ?? '') === (optionalNote(saved.note) ?? '') &&
       blockAlarmsMatch(task.alarms, saved.alarms) &&
       (optionalLocation(task.location) ?? '') ===
-        (optionalLocation(saved.location) ?? '')
+        (optionalLocation(saved.location) ?? '') &&
+      (optionalColor(task.color) ?? '') === (optionalColor(saved.color) ?? '')
     )
   })
 }
@@ -639,6 +657,7 @@ function normalizeTasks(raw: unknown): Task[] {
       const note = optionalNote(t.note)
       const alarms = normalizeBlockAlarms(t.alarms)
       const location = optionalLocation(t.location)
+      const color = optionalColor(t.color)
       return {
         id: t.id,
         title: t.title,
@@ -650,6 +669,7 @@ function normalizeTasks(raw: unknown): Task[] {
         ...(note ? { note } : {}),
         ...(alarms ? { alarms } : {}),
         ...(location ? { location } : {}),
+        ...(color ? { color } : {}),
       }
     })
 }
@@ -687,6 +707,7 @@ function normalizeCheckpoint(raw: unknown): BlockGroupCheckpoint | undefined {
         note?: string
         alarms?: BlockAlarm[]
         location?: string
+        color?: string
       } =>
         Boolean(t) &&
         typeof t === 'object' &&
@@ -703,6 +724,9 @@ function normalizeCheckpoint(raw: unknown): BlockGroupCheckpoint | undefined {
       const location = optionalLocation(
         typeof t.location === 'string' ? t.location : undefined,
       )
+      const color = optionalColor(
+        typeof t.color === 'string' ? t.color : undefined,
+      )
       return {
         title: t.title,
         durationMinutes: Math.max(1, Math.round(t.durationMinutes) || 1),
@@ -712,6 +736,7 @@ function normalizeCheckpoint(raw: unknown): BlockGroupCheckpoint | undefined {
         ...(note ? { note } : {}),
         ...(alarms ? { alarms } : {}),
         ...(location ? { location } : {}),
+        ...(color ? { color } : {}),
       }
     })
   const anchor =
@@ -897,6 +922,7 @@ export function createTask(
   const note = optionalNote(input.note)
   const alarms = normalizeBlockAlarms(input.alarms)
   const location = optionalLocation(input.location)
+  const color = optionalColor(input.color)
   return {
     id: input.id ?? newId(),
     title: input.title.trim() || 'Untitled',
@@ -908,6 +934,7 @@ export function createTask(
     ...(note ? { note } : {}),
     ...(alarms ? { alarms } : {}),
     ...(location ? { location } : {}),
+    ...(color ? { color } : {}),
   }
 }
 
@@ -1524,6 +1551,7 @@ export type SavedBlock = {
   note?: string
   alarms?: BlockAlarm[]
   location?: string
+  color?: string
 }
 
 export type BlockLibraryCategory = {
@@ -1543,6 +1571,7 @@ export function createSavedBlock(
   const note = optionalNote(input.note)
   const alarms = normalizeBlockAlarms(input.alarms)
   const location = optionalLocation(input.location)
+  const color = optionalColor(input.color)
   return {
     id: input.id ?? newId(),
     title: input.title.trim(),
@@ -1551,6 +1580,7 @@ export function createSavedBlock(
     ...(note ? { note } : {}),
     ...(alarms ? { alarms } : {}),
     ...(location ? { location } : {}),
+    ...(color ? { color } : {}),
   }
 }
 
@@ -1568,6 +1598,7 @@ function normalizeSavedBlock(raw: unknown): SavedBlock | null {
     note: typeof b.note === 'string' ? b.note : undefined,
     alarms: Array.isArray(b.alarms) ? b.alarms : undefined,
     location: typeof b.location === 'string' ? b.location : undefined,
+    color: typeof b.color === 'string' ? b.color : undefined,
   })
 }
 
@@ -1646,18 +1677,25 @@ export function tasksFromSavedBlocks(blocks: SavedBlock[]): Task[] {
   return blocks.map(({ id: _id, ...rest }) => createTask(rest))
 }
 
-/** True if any library block matches title/duration/empty/note/alarms/location (ids ignored). */
+/** True if any library block matches title/duration/empty/note/alarms/location/color (ids ignored). */
 export function isTaskInBlockLibrary(
   library: BlockLibrary,
   task: Pick<
     Task,
-    'title' | 'durationMinutes' | 'empty' | 'note' | 'alarms' | 'location'
+    | 'title'
+    | 'durationMinutes'
+    | 'empty'
+    | 'note'
+    | 'alarms'
+    | 'location'
+    | 'color'
   >,
 ): boolean {
   const title = task.title.trim()
   const empty = task.empty === true
   const note = optionalNote(task.note) ?? ''
   const location = optionalLocation(task.location) ?? ''
+  const color = optionalColor(task.color) ?? ''
   for (const category of library.categories) {
     for (const block of category.blocks) {
       if (
@@ -1666,7 +1704,8 @@ export function isTaskInBlockLibrary(
         (block.empty === true) === empty &&
         (optionalNote(block.note) ?? '') === note &&
         blockAlarmsMatch(block.alarms, task.alarms) &&
-        (optionalLocation(block.location) ?? '') === location
+        (optionalLocation(block.location) ?? '') === location &&
+        (optionalColor(block.color) ?? '') === color
       ) {
         return true
       }

@@ -181,8 +181,8 @@ testing.
 - **Checkpoints are per-group, inline, single-slot.** `BlockGroup.checkpoint`
   holds at most one saved snapshot (tasks + anchor); "drift" is computed by
   comparing title/duration/empty/delay/disabled/note/alarm
-  pin-offset-sound-disabled in order plus anchor kind/clock time (task/alarm
-  ids don't count). UI label is **Save as default** until
+  pin-offset-sound-disabled/location/color in order plus anchor kind/clock
+  time (task/alarm ids don't count). UI label is **Save as default** until
   one exists, then **Update default**. Toggling Starts/Ends shifts `anchor.at`
   by the stack duration so blocks keep their calendar position; when that
   lands the anchor on a neighboring local day (midnight-crossing stacks),
@@ -203,12 +203,18 @@ testing.
   app-wide (picker + commit modal). Overlay checkboxes persist as
   `visibleCalendarIds` (synced; empty means none shown). Time step is 1, 2, 5, or 15 minutes.
   Quick/Major undo seconds (`0` disables undo) feed `undoNoticeOptions`.
-- **Plan block rows** — each row shows its resolved start time, muted and
+- **Plan block rows** — a color dot (`BlockColorDot`) and the disable icon
+  stay on the row; each row shows its resolved start time, muted and
   right-aligned just left of the row buttons (omitted on disabled blocks);
-  disable icon stays on the row; Edit / Add note /
+  Edit / Add note /
   Add to library / Delete live in a per-block ··· menu (`TaskBlockMenu` in
   `TaskSidebar.tsx`). Optional `Task.note` is pushed as the Google Calendar
-  event description (above the Time Block stamp).
+  event description (above the Time Block stamp). `Task.color` is an
+  optional per-block overlay color (in-app only — never pushed to Google);
+  unset blocks inherit the group color everywhere (calendar, sidebar dot,
+  Live Activity/widget). The shared preset swatch grid is `ColorSwatchGrid`
+  in `src/components/ColorSwatchGrid.tsx`; preset hexes live in
+  `src/lib/colors.ts` (`PLAN_COLOR_PRESETS`, `BLOCK_COLOR_PRESETS`).
 - **Firestore sync is last-write-wins at the whole-document level** (one doc
   per user at `users/{uid}`, no field-level merge). Local edits debounce
   ~2s before writing. Archived plans live in a separate Firestore fragment

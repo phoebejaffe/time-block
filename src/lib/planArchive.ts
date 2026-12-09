@@ -3,6 +3,7 @@ import {
   createBlockGroup,
   createTask,
   normalizeBlockAlarms,
+  optionalColor,
   optionalLocation,
   optionalNote,
   snapshotTaskFields,
@@ -24,6 +25,7 @@ export type ArchivedPlanTask = {
   note?: string
   alarms?: BlockAlarm[]
   location?: string
+  color?: string
 }
 
 export type ArchivedPlan = {
@@ -163,6 +165,7 @@ function normalizeArchivedTask(raw: unknown): ArchivedPlanTask | null {
   const note = optionalNote(t.note)
   const alarms = normalizeBlockAlarms(t.alarms)
   const location = optionalLocation(t.location)
+  const color = optionalColor(t.color)
   return {
     title: t.title,
     durationMinutes: Math.max(1, Math.round(t.durationMinutes) || 1),
@@ -172,6 +175,7 @@ function normalizeArchivedTask(raw: unknown): ArchivedPlanTask | null {
     ...(note ? { note } : {}),
     ...(alarms ? { alarms } : {}),
     ...(location ? { location } : {}),
+    ...(color ? { color } : {}),
   }
 }
 

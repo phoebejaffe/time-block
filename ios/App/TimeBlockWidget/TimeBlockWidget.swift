@@ -155,7 +155,8 @@ struct TimeBlockWidgetEntryView: View {
                     .foregroundStyle(.secondary)
                 if entry.executing {
                     Text("RUNNING").font(.caption2.weight(.bold))
-                        .foregroundStyle(blockColor(entry.group?.color ?? ""))
+                        .foregroundStyle(blockColor(
+                            entry.current?.color ?? entry.group?.color ?? ""))
                 }
                 Spacer()
             }
@@ -185,7 +186,7 @@ struct TimeBlockWidgetEntryView: View {
                 }
                 .font(.caption.weight(.medium))
                 .buttonStyle(.bordered)
-                .tint(blockColor(entry.group?.color ?? ""))
+                .tint(blockColor(entry.current?.color ?? entry.group?.color ?? ""))
             }
         }
     }

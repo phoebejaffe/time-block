@@ -63,6 +63,19 @@ describe('buildWidgetSnapshot', () => {
     expect(snapshot.groups[0]!.blocks.map((b) => b.id)).toEqual(['a', 'b'])
   })
 
+  it('carries per-block colors, omitting them when unset', () => {
+    const group = createBlockGroup({
+      tasks: [
+        { id: 'a', title: 'A', durationMinutes: 10, color: '#c23d3d' },
+        { id: 'b', title: 'B', durationMinutes: 10 },
+      ],
+      anchor: anchorAt(TODAY_9AM),
+    })
+    const blocks = buildWidgetSnapshot([group], null, NOW).groups[0]!.blocks
+    expect(blocks[0]!.color).toBe('#c23d3d')
+    expect(blocks[1]).not.toHaveProperty('color')
+  })
+
   it('marks empty and delay blocks by kind', () => {
     const group = createBlockGroup({
       tasks: [

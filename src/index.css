@@ -3455,26 +3455,100 @@ body.is-task-reordering .block-library-body {
   font-weight: 600;
 }
 
-.group-color-menu-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  cursor: default;
+.calendar-menu-color {
+  padding: 0.35rem 0.65rem 0.55rem;
 }
 
-.group-color-menu-item:hover {
-  background: var(--paper-2);
+.calendar-menu-color-label {
+  display: block;
+  margin-bottom: 0.4rem;
+  font-size: 0.78rem;
+  color: var(--ink-muted);
 }
 
-.group-color-menu-item input[type='color'] {
-  width: 1.65rem;
-  height: 1.35rem;
+.color-swatch-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1.6rem);
+  gap: 0.4rem;
+  padding: 0.35rem 0.65rem 0.55rem;
+}
+
+.calendar-menu-color .color-swatch-grid {
   padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: transparent;
+}
+
+.color-swatch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  margin: 0;
+  padding: 0;
+  border: 1.5px solid transparent;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 0.85rem;
+  line-height: 1;
   cursor: pointer;
+}
+
+.color-swatch:hover {
+  transform: scale(1.1);
+}
+
+.color-swatch:disabled {
+  opacity: 0.45;
+  cursor: default;
+  transform: none;
+}
+
+.color-swatch.is-selected {
+  box-shadow:
+    0 0 0 2px var(--paper),
+    0 0 0 3.5px var(--ink);
+}
+
+.color-swatch-reset {
+  border-style: dashed;
+}
+
+.color-swatch-custom {
+  background: conic-gradient(
+    #e23d3d,
+    #e2a53d,
+    #c2b73d,
+    #3dc25e,
+    #3db7c2,
+    #3d69c2,
+    #803dc2,
+    #c23db7,
+    #e23d3d
+  );
+  border-color: var(--line);
+}
+
+.color-swatch-custom input[type='color'] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.task-color-dot-btn {
+  padding: 0;
+}
+
+.task-color-dot {
+  display: block;
+  width: 0.85rem;
+  height: 0.85rem;
+  border-radius: 999px;
+  border: 2px solid var(--ink-muted);
+  background: transparent;
 }
 
 .calendar-menu-sep {
@@ -3576,6 +3650,8 @@ body.is-task-reordering .block-library-body {
 .calendar-shell .fc .fc-daygrid-event.task-event {
   cursor: grab;
   border-style: dashed;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
   font-weight: 400;
   opacity: 0.8;
   touch-action: pan-y;
@@ -3631,6 +3707,12 @@ body.is-task-reordering .block-library-body {
 
 .calendar-shell .fc .fc-timegrid-event .fc-event-main {
   padding: 1px 3px 0;
+}
+
+/* White hairline between the plan-color accent border and the block fill. */
+.calendar-shell .fc .fc-timegrid-event.task-event .fc-event-main,
+.calendar-shell .fc .fc-daygrid-event.task-event .fc-event-main {
+  border-left: 1px solid rgb(255 255 255 / 50%);
 }
 
 .calendar-shell .fc .fc-timegrid-event.task-event .fc-event-main-frame {

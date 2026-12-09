@@ -233,6 +233,8 @@ struct WidgetSnapshot: Codable, Hashable {
         var endAt: Date
         var kind: String // "normal" | "empty" | "delay"
         var done: Bool
+        /// Per-block color override (hex); nil = fall back to the group color.
+        var color: String? = nil
     }
 }
 

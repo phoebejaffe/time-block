@@ -22,6 +22,8 @@ export type WidgetSnapshotBlock = {
   endAt: string
   kind: 'normal' | 'empty' | 'delay'
   done: boolean
+  /** Per-block color override (hex); Swift falls back to the group color. */
+  color?: string
 }
 
 export type WidgetSnapshotGroup = {
@@ -76,6 +78,7 @@ export function buildWidgetSnapshot(
               endAt: t.end.toISOString(),
               kind: blockKind(t),
               done: t.done === true,
+              ...(t.color?.trim() ? { color: t.color.trim() } : {}),
             })),
         }
       })

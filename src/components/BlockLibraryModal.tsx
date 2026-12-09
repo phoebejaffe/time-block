@@ -15,6 +15,7 @@ import {
 } from '../lib/tasks'
 import { TaskFieldsForm } from './TaskFieldsForm'
 import { AlarmCountBadge, LocationIcon, NoteIcon } from './icons'
+import { BlockColorDot } from './ColorSwatchGrid'
 import { FixedMenuPortal } from './FixedMenuPortal'
 import type { NoticeOptions } from '../lib/notice'
 import { undoNoticeOptions } from '../lib/notice'
@@ -297,6 +298,7 @@ export function BlockLibraryModal({
       note: sourceBlock.note,
       alarms: sourceBlock.alarms,
       location: sourceBlock.location,
+      color: sourceBlock.color,
     })
     const categories = libraryRef.current.categories.map((category) =>
       category.id === duplicateTargetCategoryId
@@ -1011,6 +1013,15 @@ function LibraryBlockRow({
             </button>
           </div>
           <div className="task-card-icons" ref={menuRef}>
+            <BlockColorDot
+              title={block.title}
+              color={block.color}
+              resetLabel="Inherit plan color"
+              onPick={(color) => {
+                const { id: _id, color: _c, ...rest } = block
+                onUpdate(color == null ? rest : { ...rest, color })
+              }}
+            />
             <button
               type="button"
               ref={menu.triggerRef}

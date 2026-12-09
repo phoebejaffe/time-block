@@ -116,6 +116,10 @@ type ResolvedTaskEvent = {
   start: Date
   end: Date
   empty?: boolean
+  /** Effective fill color — the block's own color, else the group's. */
+  color?: string
+  /** The plan's own color — drives the left accent border. */
+  groupColor?: string
 }
 
 /** Lay out visible groups once; calendar UI reads times from here. */
@@ -125,14 +129,19 @@ function buildResolvedTaskEvents(groups: BlockGroup[]): ResolvedTaskEvent[] {
     .flatMap((group) =>
       resolveStack(group.tasks, group.anchor)
         .filter((task) => !isTaskDisabled(task))
-        .map((task) => ({
-          taskId: task.id,
-          groupId: group.id,
-          title: task.title,
-          start: task.start,
-          end: task.end,
-          ...(isTaskEmpty(task) ? { empty: true } : {}),
-        })),
+        .map((task) => {
+          const color = task.color ?? group.color
+          return {
+            taskId: task.id,
+            groupId: group.id,
+            title: task.title,
+            start: task.start,
+            end: task.end,
+            ...(isTaskEmpty(task) ? { empty: true } : {}),
+            ...(color ? { color } : {}),
+            ...(group.color ? { groupColor: group.color } : {}),
+          }
+        }),
     )
 }
 
@@ -406,13 +415,6 @@ export function CalendarView({
     () => buildResolvedTaskEvents(groups),
     [groups],
   )
-  const groupColors = useMemo(() => {
-    const map = new Map<string, ReturnType<typeof groupEventColors>>()
-    for (const group of groups) {
-      map.set(group.id, groupEventColors(group.color))
-    }
-    return map
-  }, [groups])
   /**
    * Resolved fire times for visible enabled groups. Same resolveStack
    * geometry as blocks (inside resolveBlockAlarms), so marks follow
@@ -986,8 +988,13 @@ export function CalendarView({
       }))
 
     const local: EventInput[] = resolvedTaskEvents.map((task) => {
-      const base = groupColors.get(task.groupId) ?? groupEventColors()
+      const base = groupEventColors(task.color)
       const colors = task.empty ? desaturateEventColors(base, 0.5) : base
+      const planAccent = (
+        task.empty
+          ? desaturateEventColors(groupEventColors(task.groupColor), 0.5)
+          : groupEventColors(task.groupColor)
+      ).backgroundColor
       return {
         id: `task:${task.taskId}`,
         title: task.title,
@@ -1009,12 +1016,13 @@ export function CalendarView({
           source: 'task',
           taskId: task.taskId,
           groupId: task.groupId,
+          planAccent,
         },
       }
     })
 
     return [...google, ...local]
-  }, [googleEvents, groupColors, resolvedTaskEvents, showAllDay, stackDragEnabled])
+  }, [googleEvents, resolvedTaskEvents, showAllDay, stackDragEnabled])
 
   function handleDatesSet(arg: DatesSetArg) {
     const type = arg.view.type
@@ -1086,10 +1094,7 @@ export function CalendarView({
       : undefined
     const start = resolved?.start ?? arg.event.start
     const timeText = start ? formatTaskEventTime(start) : ''
-    const groupId = arg.event.extendedProps.groupId as string | undefined
-    const groupColor = groupId ? groupColors.get(groupId) : undefined
-    const groupBg =
-      groupColor?.backgroundColor ?? groupEventColors().backgroundColor
+    const groupBg = groupEventColors(resolved?.color).backgroundColor
     const textStyle = taskEventTextStyle(groupBg)
 
     return (
@@ -1194,6 +1199,10 @@ export function CalendarView({
           eventDidMount={(info) => {
             const groupId = info.event.extendedProps.groupId
             const taskId = info.event.extendedProps.taskId
+            const planAccent = info.event.extendedProps.planAccent
+            if (typeof planAccent === 'string') {
+              info.el.style.borderLeft = `5px solid ${planAccent}`
+            }
             if (typeof groupId === 'string') {
               info.el.dataset.groupId = groupId
             }

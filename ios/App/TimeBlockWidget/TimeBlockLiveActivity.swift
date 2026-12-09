@@ -121,6 +121,8 @@ private struct PlanBarSegment: Identifiable {
     let compressed: Bool
     let isLast: Bool
     let fillState: FillState
+    /// The block's own color, falling back to the group accent.
+    let color: Color
 }
 
 /// Zigzag compression mark, drawn as a dark interruption with a light center.
@@ -299,17 +301,17 @@ private struct PlanBar: View {
         switch segment.fillState {
         case .elapsed:
             ProgressView(value: 1)
-                .tint(accent)
+                .tint(segment.color)
         case .current:
             ProgressView(timerInterval: segment.interval, countsDown: false) {
                 EmptyView()
             } currentValueLabel: {
                 EmptyView()
             }
-            .tint(accent)
+            .tint(segment.color)
         case .upcoming:
             ProgressView(value: 0)
-                .tint(accent)
+                .tint(segment.color)
         }
     }
 
@@ -340,7 +342,8 @@ private struct PlanBar: View {
                 widthFraction: CGFloat(visualDuration(of: block) / total),
                 compressed: block.endAt.timeIntervalSince(block.startAt) > 45 * 60,
                 isLast: index == blocks.count - 1,
-                fillState: fillState)
+                fillState: fillState,
+                color: Color(hex: block.color ?? state.group.color) ?? accent)
         }
     }
 }
@@ -370,7 +373,8 @@ private struct BlockRing: View {
                         EmptyView()
                     }
                     .progressViewStyle(.circular)
-                    .tint(accent(context))
+                    .tint(Color(hex: current.color ?? context.attributes.groupColor)
+                        ?? accent(context))
                     // Radial red ticks for alarms firing inside this block —
                     // angle matches the ring's elapsed sweep (0° at top).
                     ForEach(ringAlarms(current, context.state), id: \.key) { alarm in

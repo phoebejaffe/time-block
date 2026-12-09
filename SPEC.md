@@ -131,6 +131,8 @@ type Task = {
                             // pushed as the Google Calendar event description
   location?: string        // optional; trimmed; omitted when blank;
                             // pushed as the Google Calendar event location
+  color?: string           // optional per-block overlay color (hex); inherits
+                            // the group color when unset; never sent to Google
 }
 ```
 
@@ -176,6 +178,12 @@ type Task = {
   Calendar push (§8.5.1) it becomes the event **location**. Edit via
   **Add location** / **Edit location** on the block ··· menu, or the
   inline editor's ··· menu (§7.3).
+- **`color`** is an optional per-block overlay color (hex). When set, it
+  replaces the group color for that block's calendar event, the row's color
+  dot, and its Live Activity/widget tint; unset blocks inherit the group
+  color (§4.3). It is included in checkpoints, the block library, archive,
+  and duplicate; like the group color it is never sent to Google Calendar.
+  Set via the color dot on the block row (§7.3) or the block library row.
 
 ### 4.2 StackAnchor
 
@@ -287,6 +295,7 @@ type BlockGroupCheckpoint = {
     note?: string
     alarms?: BlockAlarm[]
     location?: string
+    color?: string
   }>
   savedAt: string  // ISO
   anchor?: StackAnchor  // saved with newer checkpoints; omitted on legacy ones
@@ -301,7 +310,7 @@ day but should be easy to reset).
 
 - **Save as default** / **Update default** snapshots the group's current
   tasks (title, duration, `empty`/`delay`/`disabled` flags, `note`, alarm
-  rules, `location`, and order — no task ids) and its current anchor (kind + datetime) as the checkpoint,
+  rules, `location`, `color`, and order — no task ids) and its current anchor (kind + datetime) as the checkpoint,
   overwriting any previous one. The menu label is **Save as default** when
   there is no checkpoint yet, and **Update default** once one exists
   (including when offering an update after drift).
@@ -309,7 +318,7 @@ day but should be easy to reset).
   first. Only offered while the group is enabled, and only when there either
   is no checkpoint yet or the current group has "drifted" from it.
 - **Drift** is computed by comparing the group's current tasks against the
-  checkpoint's tasks, in order, by title/duration/empty-state/delay/disabled/`note`/`location`
+  checkpoint's tasks, in order, by title/duration/empty-state/delay/disabled/`note`/`location`/`color`
   and alarm pin/offset/sound/name (task and alarm ids ignored; differing lengths
   always count as drifted), **and** — when
   the checkpoint includes an `anchor` — by comparing anchor `kind` and local
@@ -327,7 +336,7 @@ day but should be easy to reset).
 ### 4.7 Block library (reusable individual blocks, organized by category)
 
 ```ts
-type SavedBlock = { id: string; title: string; durationMinutes: number; empty?: boolean; note?: string; alarms?: BlockAlarm[]; location?: string }
+type SavedBlock = { id: string; title: string; durationMinutes: number; empty?: boolean; note?: string; alarms?: BlockAlarm[]; location?: string; color?: string }
 type BlockLibraryCategory = { id: string; name: string; blocks: SavedBlock[] }
 type BlockLibrary = { categories: BlockLibraryCategory[]; updatedAt: string }
 ```
@@ -342,7 +351,7 @@ menu). Each saved block row is draggable as a whole: a click on its title or
 duration opens editing, while a drag reorders within a category or moves the
 block between categories, including empty categories. Short vertical touch
 swipes remain normal list scrolling. A plan-row **Add to library** menu item can also append the
-current block (title/duration/`empty`/`note`/alarm rules/`location`) into a chosen category. When adding
+current block (title/duration/`empty`/`note`/alarm rules/`location`/`color`) into a chosen category. When adding
 blocks from the library into a group, the user multi-selects blocks (in the
 picker they're numbered in selection order) and they get appended to the
 group in that order as brand-new `Task`s (fresh task ids, including any `note`,
@@ -452,7 +461,7 @@ type PlanArchive = { folders: ArchiveFolder[]; updatedAt: string }
   with Move up / Move down.
 - **Archive** (plan ··· menu) takes the live group off Home and writes a
   snapshot into Unfiled: name, color, tasks (title/duration/empty/delay/
-  disabled/`note`/alarm rules/`location` — no live task ids, no `done`), optional checkpoint, calendar guests
+  disabled/`note`/alarm rules/`location`/`color` — no live task ids, no `done`), optional checkpoint, calendar guests
   per Google calendar, and anchor kind +
   clock time. Google events already pushed for that group are left alone
   (same as collapsing a group). Disabled on the last remaining Home group
@@ -751,7 +760,7 @@ Top to bottom:
      showing the group's name (or a synthesized "Unnamed
      N" label) followed by its total duration in parens if it has any
      tasks (e.g. "Morning (1h 30m)"), and a small "···" overflow menu
-     (Rename / Change color / Move up / Move down / Duplicate / — separator — /
+     (Rename / Plan color swatches / Move up / Move down / Duplicate / — separator — /
      Archive / Delete) — expand it again by tapping
      the name. Archive is disabled on the last Home group and while
      that group is in a run. If this group is currently executing (§7.9),
@@ -773,8 +782,8 @@ Top to bottom:
        no checkpoint yet — labeled **"Save as default"** — or the blocks
        have drifted from an existing checkpoint — labeled **"Update
        default"**; see §4.6) /
-       — separator —; then always: Rename / a "Change color" swatch
-       input / —
+       — separator —; then always: Rename / a "Plan color" swatch
+       grid / —
        separator — / Move up / Move down (either omitted if not
        applicable) / Duplicate / — separator — / **Archive** (disabled if
        it's the only remaining Home group, or while this group is in a
@@ -805,8 +814,17 @@ Top to bottom:
        was last pushed, or a "calendar" glyph if it's out of sync since
        the last push; then the block's resolved **start time**
        right-aligned in muted text (omitted on disabled blocks); then a
-       **disable** icon-button and a "···" overflow
+       **color dot** icon-button, a **disable**
+       icon-button, and a "···" overflow
        menu (always reserved space so long titles can't crowd them out).
+       The color dot is filled with the block's own `color` or rendered as
+       an outlined ring in the plan's accent while the block inherits; it
+       opens a popover swatch grid (preset block colors, a dashed "Plan
+       color" reset swatch, and a "Custom" swatch wrapping the native color
+       input — picking any of them closes the popover). The same swatch grid
+       appears in the plan ··· menu ("Plan color", plan-level presets, a
+       dashed "Default color" reset) and in the archived-plan ··· menu and
+       block-library rows (block-level presets, "Inherit plan color" reset).
        A note icon appears after the duration when the block has a `note`
        and a pin icon when it has a `location`
        (hover shows the text). An amber bell icon appears after that when the
@@ -817,7 +835,7 @@ Top to bottom:
        when the block already has a note) / **Add location** (label swaps
        to **Edit location** when the block already has a location) /
        **Add to library** (omitted on delay spacers
-       and when an identical title/duration/`empty`/`note`/alarm-rule/`location` block already exists in
+       and when an identical title/duration/`empty`/`note`/alarm-rule/`location`/`color` block already exists in
        the library) / — separator — / **Delete**. **Add note** / **Edit note**
        opens the inline editor with the note field shown and focused;
        **Add location** / **Edit location** does the same for the location
@@ -825,7 +843,7 @@ Top to bottom:
        **Add to library** opens
        a small modal to pick a target category (or name a new one if the
        library is empty), with **Add** and **Add and open library**; saves
-       title/duration/`empty`/`note`/alarm rules/`location` into that category. **Add and open library**
+       title/duration/`empty`/`note`/alarm rules/`location`/`color` into that category. **Add and open library**
        then opens the block library modal scrolled to the new block, which
        is highlighted in green for 4 seconds then fades over 2 seconds. The
        disable control (bell-with-X) toggles `disabled` —
@@ -1368,7 +1386,11 @@ whenever the calendar's visible date range changes.
   occurrence in execution mode — including `empty`/spacer tasks, which render with
   desaturated/muted colors instead of being omitted, and excluding
   `disabled` tasks entirely): each carries the
-  group's color (or its muted variant for spacers), is move-only
+  block's `color` falling back to the group's color (or its muted variant
+  for spacers), plus a solid 5px left border in the *group's* color edged
+  by a 1px half-opacity white inner line so a
+  multi-color plan still reads as one stack (the event's left corners are
+  squared so the accent runs straight), is move-only
   (`startEditable: true`, `durationEditable: false` — duration is owned by
   the plan, resizing is explicitly reverted), and tracks its source
   task/group id as custom metadata for click/drag handling. Each event's
@@ -1808,7 +1830,7 @@ A refresh failure is classified, never fatal:
 `src/lib/widgetSnapshot.ts` builds the serialized contract shared with the
 widget extension and Live Activity: `{version, generatedAt, groups[]}` where
 each group is `{id, name, color, executing, blocks[]}` and each block is
-`{id, title, startAt, endAt, kind: normal|empty|delay, done}` — absolute
+`{id, title, startAt, endAt, kind: normal|empty|delay, done, color?}` — absolute
 resolved times, so Swift never reimplements stack logic. Non-executing
 groups resolve onto today's occurrence (`anchorOnDay(anchor, now)`); the
 executing group keeps its stored anchor so a run past midnight doesn't
@@ -1921,7 +1943,9 @@ two systems cannot cancel or duplicate each other (§12.7).
   on — so a 30-block plan costs one live element instead of thirty. Every
   segment is a stock linear progress view (elapsed `value: 1`, current
   `timerInterval`, upcoming `value: 0`), so the system draws one uniform
-  track gray across the whole bar; fills use the group's accent color.
+  track gray across the whole bar; each segment fills with its block's
+  `color` (or the group's accent color when the block has none), and the
+  block progress ring tints with the current block's color the same way.
   Because the stock tracks are translucent and the activity background is
   translucent over the wallpaper, the bar sits on an opaque dark-grey
   backing capsule — slightly shorter than the stock fill so it can't peek

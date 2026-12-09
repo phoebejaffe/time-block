@@ -829,6 +829,26 @@ describe('block library', () => {
     ).toBe(false)
   })
 
+  it('keeps block colors and includes them in library matching', () => {
+    const saved = createSavedBlock({
+      title: 'Commute',
+      durationMinutes: 20,
+      color: '#3d69c2',
+    })
+    const library: BlockLibrary = {
+      categories: [{ id: 'cat', name: 'Routine', blocks: [saved] }],
+      updatedAt: '2026-07-18T00:00:00.000Z',
+    }
+    const [task] = tasksFromSavedBlocks([saved])
+    expect(task!.color).toBe('#3d69c2')
+    expect(isTaskInBlockLibrary(library, task!)).toBe(true)
+    expect(
+      isTaskInBlockLibrary(library, { ...task!, color: '#c23d3d' }),
+    ).toBe(false)
+    const { color: _c, ...uncolored } = task!
+    expect(isTaskInBlockLibrary(library, uncolored)).toBe(false)
+  })
+
   it('normalizes invalid library payloads to empty categories', () => {
     expect(normalizeBlockLibrary(null).categories).toEqual([])
     expect(normalizeBlockLibrary({ categories: 'nope' }).categories).toEqual([])
@@ -1046,6 +1066,37 @@ describe('checkpoints', () => {
     for (const edited of semanticEdits) {
       expect(tasksMatchCheckpoint(edited, checkpoint)).toBe(false)
     }
+  })
+
+  it('keeps block colors in checkpoints and treats changes as drift', () => {
+    const colored: Task[] = [
+      { id: 'a', title: 'A', durationMinutes: 30, color: '#c23d3d' },
+      { id: 'b', title: 'B', durationMinutes: 15 },
+    ]
+    const checkpoint = createCheckpoint(colored, anchor)
+    expect(checkpoint.tasks[0]!.color).toBe('#c23d3d')
+    expect(checkpoint.tasks[1]).not.toHaveProperty('color')
+
+    const rebuilt = tasksFromCheckpoint(checkpoint)
+    expect(rebuilt[0]!.color).toBe('#c23d3d')
+    expect(tasksMatchCheckpoint(rebuilt, checkpoint)).toBe(true)
+
+    expect(
+      tasksMatchCheckpoint(
+        [{ ...colored[0]!, color: '#3dc25e' }, colored[1]!],
+        checkpoint,
+      ),
+    ).toBe(false)
+    const { color: _c, ...uncolored } = colored[0]!
+    expect(
+      tasksMatchCheckpoint([uncolored, colored[1]!], checkpoint),
+    ).toBe(false)
+    expect(
+      tasksMatchCheckpoint(
+        [colored[0]!, { ...colored[1]!, color: '#3d69c2' }],
+        checkpoint,
+      ),
+    ).toBe(false)
   })
 
   it('stores the anchor and treats kind/time changes as drift', () => {

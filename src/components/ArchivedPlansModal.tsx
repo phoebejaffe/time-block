@@ -23,6 +23,7 @@ import {
 import {
   DEFAULT_GROUP_COLOR,
   formatDurationMinutes,
+  groupEventColors,
   groupSidebarAccentColor,
   isTaskDisabled,
   isTaskEmpty,
@@ -30,8 +31,10 @@ import {
 } from '../lib/tasks'
 import type { NoticeOptions } from '../lib/notice'
 import { undoNoticeOptions } from '../lib/notice'
+import { PLAN_COLOR_PRESETS } from '../lib/colors'
 import { useFixedMenu } from '../hooks/useFixedMenu'
 import { FixedMenuPortal } from './FixedMenuPortal'
+import { ColorSwatchGrid } from './ColorSwatchGrid'
 import {
   attachReorderDragListeners,
   consumeReorderClickSuppression,
@@ -961,18 +964,24 @@ function ArchivedPlanRow({
                 >
                   Rename
                 </button>
-                <label className="calendar-menu-item group-color-menu-item">
-                  <span>Change color</span>
-                  <input
-                    type="color"
-                    value={colorPickerValue}
-                    aria-label="Plan color"
-                    onChange={(e) => {
-                      const next = e.target.value
-                      onSetColor(next === DEFAULT_GROUP_COLOR ? undefined : next)
+                <div
+                  className="calendar-menu-color"
+                  role="group"
+                  aria-label="Plan color"
+                >
+                  <span className="calendar-menu-color-label">Plan color</span>
+                  <ColorSwatchGrid
+                    presets={PLAN_COLOR_PRESETS}
+                    value={plan.color?.trim() || undefined}
+                    resetColor={DEFAULT_GROUP_COLOR}
+                    resetLabel="Default color"
+                    customValue={colorPickerValue}
+                    onPick={(color) => {
+                      setMenuOpen(false)
+                      onSetColor(color)
                     }}
                   />
-                </label>
+                </div>
                 <button
                   type="button"
                   role="menuitem"
@@ -1016,6 +1025,15 @@ function ArchivedPlanRow({
                     .filter(Boolean)
                     .join(' ')}
                 >
+                  {task.color?.trim() && (
+                    <span
+                      className="task-color-dot"
+                      style={{
+                        background: task.color,
+                        borderColor: groupEventColors(task.color).borderColor,
+                      }}
+                    />
+                  )}
                   <div className="task-card-main">
                     <span className="task-title">
                       <span className="task-title-text">

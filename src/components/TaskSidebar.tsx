@@ -58,8 +58,10 @@ import {
   type PushSnapshot,
 } from '../lib/pushedEvents'
 import { useFixedMenu } from '../hooks/useFixedMenu'
+import { PLAN_COLOR_PRESETS } from '../lib/colors'
 import { swallowNextClick } from '../lib/menuDismiss'
 import { FixedMenuPortal } from './FixedMenuPortal'
+import { BlockColorDot, ColorSwatchGrid } from './ColorSwatchGrid'
 import { SettingsMenu } from './SettingsMenu'
 import { CommitCalendarInvite } from './CommitCalendarInvite'
 import { BlockLibraryModal } from './BlockLibraryModal'
@@ -895,6 +897,7 @@ export function TaskSidebar({
       note: optionalNote(task.note),
       alarms: task.alarms,
       location: optionalLocation(task.location),
+      color: task.color,
     })
     onReplaceBlockLibrary(
       touchBlockLibrary(
@@ -972,22 +975,31 @@ function GroupColorMenuItem({
   value,
   disabled,
   onChange,
+  onPicked,
 }: {
-  value: string
+  value?: string
   disabled?: boolean
-  onChange: (color: string) => void
+  onChange: (color: string | undefined) => void
+  onPicked: () => void
 }) {
   return (
-    <label className="calendar-menu-item group-color-menu-item">
-      <span>Change color</span>
-      <input
-        type="color"
+    <div className="calendar-menu-color" role="group" aria-label="Plan color">
+      <span className="calendar-menu-color-label">Plan color</span>
+      <ColorSwatchGrid
+        presets={PLAN_COLOR_PRESETS}
         value={value}
+        resetColor={DEFAULT_GROUP_COLOR}
+        resetLabel="Default color"
+        customValue={
+          value && /^#[0-9a-fA-F]{6}$/.test(value) ? value : DEFAULT_GROUP_COLOR
+        }
         disabled={disabled}
-        aria-label="Plan color"
-        onChange={(e) => onChange(e.target.value)}
+        onPick={(color) => {
+          onChange(color)
+          onPicked()
+        }}
       />
-    </label>
+    </div>
   )
 }
 
@@ -1333,13 +1345,10 @@ export function BlockGroupPanel({
     card?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [editingId, tasks])
 
-  const colorPickerValue =
-    group.color && /^#[0-9a-fA-F]{6}$/.test(group.color)
-      ? group.color
-      : DEFAULT_GROUP_COLOR
-
-  function handleColorChange(next: string) {
-    onSetGroupColor(next === DEFAULT_GROUP_COLOR ? undefined : next)
+  function handleColorChange(next: string | undefined) {
+    onSetGroupColor(
+      next == null || next === DEFAULT_GROUP_COLOR ? undefined : next,
+    )
   }
 
   function toggleLibraryBlock(categoryId: string, blockId: string) {
@@ -1542,9 +1551,10 @@ export function BlockGroupPanel({
           Rename
         </button>
         <GroupColorMenuItem
-          value={colorPickerValue}
+          value={group.color?.trim() || undefined}
           disabled={busy}
           onChange={handleColorChange}
+          onPicked={() => setListMenuOpen(false)}
         />
         {(canMoveGroupUp || canMoveGroupDown) && (
           <>
@@ -2536,6 +2546,21 @@ export function BlockGroupPanel({
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={(e) => e.stopPropagation()}
                   >
+                    <BlockColorDot
+                      title={task.title}
+                      color={task.color}
+                      groupColor={group.color}
+                      disabled={busy}
+                      onPick={(color) => {
+                        if (color == null) {
+                          const { color: _c, ...rest } = task
+                          onUpdate(rest)
+                        } else {
+                          onUpdate({ ...task, color })
+                        }
+                      }}
+                      suppressClickRef={suppressClickRef}
+                    />
                     <button
                       type="button"
                       className="icon-btn"
