@@ -998,8 +998,10 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
     out of the picker and overlay without clearing the overlay check, so
     un-hiding restores it.
   - **Interface**: time & duration step (1, 2, 5, or 15 minutes for scrubbing /
-    inputs); **Quick undo** and **Major undo** windows in seconds (`0s`
-    disables undo).
+    inputs); a **Text size** slider (five stops — 85%, 92%, 100%, 108%,
+    115% — default 100% in the middle) that scales text across the app by
+    setting the root font size; **Quick undo** and **Major undo** windows in
+    seconds (`0s` disables undo).
   - **Running Plans**: auto-end a run N hours after the last active block
     (default 2); **Default alarm sound** (the bundled sound used by alarms
     without a per-alarm override, with a preview button); a **Test alarm**
@@ -1491,7 +1493,8 @@ whenever the calendar's visible date range changes.
   `settings` (user preferences: default new-plan anchor, default Custom
   block minutes, time step, Quick/Major undo seconds (`0s` disables undo),
   execution auto-end hours, default alarm sound, execution Live Activity
-  enabled, hidden calendar ids, visible overlay calendar ids — see §7.4).
+  enabled, text-size scale, hidden calendar ids, visible overlay calendar
+  ids — see §7.4).
 - **`executionOwner`** is informational sync metadata, not a presence or
   health guarantee:
 

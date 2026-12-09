@@ -27,7 +27,9 @@ import type { SessionDiagnostics } from '../lib/google'
 import type { UserSettings } from '../lib/userSettings'
 import {
   normalizeUserSettings,
+  FONT_SCALE_OPTIONS,
   TIME_STEP_MINUTES_OPTIONS,
+  type FontScale,
   type TimeStepMinutes,
 } from '../lib/userSettings'
 import { TimeScrubInput } from './TimeScrubInput'
@@ -573,6 +575,52 @@ export function SettingsModal({
                     ))}
                   </select>
                 </label>
+
+                <h3 className="settings-section-title settings-section-title-spaced">
+                  Text size
+                </h3>
+                <p className="muted settings-section-hint">
+                  Scales text across the whole app; the middle stop is the
+                  default.
+                </p>
+                <div className="settings-field">
+                  <div className="settings-slider">
+                    <input
+                      type="range"
+                      min={0}
+                      max={FONT_SCALE_OPTIONS.length - 1}
+                      step={1}
+                      value={FONT_SCALE_OPTIONS.indexOf(settings.fontScale)}
+                      aria-label="Text size"
+                      aria-valuetext={`${Math.round(settings.fontScale * 100)}%${settings.fontScale === 1 ? ' (default)' : ''}`}
+                      onChange={(e) => {
+                        const scale =
+                          FONT_SCALE_OPTIONS[Number(e.target.value)]
+                        if (scale == null) return
+                        patch({ fontScale: scale })
+                      }}
+                    />
+                    <div className="settings-slider-ticks" aria-hidden>
+                      {FONT_SCALE_OPTIONS.map((scale: FontScale) => (
+                        <span
+                          key={scale}
+                          className={
+                            scale === settings.fontScale ? 'is-active' : ''
+                          }
+                        />
+                      ))}
+                    </div>
+                  </div>
+                  <div className="settings-slider-labels">
+                    <span className="muted">Smaller</span>
+                    <span className="muted">
+                      {settings.fontScale === 1
+                        ? 'Default'
+                        : `${Math.round(settings.fontScale * 100)}%`}
+                    </span>
+                    <span className="muted">Larger</span>
+                  </div>
+                </div>
 
                 <h3 className="settings-section-title settings-section-title-spaced">
                   Undo windows

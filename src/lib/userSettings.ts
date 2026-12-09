@@ -5,6 +5,10 @@ import type { StackAnchor } from './tasks'
 export const TIME_STEP_MINUTES_OPTIONS = [1, 2, 5, 15] as const
 export type TimeStepMinutes = (typeof TIME_STEP_MINUTES_OPTIONS)[number]
 
+/** Allowed app-wide text scale factors (middle = default 1). */
+export const FONT_SCALE_OPTIONS = [0.85, 0.92, 1, 1.08, 1.15] as const
+export type FontScale = (typeof FONT_SCALE_OPTIONS)[number]
+
 /** Synced user preferences (Firestore `users/{uid}.settings`). */
 export type UserSettings = {
   /** New plan Starts vs Ends. */
@@ -31,6 +35,8 @@ export type UserSettings = {
   defaultAlarmSoundId: string
   /** Whether iOS shows the execution Live Activity while a plan runs. */
   executionLiveActivityEnabled: boolean
+  /** App-wide text scale; one of the slider stops (1 = default). */
+  fontScale: FontScale
   /** Google calendar ids omitted from calendars picker + commit modal. */
   hiddenCalendarIds: string[]
   /**
@@ -52,6 +58,7 @@ export function defaultUserSettings(): UserSettings {
     executionAutoEndHours: 2,
     defaultAlarmSoundId: DEFAULT_ALARM_SOUND_ID,
     executionLiveActivityEnabled: true,
+    fontScale: 1,
     hiddenCalendarIds: [],
   }
 }
@@ -59,6 +66,15 @@ export function defaultUserSettings(): UserSettings {
 function clampInt(n: number, min: number, max: number, fallback: number): number {
   if (!Number.isFinite(n)) return fallback
   return Math.min(max, Math.max(min, Math.round(n)))
+}
+
+function normalizeFontScale(raw: unknown): FontScale {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return 1
+  let best: FontScale = 1
+  for (const option of FONT_SCALE_OPTIONS) {
+    if (Math.abs(option - raw) < Math.abs(best - raw)) best = option
+  }
+  return best
 }
 
 function normalizeTimeHHmm(raw: unknown, fallback: string): string {
@@ -129,6 +145,7 @@ export function normalizeUserSettings(raw: unknown): UserSettings {
       typeof s.executionLiveActivityEnabled === 'boolean'
         ? s.executionLiveActivityEnabled
         : d.executionLiveActivityEnabled,
+    fontScale: normalizeFontScale(s.fontScale),
     hiddenCalendarIds: hidden,
     ...(visible !== undefined ? { visibleCalendarIds: visible } : {}),
   }

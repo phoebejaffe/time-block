@@ -1376,6 +1376,44 @@ body.is-datetime-scrubbing .task-form-duration input {
   gap: 0.4rem;
 }
 
+.settings-slider {
+  margin-top: 0.15rem;
+}
+
+.settings-slider input[type='range'] {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+/* Stops line up under the thumb track: inset by roughly half a thumb. */
+.settings-slider-ticks {
+  display: flex;
+  justify-content: space-between;
+  padding: 0 8px;
+  margin-top: 2px;
+  pointer-events: none;
+}
+
+.settings-slider-ticks span {
+  width: 2px;
+  height: 5px;
+  border-radius: 1px;
+  background: var(--ink-muted);
+  opacity: 0.55;
+}
+
+.settings-slider-ticks span.is-active {
+  background: var(--accent);
+  opacity: 1;
+}
+
+.settings-slider-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.72rem;
+}
+
 .settings-inline-input input {
   width: 4.5rem;
 }

@@ -71,6 +71,14 @@ describe('normalizeUserSettings', () => {
     expect(normalizeUserSettings({ timeStepMinutes: 2 }).timeStepMinutes).toBe(2)
     expect(normalizeUserSettings({ timeStepMinutes: 7 }).timeStepMinutes).toBe(5)
   })
+
+  it('snaps font scale to the nearest allowed stop, defaulting to 1', () => {
+    expect(normalizeUserSettings({}).fontScale).toBe(1)
+    expect(normalizeUserSettings({ fontScale: 0.92 }).fontScale).toBe(0.92)
+    expect(normalizeUserSettings({ fontScale: 0.9 }).fontScale).toBe(0.92)
+    expect(normalizeUserSettings({ fontScale: 2 }).fontScale).toBe(1.15)
+    expect(normalizeUserSettings({ fontScale: 'big' }).fontScale).toBe(1)
+  })
 })
 
 describe('defaultAnchorFromSettings', () => {

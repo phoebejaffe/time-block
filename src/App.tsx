@@ -113,6 +113,12 @@ export default function App() {
     [calendars.writableCalendars, hiddenIds],
   )
 
+  // Root font-size drives every rem in the app; 1 restores the UA default.
+  useEffect(() => {
+    const scale = userData.settings.fontScale
+    document.documentElement.style.fontSize = scale === 1 ? '' : `${scale}em`
+  }, [userData.settings.fontScale])
+
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null)
   const [focusedTaskId, setFocusedTaskId] = useState<string | null>(null)
   const focusTaskTimeoutRef = useRef<number | null>(null)
