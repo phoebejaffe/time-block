@@ -1432,8 +1432,9 @@ whenever the calendar's visible date range changes.
   time-grid scroller so content under that point stays put instead of
   stretching from the top. Starting a pinch while a block drag is in
   progress cancels the drag/discards its pending move.
-- **Fit enabled plans**: when a plan **becomes enabled** — toggled on, or a
-  newly created/duplicated/stamped-back enabled plan appears — the time grid
+- **Fit enabled plans**: when a plan's enabled flag flips on — toggled on
+  in place; a newly created/duplicated/stamped-back plan appearing already
+  enabled does **not** refit — the time grid
   scrolls so every enabled stack is
   in view — 0.5s ease-out, **centered** in the time grid. Disabling or
   removing a plan, resizing the viewport, and the view crossing in/out of

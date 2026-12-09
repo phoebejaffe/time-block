@@ -115,9 +115,10 @@ type UseFitEnabledPlansOptions = {
 
 /**
  * Scroll (and zoom out if needed) so enabled stacks are in view. Runs only
- * when a plan becomes enabled — or on mount for `fitOnMount`; disables,
- * viewport resizes, and today-flips never refit. Debounced; skipped while
- * scrubbing, dragging, or pinching; no-op when already visible.
+ * when an existing plan's enabled flag flips on — or on mount for
+ * `fitOnMount`; newly added groups, disables, viewport resizes, and
+ * today-flips never refit. Debounced; skipped while scrubbing, dragging,
+ * or pinching; no-op when already visible.
  */
 export function useFitEnabledPlans({
   groups,
@@ -144,6 +145,9 @@ export function useFitEnabledPlans({
   const pinchingRefStable = pinchingRef
   // Enabled ids already accounted for; null until the first measurable pass.
   const seenEnabledIdsRef = useRef<Set<string> | null>(null)
+  // All group ids seen last pass — a plan that appears already enabled
+  // (new group, unarchive, duplicate, remote sync) must not refit.
+  const seenGroupIdsRef = useRef<Set<string> | null>(null)
 
   useEffect(() => {
     const running = animRef.current
@@ -186,6 +190,9 @@ export function useFitEnabledPlans({
       seenEnabledIdsRef.current = new Set(
         fitOnMount ? [] : enabledPlanIds(groupsNow.current),
       )
+      seenGroupIdsRef.current = new Set(
+        groupsNow.current.map((group) => group.id),
+      )
     }
 
     if (!fitOnMount && !skippedInitialRef.current) {
@@ -200,14 +207,22 @@ export function useFitEnabledPlans({
       const scroller = findTimegridScroller(body)
       if (!scroller) return 'retry'
 
-      // Only a newly enabled plan triggers a fit; disables, deletes, and
-      // resize/today-flip reruns just update the seen set and stop.
+      // Only an enabled-flag flip on an existing group triggers a fit;
+      // added/deleted/disabled groups and resize/today-flip reruns just
+      // update the seen sets and stop.
       const ids = enabledPlanIds(groupsNow.current)
       const consume = () => {
         seenEnabledIdsRef.current = new Set(ids)
+        seenGroupIdsRef.current = new Set(
+          groupsNow.current.map((group) => group.id),
+        )
       }
-      const seen = seenEnabledIdsRef.current
-      if (seen != null && !ids.some((id) => !seen.has(id))) {
+      const seenEnabled = seenEnabledIdsRef.current
+      const seenAll = seenGroupIdsRef.current
+      const newlyEnabled = ids.some(
+        (id) => seenAll?.has(id) === true && !seenEnabled?.has(id),
+      )
+      if (seenEnabled != null && seenAll != null && !newlyEnabled) {
         consume()
         return 'done'
       }
