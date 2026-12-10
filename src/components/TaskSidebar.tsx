@@ -497,7 +497,7 @@ export function TaskSidebar({
       {mode === 'planning' && (
         <div className="task-list-header">
           <div className="task-list-brand">
-            <span className="brand-mark brand-mark-sm" aria-hidden />
+            <img src="./favicon.svg" alt="" width="25" height="25" />
             <h3>Time Block</h3>
           </div>
           <div className="task-list-meta">
