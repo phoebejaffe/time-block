@@ -1114,9 +1114,8 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
   `CHANGELOG_ENTRIES` (`src/lib/changelog.ts`), newest first. Entries are
   grouped into "Week of …" sections; a week with many entries splits into
   per-day sections instead. Within a section, `feature` entries render as
-  a bold title plus explanatory copy, while `minor` and `fix` entries
-  render as single smaller-text lines under **Smaller improvements** and
-  **Fixed** headings. Opened from the app menu or the "App updated" toast's action
+  a bold title plus explanatory copy, while `fix` entries render as
+  single smaller-text lines under a **Fixed** heading. Opened from the app menu or the "App updated" toast's action
   button; both route through a module-level open flag
   (`openChangelog`/`subscribeChangelog`) so a single host in `App.tsx`
   renders it regardless of which menu instance asked.

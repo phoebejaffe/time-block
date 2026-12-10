@@ -1,25 +1,24 @@
 /**
  * The user-facing changelog behind "What's new".
  *
- * Writing entries: `feature` is a major change — a short bold `title`
- * plus a line or two of `text`. `minor` and `fix` are single untitled
- * lines under their own small headings. Phrase everything for people
- * who don't read commit logs — name the thing they see ("the block
- * editor", "Settings › Running Plans"), not the mechanism. When several
- * commits land on the same feature or fix, fold them into one entry
- * instead of listing every iteration — including bundling a handful of
- * small usability tweaks into one major "polish" feature.
+ * Writing entries: `feature` is a user-facing change — a short bold
+ * `title` plus a line or two of `text`. `fix` is a single untitled line
+ * under a small "Fixed" heading. Phrase everything for people who don't
+ * read commit logs — name the thing they see ("the block editor",
+ * "Settings › Running Plans"), not the mechanism. When several commits
+ * land on the same feature or fix, fold them into one entry instead of
+ * listing every iteration — including bundling a handful of small
+ * usability tweaks into one "polish" feature.
  */
 export type ChangelogEntry = {
   /** Local calendar date the change shipped (`YYYY-MM-DD`). */
   date: string
   /**
-   * `feature` renders with a bold title and copy below; `minor` and
-   * `fix` render smaller under "Smaller improvements" / "Fixed"
-   * headings within the same section.
+   * `feature` renders with a bold title and copy below; `fix` renders
+   * smaller under a "Fixed" heading within the same section.
    */
-  kind: 'feature' | 'minor' | 'fix'
-  /** Bold heading line — features should have one; the rest stay untitled. */
+  kind: 'feature' | 'fix'
+  /** Bold heading line — features should have one; fixes stay untitled. */
   title?: string
   text: string
 }
@@ -28,8 +27,9 @@ export type ChangelogEntry = {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-10',
-    kind: 'minor',
-    text: 'What’s new — this change log, from the app menu or the App updated toast.',
+    kind: 'feature',
+    title: 'What’s new',
+    text: 'This running change log — from the app menu or the App updated toast.',
   },
   {
     date: '2026-12-10',
@@ -57,7 +57,8 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   },
   {
     date: '2026-12-09',
-    kind: 'minor',
+    kind: 'feature',
+    title: 'App-wide text size',
     text: 'Resize all the app’s text — five sizes on a slider in Settings › Interface.',
   },
   {
@@ -77,23 +78,21 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   },
   {
     date: '2026-12-08',
-    kind: 'minor',
+    kind: 'feature',
+    title: 'Alarm collision warnings',
     text: 'The editor warns when two blocks’ alarms would ring at the same time and says which one wins; a small flag marks them on collapsed blocks.',
   },
   {
     date: '2026-12-08',
-    kind: 'minor',
+    kind: 'feature',
+    title: 'Alarm previews and a mute-all',
     text: 'See upcoming alarm times when a run starts — or mute them all for that run with one switch.',
   },
   {
     date: '2026-12-08',
-    kind: 'minor',
-    text: 'Turning a plan on zooms the calendar to fit it.',
-  },
-  {
-    date: '2026-12-08',
-    kind: 'minor',
-    text: 'The block editor’s action row and dropdowns look consistent.',
+    kind: 'feature',
+    title: 'Editor and calendar polish',
+    text: 'The block editor’s action row and dropdowns look consistent, and turning a plan on zooms the calendar to fit it.',
   },
   {
     date: '2026-12-07',
@@ -103,12 +102,14 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   },
   {
     date: '2026-12-07',
-    kind: 'minor',
-    text: 'Blocks can have a location, which carries onto the Google Calendar event when you push.',
+    kind: 'feature',
+    title: 'Block locations',
+    text: 'A block can have a location, which carries onto the Google Calendar event when you push.',
   },
   {
     date: '2026-12-07',
-    kind: 'minor',
+    kind: 'feature',
+    title: 'The running plan stands out',
     text: 'The running plan’s card is tinted with its color.',
   },
   {
@@ -135,18 +136,15 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   },
   {
     date: '2026-12-04',
-    kind: 'minor',
-    text: 'The app moved to timeblock.day, and Google sign-in now asks for narrower calendar permissions.',
+    kind: 'feature',
+    title: 'timeblock.day',
+    text: 'The app moved to its own domain, and Google sign-in now asks for narrower calendar permissions.',
   },
   {
     date: '2026-11-27',
-    kind: 'minor',
-    text: 'Signed-out visitors see a landing page explaining what Time Block is for.',
-  },
-  {
-    date: '2026-11-27',
-    kind: 'minor',
-    text: 'Privacy policy and terms of service pages, linked from the app menu.',
+    kind: 'feature',
+    title: 'A proper front door',
+    text: 'Signed-out visitors see a landing page explaining what Time Block is for, with privacy policy and terms pages linked from the app menu.',
   },
 ]
 
@@ -160,7 +158,6 @@ export type ChangelogSection = {
   /** "Week of Dec 7", or a day like "Wed, Dec 9" in busy weeks. */
   heading: string
   features: ChangelogEntry[]
-  minors: ChangelogEntry[]
   fixes: ChangelogEntry[]
 }
 
@@ -195,7 +192,6 @@ function toSection(
   return {
     heading,
     features: items.filter((item) => item.kind === 'feature'),
-    minors: items.filter((item) => item.kind === 'minor'),
     fixes: items.filter((item) => item.kind === 'fix'),
   }
 }

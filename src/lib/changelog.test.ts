@@ -50,18 +50,12 @@ describe('groupChangelogEntries', () => {
     )
   })
 
-  it('separates fixes and minors from features inside a section', () => {
+  it('separates fixes from features inside a section', () => {
     const sections = groupChangelogEntries(
-      [
-        entry('2026-12-09'),
-        entry('2026-12-09', 'minor'),
-        entry('2026-12-09', 'fix'),
-        entry('2026-12-09', 'fix'),
-      ],
+      [entry('2026-12-09'), entry('2026-12-09', 'fix'), entry('2026-12-09', 'fix')],
       NOW,
     )
     expect(sections[0]!.features).toHaveLength(1)
-    expect(sections[0]!.minors).toHaveLength(1)
     expect(sections[0]!.fixes).toHaveLength(2)
   })
 
