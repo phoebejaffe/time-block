@@ -1,10 +1,29 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import {
   ALARM_SOUNDS,
   DEFAULT_ALARM_SOUND_ID,
   effectiveAlarmSoundId,
   getAlarmSound,
+  orderedAlarmSounds,
+  resolveAlarmSound,
 } from './alarmSounds'
+import { setCustomSoundRegistry, type CustomSoundMeta } from './customSounds'
+
+function customMeta(overrides: Partial<CustomSoundMeta> = {}): CustomSoundMeta {
+  return {
+    label: 'Gong',
+    durationSeconds: 4.2,
+    sizeBytes: 370_000,
+    storagePath: 'users/u1/sounds/custom-abc.wav',
+    downloadUrl: 'https://storage.example/custom-abc.wav?token=t',
+    createdAt: '2026-12-10T00:00:00.000Z',
+    ...overrides,
+  }
+}
+
+afterEach(() => {
+  setCustomSoundRegistry({})
+})
 
 describe('alarm sounds', () => {
   it('puts vibrate-only first and makes it the default', () => {
@@ -28,11 +47,81 @@ describe('alarm sounds', () => {
 
   it('resolves override, default, and vibrate-only fallback', () => {
     expect(DEFAULT_ALARM_SOUND_ID).toBe('vibrate-only')
-    expect(effectiveAlarmSoundId('glass', 'temple')).toBe('glass')
+    expect(effectiveAlarmSoundId('chime', 'temple')).toBe('chime')
     expect(effectiveAlarmSoundId(undefined, 'temple')).toBe('temple')
     expect(effectiveAlarmSoundId('', 'temple')).toBe('temple')
     expect(effectiveAlarmSoundId('future', 'temple')).toBe('vibrate-only')
     expect(effectiveAlarmSoundId(undefined, 'future')).toBe('vibrate-only')
     expect(effectiveAlarmSoundId(undefined, undefined)).toBe('vibrate-only')
+  })
+
+  it('resolves registered custom sounds as AlarmSound views', () => {
+    setCustomSoundRegistry({ 'custom-abc': customMeta() })
+    expect(resolveAlarmSound('custom-abc')).toEqual({
+      id: 'custom-abc',
+      label: 'Gong',
+      nativeFilename: 'custom-abc.wav',
+      previewUrl: 'https://storage.example/custom-abc.wav?token=t',
+    })
+    expect(resolveAlarmSound('custom-missing')).toBeUndefined()
+  })
+
+  it('treats registered custom ids as effective, deleted ones fall back', () => {
+    setCustomSoundRegistry({
+      'custom-abc': customMeta(),
+      'custom-def': customMeta(),
+    })
+    expect(effectiveAlarmSoundId('custom-abc', 'temple')).toBe('custom-abc')
+    expect(effectiveAlarmSoundId(undefined, 'custom-def')).toBe('custom-def')
+    expect(effectiveAlarmSoundId('custom-gone', 'temple')).toBe('vibrate-only')
+    expect(effectiveAlarmSoundId(undefined, 'custom-gone')).toBe('vibrate-only')
+  })
+
+  it('orders bundled sounds by catalog order when no saved order exists', () => {
+    const ordered = orderedAlarmSounds(undefined, {
+      'custom-abc': customMeta(),
+    })
+    expect(ordered.map((s) => s.id)).toEqual([
+      ...ALARM_SOUNDS.map((s) => s.id),
+      'custom-abc',
+    ])
+  })
+
+  it('intermingles bundled and custom sounds per the saved order', () => {
+    const customs = {
+      'custom-abc': customMeta({ label: 'Gong' }),
+      'custom-def': customMeta({
+        label: 'Chirp',
+        createdAt: '2026-12-11T00:00:00.000Z',
+      }),
+    }
+    const ordered = orderedAlarmSounds(
+      ['custom-def', 'chime', 'custom-abc'],
+      customs,
+    )
+    expect(ordered.map((s) => s.id)).toEqual([
+      'custom-def',
+      'chime',
+      'custom-abc',
+      'vibrate-only',
+      'temple',
+      'rising-chime',
+    ])
+    expect(ordered[0]?.label).toBe('Chirp')
+    expect(ordered[0]?.nativeFilename).toBe('custom-def.wav')
+  })
+
+  it('skips missing ids and appends unlisted customs oldest-first', () => {
+    const customs = {
+      'custom-new': customMeta({ createdAt: '2026-12-11T00:00:00.000Z' }),
+      'custom-old': customMeta({ createdAt: '2026-12-09T00:00:00.000Z' }),
+    }
+    const ordered = orderedAlarmSounds(['gone', 'temple'], customs)
+    expect(ordered[0]?.id).toBe('temple')
+    expect(ordered.map((s) => s.id).slice(-2)).toEqual([
+      'custom-old',
+      'custom-new',
+    ])
+    expect(ordered).toHaveLength(ALARM_SOUNDS.length + 2)
   })
 })

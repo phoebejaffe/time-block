@@ -74,6 +74,20 @@ export interface TimeBlockBridgePlugin {
     playbackId: string
   }): Promise<{ duration: number }>
   stopAlarmSoundPreview(options: { playbackId?: string }): Promise<void>
+  /** Spike: synthesize a distinctive tone into Library/Sounds for AlarmKit resolution testing. */
+  installSpikeLibrarySound(): Promise<{ path: string; soundFile: string }>
+  /** Download a custom sound into ~/Library/Sounds (no-op if already installed). */
+  installAlarmSound(options: {
+    soundFile: string
+    url: string
+  }): Promise<{ installed: boolean }>
+  /** Delete a sound file from ~/Library/Sounds. */
+  removeLibrarySound(options: { soundFile: string }): Promise<void>
+  /**
+   * Reconcile ~/Library/Sounds for run alarms: install missing custom files
+   * from `sounds` (JSON [{name,url}]) and delete custom-* files not listed.
+   */
+  syncLibrarySounds(options: { sounds: string }): Promise<void>
   /** Deep-link to this app's page in iOS Settings (alarm/notification permission recovery). */
   openSettings(): Promise<void>
   startLiveActivity(options: { activity: string }): Promise<void>

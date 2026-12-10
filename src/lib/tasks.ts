@@ -280,6 +280,7 @@ export type TaskEditPreview = {
   title: string
   durationMinutes: number
   empty?: boolean
+  color?: string
 }
 
 export function isTaskEmpty(task: Pick<Task, 'empty'>): boolean {
@@ -358,7 +359,7 @@ export function applyTaskEditPreview(
     if (group.id !== preview.groupId) return group
     const nextTasks = group.tasks.map((task) => {
       if (task.id !== preview.taskId) return task
-      const { empty: _e, delay: _d, ...rest } = cloneTask(task)
+      const { empty: _e, delay: _d, color: _c, ...rest } = cloneTask(task)
       const keepDelay = isTaskDelay(task) && preview.empty === true
       return {
         ...rest,
@@ -366,6 +367,7 @@ export function applyTaskEditPreview(
         durationMinutes: preview.durationMinutes,
         ...(preview.empty || keepDelay ? { empty: true } : {}),
         ...(keepDelay ? { delay: true } : {}),
+        ...(preview.color ? { color: preview.color } : {}),
       }
     })
     return { ...group, tasks: nextTasks }

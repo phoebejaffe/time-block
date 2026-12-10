@@ -1,0 +1,30 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Custom alarm sounds: users/{uid}/sounds/{customId}.wav
+    // Upload is allowed while the user's customSounds registry (a map on
+    // users/{uid}, capped at 25 entries by firestore.rules) is under the
+    // cap OR the id is already registered, so file count stays bounded.
+    // Individual uploads are capped at 4 MiB and must claim an audio/wav
+    // content type (the client transcodes everything to WAV on upload).
+    match /users/{userId}/sounds/{soundFile} {
+      allow read, delete: if request.auth != null
+        && request.auth.uid == userId;
+      allow list: if request.auth != null && request.auth.uid == userId;
+      allow create, update: if request.auth != null
+        && request.auth.uid == userId
+        && request.resource.size < 4 * 1024 * 1024
+        && request.resource.contentType.matches('audio/(wav|x-wav|x-wave|vnd\\.wave)')
+        && soundFile.matches('^custom-[0-9a-fA-F-]+\\.wav$')
+        && (
+          firestore.get(
+            /databases/(default)/documents/users/$(userId)
+          ).data.get('customSounds', {}).size() < 25
+          || soundFile.split('.')[0] in firestore.get(
+            /databases/(default)/documents/users/$(userId)
+          ).data.get('customSounds', {}).keys()
+        );
+    }
+  }
+}

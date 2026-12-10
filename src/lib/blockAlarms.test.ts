@@ -248,7 +248,7 @@ describe('resolveBlockAlarms', () => {
         title: 'A',
         durationMinutes: 30,
         alarms: [
-          { id: 'override', pin: 'start', offsetMinutes: 0, soundId: 'glass' },
+          { id: 'override', pin: 'start', offsetMinutes: 0, soundId: 'chime' },
           { id: 'defaulted', pin: 'start', offsetMinutes: 1 },
           { id: 'unknown', pin: 'start', offsetMinutes: 2, soundId: 'future' },
         ],
@@ -256,11 +256,11 @@ describe('resolveBlockAlarms', () => {
     ])
     const alarms = resolveBlockAlarms(group, { defaultSoundId: 'temple' })
     expect(alarms.map((alarm) => alarm.effectiveSoundId)).toEqual([
-      'glass',
+      'chime',
       'temple',
       'vibrate-only',
     ])
-    expect(alarms[0]!.soundId).toBe('glass')
+    expect(alarms[0]!.soundId).toBe('chime')
     expect(alarms[1]).not.toHaveProperty('soundId')
     expect(alarms[2]!.soundId).toBe('future')
   })

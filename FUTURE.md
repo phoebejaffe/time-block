@@ -10,3 +10,11 @@ Deferred product ideas that are intentionally not part of the current implementa
 - **Alarm templates** — reusable combinations such as “wrap-up + hard stop” or “start cue + midpoint check-in.”
 - **Group-level alarms** — cues for the plan starting, wrapping up, or leaving before a fixed calendar commitment.
 - **Escalating sounds** — longer or progressively more insistent sounds for alarms that must not be missed.
+- **User-provided alarm sounds** — shipped on this branch: uploads transcode
+  to WAV client-side, live in Firebase Storage under
+  `users/{uid}/sounds/{id}.wav` (registry on the synced user doc, capped at
+  25), and install into `~/Library/Sounds` on the alarm-owner iOS device
+  before scheduling. The `spike/library-sounds-alarm` branch verified
+  AlarmKit plays `~/Library/Sounds` files on iOS 27.2.1; early iOS 26 builds
+  were reported buggy, so the bundled-sound fallback remains.
+  Remaining polish ideas: rename inline, duration display, sound packs.

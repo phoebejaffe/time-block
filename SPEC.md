@@ -107,8 +107,9 @@ type BlockAlarm = {
   id: string               // uuid/stable within the task copy
   pin: BlockAlarmPin
   offsetMinutes: number    // signed integer, clamped to ±24h
-  soundId?: string         // concrete bundled sound; omitted legacy/imported
-                            // rows use the synced default alarm sound
+  soundId?: string         // concrete bundled or custom- sound; omitted
+                            // legacy/imported rows use the synced default
+                            // alarm sound
   name?: string            // optional label; becomes the fired alert's title
   disabled?: boolean       // true = rule is kept but suppressed until re-enabled
 }
@@ -183,7 +184,8 @@ type Task = {
   dot, and its Live Activity/widget tint; unset blocks inherit the group
   color (§4.3). It is included in checkpoints, the block library, archive,
   and duplicate; like the group color it is never sent to Google Calendar.
-  Set via the color dot on the block row (§7.3) or the block library row.
+  Set via the color dot on the block row (§7.3), the block library row, or
+  the inline editor's Color swatch row (§7.3).
 
 ### 4.2 StackAnchor
 
@@ -533,8 +535,8 @@ choice. If older or
 imported data omits `soundId`, resolution falls back to the synced
 `settings.defaultAlarmSoundId`. The bundled sound options are **Vibrate only**
 (`vibrate-only`, generated silence, the factory default), **Chime** (`chime`),
-**Temple**, **Bells**, **Mallet**, **Glass**, **Double ping**,
-and **Rising chime** (§12.7). Unknown future sound ids are
+**Temple** (`temple`), and **Rising chime** (`rising-chime`) (§12.7).
+Unknown future sound ids are
 preserved opaquely in synced data so newer clients do not lose them; older
 clients fall back to a safe default sound rather than failing to schedule.
 
@@ -866,10 +868,14 @@ Top to bottom:
        again while the field is open hides it — labels swap to **Hide
        note** / **Hide location** — without clearing saved text), separate
        hours and minutes duration fields on their own row, compact alarm
-       cards below that (omitted only on delay spacers), a dashed **Add
-       alarm** chip just above the bottom action row, and a right-aligned
-       ··· overflow menu plus Cancel/Save (or Cancel/Add) on that action
-       row — wrapping when the editor is narrow. The menu holds **Add note** /
+       cards below that (omitted only on delay spacers), a compact
+       color-swatch strip right-aligned on the duration row (the preset
+       block colors plus a "Plan color" reset well and a custom-color
+       disc — the chosen swatch is the block's `color`, defaulting to
+       inherit), and a bottom action row
+       holding a dashed **Add alarm** chip beside a right-aligned
+       ··· overflow menu plus Cancel/Save (or Cancel/Add) — wrapping when
+       the editor is narrow. The menu holds **Add note** /
        **Edit note** / **Hide note**, **Add location** /
        **Edit location** / **Hide location**, and finally **Convert to empty
        block** / **Convert to normal block** (a toggle, highlighted while
@@ -1023,15 +1029,21 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
     115% — default 100% in the middle) that scales text across the app by
     setting the root font size; **Quick undo** and **Major undo** windows in
     seconds (`0s` disables undo).
-  - **Running Plans**: auto-end a run N hours after the last active block
-    (default 2); **Default alarm sound** (the bundled sound used by alarms
-    without a per-alarm override, with a preview button); a **Test alarm**
-    button on iOS, which schedules a real one-shot alarm ~15 seconds out
-    through the device's actual delivery path so delivery, sound, and
-    permissions can be verified; and **Show Live
-    Activity while a plan runs** (default on), which controls whether iOS
-    shows the current block and upcoming alarms on the lock screen/Dynamic
-    Island.
+  - **Running Plans**: **Alarms** — one reorderable list of every alarm
+    sound, bundled and custom intermingled (drag to reorder; the order
+    persists as `settings.alarmSoundOrder` and drives the alarm-sound
+    pickers too). Each row has a preview button and a ··· menu with
+    **Set as default** (the default is marked by a star next to its name
+    and is the sound alarms without a per-alarm override use) plus, for
+    custom sounds only, **Rename** and **Delete**; an **Add custom alarm**
+    button uploads a new sound (≤30s — longer files can be trimmed with a
+    fade-out, see §12.7). A **Test alarm** button on iOS schedules a real
+    one-shot alarm ~15 seconds out through the device's actual delivery
+    path so delivery, sound, and permissions can be verified. Then
+    **Live Activity** (**Show Live Activity while a plan runs**, default
+    on — whether iOS shows the current block and upcoming alarms on the
+    lock screen/Dynamic Island) and **Run auto-end** (auto-end a run N
+    hours after the last active block, default 2).
   - **App**: export/import JSON for the block library and for Home plans
     + archived plans (import confirms replace); session diagnostics.
   Closed via header "×", click-outside, or Escape.
@@ -1522,9 +1534,13 @@ whenever the calendar's visible date range changes.
   invites; unique by lowercased email),
   `settings` (user preferences: default new-plan anchor, default Custom
   block minutes, time step, Quick/Major undo seconds (`0s` disables undo),
-  execution auto-end hours, default alarm sound, execution Live Activity
+  execution auto-end hours, default alarm sound, alarm sound order,
+  execution Live Activity
   enabled, text-size scale, hidden calendar ids, visible overlay calendar
-  ids — see §7.4).
+  ids — see §7.4), `customSounds` (registry of user-uploaded alarm sounds —
+  a map keyed by `custom-<uuid>` id with `{label, durationSeconds, sizeBytes,
+  storagePath, downloadUrl, createdAt}` entries; capped at 25 by
+  firestore.rules, audio files live in Firebase Storage — see §12.7).
 - **`executionOwner`** is informational sync metadata, not a presence or
   health guarantee:
 
@@ -1606,6 +1622,15 @@ whenever the calendar's visible date range changes.
   `users/{uid}` to being read/written only by a request whose
   authenticated uid equals that document's `{userId}` path segment —
   i.e. users can only ever touch their own document.
+
+- **Custom alarm sounds** — `users/{uid}.customSounds` is a map
+  `{custom-<uuid>: {label, durationSeconds, sizeBytes, storagePath,
+  downloadUrl, createdAt}}`, capped at 25 entries by firestore.rules; the
+  audio files live in Firebase Storage at
+  `users/{uid}/sounds/{id}.wav` (uploads are transcoded to mono 44.1kHz WAV
+  client-side, ≤30s, ≤4 MiB — see §12.7). storage.rules additionally
+  requires that a file's registry id already exist once the registry is at
+  cap, so file count stays bounded.
 
 ### 8.5 Pushing the plan to Google Calendar ("Add"/"Update")
 
@@ -1751,6 +1776,7 @@ touch the in-app plan/tasks at all — it only removes calendar-side events.
 | Calendar push history (events + snapshots) | Firestore `users/{uid}.pushedEvents` / `.pushSnapshots` | Yes |
 | Usage meter (`{monthKey, runs}`) | Firestore `users/{uid}.usage` | Yes |
 | Supporter entitlement (`{pro?}`) | Firestore `users/{uid}.billing` | Yes |
+| Custom alarm sounds | registry: Firestore `users/{uid}.customSounds`; audio: Firebase Storage `users/{uid}/sounds/` + iOS `~/Library/Sounds` cache | Yes (registry); files re-download per device |
 | Widget snapshot + pending-action queue (iOS) | App Group container files | Device-local (rebuilt from synced plan) |
 | Google OAuth session (access/refresh token, granted scopes) | `localStorage` (device) | No |
 | Sidebar width (desktop) | `localStorage` (device) | No |
@@ -1936,37 +1962,30 @@ two systems cannot cancel or duplicate each other (§12.7).
   uses a compressed visual time scale: blocks longer than 45 minutes are
   allotted exactly 45 minutes of visual width and interrupted at their
   midpoint by a zigzag compression mark. Block ticks use the same
-  compressed scale, while a single stock linear `ProgressView` in the
-  current block's segment keeps elapsed time accurate across the nonlinear
-  scale. The stock style is load-bearing: a custom `ProgressViewStyle` is
-  not a system primitive, so the out-of-process render server evaluates it
-  once at archive time and the fill freezes — it cannot animate in a Live
-  Activity. Elapsed segments use determinate `ProgressView(value: 1)` so
-  every segment shares the same stock metrics.
-  Only that one segment animates: elapsed segments render statically full
-  and upcoming segments statically empty, with correctness across seams
-  coming from the activity replacement everything else already depends
-  on — so a 30-block plan costs one live element instead of thirty. Every
-  segment is a stock linear progress view (elapsed `value: 1`, current
-  `timerInterval`, upcoming `value: 0`), so the system draws one uniform
-  track gray across the whole bar; each segment fills with its block's
-  `color` (or the group's accent color when the block has none), and the
-  block progress ring tints with the current block's color the same way.
+  compressed scale. Every segment is the same stock linear
+  `ProgressView(timerInterval:)` — a past interval clamps full, a future
+  one clamps empty, and only the current one visibly animates. The
+  uniform view type is load-bearing twice over: the stock style is
+  required because a custom `ProgressViewStyle` is not a system primitive
+  and the render server evaluates it once at archive time (the fill would
+  freeze), and matching view types per bar position let a seam update
+  animate the fraction change in place — when the elapsed/current/upcoming
+  segments used different progress-view types, the seam transition
+  crossfaded mismatched rectangles instead. Each segment fills with its
+  block's `color` (or the group's accent color when the block has none)
+  lightened toward white until its luminance clears ~0.5 — a thick flat
+  fill of the raw color reads duller on the dark card than the ring's thin
+  arc of the same hue, which keeps the raw color.
   Because the stock tracks are translucent and the activity background is
   translucent over the wallpaper, the bar sits on an opaque backing —
   slightly shorter than the stock fill so it can't peek out above or
   below — so the track cannot composite into invisibility. The backing is
   per-segment rather than one uniform capsule: each segment's share is a
   muted variant of its block color (50% color over the dark grey), so
-  unreached and in-progress stretches still read as their block's hue. The
-  live edge is marked by a shadow rather than a position-computed marker
-  (layout values are frozen at archive time, so a marker could never track
-  the animated fill): a second `ProgressView` on the same `timerInterval`
-  overlays the current segment's fill with a custom `ProgressViewStyle`
-  that draws only a fading shadow band just ahead of `fractionCompleted`,
-  so it rides the fill head for as long as the render server keeps
-  re-evaluating the style — and freezes at the last render position,
-  rather than disappearing, if it doesn't.
+  unreached and in-progress stretches still read as their block's hue.
+  The fill's leading edge has no separate marker — a position-computed
+  view's layout is frozen at archive time, so it could never track the
+  animated fill; the fill head itself is the "now" indicator.
   Ticks
   and compression marks are edge/center overlays inside each segment's
   own frame rather than geometry-positioned layers, because Live
@@ -2222,10 +2241,6 @@ labels, native filenames, and web-preview URLs:
 | `vibrate-only` | Vibrate only | `timeblock-vibrate-only.caf` |
 | `chime` | Chime | `timeblock-chime.caf` |
 | `temple` | Temple | `timeblock-temple.caf` |
-| `bells` | Bells | `timeblock-bells.caf` |
-| `mallet` | Mallet | `timeblock-mallet.caf` |
-| `glass` | Glass | `timeblock-glass.caf` |
-| `double-ping` | Double ping | `timeblock-double-ping.caf` |
 | `rising-chime` | Rising chime | `timeblock-rising-chime.caf` |
 
 **Vibrate only** is a generated one-second silent CAF: AlarmKit has no
@@ -2246,13 +2261,43 @@ back safely to the system default; fallback
 notifications likewise omit unknown sound files rather than failing to
 schedule.
 
-All seven sounds come from SlapAlert pages that mark them **CC0 / public
-domain**; attribution is not required. Exact source and asset URLs are
+All three audible bundled sounds come from SlapAlert pages that mark them
+**CC0 / public domain**; attribution is not required. Exact source and asset URLs are
 preserved in `public/sounds/SOUND_LICENSES.md` for provenance. Additional
 `.wav`/`.aiff`/`.caf` candidates can be converted to mono 44.1kHz `.caf` and
 added to `ios/App/App/Sounds/`; MP3/M4R/OGG are not final native bundle
 formats because local notifications expect Core Audio-compatible sound
 files.
+
+**Custom sounds.** Users can also upload their own sounds in Settings →
+Running Plans → Alarms — sounds take their name from the
+uploaded file and can be renamed inline or via the row's ··· menu. Custom
+and bundled sounds share one reorderable list there (`settings.alarmSoundOrder`
+holds the intermingled id order; the same order drives the alarm-sound
+pickers). The client
+decodes the file with Web Audio, rejects non-audio, and asks before
+using an over-30-second file — accepting keeps the first 30 seconds
+with a 3-second fade-out. It re-renders as
+mono 44.1kHz 16-bit WAV (legal for both `UNNotificationSound`/AlarmKit and
+browser playback), uploads it to Firebase Storage at
+`users/{uid}/sounds/{id}.wav`, and registers it in the synced
+`users/{uid}.customSounds` map (`src/lib/customSounds.ts`; cap 25, upload
+≤4 MiB — enforced by `firestore.rules` + `storage.rules`). A custom sound
+id (`custom-<uuid>`) can be stored anywhere a bundled `soundId` can —
+per-alarm override or the synced default — and resolves to `{nativeFilename:
+<id>.wav, previewUrl: <storage download URL>}` via `resolveAlarmSound`
+(`alarmSounds.ts`). The module-level registry in `customSounds.ts` is
+mirrored from `useUserData` so resolution needs no prop threading; unknown
+or deleted ids fall back to the default sound exactly like unknown bundled
+ids. On iOS, run-alarm sync first calls `syncLibrarySounds` on the native
+bridge — downloading any missing `custom-*.wav` files into
+`~/Library/Sounds` and pruning ones no longer referenced — before
+scheduling with AlarmKit or local notifications; both surfaces resolve
+runtime-installed files from `~/Library/Sounds` (verified on-device, iOS
+27.2.1 — see `spike/library-sounds-alarm`). iOS previews install the file
+before playing. Deleting a sound removes the registry entry, the Storage
+object, and the on-device copy; alarms that referenced it fall back to the
+default sound.
 
 ### 12.8 Supporter prompt scaffolding (prompt currently disabled)
 

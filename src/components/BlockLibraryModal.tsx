@@ -7,6 +7,7 @@ import type {
 import {
   createSavedBlock,
   formatDurationMinutes,
+  groupEventColors,
   isTaskEmpty,
   moveSavedBlock,
   optionalLocation,
@@ -976,6 +977,9 @@ function LibraryBlockRow({
           initialLocation={block.location ?? ''}
           menuOverModal
           defaultSoundId={defaultAlarmSoundId}
+          initialColor={block.color}
+          colorResetColor={groupEventColors(undefined).backgroundColor}
+          colorResetLabel="Inherit plan color"
           submitLabel="Save"
           onCancel={onCancel}
           onSubmit={onUpdate}

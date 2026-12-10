@@ -14,6 +14,8 @@ import {
   type AlarmCollision,
 } from '../lib/blockAlarms'
 import { AlarmSoundSelect } from './AlarmSoundSelect'
+import { ColorSwatchGrid } from './ColorSwatchGrid'
+import { BLOCK_COLOR_PRESETS } from '../lib/colors'
 import { BellIcon, DisableBlockIcon, TrashIcon } from './icons'
 import { useFixedMenu } from '../hooks/useFixedMenu'
 import { FixedMenuPortal } from './FixedMenuPortal'
@@ -143,6 +145,9 @@ export function TaskFieldsForm({
   menuOverModal = false,
   keepAddingOnSubmit = false,
   onTitlePasteMultiline,
+  initialColor,
+  colorResetColor,
+  colorResetLabel = 'Plan color',
   submitLabel,
   busy,
   previewGroupId,
@@ -173,6 +178,13 @@ export function TaskFieldsForm({
   keepAddingOnSubmit?: boolean
   /** Fired when multi-line text is pasted into the title (bulk-add seam). */
   onTitlePasteMultiline?: (text: string) => void
+  /** Existing block color when editing. */
+  initialColor?: string
+  /** Resolved color behind the "Plan color" reset swatch — providing it
+   *  renders the inline color row. */
+  colorResetColor?: string
+  /** Tooltip/label for the reset (inherit) swatch. */
+  colorResetLabel?: string
   submitLabel: string
   busy?: boolean
   previewGroupId?: string
@@ -204,6 +216,7 @@ export function TaskFieldsForm({
   const [hours, setHours] = useState<number | ''>(initialSplit.hours)
   const [minutes, setMinutes] = useState<number | ''>(initialSplit.minutes)
   const [empty, setEmpty] = useState(initialEmpty)
+  const [color, setColor] = useState(initialColor)
   const [note, setNote] = useState(initialNote)
   const [noteOpen, setNoteOpen] = useState(
     () => autoFocusNote || Boolean(initialNote.trim()),
@@ -286,12 +299,14 @@ export function TaskFieldsForm({
       title: title.trim() || initialTitle,
       durationMinutes: resolveTotalMinutes(hours, minutes),
       ...(empty ? { empty: true } : {}),
+      ...(color ? { color } : {}),
     })
   }, [
     title,
     hours,
     minutes,
     empty,
+    color,
     previewGroupId,
     previewTaskId,
     onTaskEditPreview,
@@ -485,6 +500,7 @@ export function TaskFieldsForm({
         normalized.minutes,
       ),
       ...(empty ? { empty: true } : {}),
+      ...(color ? { color } : {}),
       ...(optionalNote(note) ? { note: optionalNote(note) } : {}),
       ...(cleanAlarms.length > 0 ? { alarms: cleanAlarms } : {}),
       ...(optionalLocation(location)
@@ -495,6 +511,7 @@ export function TaskFieldsForm({
       setTitle('')
       setTotalDuration(initialDuration)
       setEmpty(false)
+      setColor(initialColor)
       setNote('')
       setNoteOpen(false)
       setLocation('')
@@ -605,6 +622,19 @@ export function TaskFieldsForm({
           />
           <span className="muted">m</span>
         </div>
+        {colorResetColor !== undefined && (
+          <div className="task-form-colors">
+            <ColorSwatchGrid
+              presets={BLOCK_COLOR_PRESETS}
+              value={color}
+              resetColor={colorResetColor}
+              resetLabel={colorResetLabel}
+              customValue={color ?? colorResetColor}
+              disabled={busy}
+              onPick={setColor}
+            />
+          </div>
+        )}
       </div>
       {allowAlarms && alarms.length > 0 && (
         <div className="task-form-alarms" role="group" aria-label="Alarms">

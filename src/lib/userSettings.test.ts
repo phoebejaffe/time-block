@@ -66,6 +66,17 @@ describe('normalizeUserSettings', () => {
     ).toEqual([])
   })
 
+  it('normalizes the saved alarm sound order', () => {
+    expect(normalizeUserSettings({}).alarmSoundOrder).toBeUndefined()
+    expect(
+      normalizeUserSettings({
+        alarmSoundOrder: ['custom-a', 'chime', 'custom-a', '', 2],
+      }).alarmSoundOrder,
+    ).toEqual(['custom-a', 'chime'])
+    expect(normalizeUserSettings({ alarmSoundOrder: 'x' }).alarmSoundOrder)
+      .toBeUndefined()
+  })
+
   it('accepts 1- and 2-minute time steps', () => {
     expect(normalizeUserSettings({ timeStepMinutes: 1 }).timeStepMinutes).toBe(1)
     expect(normalizeUserSettings({ timeStepMinutes: 2 }).timeStepMinutes).toBe(2)

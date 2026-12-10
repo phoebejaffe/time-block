@@ -1,7 +1,17 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { AlarmDiagnostics } from './AlarmDiagnostics'
 import { AuthSessionDiagnostics } from './AuthSessionDiagnostics'
-import { ReadOnlyIcon, TrashIcon } from './icons'
+import { ReadOnlyIcon, StarIcon, TrashIcon } from './icons'
+import { useFixedMenu } from '../hooks/useFixedMenu'
+import { FixedMenuPortal } from './FixedMenuPortal'
+import { attachReorderDragListeners } from '../lib/reorderDrag'
 import {
   guestEmailKey,
   isValidEmail,
@@ -34,8 +44,34 @@ import {
 } from '../lib/userSettings'
 import { TimeScrubInput } from './TimeScrubInput'
 import { SoundPreviewButton } from './SoundPreviewButton'
-import { ALARM_SOUNDS, DEFAULT_ALARM_SOUND_ID } from '../lib/alarmSounds'
-import { scheduleTestAlarm, TEST_ALARM_LEAD_SECONDS } from '../lib/iosAlarms'
+import {
+  effectiveAlarmSoundId,
+  orderedAlarmSounds,
+  type AlarmSound,
+} from '../lib/alarmSounds'
+import {
+  deleteCustomSound,
+  getCustomSounds,
+  renameCustomSound,
+  subscribeCustomSounds,
+  uploadCustomSound,
+  CustomSoundError,
+  CustomSoundTooLongError,
+  CUSTOM_SOUND_FADE_OUT_SECONDS,
+  formatSoundDuration,
+  MAX_CUSTOM_SOUND_SECONDS,
+  type CustomSoundMeta,
+} from '../lib/customSounds'
+import {
+  getSoundPreviewState,
+  subscribeSoundPreview,
+} from '../lib/soundPreview'
+import {
+  scheduleTestAlarm,
+  scheduleLibrarySoundsTestAlarm,
+  previewLibrarySoundsTestTone,
+  TEST_ALARM_LEAD_SECONDS,
+} from '../lib/iosAlarms'
 import { isIOS } from '../lib/platform'
 
 type SettingsSectionId =
@@ -135,8 +171,27 @@ export function SettingsModal({
   const [peopleError, setPeopleError] = useState<string | null>(null)
   const [dataError, setDataError] = useState<string | null>(null)
   const [testingAlarm, setTestingAlarm] = useState(false)
+  const [testingSpike, setTestingSpike] = useState(false)
+  const [uploadingSound, setUploadingSound] = useState(false)
+  const [soundError, setSoundError] = useState<string | null>(null)
+  const [pendingSoundLabel, setPendingSoundLabel] = useState('')
+  const [renamingSoundId, setRenamingSoundId] = useState<string | null>(null)
+  const [renameSoundDraft, setRenameSoundDraft] = useState('')
+  const [alarmDragIndex, setAlarmDragIndex] = useState<number | null>(null)
+  const [alarmDropIndex, setAlarmDropIndex] = useState<number | null>(null)
+  const alarmDropIndexRef = useRef<number | null>(null)
+  const alarmListRef = useRef<HTMLUListElement>(null)
+  const customSounds = useSyncExternalStore(
+    subscribeCustomSounds,
+    getCustomSounds,
+  )
+  const soundPreview = useSyncExternalStore(
+    subscribeSoundPreview,
+    getSoundPreviewState,
+  )
   const libraryFileRef = useRef<HTMLInputElement>(null)
   const plansFileRef = useRef<HTMLInputElement>(null)
+  const soundFileRef = useRef<HTMLInputElement>(null)
   const titleId = useId()
 
   const hidden = useMemo(
@@ -151,6 +206,14 @@ export function SettingsModal({
   const archivedPlanCount = useMemo(
     () => planArchive.folders.reduce((n, folder) => n + folder.plans.length, 0),
     [planArchive.folders],
+  )
+  const alarmSounds = useMemo(
+    () => orderedAlarmSounds(settings.alarmSoundOrder, customSounds),
+    [settings.alarmSoundOrder, customSounds],
+  )
+  const defaultSoundId = effectiveAlarmSoundId(
+    undefined,
+    settings.defaultAlarmSoundId,
   )
 
   useEffect(() => {
@@ -182,6 +245,154 @@ export function SettingsModal({
     } finally {
       setTestingAlarm(false)
     }
+  }
+
+  async function onSpikeLibrarySoundsTest() {
+    if (testingSpike) return
+    setTestingSpike(true)
+    try {
+      const result = await scheduleLibrarySoundsTestAlarm()
+      onShowNotice?.(
+        result.delivery === 'unavailable'
+          ? 'Could not schedule the Library/Sounds test alarm — check alarm and notification permissions in Settings.'
+          : `Library/Sounds test alarm scheduled — it fires in about ${TEST_ALARM_LEAD_SECONDS} seconds with the synthesized tone.`,
+      )
+    } catch {
+      onShowNotice?.(
+        'Could not schedule the Library/Sounds test alarm — the app may need an update.',
+      )
+    } finally {
+      setTestingSpike(false)
+    }
+  }
+
+  async function onSpikeLibrarySoundsPreview() {
+    try {
+      await previewLibrarySoundsTestTone()
+    } catch {
+      onShowNotice?.('Could not play the Library/Sounds test tone.')
+    }
+  }
+
+  async function uploadSound(file: File, trimToFit: boolean) {
+    try {
+      const label = file.name.replace(/\.[^.]+$/, '').trim() || 'Custom sound'
+      const id = await uploadCustomSound(file, label, { trimToFit })
+      onShowNotice?.('Custom sound added.')
+      startSoundRename(id, label)
+    } catch (err) {
+      if (err instanceof CustomSoundTooLongError) {
+        if (
+          window.confirm(
+            `${file.name} is ${formatSoundDuration(err.durationSeconds)} long — ` +
+              `alarm sounds can be at most ${MAX_CUSTOM_SOUND_SECONDS} seconds. ` +
+              `Use the first ${MAX_CUSTOM_SOUND_SECONDS} seconds with a ` +
+              `${CUSTOM_SOUND_FADE_OUT_SECONDS}-second fade-out?`,
+          )
+        ) {
+          await uploadSound(file, true)
+        }
+        return
+      }
+      setSoundError(
+        err instanceof CustomSoundError || err instanceof Error
+          ? err.message
+          : 'Could not add that sound.',
+      )
+    }
+  }
+
+  async function onPickSoundFile(file: File) {
+    setPendingSoundLabel(
+      file.name.replace(/\.[^.]+$/, '').trim() || 'Custom sound',
+    )
+    setUploadingSound(true)
+    setSoundError(null)
+    try {
+      await uploadSound(file, false)
+    } finally {
+      setUploadingSound(false)
+      setPendingSoundLabel('')
+    }
+  }
+
+  function startSoundRename(id: string, label: string) {
+    setRenamingSoundId(id)
+    setRenameSoundDraft(label)
+  }
+
+  function commitSoundRename() {
+    if (renamingSoundId) {
+      void renameCustomSound(renamingSoundId, renameSoundDraft)
+    }
+    setRenamingSoundId(null)
+  }
+
+  function alarmLineIndexFromY(clientY: number): number {
+    const list = alarmListRef.current
+    if (!list) return 0
+    const rows = list.querySelectorAll<HTMLElement>('[data-alarm-index]')
+    for (let i = 0; i < rows.length; i++) {
+      const rect = rows[i]!.getBoundingClientRect()
+      if (clientY < rect.top + rect.height / 2) return i
+    }
+    return rows.length
+  }
+
+  function commitAlarmOrder(fromIndex: number, insertIndex: number) {
+    const ids = alarmSounds.map((sound) => sound.id)
+    let toIndex = insertIndex
+    if (fromIndex < insertIndex) toIndex -= 1
+    if (toIndex === fromIndex || fromIndex < 0 || fromIndex >= ids.length) {
+      return
+    }
+    const [moved] = ids.splice(fromIndex, 1)
+    if (!moved) return
+    ids.splice(toIndex, 0, moved)
+    patch({ alarmSoundOrder: ids })
+  }
+
+  function beginAlarmDrag(e: React.PointerEvent<HTMLElement>, index: number) {
+    if (e.button !== 0 && e.pointerType === 'mouse') return
+    attachReorderDragListeners({
+      handle: e.currentTarget,
+      pointerId: e.pointerId,
+      pointerType: e.pointerType,
+      startX: e.clientX,
+      startY: e.clientY,
+      shouldAbortMove: (dx, dy) => Math.abs(dy) < Math.abs(dx),
+      onActivate: () => {
+        alarmDropIndexRef.current = index
+        setAlarmDragIndex(index)
+        setAlarmDropIndex(index)
+        document.body.classList.add('is-task-reordering')
+      },
+      onMove: (ev) => {
+        const next = alarmLineIndexFromY(ev.clientY)
+        if (alarmDropIndexRef.current !== next) {
+          alarmDropIndexRef.current = next
+          setAlarmDropIndex(next)
+        }
+      },
+      onEnd: (_ev, didActivate) => {
+        const insertAt = alarmDropIndexRef.current
+        document.body.classList.remove('is-task-reordering')
+        setAlarmDragIndex(null)
+        setAlarmDropIndex(null)
+        alarmDropIndexRef.current = null
+        if (didActivate && insertAt != null) {
+          commitAlarmOrder(index, insertAt)
+        }
+      },
+      autoScroll: true,
+      onAutoScroll: (clientY) => {
+        const next = alarmLineIndexFromY(clientY)
+        if (alarmDropIndexRef.current !== next) {
+          alarmDropIndexRef.current = next
+          setAlarmDropIndex(next)
+        }
+      },
+    })
   }
 
   function addUser(event: React.FormEvent) {
@@ -675,63 +886,101 @@ export function SettingsModal({
 
             {active === 'execution' && (
               <section className="settings-section settings-section-enter">
-                <h3 className="settings-section-title">Run auto-end</h3>
-                <p className="muted settings-section-hint">
-                  After the last active block finishes, the running plan ends
-                  automatically after this much time.
-                </p>
-                <label className="settings-field">
-                  <span>Auto-end after</span>
-                  <div className="settings-inline-input">
-                    <input
-                      type="number"
-                      min={1}
-                      max={24}
-                      value={settings.executionAutoEndHours}
-                      onChange={(e) =>
-                        patch({
-                          executionAutoEndHours: Number(e.target.value) || 2,
-                        })
-                      }
-                    />
-                    <span className="muted">hours</span>
-                  </div>
-                </label>
-
-                <h3 className="settings-section-title settings-section-title-spaced">
-                  Alarms
-                </h3>
-                <p className="muted settings-section-hint">
-                  Blocks can have alarms while a plan runs on iPhone. This is
-                  the sound they use unless an alarm overrides it.
-                </p>
-                <label className="settings-field">
-                  <span>Default alarm sound</span>
-                  <div className="settings-inline-input settings-sound-row">
-                    <select
-                      value={
-                        ALARM_SOUNDS.some(
-                          (sound) => sound.id === settings.defaultAlarmSoundId,
-                        )
-                          ? settings.defaultAlarmSoundId
-                          : DEFAULT_ALARM_SOUND_ID
-                      }
-                      onChange={(e) =>
-                        patch({ defaultAlarmSoundId: e.target.value })
-                      }
-                      aria-label="Default alarm sound"
+                <h3 className="settings-section-title">Alarms</h3>
+                <ul className="settings-saved-users" ref={alarmListRef}>
+                  {alarmSounds.map((sound, index) => {
+                    const meta = customSounds[sound.id]
+                    const suppressDropLine =
+                      alarmDragIndex == null ||
+                      alarmDropIndex == null ||
+                      alarmDropIndex === alarmDragIndex ||
+                      alarmDropIndex === alarmDragIndex + 1
+                    return (
+                      <AlarmSoundRow
+                        key={sound.id}
+                        sound={sound}
+                        index={index}
+                        meta={meta}
+                        isDefault={sound.id === defaultSoundId}
+                        renaming={renamingSoundId === sound.id}
+                        renameDraft={renameSoundDraft}
+                        previewElapsed={
+                          soundPreview?.soundId === sound.id
+                            ? soundPreview.elapsedSeconds
+                            : null
+                        }
+                        dragging={alarmDragIndex === index}
+                        dropLineBefore={
+                          !suppressDropLine && alarmDropIndex === index
+                        }
+                        dropLineAfter={
+                          !suppressDropLine &&
+                          index === alarmSounds.length - 1 &&
+                          alarmDropIndex === alarmSounds.length
+                        }
+                        onDragPointerDown={(e) => beginAlarmDrag(e, index)}
+                        onRenameDraftChange={setRenameSoundDraft}
+                        onRenameCommit={commitSoundRename}
+                        onRenameCancel={() => setRenamingSoundId(null)}
+                        onSetDefault={() =>
+                          patch({ defaultAlarmSoundId: sound.id })
+                        }
+                        onStartRename={() =>
+                          meta && startSoundRename(sound.id, meta.label)
+                        }
+                        onDelete={() => {
+                          if (
+                            meta &&
+                            window.confirm(
+                              `Delete "${meta.label}"? Alarms using it will fall back to the default sound.`,
+                            )
+                          ) {
+                            void deleteCustomSound(sound.id)
+                          }
+                        }}
+                      />
+                    )
+                  })}
+                  {uploadingSound && (
+                    <li
+                      className="settings-saved-user settings-sound-pending"
+                      aria-busy="true"
                     >
-                      {ALARM_SOUNDS.map((sound) => (
-                        <option key={sound.id} value={sound.id}>
-                          {sound.label}
-                        </option>
-                      ))}
-                    </select>
-                    <SoundPreviewButton
-                      soundId={settings.defaultAlarmSoundId}
-                    />
-                  </div>
-                </label>
+                      <div className="settings-sound-main">
+                        <span className="settings-saved-user-name">
+                          {pendingSoundLabel}
+                        </span>
+                      </div>
+                      <span className="skeleton-bar" />
+                    </li>
+                  )}
+                </ul>
+                <button
+                  type="button"
+                  className="settings-text-link"
+                  disabled={uploadingSound}
+                  onClick={() => soundFileRef.current?.click()}
+                >
+                  {uploadingSound ? 'Adding…' : 'Add custom alarm'}
+                </button>
+                <input
+                  ref={soundFileRef}
+                  type="file"
+                  accept="audio/*"
+                  hidden
+                  onChange={(e) => {
+                    const file = e.target.files?.[0]
+                    e.target.value = ''
+                    if (file) void onPickSoundFile(file)
+                  }}
+                />
+                {soundError && (
+                  <p className="settings-section-error">{soundError}</p>
+                )}
+                <p className="muted settings-section-hint">
+                  Limited to 30 seconds, but Time Block can trim longer files
+                  for you.
+                </p>
                 {isIOS() && (
                   <div className="settings-field">
                     <div className="settings-inline-input">
@@ -747,6 +996,31 @@ export function SettingsModal({
                         Fires a real alarm {TEST_ALARM_LEAD_SECONDS} seconds
                         out with the default sound — leave the app or lock the
                         screen to see how it arrives.
+                      </span>
+                    </div>
+                    <div className="settings-inline-input">
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        disabled={testingSpike}
+                        onClick={onSpikeLibrarySoundsTest}
+                      >
+                        {testingSpike
+                          ? 'Scheduling…'
+                          : 'Test Library/Sounds alarm'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={onSpikeLibrarySoundsPreview}
+                      >
+                        Preview spike tone
+                      </button>
+                      <span className="muted">
+                        Spike: synthesizes a distinctive tone into
+                        Library/Sounds and fires a real alarm with it —
+                        verifies whether AlarmKit plays sounds that aren't in
+                        the app bundle.
                       </span>
                     </div>
                   </div>
@@ -768,6 +1042,31 @@ export function SettingsModal({
                     }
                   />
                   <span>Show Live Activity while a plan runs</span>
+                </label>
+
+                <h3 className="settings-section-title settings-section-title-spaced">
+                  Run auto-end
+                </h3>
+                <p className="muted settings-section-hint">
+                  After the last active block finishes, the running plan ends
+                  automatically after this much time.
+                </p>
+                <label className="settings-field">
+                  <span>Auto-end after</span>
+                  <div className="settings-inline-input">
+                    <input
+                      type="number"
+                      min={1}
+                      max={24}
+                      value={settings.executionAutoEndHours}
+                      onChange={(e) =>
+                        patch({
+                          executionAutoEndHours: Number(e.target.value) || 2,
+                        })
+                      }
+                    />
+                    <span className="muted">hours</span>
+                  </div>
                 </label>
               </section>
             )}
@@ -917,5 +1216,170 @@ export function SettingsModal({
         </div>
       </div>
     </div>
+  )
+}
+
+function AlarmSoundRow({
+  sound,
+  index,
+  meta,
+  isDefault,
+  renaming,
+  renameDraft,
+  previewElapsed,
+  dragging,
+  dropLineBefore,
+  dropLineAfter,
+  onDragPointerDown,
+  onRenameDraftChange,
+  onRenameCommit,
+  onRenameCancel,
+  onSetDefault,
+  onStartRename,
+  onDelete,
+}: {
+  sound: AlarmSound
+  index: number
+  meta?: CustomSoundMeta
+  isDefault: boolean
+  renaming: boolean
+  renameDraft: string
+  previewElapsed: number | null
+  dragging: boolean
+  dropLineBefore: boolean
+  dropLineAfter: boolean
+  onDragPointerDown: (e: React.PointerEvent<HTMLElement>) => void
+  onRenameDraftChange: (value: string) => void
+  onRenameCommit: () => void
+  onRenameCancel: () => void
+  onSetDefault: () => void
+  onStartRename: () => void
+  onDelete: () => void
+}) {
+  const menuRef = useRef<HTMLDivElement>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menu = useFixedMenu({
+    open: menuOpen,
+    align: 'end',
+    onClose: () => setMenuOpen(false),
+  })
+
+  return (
+    <li
+      data-alarm-index={index}
+      className={[
+        'settings-saved-user',
+        'settings-alarm-row',
+        dragging ? 'is-dragging' : '',
+        dropLineBefore ? 'drop-line-before' : '',
+        dropLineAfter ? 'drop-line-after' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+    >
+      <div
+        className="settings-sound-main settings-alarm-main"
+        onPointerDown={renaming ? undefined : onDragPointerDown}
+      >
+        {renaming ? (
+          <input
+            className="settings-sound-rename"
+            value={renameDraft}
+            aria-label={`Rename ${sound.label}`}
+            autoFocus
+            onPointerDown={(e) => e.stopPropagation()}
+            onChange={(e) => onRenameDraftChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') onRenameCommit()
+              if (e.key === 'Escape') onRenameCancel()
+            }}
+            onBlur={onRenameCommit}
+          />
+        ) : (
+          <>
+            <span className="settings-saved-user-name">{sound.label}</span>
+            {isDefault && (
+              <span
+                className="settings-alarm-default"
+                role="img"
+                aria-label="Default alarm sound"
+                title="Default alarm sound"
+              >
+                <StarIcon />
+              </span>
+            )}
+          </>
+        )}
+      </div>
+      {meta && (
+        <span className="muted settings-sound-duration">
+          {previewElapsed != null
+            ? `${formatSoundDuration(previewElapsed)}/${formatSoundDuration(
+                meta.durationSeconds,
+              )}`
+            : formatSoundDuration(meta.durationSeconds)}
+        </span>
+      )}
+      <SoundPreviewButton soundId={sound.id} />
+      <div className="task-new-menu settings-alarm-menu" ref={menuRef}>
+        <button
+          type="button"
+          ref={menu.triggerRef}
+          className="icon-btn"
+          aria-label={`Options for ${sound.label}`}
+          aria-expanded={menuOpen}
+          aria-haspopup="true"
+          onClick={() => setMenuOpen((open) => !open)}
+        >
+          ···
+        </button>
+        <FixedMenuPortal
+          open={menuOpen}
+          dropdownRef={menu.dropdownRef}
+          style={menu.style}
+          className="task-new-menu-dropdown is-over-modal"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            className="calendar-menu-item"
+            disabled={isDefault}
+            onClick={() => {
+              setMenuOpen(false)
+              onSetDefault()
+            }}
+          >
+            Set as default
+          </button>
+          {meta && (
+            <>
+              <div className="calendar-menu-sep" role="separator" />
+              <button
+                type="button"
+                role="menuitem"
+                className="calendar-menu-item"
+                onClick={() => {
+                  setMenuOpen(false)
+                  onStartRename()
+                }}
+              >
+                Rename
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="calendar-menu-item"
+                onClick={() => {
+                  setMenuOpen(false)
+                  onDelete()
+                }}
+              >
+                Delete
+              </button>
+            </>
+          )}
+        </FixedMenuPortal>
+      </div>
+    </li>
   )
 }

@@ -8,7 +8,6 @@
 
 /* Begin PBXBuildFile section */
 		194C680579A9E7460A5F369F /* timeblock-rising-chime.caf in Resources */ = {isa = PBXBuildFile; fileRef = 8EFFCAA171751361CDF871D7 /* timeblock-rising-chime.caf */; };
-		1F67DE4DFD7571BA1A99554E /* timeblock-glass.caf in Resources */ = {isa = PBXBuildFile; fileRef = 84723C018DC041E31C1107A0 /* timeblock-glass.caf */; };
 		24BF3F086E9B6C7045422942 /* TimeBlockAlarmStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BB02B306B4265DDA83BC6D6 /* TimeBlockAlarmStore.swift */; };
 		2946C83184E88E0065F26B96 /* timeblock-chime.caf in Resources */ = {isa = PBXBuildFile; fileRef = D37B1FD459E624DFD8536039 /* timeblock-chime.caf */; };
 		2BE9E30106C557F4B52751E8 /* TimeBlockAlarmIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DFD44655BBDA40893E8118C /* TimeBlockAlarmIntents.swift */; };
@@ -33,13 +32,10 @@
 		A1C6F9CD56D2A4D49C00E427 /* TimeBlockIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 064711F31C2C8D76BC429F4F /* TimeBlockIntents.swift */; };
 		A6A4819B0033450255778B4C /* TimeBlockAlarmIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DFD44655BBDA40893E8118C /* TimeBlockAlarmIntents.swift */; };
 		A8CA18EF4AE12DDB9F8DB200 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4730EC5F480EDE5A6EB35149 /* Foundation.framework */; };
-		ACD15CA39F6986E2761D7B68 /* timeblock-double-ping.caf in Resources */ = {isa = PBXBuildFile; fileRef = 4DB58A05ABAC3C705BAB5BED /* timeblock-double-ping.caf */; };
 		C45646FDFA4EEA15E096248B /* timeblock-temple.caf in Resources */ = {isa = PBXBuildFile; fileRef = 81D5E98475B5CAFF9E045770 /* timeblock-temple.caf */; };
 		CF3E8396D60E6B9B90782008 /* TimeBlockWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B0A935B227118AD31CAD3EC5 /* TimeBlockWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		D78E0CF5970BD2A97CBD3987 /* timeblock-mallet.caf in Resources */ = {isa = PBXBuildFile; fileRef = C2D48E76E8FC94C34231868C /* timeblock-mallet.caf */; };
 		E6DF47B5B18E42073E03529F /* TimeBlockAlarmStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BB02B306B4265DDA83BC6D6 /* TimeBlockAlarmStore.swift */; };
 		FA17251BA8878501E1643E7E /* timeblock-vibrate-only.caf in Resources */ = {isa = PBXBuildFile; fileRef = 8E588ECEF0EE7882D0E51D63 /* timeblock-vibrate-only.caf */; };
-		FA569897783B7E39B169191A /* timeblock-bells.caf in Resources */ = {isa = PBXBuildFile; fileRef = 4A8F70431926228B08DCB82D /* timeblock-bells.caf */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -72,9 +68,7 @@
 		2FF44193567E71D471CC86DA /* TimeBlockWidget.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = TimeBlockWidget.entitlements; sourceTree = "<group>"; };
 		3940F9C8AE4CD023EB2FDA88 /* TimeBlockBridgePlugin.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TimeBlockBridgePlugin.swift; sourceTree = "<group>"; };
 		4730EC5F480EDE5A6EB35149 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS14.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
-		4A8F70431926228B08DCB82D /* timeblock-bells.caf */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; path = "timeblock-bells.caf"; sourceTree = "<group>"; };
 		4BB02B306B4265DDA83BC6D6 /* TimeBlockAlarmStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TimeBlockAlarmStore.swift; sourceTree = "<group>"; };
-		4DB58A05ABAC3C705BAB5BED /* timeblock-double-ping.caf */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; path = "timeblock-double-ping.caf"; sourceTree = "<group>"; };
 		50379B222058CBB4000EE86E /* capacitor.config.json */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.json; path = capacitor.config.json; sourceTree = "<group>"; };
 		504EC3041FED79650016851F /* App.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = App.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		504EC3071FED79650016851F /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
@@ -87,7 +81,6 @@
 		687169D34502E32E114A5785 /* TimeBlockWidget.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TimeBlockWidget.swift; sourceTree = "<group>"; };
 		6B62AB81EF230492EC18BE81 /* TimeBlockAlarmLiveActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TimeBlockAlarmLiveActivity.swift; sourceTree = "<group>"; };
 		81D5E98475B5CAFF9E045770 /* timeblock-temple.caf */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; path = "timeblock-temple.caf"; sourceTree = "<group>"; };
-		84723C018DC041E31C1107A0 /* timeblock-glass.caf */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; path = "timeblock-glass.caf"; sourceTree = "<group>"; };
 		8831472CD5F096DC518C9CC0 /* TimeBlockWidgetBundle.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TimeBlockWidgetBundle.swift; sourceTree = "<group>"; };
 		8E588ECEF0EE7882D0E51D63 /* timeblock-vibrate-only.caf */ = {isa = PBXFileReference; includeInIndex = 1; path = "timeblock-vibrate-only.caf"; sourceTree = "<group>"; };
 		8EFFCAA171751361CDF871D7 /* timeblock-rising-chime.caf */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; path = "timeblock-rising-chime.caf"; sourceTree = "<group>"; };
@@ -98,7 +91,6 @@
 		A99DA9E5A7D10B4FEA154314 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		B0A935B227118AD31CAD3EC5 /* TimeBlockWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = TimeBlockWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		B8764545D8210D0D5E3BA93F /* App.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
-		C2D48E76E8FC94C34231868C /* timeblock-mallet.caf */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; path = "timeblock-mallet.caf"; sourceTree = "<group>"; };
 		D37B1FD459E624DFD8536039 /* timeblock-chime.caf */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; path = "timeblock-chime.caf"; sourceTree = "<group>"; };
 		DC304904D4B58E6562DB023A /* TimeBlockLiveActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TimeBlockLiveActivity.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -134,11 +126,7 @@
 		421D5446938BAB16A026B38E /* Sounds */ = {
 			isa = PBXGroup;
 			children = (
-				4A8F70431926228B08DCB82D /* timeblock-bells.caf */,
 				D37B1FD459E624DFD8536039 /* timeblock-chime.caf */,
-				4DB58A05ABAC3C705BAB5BED /* timeblock-double-ping.caf */,
-				84723C018DC041E31C1107A0 /* timeblock-glass.caf */,
-				C2D48E76E8FC94C34231868C /* timeblock-mallet.caf */,
 				8EFFCAA171751361CDF871D7 /* timeblock-rising-chime.caf */,
 				81D5E98475B5CAFF9E045770 /* timeblock-temple.caf */,
 				8E588ECEF0EE7882D0E51D63 /* timeblock-vibrate-only.caf */,
@@ -311,11 +299,7 @@
 				50379B232058CBB4000EE86E /* capacitor.config.json in Resources */,
 				504EC30D1FED79650016851F /* Main.storyboard in Resources */,
 				2FAD9763203C412B000D30F8 /* config.xml in Resources */,
-				FA569897783B7E39B169191A /* timeblock-bells.caf in Resources */,
 				2946C83184E88E0065F26B96 /* timeblock-chime.caf in Resources */,
-				ACD15CA39F6986E2761D7B68 /* timeblock-double-ping.caf in Resources */,
-				1F67DE4DFD7571BA1A99554E /* timeblock-glass.caf in Resources */,
-				D78E0CF5970BD2A97CBD3987 /* timeblock-mallet.caf in Resources */,
 				194C680579A9E7460A5F369F /* timeblock-rising-chime.caf in Resources */,
 				C45646FDFA4EEA15E096248B /* timeblock-temple.caf in Resources */,
 				FA17251BA8878501E1643E7E /* timeblock-vibrate-only.caf in Resources */,

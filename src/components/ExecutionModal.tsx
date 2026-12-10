@@ -17,7 +17,7 @@ import type {
 import type { NoticeOptions } from '../lib/notice'
 import type { PushedEvent, PushSnapshot } from '../lib/pushedEvents'
 import type { SavedCalendarUser } from '../lib/savedCalendarUsers'
-import { getAlarmSound } from '../lib/alarmSounds'
+import { resolveAlarmSound } from '../lib/alarmSounds'
 import { formatAlarmTime } from '../lib/blockAlarms'
 import { TimeBlockBridge } from '../lib/nativeBridge'
 import { isIOS } from '../lib/platform'
@@ -32,7 +32,7 @@ import { DisableBlockIcon } from './icons'
 
 function alarmSoundLabel(soundId: string): string {
   if (!soundId) return 'Default sound'
-  return getAlarmSound(soundId)?.label ?? soundId
+  return resolveAlarmSound(soundId)?.label ?? soundId
 }
 
 function nonOwnerAlarmCopy(owner: ExecutionOwner | null): string {

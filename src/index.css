@@ -377,6 +377,22 @@ body.is-sidebar-resizing .main-panel {
   width: 100%;
 }
 
+.task-form-colors {
+  margin-left: auto;
+}
+
+.task-form-colors .color-swatch-grid {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0;
+}
+
+.task-form-colors .color-swatch {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
 .task-form-row {
   display: flex;
   flex-wrap: wrap;
@@ -1555,6 +1571,7 @@ body.is-datetime-scrubbing .task-form-duration input {
 }
 
 .settings-saved-user {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 0.35rem;
@@ -1582,6 +1599,95 @@ body.is-datetime-scrubbing .task-form-duration input {
 
 .settings-saved-user-email {
   font-size: 0.78rem;
+}
+
+.settings-sound-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.settings-sound-duration {
+  margin-left: auto;
+  min-width: 4.4rem;
+  text-align: right;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.settings-sound-rename {
+  font-size: 0.85rem;
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 8px;
+  padding: 0.15rem 0.4rem;
+  color: var(--ink);
+  font: inherit;
+  min-width: 0;
+  flex: 1;
+  max-width: 16rem;
+}
+
+.settings-sound-pending .settings-saved-user-name {
+  color: var(--ink-muted);
+}
+
+.settings-alarm-main {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: grab;
+}
+
+.settings-alarm-default {
+  display: inline-flex;
+  color: var(--accent);
+}
+
+.settings-alarm-row.is-dragging {
+  opacity: 0.45;
+}
+
+.settings-saved-user.drop-line-before::before,
+.settings-saved-user.drop-line-after::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--accent);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.settings-saved-user.drop-line-before::before {
+  top: -1px;
+}
+
+.settings-saved-user.drop-line-after::after {
+  bottom: -1px;
+}
+
+.skeleton-bar {
+  display: inline-block;
+  width: 2.4rem;
+  height: 0.7rem;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--ink-muted) 20%, transparent);
+  animation: skeleton-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes skeleton-pulse {
+  0%,
+  100% {
+    opacity: 0.4;
+  }
+  50% {
+    opacity: 1;
+  }
 }
 
 .settings-saved-user-form {
@@ -2916,7 +3022,8 @@ body.is-task-reordering {
 }
 
 body.is-task-reordering .task-sidebar,
-body.is-task-reordering .block-library-body {
+body.is-task-reordering .block-library-body,
+body.is-task-reordering .settings-modal-body {
   touch-action: none;
   overscroll-behavior: none;
 }
@@ -5413,6 +5520,15 @@ body.is-task-reordering .block-library-body {
 
 .alarm-sound-option-label {
   flex: 1 1 auto;
+}
+
+.alarm-sound-section-label {
+  padding: 0.25rem 0.6rem 0.1rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
 }
 
 .task-form-alarm-disable.is-active {

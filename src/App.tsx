@@ -377,7 +377,8 @@ export default function App() {
           prev.taskId === preview.taskId &&
           prev.title === preview.title &&
           prev.durationMinutes === preview.durationMinutes &&
-          prev.empty === preview.empty)
+          prev.empty === preview.empty &&
+          prev.color === preview.color)
       ) {
         return prev
       }

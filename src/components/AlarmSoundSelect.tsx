@@ -1,9 +1,14 @@
-import { useState } from 'react'
+import { useMemo, useState, useSyncExternalStore } from 'react'
 import {
-  ALARM_SOUNDS,
   DEFAULT_ALARM_SOUND_ID,
-  getAlarmSound,
+  orderedAlarmSounds,
+  resolveAlarmSound,
 } from '../lib/alarmSounds'
+import {
+  getAlarmSoundOrder,
+  getCustomSounds,
+  subscribeCustomSounds,
+} from '../lib/customSounds'
 import { useFixedMenu } from '../hooks/useFixedMenu'
 import { FixedMenuPortal } from './FixedMenuPortal'
 import { SoundPreviewButton } from './SoundPreviewButton'
@@ -15,19 +20,32 @@ type AlarmSoundSelectProps = {
   menuOverModal?: boolean
 }
 
-/** Bundled-sound picker: each option has an inline preview play/stop button. */
+/** Bundled + custom sound picker: each option has an inline preview play/stop button. */
 export function AlarmSoundSelect({
   value,
   onChange,
   menuOverModal = false,
 }: AlarmSoundSelectProps) {
   const [open, setOpen] = useState(false)
+  const customSounds = useSyncExternalStore(
+    subscribeCustomSounds,
+    getCustomSounds,
+  )
+  const soundOrder = useSyncExternalStore(
+    subscribeCustomSounds,
+    getAlarmSoundOrder,
+  )
+  const sounds = useMemo(
+    () => orderedAlarmSounds(soundOrder, customSounds),
+    [soundOrder, customSounds],
+  )
   const menu = useFixedMenu<HTMLButtonElement>({
     open,
     align: 'start',
     onClose: () => setOpen(false),
   })
-  const current = getAlarmSound(value) ?? getAlarmSound(DEFAULT_ALARM_SOUND_ID)
+  const current =
+    resolveAlarmSound(value) ?? resolveAlarmSound(DEFAULT_ALARM_SOUND_ID)
 
   return (
     <>
@@ -67,7 +85,7 @@ export function AlarmSoundSelect({
           .filter(Boolean)
           .join(' ')}
       >
-        {ALARM_SOUNDS.map((sound) => (
+        {sounds.map((sound) => (
           <div className="alarm-sound-option" key={sound.id}>
             <button
               type="button"

@@ -55,6 +55,13 @@ import {
   type BillingEntitlement,
   type UsageMeter,
 } from '../lib/billing'
+import {
+  bindCustomSoundStore,
+  normalizeCustomSounds,
+  setAlarmSoundOrder,
+  setCustomSoundRegistry,
+  type CustomSoundMap,
+} from '../lib/customSounds'
 
 /** Wait for a pause in edits before pushing — most edits arrive in bursts. */
 const PUSH_DEBOUNCE_MS = 2_000
@@ -107,6 +114,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
   )
   const [usage, setUsage] = useState<UsageMeter>(() => emptyUsage(new Date()))
   const [billing, setBilling] = useState<BillingEntitlement>({})
+  const [customSounds, setCustomSoundsState] = useState<CustomSoundMap>({})
   const [loading, setLoading] = useState(false)
   const [status, setStatus] = useState<SyncStatus>('idle')
   const [syncError, setSyncError] = useState<string | null>(null)
@@ -147,6 +155,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     settings,
     usage,
     billing,
+    customSounds,
   })
   stateRef.current = {
     plan,
@@ -161,6 +170,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     settings,
     usage,
     billing,
+    customSounds,
   }
 
   const onRemotePlanRef = useRef(onRemotePlan)
@@ -248,6 +258,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       settings?: unknown
       usage?: unknown
       billing?: unknown
+      customSounds?: unknown
     }) => {
       skipNextPushRef.current = true
       const migrated = migratePlan(remote.plan)
@@ -302,6 +313,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       )
       setUsage(normalizeUsage(remote.usage))
       setBilling(normalizeBilling(remote.billing))
+      setCustomSoundsState(normalizeCustomSounds(remote.customSounds))
       if (legacyEvents.length > 0 || legacySnapshots.length > 0) {
         skipNextPushRef.current = false
       }
@@ -326,6 +338,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       settings: st,
       usage: us,
       billing: bi,
+      customSounds: cs,
     } = stateRef.current
     const updatedAt = new Date().toISOString()
     await saveUserState(uid, {
@@ -341,6 +354,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       settings: st,
       usage: us,
       billing: bi,
+      customSounds: cs,
     })
     lastSyncedAtRef.current = updatedAt
   }, [])
@@ -545,7 +559,17 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     return () => {
       if (pushTimerRef.current) clearTimeout(pushTimerRef.current)
     }
-  }, [plan, blockLibrary, targetCalendarId, pushedEvents, pushSnapshots, executingGroupId, executionOwner, savedCalendarUsers, settings, usage, billing, signedIn, firebaseUser, loading, pushNow])
+  }, [plan, blockLibrary, targetCalendarId, pushedEvents, pushSnapshots, executingGroupId, executionOwner, savedCalendarUsers, settings, usage, billing, customSounds, signedIn, firebaseUser, loading, pushNow])
+
+  // Mirror the synced registry into the module store customSounds.ts uses.
+  useEffect(() => {
+    setCustomSoundRegistry(customSounds)
+  }, [customSounds])
+
+  // Same for the saved alarms ordering (bundled + custom ids intermingled).
+  useEffect(() => {
+    setAlarmSoundOrder(settings.alarmSoundOrder)
+  }, [settings])
 
   // Debounced push when archived plans change (after first load).
   useEffect(() => {
@@ -646,6 +670,13 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     setSavedCalendarUsers(normalizeSavedCalendarUsers(next))
   }, [])
 
+  const setCustomSounds = useCallback((next: CustomSoundMap) => {
+    const normalized = normalizeCustomSounds(next)
+    stateRef.current.customSounds = normalized
+    setCustomSoundRegistry(normalized)
+    setCustomSoundsState(normalized)
+  }, [])
+
   const replaceSettings = useCallback((next: UserSettings) => {
     setSettings(normalizeUserSettings(next))
   }, [])
@@ -703,6 +734,12 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     [],
   )
 
+  // Bind the registry writer so uploadCustomSound/deleteCustomSound in
+  // customSounds.ts persist through the normal debounced sync path.
+  useEffect(() => {
+    bindCustomSoundStore(firebaseUser?.uid ?? null, setCustomSounds)
+  }, [firebaseUser?.uid, setCustomSounds])
+
   /** Reset to blank, in-memory only — call on sign-out. */
   const reset = useCallback(() => {
     skipNextPushRef.current = false
@@ -735,6 +772,8 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     setSettings(defaultUserSettings())
     setUsage(emptyUsage(new Date()))
     setBilling({})
+    stateRef.current.customSounds = {}
+    setCustomSoundsState({})
     setStatus('idle')
     setSyncError(null)
     setFirebaseLinkFailed(false)
@@ -756,6 +795,8 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     settings,
     usage,
     billing,
+    customSounds,
+    setCustomSounds,
     recordRun,
     firebaseUser,
     loading:

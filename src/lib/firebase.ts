@@ -15,6 +15,7 @@ export type FirebaseConfig = {
   authDomain: string
   projectId: string
   appId: string
+  storageBucket: string
 }
 
 let app: FirebaseApp | null = null
@@ -27,6 +28,7 @@ const PRODUCTION_FIREBASE: FirebaseConfig = {
   authDomain: 'time-blocker-502417.firebaseapp.com',
   projectId: 'time-blocker-502417',
   appId: '1:597708660954:web:423dc9ab0248c4bce5c5e3',
+  storageBucket: 'time-blocker-502417.firebasestorage.app',
 }
 
 function readEnvConfig(): FirebaseConfig | null {
@@ -36,7 +38,10 @@ function readEnvConfig(): FirebaseConfig | null {
   const appId = import.meta.env.VITE_FIREBASE_APP_ID as string | undefined
   if (!apiKey || !authDomain || !projectId || !appId) return null
   if (apiKey.includes('your-') || projectId.includes('your-')) return null
-  return { apiKey, authDomain, projectId, appId }
+  const storageBucket =
+    (import.meta.env.VITE_FIREBASE_STORAGE_BUCKET as string | undefined) ??
+    `${projectId}.firebasestorage.app`
+  return { apiKey, authDomain, projectId, appId, storageBucket }
 }
 
 function readConfig(): FirebaseConfig | null {

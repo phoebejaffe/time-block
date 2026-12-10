@@ -2,6 +2,16 @@ import { useEffect, useState } from 'react'
 import { BlockLibraryModal } from './components/BlockLibraryModal'
 import { CalendarView } from './components/CalendarView'
 import { ExecutionModal } from './components/ExecutionModal'
+import { SettingsModal } from './components/SettingsModal'
+import { defaultPlanArchive } from './lib/planArchive'
+import {
+  setAlarmSoundOrder,
+  setCustomSoundRegistry,
+} from './lib/customSounds'
+import {
+  defaultUserSettings,
+  type UserSettings,
+} from './lib/userSettings'
 import { BlockGroupPanel, type BlockGroupPanelProps } from './components/TaskSidebar'
 import type { GoogleCalendar } from './lib/calendarApi'
 import type { PushedEvent } from './lib/pushedEvents'
@@ -314,7 +324,63 @@ export function E2eHarness() {
   if (scenario === 'toggle-day') {
     return <ToggleDayHarness />
   }
+  if (scenario === 'settings') {
+    return <SettingsHarness />
+  }
   return <PanelHarness />
+}
+
+/** Settings dialog seeded with custom sounds so the alarms list can be exercised. */
+function SettingsHarness() {
+  const [settings, setSettings] = useState<UserSettings>(() => ({
+    ...defaultUserSettings(),
+    defaultAlarmSoundId: 'custom-bark',
+    alarmSoundOrder: ['custom-bark', 'chime', 'custom-chirp'],
+  }))
+  useEffect(() => {
+    setCustomSoundRegistry({
+      'custom-bark': {
+        label: 'Dog bark',
+        durationSeconds: 4.2,
+        sizeBytes: 370_000,
+        storagePath: 'users/e2e/sounds/custom-bark.wav',
+        downloadUrl: 'sounds/timeblock-chime.mp3',
+        createdAt: '2026-12-09T00:00:00.000Z',
+      },
+      'custom-chirp': {
+        label: 'Morning chirp',
+        durationSeconds: 12.5,
+        sizeBytes: 1_100_000,
+        storagePath: 'users/e2e/sounds/custom-chirp.wav',
+        downloadUrl: 'sounds/timeblock-temple.mp3',
+        createdAt: '2026-12-10T00:00:00.000Z',
+      },
+    })
+    setAlarmSoundOrder(settings.alarmSoundOrder)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  return (
+    <SettingsModal
+      settings={settings}
+      onChangeSettings={(next) => {
+        setSettings(next)
+        setAlarmSoundOrder(next.alarmSoundOrder)
+      }}
+      targetCalendarId=""
+      onTargetCalendarChange={noop}
+      calendars={[]}
+      writableCalendars={[]}
+      savedUsers={[]}
+      onChangeSavedUsers={noop}
+      blockLibrary={makeLibrary()}
+      onReplaceBlockLibrary={noop}
+      plan={{ groups: [] }}
+      onReplacePlan={noop}
+      planArchive={defaultPlanArchive()}
+      onReplacePlanArchive={noop}
+      onClose={noop}
+    />
+  )
 }
 
 function PanelHarness() {
