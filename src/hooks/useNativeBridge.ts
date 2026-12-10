@@ -134,6 +134,14 @@ export function useNativeBridge({
     // and every rotation — force a republish so the scheduler always aims
     // at the live token.
     void TimeBlockBridge.addListener('laPushToken', (e) => {
+      // Identical re-emits carry nothing new — the plugin emits the same
+      // token from several paths, and each republish costs a POST.
+      if (
+        laPushRegistration.current?.activityId === e.activityId &&
+        laPushRegistration.current.token === e.token
+      ) {
+        return
+      }
       laPushRegistration.current = {
         activityId: e.activityId,
         token: e.token,
@@ -153,6 +161,7 @@ export function useNativeBridge({
       })
       .catch(() => {})
     void TimeBlockBridge.addListener('laPushToStartToken', (e) => {
+      if (e.token === pushToStartToken.current) return
       pushToStartToken.current = e.token
       laPublishedGroup.current = null
       laImmediate.current = true

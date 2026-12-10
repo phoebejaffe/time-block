@@ -4698,6 +4698,7 @@ body.is-task-reordering .settings-modal-body {
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
+  margin-inline-end: 0.4rem;
 }
 
 .execution-la-sync .spinner-inline {
