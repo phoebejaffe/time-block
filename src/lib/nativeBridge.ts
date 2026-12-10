@@ -94,11 +94,29 @@ export interface TimeBlockBridgePlugin {
   /** count = activities updated; 0 means none alive (restart), -1 N/A. */
   updateLiveActivity(options: { activity: string }): Promise<{ count: number }>
   endLiveActivity(): Promise<void>
+  /** Latest push-to-start token (iOS 17.2+); token is null when unsupported. */
+  getPushToStartToken(): Promise<LaPushToStartToken>
+  /**
+   * Re-emit `laPushToken` for every live activity — covers tokens issued
+   * before JS listeners attach (push-started successors wake the app into
+   * a cold webview).
+   */
+  syncLiveActivityTokens(): Promise<void>
   /** Fires on first issue and every rotation of an activity's APNs token. */
   addListener(
     eventName: 'laPushToken',
     listenerFunc: (event: LaPushRegistration) => void,
   ): Promise<PluginListenerHandle>
+  /** Fires on issue + rotation of the device-level push-to-start token. */
+  addListener(
+    eventName: 'laPushToStartToken',
+    listenerFunc: (event: LaPushToStartToken) => void,
+  ): Promise<PluginListenerHandle>
+}
+
+export type LaPushToStartToken = {
+  token: string | null
+  env: 'sandbox' | 'production'
 }
 
 export type LiveActivityUpcomingAlarm = WidgetSnapshotAlarm

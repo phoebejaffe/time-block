@@ -32,16 +32,28 @@ async function postLa(body: Record<string, unknown>): Promise<void> {
   if (!resp.ok) throw new Error(`la schedule → ${resp.status}`)
 }
 
+/**
+ * Extras the scheduler needs to rotate onto a push-started successor
+ * before the activity's ~8h expiry: the installation id the push-to-start
+ * token is stored under, plus the token itself.
+ */
+export type LaPushExtras = {
+  installationId?: string
+  pushToStartToken?: string
+}
+
 /** Register (or refresh) the activity's push token + latest state. */
 export function publishLiveActivityPush(
   registration: LaPushRegistration,
   state: string,
+  extras: LaPushExtras = {},
 ): Promise<void> {
   return postLa({
     activityId: registration.activityId,
     token: registration.token,
     env: registration.env,
     state,
+    ...extras,
   })
 }
 

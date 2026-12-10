@@ -37,6 +37,11 @@ const REF_EPOCH_S = 978307200 // 2001-01-01 → unix; APNs content-state Dates a
 const DISMISS_AFTER_S = 600 // plan-complete cards linger 10min, then self-dismiss via event:end
 const STALE_GRACE_S = 90 // pushes declare stale-date = next expected render + grace
 const END_CHECK_DELAY_S = 75 // seams=0 publishes get a deferred end-check task
+// iOS ends a Live Activity ~8h after creation and its update push token dies
+// with it (measured: five activities expired at 7.999h). Rotating onto a
+// push-started successor before the wall keeps long runs rendering.
+const ACTIVITY_TTL_S = 8 * 3600
+const ROTATE_MARGIN_S = 15 * 60
 
 admin.initializeApp({
   credential: admin.credential.applicationDefault(),
@@ -211,6 +216,95 @@ async function scheduleSeamTasks(activityId, seams) {
   return created
 }
 
+// Standalone activity-rotation task for runs with no block boundary before
+// the 8h wall (e.g. one giant "sleep" block). When a seam does land before
+// the deadline, that seam's push rotates instead — this task only exists
+// when no seam fits.
+async function scheduleRotateTask(activityId, bornAt, at) {
+  const queue = process.env.TASKS_QUEUE
+  const base = process.env.LA_BASE_URL
+  const sa = process.env.TASKS_SA
+  try {
+    await tasksClient.createTask({
+      parent: queue,
+      task: {
+        name: `${queue}/tasks/la-${activityId}-rotate-${bornAt}`,
+        scheduleTime: { seconds: at },
+        httpRequest: {
+          httpMethod: 'POST',
+          url: `${base}/send`,
+          headers: { 'Content-Type': 'application/json' },
+          oidcToken: { serviceAccountEmail: sa, audience: base },
+          body: Buffer.from(
+            JSON.stringify({ activityId, rotateFor: bornAt }),
+          ).toString('base64'),
+        },
+      },
+    })
+  } catch (e) {
+    if (e.code !== 6) throw e
+  }
+}
+
+// A human-readable alert is mandatory on start pushes — make it carry the
+// block the successor opens on rather than noise.
+function rotateAlert(wire, nowS) {
+  const name = wire.group?.name ?? 'Time Block'
+  const blocks = wire.group?.blocks ?? []
+  const cur = blocks.find(
+    (b) => !b.done && toUnixS(b.startAt) <= nowS && toUnixS(b.endAt) > nowS,
+  )
+  const next = blocks.find((b) => !b.done && toUnixS(b.startAt) > nowS)
+  const title = cur?.title ?? next?.title
+  return title
+    ? { title: name, body: `Now: ${title}` }
+    : { title: name, body: 'Plan continues' }
+}
+
+// Push-start a successor activity (fresh 8h clock + fresh update token via
+// input-push-token), then end the old one so its card can't linger as a
+// zombie. Returns 'rotated' on success, 'unavailable' when no push-to-start
+// token exists or it's dead (fall back to normal pushes — the old activity
+// may have minutes left), 'retry' on transient failure (Cloud Tasks retries).
+async function tryRotate(activityId, d, wire, nowS, staleAtS) {
+  if (!d.installationId) return 'unavailable'
+  const snap = await db.doc(`laStart/${d.installationId}`).get()
+  const p2s = snap.exists ? snap.data() : null
+  if (typeof p2s?.token !== 'string' || !p2s.token) return 'unavailable'
+  const aps = {
+    timestamp: nowS,
+    event: 'start',
+    'content-state': wire,
+    'attributes-type': 'TimeBlockActivityAttributes',
+    attributes: {
+      groupName: wire.group?.name ?? '',
+      groupColor: wire.group?.color ?? '',
+    },
+    alert: rotateAlert(wire, nowS),
+    'input-push-token': 1,
+    ...(staleAtS != null ? { 'stale-date': staleAtS } : {}),
+  }
+  const r = await sendLaPush(
+    { token: p2s.token, env: p2s.env ?? d.env },
+    aps,
+  )
+  console.log(`rotate start ${activityId} → ${r.status} ${r.resp}`)
+  if (r.status === 200) {
+    const e = await sendLaPush(d, {
+      timestamp: nowS,
+      event: 'end',
+      'dismissal-date': nowS,
+      'content-state': wire,
+    })
+    console.log(`rotate end ${activityId} → ${e.status} ${e.resp}`)
+    return 'rotated'
+  }
+  if (r.status === 410 || (r.status === 400 && r.resp.includes('BadDeviceToken'))) {
+    return 'unavailable'
+  }
+  return 'retry'
+}
+
 // Deferred "is the plan really over?" check — fires END_CHECK_DELAY_S
 // after a seams=0 publish; /send re-reads the doc and decides then.
 async function scheduleEndCheck(activityId) {
@@ -257,7 +351,16 @@ async function verifyTasksOidc(req) {
 // ---------- routes ----------
 
 async function handleSchedule(req, res) {
-  const { idToken, activityId, token, env, state, ended } = req.body ?? {}
+  const {
+    idToken,
+    activityId,
+    token,
+    env,
+    state,
+    ended,
+    installationId,
+    pushToStartToken,
+  } = req.body ?? {}
   if (typeof idToken !== 'string' || typeof activityId !== 'string' || !activityId) {
     res.status(400).json({ error: 'bad_request' })
     return
@@ -312,6 +415,25 @@ async function handleSchedule(req, res) {
     res.status(403).json({ error: 'forbidden' })
     return
   }
+  // The push-to-start token is per-(device, attributes-type) — it outlives
+  // any one activity, so it lives in its own doc keyed by installation id
+  // (laPush docs self-delete at terminal pushes).
+  if (
+    typeof installationId === 'string' &&
+    installationId &&
+    typeof pushToStartToken === 'string' &&
+    pushToStartToken
+  ) {
+    await db.doc(`laStart/${installationId}`).set(
+      {
+        uid,
+        token: pushToStartToken,
+        env,
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      },
+      { merge: true },
+    )
+  }
   let seams
   try {
     seams = seamTimes(state)
@@ -319,6 +441,9 @@ async function handleSchedule(req, res) {
     res.status(400).json({ error: 'bad_state' })
     return
   }
+  const bornAtS = existing.exists
+    ? (existing.data().bornAt ?? Math.floor(Date.now() / 1000))
+    : Math.floor(Date.now() / 1000)
   await ref.set(
     {
       uid,
@@ -327,6 +452,10 @@ async function handleSchedule(req, res) {
       state,
       seams,
       ended: false,
+      bornAt: bornAtS,
+      ...(typeof installationId === 'string' && installationId
+        ? { installationId }
+        : {}),
       // Firestore TTL sweeps docs once expiresAt passes — the catch-all for
       // orphans whose tasks never got created (normal docs self-delete at
       // their terminal push). Live docs always hold a future last seam.
@@ -336,8 +465,22 @@ async function handleSchedule(req, res) {
     { merge: true },
   )
   const created = await scheduleSeamTasks(activityId, seams)
+  // The activity dies ~8h after birth. When a block seam lands before the
+  // deadline, that seam's push performs the rotation (see /send); only a
+  // run with no seam before the deadline needs a standalone rotate task.
+  const rotateAt = bornAtS + ACTIVITY_TTL_S - ROTATE_MARGIN_S
+  const lastSeam = seams[seams.length - 1]
+  const nowSec = Math.floor(Date.now() / 1000)
+  if (
+    lastSeam != null &&
+    lastSeam > rotateAt &&
+    rotateAt > nowSec &&
+    !seams.some((s) => s <= rotateAt)
+  ) {
+    await scheduleRotateTask(activityId, bornAtS, rotateAt)
+  }
   console.log(
-    `schedule ${activityId} uid=${uid} env=${env} seams=${seams.length} created=${created}`,
+    `schedule ${activityId} uid=${uid} env=${env} seams=${seams.length} created=${created} bornAt=${bornAtS}`,
   )
 
   // State changes (block marked done, plan edited, delays) must render
@@ -380,7 +523,7 @@ async function handleSend(req, res) {
     res.status(403).json({ error: 'forbidden' })
     return
   }
-  const { activityId, seam, endCheck } = req.body ?? {}
+  const { activityId, seam, endCheck, rotateFor } = req.body ?? {}
   const ref = db.doc(`laPush/${activityId}`)
   const snap = await ref.get()
   if (!snap.exists) {
@@ -388,6 +531,41 @@ async function handleSend(req, res) {
     return
   }
   const d = snap.data()
+
+  // Standalone rotation: fired at bornAt + ~7.75h when no block seam could
+  // carry the handoff. bornAt must match — a task for a replaced doc no-ops.
+  if (rotateFor != null) {
+    if (d.ended || d.bornAt !== rotateFor) {
+      res.status(204).send('')
+      return
+    }
+    let wire = null
+    try {
+      wire = toWireState(d.state)
+    } catch { /* leave wire null — can't render a successor, still no-op */ }
+    if (wire) {
+      wire.startedAt = Date.now() / 1000 - REF_EPOCH_S
+      const nowS = Math.floor(Date.now() / 1000)
+      const nextSeam = Array.isArray(d.seams)
+        ? d.seams.find((s) => s > nowS)
+        : undefined
+      const outcome = await tryRotate(
+        activityId,
+        d,
+        wire,
+        nowS,
+        nextSeam != null ? nextSeam + STALE_GRACE_S : null,
+      )
+      if (outcome === 'rotated') await ref.delete()
+      else if (outcome === 'retry') {
+        res.status(502).send('rotate_failed')
+        return
+      }
+      // 'unavailable' — leave the doc; dying-token seams self-clean on 410.
+    }
+    res.status(204).send('')
+    return
+  }
 
   // Deferred completion check from a seams=0 publish: end only if the
   // plan STILL has no future boundaries — blocks re-added in between
@@ -440,6 +618,33 @@ async function handleSend(req, res) {
   // never lands (missed push, dead token, suspended app) — Apple's
   // designed answer for exactly this failure mode.
   const nextSeam = d.seams.find((s) => s > seam)
+  // If the next seam lands past the activity's ~8h expiry, this is the
+  // last render the current token can serve — rotate instead of update:
+  // the start push draws the post-seam state on a successor with a fresh
+  // clock. Skipped on the final seam (an ending plan needs no successor).
+  // bornAt is absent on pre-rotation docs — their activities age out under
+  // the old rules (dying token → 410 → doc self-cleans).
+  const rotateAt =
+    d.bornAt != null ? d.bornAt + ACTIVITY_TTL_S - ROTATE_MARGIN_S : null
+  if (rotateAt != null && !isLast && nextSeam != null && nextSeam >= rotateAt) {
+    const outcome = await tryRotate(
+      activityId,
+      d,
+      wire,
+      nowS,
+      nextSeam + STALE_GRACE_S,
+    )
+    if (outcome === 'rotated') {
+      await ref.delete()
+      res.status(200).send('')
+      return
+    }
+    if (outcome === 'retry') {
+      res.status(502).send('rotate_failed')
+      return
+    }
+    // 'unavailable' — fall through; the old token may still serve this seam.
+  }
   const r = await sendLaPush(
     d,
     isLast

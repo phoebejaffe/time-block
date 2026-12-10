@@ -49,10 +49,129 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         CAPPluginMethod(name: "removeLibrarySound", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "syncLibrarySounds", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "getPushToStartToken", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "syncLiveActivityTokens", returnType: CAPPluginReturnPromise),
     ]
+
+    /// APNs environment for every Live Activity token this build emits.
+    private var apnsEnv: String {
+        #if DEBUG
+        return "sandbox"
+        #else
+        return "production"
+        #endif
+    }
 
     private var soundPreviewPlayer: AVAudioPlayer?
     private var soundPreviewPlaybackId: String?
+
+    // MARK: - Live Activity token observability
+
+    /// Latest device-level push-to-start token (lets the backend create a
+    /// successor activity before the current one's ~8h expiry).
+    private var pushToStartTokenHex: String?
+    /// Activities we've already attached a pushTokenUpdates observer to.
+    private var observedActivityIds = Set<String>()
+
+    public override func load() {
+        #if canImport(ActivityKit)
+        if #available(iOS 17.2, *) {
+            observePushToStartToken()
+            observeActivityTokens()
+            Task { @MainActor in
+                for await _ in Activity<TimeBlockActivityAttributes>.activityUpdates {
+                    observeActivityTokens()
+                }
+            }
+        }
+        #endif
+    }
+
+    #if canImport(ActivityKit)
+    @available(iOS 17.2, *)
+    private func observePushToStartToken() {
+        Task { [self] in
+            for await token in Activity<TimeBlockActivityAttributes>
+                .pushToStartTokenUpdates
+            {
+                let hex = token.map { String(format: "%02x", $0) }.joined()
+                pushToStartTokenHex = hex
+                WidgetSnapshotStore.diag("LA push-to-start token \(hex)")
+                self.notifyListeners("laPushToStartToken", data: [
+                    "token": hex, "env": apnsEnv,
+                ])
+            }
+        }
+    }
+
+    /// Emit `laPushToken` for an activity's current token and every
+    /// rotation — the scheduler always needs the live token.
+    @available(iOS 17.2, *)
+    private func emitPushTokens(
+        for activity: Activity<TimeBlockActivityAttributes>
+    ) {
+        func emit(_ token: Data) {
+            let hex = token.map { String(format: "%02x", $0) }.joined()
+            WidgetSnapshotStore.diag("LA \(activity.id) push token \(hex)")
+            self.notifyListeners("laPushToken", data: [
+                "activityId": activity.id, "token": hex, "env": apnsEnv,
+            ])
+        }
+        if let token = activity.pushToken { emit(token) }
+        Task {
+            for await token in activity.pushTokenUpdates { emit(token) }
+        }
+    }
+
+    /// Attach observers to every live activity — including push-started
+    /// successors the app didn't request — and gate them as unprimed so an
+    /// app-side update can't be their first touch while background-woken.
+    @available(iOS 17.2, *)
+    private func observeActivityTokens() {
+        for activity in activities where !observedActivityIds.contains(activity.id) {
+            observedActivityIds.insert(activity.id)
+            unprimedActivityIds.insert(activity.id)
+            emitPushTokens(for: activity)
+            Task { @MainActor in
+                await waitForActive()
+                // Prime with the activity's own state — a first update
+                // landing while the app isn't .active can brick the
+                // update-render channel for life.
+                guard unprimedActivityIds.contains(activity.id) else { return }
+                WidgetSnapshotStore.diag("primed observed activity \(activity.id)")
+                await activity.update(
+                    ActivityContent(
+                        state: activity.content.state,
+                        staleDate: nil,
+                        relevanceScore: 100))
+                unprimedActivityIds.remove(activity.id)
+            }
+        }
+    }
+    #endif
+
+    @objc func getPushToStartToken(_ call: CAPPluginCall) {
+        call.resolve(["token": pushToStartTokenHex as Any, "env": apnsEnv])
+    }
+
+    @objc func syncLiveActivityTokens(_ call: CAPPluginCall) {
+        #if canImport(ActivityKit)
+        if #available(iOS 17.2, *) {
+            // Re-emit every live activity's current token — events that
+            // fired before the JS listener attached are otherwise lost.
+            for activity in activities {
+                if let token = activity.pushToken {
+                    let hex = token.map { String(format: "%02x", $0) }.joined()
+                    self.notifyListeners("laPushToken", data: [
+                        "activityId": activity.id, "token": hex, "env": apnsEnv,
+                    ])
+                }
+            }
+            observeActivityTokens()
+        }
+        #endif
+        call.resolve()
+    }
 
     /// ~/Library/Sounds — where the system resolves `UNNotificationSound`/
     /// `AlertSound.named` files added at runtime (docs say AlarmKit reads it
@@ -1081,23 +1200,9 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
                 // to the web layer — seam pushes are sent by the backend
                 // (server/ `la` function) and need the live token.
                 // pushToken/pushTokenUpdates are iOS 17.2+.
-                #if DEBUG
-                let apnsEnv = "sandbox"
-                #else
-                let apnsEnv = "production"
-                #endif
                 if #available(iOS 17.2, *) {
-                    Task { [self] in
-                        func emit(_ token: Data) {
-                            let hex = token.map { String(format: "%02x", $0) }.joined()
-                            WidgetSnapshotStore.diag("LA \(fresh.id) push token \(hex)")
-                            self.notifyListeners("laPushToken", data: [
-                                "activityId": fresh.id, "token": hex, "env": apnsEnv,
-                            ])
-                        }
-                        if let token = fresh.pushToken { emit(token) }
-                        for await token in fresh.pushTokenUpdates { emit(token) }
-                    }
+                    observedActivityIds.insert(fresh.id)
+                    emitPushTokens(for: fresh)
                 }
                 if let data = try? JSONEncoder().encode(requestedState),
                    let json = String(data: data, encoding: .utf8) {

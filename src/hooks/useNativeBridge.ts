@@ -14,6 +14,7 @@ import {
   registerBlockActionType,
 } from '../lib/iosNotifications'
 import { buildWidgetSnapshot } from '../lib/widgetSnapshot'
+import { getDeviceIdentity } from '../lib/deviceIdentity'
 import {
   publishLiveActivityPush,
   endLiveActivityPush,
@@ -64,6 +65,8 @@ export function useNativeBridge({
   const laAttributes = useRef<string | null>(null)
   const laRetries = useRef(0)
   const laPushRegistration = useRef<LaPushRegistration | null>(null)
+  const pushToStartToken = useRef<string | null>(null)
+  const installationId = useRef<string | null>(null)
   const laLastActivityId = useRef<string | null>(null)
   const laPublishedGroup = useRef<string | null>(null)
   const laEndedForDisabledSetting = useRef(false)
@@ -115,6 +118,28 @@ export function useNativeBridge({
       laPublishedGroup.current = null
       setLaRetryTick((t) => t + 1)
     }).then((h) => cleanups.push(() => void h.remove()))
+    // The device-level push-to-start token lets the backend push-start a
+    // successor before the activity's ~8h expiry. Tokens rotate like the
+    // per-activity ones — republish whenever a fresh one lands.
+    void TimeBlockBridge.getPushToStartToken()
+      .then((t) => {
+        if (t.token) pushToStartToken.current = t.token
+      })
+      .catch(() => {})
+    void TimeBlockBridge.addListener('laPushToStartToken', (e) => {
+      pushToStartToken.current = e.token
+      laPublishedGroup.current = null
+      setLaRetryTick((t) => t + 1)
+    }).then((h) => cleanups.push(() => void h.remove()))
+    // Re-emit per-activity tokens — covers a push-started successor whose
+    // token arrived while the webview was still coming up.
+    void TimeBlockBridge.syncLiveActivityTokens().catch(() => {})
+    // The backend stores push-to-start tokens under the installation id.
+    void getDeviceIdentity()
+      .then((id) => {
+        installationId.current = id.deviceId
+      })
+      .catch(() => {})
     void App.addListener('appStateChange', ({ isActive }) => {
       if (isActive) {
         void drainPendingActions()
@@ -307,7 +332,10 @@ export function useNativeBridge({
           groupJson !== laPublishedGroup.current
         ) {
           const reg = laPushRegistration.current
-          void publishLiveActivityPush(reg, activity)
+          void publishLiveActivityPush(reg, activity, {
+            installationId: installationId.current ?? undefined,
+            pushToStartToken: pushToStartToken.current ?? undefined,
+          })
             .then(() => {
               // Mark only on success — a failed publish retries on the next
               // repush tick rather than silently skipping the whole run.

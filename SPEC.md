@@ -2089,6 +2089,22 @@ two systems cannot cancel or duplicate each other (§12.7).
   The fill's leading edge has no separate marker — a position-computed
   view's layout is frozen at archive time, so it could never track the
   animated fill; the fill head itself is the "now" indicator.
+- **Activity rotation at the ~8h expiry:** iOS ends a Live Activity ~8
+  hours after creation and its update push token dies with it. To keep
+  long runs rendering, the `la` backend records each activity's `bornAt`
+  and, at the last block seam before `bornAt + 7h45m`, rotates instead of
+  updating: an `event: start` push on the device's push-to-start token
+  (stored per-installation at `laStart/{installationId}` — the app
+  republishes it with every `/schedule`, like the other LA tokens) creates
+  the successor with the current state and `input-push-token: 1`, so iOS
+  wakes the app and the successor's own update token flows back as a
+  fresh `laPush` doc; then an `end` push on the old token removes its card
+  immediately. Runs with no seam before the deadline (e.g. one long
+  overnight block) get a standalone rotate task at the deadline instead.
+  The final seam never rotates — an ending plan needs no successor — and
+  when no live push-to-start token exists the seam falls back to a normal
+  push and the activity ages out as before. Start pushes carry a
+  mandatory alert (plan name + "Now: <block>").
   Ticks
   and compression marks are edge/center overlays inside each segment's
   own frame rather than geometry-positioned layers, because Live

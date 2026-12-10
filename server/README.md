@@ -95,3 +95,13 @@ Cloud Tasks attaches. App-side, set `VITE_LA_ENDPOINT` to the function URL.
 `/schedule` with `ended: true` sends an `event: end` push (clears zombie
 presentations) and deletes the doc; `/send` no-ops on unknown/stale seams
 and deletes the doc on a permanently dead token.
+
+iOS ends a Live Activity ~8h after creation and its update push token dies
+with it. The app also publishes its device-level push-to-start token
+(stored at `laStart/{installationId}` since `laPush` docs self-delete).
+`/send` rotates at the last block seam before `bornAt + 7h45m`: an
+`event: start` push on the push-to-start token (`attributes-type`,
+`attributes`, `alert`, and `input-push-token: 1` are required) creates the
+successor and wakes the app, which re-publishes the successor's token as a
+new `laPush` doc; then an `end` push removes the old card. A run with no
+seam before the deadline gets a standalone rotate task at the deadline.

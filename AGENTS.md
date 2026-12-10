@@ -269,6 +269,16 @@ testing.
   and `pushTokenUpdates` is unreliable off-foreground — the app
   republishes on every activation so a rotated token re-reaches the
   backend.
+  **Activities die ~8h after creation** (update token included), so the
+  backend rotates: the app also publishes its device-level push-to-start
+  token (`laStart/{installationId}`, refreshed via `pushToStartTokenUpdates`),
+  and `/send` push-starts a successor (`event: start` + `input-push-token: 1`
+  + mandatory `alert`) at the last block seam before `bornAt + 7h45m`,
+  then end-pushes the old card — a seam-free run gets a standalone rotate
+  task at the deadline. The plugin attaches token observers to activities
+  it didn't create (push-started successors) and re-emits on
+  `syncLiveActivityTokens`, because the woken app's webview can come up
+  after the token event fired.
 - **Update mode is the default while the backend is configured** (signed-in
   + `VITE_LA_ENDPOINT`): one activity per run keeps a stable push token.
   Otherwise the fallback is replace-on-visible-change (`useNativeBridge`
