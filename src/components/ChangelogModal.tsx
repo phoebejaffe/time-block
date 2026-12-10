@@ -56,10 +56,22 @@ export function ChangelogModal({ onClose }: ChangelogModalProps) {
                   <p className="changelog-feature-text">{entry.text}</p>
                 </div>
               ))}
+              {section.minors.length > 0 && (
+                <>
+                  <h4 className="changelog-subheading">
+                    Smaller improvements
+                  </h4>
+                  <ul className="changelog-list changelog-small">
+                    {section.minors.map((entry, index) => (
+                      <li key={index}>{entry.text}</li>
+                    ))}
+                  </ul>
+                </>
+              )}
               {section.fixes.length > 0 && (
                 <>
-                  <h4 className="changelog-fixes-heading">Fixed</h4>
-                  <ul className="changelog-list changelog-fixes">
+                  <h4 className="changelog-subheading">Fixed</h4>
+                  <ul className="changelog-list changelog-small">
                     {section.fixes.map((entry, index) => (
                       <li key={index}>{entry.text}</li>
                     ))}

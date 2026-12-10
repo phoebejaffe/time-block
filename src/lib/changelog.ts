@@ -1,22 +1,25 @@
 /**
  * The user-facing changelog behind "What's new".
  *
- * Writing entries: features get a short bold `title` plus a line or two
- * of `text`, phrased for people who don't read commit logs — name the
- * thing they see ("the block editor", "Settings › Running Plans"), not
- * the mechanism. Fixes are a single untitled line. When several commits
- * land on the same feature or fix, fold them into one entry instead of
- * listing every iteration.
+ * Writing entries: `feature` is a major change — a short bold `title`
+ * plus a line or two of `text`. `minor` and `fix` are single untitled
+ * lines under their own small headings. Phrase everything for people
+ * who don't read commit logs — name the thing they see ("the block
+ * editor", "Settings › Running Plans"), not the mechanism. When several
+ * commits land on the same feature or fix, fold them into one entry
+ * instead of listing every iteration — including bundling a handful of
+ * small usability tweaks into one major "polish" feature.
  */
 export type ChangelogEntry = {
   /** Local calendar date the change shipped (`YYYY-MM-DD`). */
   date: string
   /**
-   * `feature` renders with a bold title and copy below; `fix` renders
-   * smaller under a "Fixed" heading within the same section.
+   * `feature` renders with a bold title and copy below; `minor` and
+   * `fix` render smaller under "Smaller improvements" / "Fixed"
+   * headings within the same section.
    */
-  kind: 'feature' | 'fix'
-  /** Bold heading line — features should have one; fixes stay untitled. */
+  kind: 'feature' | 'minor' | 'fix'
+  /** Bold heading line — features should have one; the rest stay untitled. */
   title?: string
   text: string
 }
@@ -25,9 +28,8 @@ export type ChangelogEntry = {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-10',
-    kind: 'feature',
-    title: 'What’s new',
-    text: 'This running change log of app updates — also reachable from the app menu.',
+    kind: 'minor',
+    text: 'What’s new — this change log, from the app menu or the App updated toast.',
   },
   {
     date: '2026-12-10',
@@ -44,38 +46,19 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-09',
     kind: 'feature',
-    title: 'App-wide text size',
-    text: 'Resize all the app’s text — five sizes on a slider in Settings › Interface.',
-  },
-  {
-    date: '2026-12-09',
-    kind: 'feature',
     title: 'Per-block colors',
     text: "Give a block its own color from the editor's swatches; blocks without one still use the plan's color.",
   },
   {
     date: '2026-12-09',
     kind: 'feature',
-    title: 'Block start times',
-    text: 'Each block row shows the time it starts, next to its length.',
+    title: 'Everyday polish',
+    text: 'Block rows show their start time, the current block is bolded while a plan runs, calendar blocks got richer colors with easier-to-read dark text, and long plans scroll inside the plan card.',
   },
   {
     date: '2026-12-09',
-    kind: 'feature',
-    title: 'The current block stands out',
-    text: 'The block you’re on is bolded while a plan runs.',
-  },
-  {
-    date: '2026-12-09',
-    kind: 'feature',
-    title: 'Easier-to-read calendar',
-    text: 'Blocks got richer colors with dark text so titles are easier to read.',
-  },
-  {
-    date: '2026-12-09',
-    kind: 'feature',
-    title: 'Scrollable plans',
-    text: 'Long plans scroll inside the plan card instead of overflowing the sidebar.',
+    kind: 'minor',
+    text: 'Resize all the app’s text — five sizes on a slider in Settings › Interface.',
   },
   {
     date: '2026-12-09',
@@ -94,26 +77,22 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   },
   {
     date: '2026-12-08',
-    kind: 'feature',
-    title: 'Alarm collision warnings',
-    text: 'The editor warns when two blocks’ alarms would ring at the same time, and says which one wins; a small flag marks them on collapsed blocks.',
+    kind: 'minor',
+    text: 'The editor warns when two blocks’ alarms would ring at the same time and says which one wins; a small flag marks them on collapsed blocks.',
   },
   {
     date: '2026-12-08',
-    kind: 'feature',
-    title: 'Alarm previews and a mute-all',
+    kind: 'minor',
     text: 'See upcoming alarm times when a run starts — or mute them all for that run with one switch.',
   },
   {
     date: '2026-12-08',
-    kind: 'feature',
-    title: 'The calendar fits the plan',
-    text: 'Turning a plan on now zooms the calendar to fit it.',
+    kind: 'minor',
+    text: 'Turning a plan on zooms the calendar to fit it.',
   },
   {
     date: '2026-12-08',
-    kind: 'feature',
-    title: 'Editor polish',
+    kind: 'minor',
     text: 'The block editor’s action row and dropdowns look consistent.',
   },
   {
@@ -124,14 +103,12 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   },
   {
     date: '2026-12-07',
-    kind: 'feature',
-    title: 'Block locations',
-    text: 'A block can have a location, which carries onto the Google Calendar event when you push.',
+    kind: 'minor',
+    text: 'Blocks can have a location, which carries onto the Google Calendar event when you push.',
   },
   {
     date: '2026-12-07',
-    kind: 'feature',
-    title: 'The running plan stands out',
+    kind: 'minor',
     text: 'The running plan’s card is tinted with its color.',
   },
   {
@@ -158,21 +135,18 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   },
   {
     date: '2026-12-04',
-    kind: 'feature',
-    title: 'timeblock.day',
-    text: 'The app moved to its own domain, and Google sign-in now asks for narrower calendar permissions.',
+    kind: 'minor',
+    text: 'The app moved to timeblock.day, and Google sign-in now asks for narrower calendar permissions.',
   },
   {
     date: '2026-11-27',
-    kind: 'feature',
-    title: 'A landing page',
-    text: 'Signed-out visitors see a page explaining what Time Block is for.',
+    kind: 'minor',
+    text: 'Signed-out visitors see a landing page explaining what Time Block is for.',
   },
   {
     date: '2026-11-27',
-    kind: 'feature',
-    title: 'Privacy and terms',
-    text: 'New privacy policy and terms of service pages, linked from the app menu.',
+    kind: 'minor',
+    text: 'Privacy policy and terms of service pages, linked from the app menu.',
   },
 ]
 
@@ -186,6 +160,7 @@ export type ChangelogSection = {
   /** "Week of Dec 7", or a day like "Wed, Dec 9" in busy weeks. */
   heading: string
   features: ChangelogEntry[]
+  minors: ChangelogEntry[]
   fixes: ChangelogEntry[]
 }
 
@@ -220,6 +195,7 @@ function toSection(
   return {
     heading,
     features: items.filter((item) => item.kind === 'feature'),
+    minors: items.filter((item) => item.kind === 'minor'),
     fixes: items.filter((item) => item.kind === 'fix'),
   }
 }

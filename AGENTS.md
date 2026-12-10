@@ -405,14 +405,16 @@ User-visible changes get a line in `CHANGELOG_ENTRIES`
 (`src/lib/changelog.ts`), shown in the **What's new** modal (app menu, or
 the "App updated" toast's action button). Conventions:
 
-- Features get a short bold `title` plus a line or two of `text` —
-  written for someone who never reads commit logs: name what they tap
-  ("the block editor", "Settings › Running Plans"), not the mechanism.
-  Concise but clear.
-- `kind: 'fix'` entries are a single untitled line, rendered much
-  smaller under a **Fixed** heading within the same section.
+- `kind: 'feature'` is a major change — a short bold `title` plus a
+  line or two of `text`. Written for someone who never reads commit
+  logs: name what they tap ("the block editor", "Settings › Running
+  Plans"), not the mechanism. Concise but clear.
+- `kind: 'minor'` and `kind: 'fix'` are single untitled lines, rendered
+  much smaller under **Smaller improvements** / **Fixed** headings
+  within the same section.
 - Fold repeat tweaks to the same feature or fix into a single entry —
-  don't list every iteration of the same work.
+  don't list every iteration of the same work. Several small usability
+  improvements landing together can become one `feature` entry ("…polish").
 - Grouping is automatic: entries cluster into "Week of …" sections, and a
   week with ≥8 entries splits into per-day sections — just set `date`
   (`YYYY-MM-DD`, newest first).
