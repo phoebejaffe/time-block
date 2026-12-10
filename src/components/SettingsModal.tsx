@@ -865,7 +865,8 @@ export function SettingsModal({
                 </h3>
                 <p className="muted settings-section-hint">
                   Your own sounds for alarms — an audio file up to 30
-                  seconds.
+                  seconds. Alarms only fire on iPhone; sounds you add sync
+                  across your devices.
                 </p>
                 {Object.keys(customSounds).length === 0 ? (
                   <p className="muted settings-section-empty">
