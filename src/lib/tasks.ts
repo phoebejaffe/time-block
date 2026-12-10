@@ -154,7 +154,8 @@ function rgbToHex(r: number, g: number, b: number): string {
   return `#${channel(r)}${channel(g)}${channel(b)}`
 }
 
-function desaturateHex(hex: string, saturation = 0.5): string {
+/** Scale each channel's distance from grey — <1 desaturates, >1 saturates. */
+function saturateHex(hex: string, saturation = 0.5): string {
   const rgb = hexToRgb(hex)
   if (!rgb) return hex
   const [r, g, b] = rgb
@@ -172,8 +173,8 @@ export function desaturateEventColors(
   saturation = 0.5,
 ): { backgroundColor: string; borderColor: string } {
   return {
-    backgroundColor: desaturateHex(colors.backgroundColor, saturation),
-    borderColor: desaturateHex(colors.borderColor, saturation),
+    backgroundColor: saturateHex(colors.backgroundColor, saturation),
+    borderColor: saturateHex(colors.borderColor, saturation),
   }
 }
 
@@ -195,23 +196,17 @@ export function groupEventColors(color?: string): {
   return { backgroundColor: trimmed, borderColor: trimmed }
 }
 
-/**
- * Calendar event fill: lighten a color toward white until its luminance
- * clears the point where `contrastingTextColor` picks black (with margin),
- * so plan events always render dark text regardless of the chosen color.
- */
-const EVENT_FILL_MIN_LUMINANCE = 0.55
-export function calendarEventFillColor(color?: string): string {
-  const { backgroundColor } = groupEventColors(color)
-  let t = 1
-  while (
-    t > 0.2 &&
-    (hexLuminance(mixHex(backgroundColor, '#ffffff', t)) ?? 0) <
-      EVENT_FILL_MIN_LUMINANCE
-  ) {
-    t -= 0.05
+/** Calendar render colors: the chosen color saturated and darkened a touch
+ * for display (pickers/sidebar/iOS keep the true color). */
+export function calendarEventColors(color?: string): {
+  backgroundColor: string
+  borderColor: string
+} {
+  const trimmed = color?.trim()
+  if (trimmed && /^#[0-9a-fA-F]{6}$/.test(trimmed)) {
+    return groupEventColors(darkenHex(saturateHex(trimmed, 1.2), 0.15))
   }
-  return mixHex(backgroundColor, '#ffffff', t)
+  return groupEventColors(color)
 }
 
 /** Relative luminance 0–1 (WCAG) for contrast checks. */

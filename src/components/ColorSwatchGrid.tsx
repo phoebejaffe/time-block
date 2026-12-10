@@ -123,6 +123,7 @@ export function BlockColorDot({
   disabled,
   onPick,
   suppressClickRef,
+  overModal,
 }: {
   title: string
   color?: string
@@ -131,6 +132,8 @@ export function BlockColorDot({
   disabled?: boolean
   onPick: (color: string | undefined) => void
   suppressClickRef?: { current: boolean }
+  /** Popover opens above a modal layer (block library, archive). */
+  overModal?: boolean
 }) {
   const menuRef = useRef<HTMLDivElement>(null)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -185,7 +188,12 @@ export function BlockColorDot({
         open={menuOpen}
         dropdownRef={menu.dropdownRef}
         style={menu.style}
-        className="task-new-menu-dropdown"
+        className={[
+          'task-new-menu-dropdown',
+          overModal ? 'is-over-modal' : '',
+        ]
+          .filter(Boolean)
+          .join(' ')}
       >
         <ColorSwatchGrid
           presets={BLOCK_COLOR_PRESETS}

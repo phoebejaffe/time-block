@@ -180,6 +180,30 @@ private struct PlanBarAlarmTick: Identifiable {
     let fired: Bool
 }
 
+/// Shadow band drawn just ahead of the live fill's leading edge.
+/// `fractionCompleted` is the one value the render server keeps feeding a
+/// `ProgressView(timerInterval:)` between re-renders, so this style skips
+/// the stock track/fill and draws only the band at the head. Stacked over
+/// the stock fill on the same interval it tracks the edge; if the render
+/// server doesn't re-evaluate custom styles on this iOS version, the band
+/// freezes at its archive-time position rather than dropping out.
+private struct FillEdgeShadowStyle: ProgressViewStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        GeometryReader { geo in
+            Rectangle()
+                .fill(LinearGradient(
+                    colors: [Color.black.opacity(0.55), .clear],
+                    startPoint: .leading,
+                    endPoint: .trailing))
+                .frame(width: 9)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .offset(
+                    x: geo.size.width
+                        * CGFloat(configuration.fractionCompleted ?? 0))
+        }
+    }
+}
+
 /// Whole-plan progress bar with tick marks at each block boundary. Blocks
 /// longer than 45 minutes are allotted a fixed 45-minute visual duration and
 /// carry a compression mark, so an overnight block cannot dominate the bar.
@@ -264,24 +288,6 @@ private struct PlanBar: View {
                         }
                         Spacer(minLength: 0)
                     }
-                    // "Now" marker — same spacer-and-overlay construct as the
-                    // ticks. It doesn't animate between re-renders; the APNs
-                    // seam updates at each block boundary keep it honest.
-                    if let nowFraction = nowBarFraction(state) {
-                        let dotSize: CGFloat = 9
-                        HStack(spacing: 0) {
-                            Color.clear
-                                .frame(
-                                    width: max(
-                                        0, geo.size.width * nowFraction - dotSize / 2),
-                                    height: barHeight)
-                            Circle()
-                                .fill(accent)
-                                .overlay(Circle().stroke(.white, lineWidth: 1.2))
-                                .frame(width: dotSize, height: dotSize)
-                            Spacer(minLength: 0)
-                        }
-                    }
                 }
             }
             .frame(height: 10)
@@ -338,8 +344,12 @@ private struct PlanBar: View {
     /// linear style (value 1/0 or timerInterval) so the system draws one
     /// uniform track gray across the whole bar. The stock style is also
     /// required for animation: a custom `ProgressViewStyle` is not a
-    /// system primitive, so the render server evaluates it once at archive
-    /// time and the fill freezes — it can never animate in a Live Activity.
+    /// system primitive, so if the render server evaluates it only once at
+    /// archive time the fill freezes — the animated fill itself must stay
+    /// stock. The current segment *does* stack a custom-styled second
+    /// `ProgressView` on the same interval (`FillEdgeShadowStyle`) purely
+    /// to decorate the fill head; whether it animates or sits frozen at
+    /// the archive-time position, the fill beneath is unaffected.
     @ViewBuilder
     private func fill(for segment: PlanBarSegment) -> some View {
         switch segment.fillState {
@@ -347,45 +357,26 @@ private struct PlanBar: View {
             ProgressView(value: 1)
                 .tint(segment.color)
         case .current:
-            ProgressView(timerInterval: segment.interval, countsDown: false) {
-                EmptyView()
-            } currentValueLabel: {
-                EmptyView()
+            ZStack {
+                ProgressView(timerInterval: segment.interval, countsDown: false) {
+                    EmptyView()
+                } currentValueLabel: {
+                    EmptyView()
+                }
+                .tint(segment.color)
+                // Same interval as the fill so its fractionCompleted — and
+                // therefore the shadow band — lands exactly on the fill head.
+                ProgressView(timerInterval: segment.interval, countsDown: false) {
+                    EmptyView()
+                } currentValueLabel: {
+                    EmptyView()
+                }
+                .progressViewStyle(FillEdgeShadowStyle())
             }
-            .tint(segment.color)
         case .upcoming:
             ProgressView(value: 0)
                 .tint(segment.color)
         }
-    }
-
-    /// `now` as a fraction along the bar's compressed visual scale — elapsed
-    /// blocks count their full (possibly squashed) width, the block holding
-    /// `now` contributes its elapsed share scaled by its compression. Nil
-    /// when `now` falls outside the plan's block span.
-    private func nowBarFraction(_ state: TimeBlockActivityAttributes.ContentState)
-        -> CGFloat?
-    {
-        let blocks = state.group.blocks.filter { $0.endAt > $0.startAt }
-        let total = blocks.reduce(0) { $0 + visualDuration(of: $1) }
-        guard total > 0 else { return nil }
-        let now = Date()
-        var elapsed: TimeInterval = 0
-        for block in blocks {
-            let duration = block.endAt.timeIntervalSince(block.startAt)
-            if now >= block.endAt {
-                elapsed += visualDuration(of: block)
-            } else if now > block.startAt {
-                elapsed += now.timeIntervalSince(block.startAt) / duration
-                    * visualDuration(of: block)
-                return CGFloat(elapsed / total)
-            } else {
-                break
-            }
-        }
-        // Past the last block's end, before the first's start, or inside a
-        // gap — outside the bar's span either way.
-        return nil
     }
 
     private func visualDuration(of block: WidgetSnapshot.Block) -> TimeInterval {

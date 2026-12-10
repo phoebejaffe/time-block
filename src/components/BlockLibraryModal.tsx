@@ -1017,6 +1017,7 @@ function LibraryBlockRow({
               title={block.title}
               color={block.color}
               resetLabel="Inherit plan color"
+              overModal
               onPick={(color) => {
                 const { id: _id, color: _c, ...rest } = block
                 onUpdate(color == null ? rest : { ...rest, color })

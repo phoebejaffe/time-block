@@ -8,7 +8,7 @@
 export const PLAN_COLOR_PRESETS: readonly string[] = [
   '#bd413f', // red    OKLCH 0.55 / H25
   '#a75c00', // orange OKLCH 0.55 / H60
-  '#827200', // amber  OKLCH 0.55 / H100
+  '#bf9300', // amber  OKLCH 0.68 / C0.20 / H95 — brighter than row, reads yellow
   '#00893d', // green  OKLCH 0.55 / H150
   '#008287', // teal   OKLCH 0.55 / H200
   '#346ecd', // blue   OKLCH 0.55 / H260
@@ -31,7 +31,7 @@ export const COLOR_PRESET_NAMES: readonly string[] = [
 export const BLOCK_COLOR_PRESETS: readonly string[] = [
   '#ed756e', // red    OKLCH 0.70 / H25
   '#e18528', // orange OKLCH 0.70 / H60
-  '#b49f00', // amber  OKLCH 0.70 / H100
+  '#e4ba00', // amber  OKLCH 0.80 / C0.19 / H95 — brighter than row, reads yellow
   '#4cb86a', // green  OKLCH 0.70 / H150
   '#00b4bb', // teal   OKLCH 0.70 / H200
   '#659dfb', // blue   OKLCH 0.70 / H260

@@ -1386,10 +1386,10 @@ whenever the calendar's visible date range changes.
   occurrence in execution mode — including `empty`/spacer tasks, which render with
   desaturated/muted colors instead of being omitted, and excluding
   `disabled` tasks entirely): each carries the
-  block's `color` falling back to the group's color — lightened toward white
-  until its luminance clears the black-text threshold so labels always
-  render black (or its muted variant for spacers) — plus a 5px accent bar
-  in the *group's* color along the left
+  block's `color` falling back to the group's color, saturated ~20% and
+  darkened ~15% for calendar rendering only (pickers/sidebar/iOS keep the
+  true color; spacers get the muted variant of that adjusted color), plus
+  a 5px accent bar in the *group's* unmodified color along the left
   edge — painted as a pseudo-element over the border area so it runs flush
   corner-to-corner with no miter and can't be stomped by FullCalendar's
   inline border updates — edged by a 1px half-opacity white hairline, so a
@@ -1402,9 +1402,10 @@ whenever the calendar's visible date range changes.
   allows, then ellipsizes once it exceeds the event box's available height
   (for ≤5-minute events below 1.7× zoom, ≤10-minute events below 0.9×,
   ≤15-minute events below 0.5×, and ≤20-minute events below 0.4×, time and
-  title stay on one baseline and the label overflows above the box instead); label text is always
-  black because fills are lightened to guarantee it, with a soft white
-  outline so it stays legible over any group color.
+  title stay on one baseline and the label overflows above the box instead); label text color is chosen
+  per-event for WCAG-contrast against that event's background color (black
+  or white, whichever has the higher contrast), with a soft outline in the
+  opposite color so it stays legible over any group color.
 - **Alarm lines**: each configured block alarm renders as a small red
   bell marker in the time gutter (day view only): a pure-red bell icon
   at 80% opacity at the right edge of the axis cell next to the day
@@ -1954,11 +1955,15 @@ two systems cannot cancel or duplicate each other (§12.7).
   below — so the track cannot composite into invisibility. The backing is
   per-segment rather than one uniform capsule: each segment's share is a
   muted variant of its block color (50% color over the dark grey), so
-  unreached and in-progress stretches still read as their block's hue. A
-  "now" dot — a white-ringed circle in the plan color, taller than the bar —
-  sits at the current position on the same compressed scale; it renders
-  only while `now` is inside a block and advances only at re-renders
-  (block-boundary pushes), not continuously.
+  unreached and in-progress stretches still read as their block's hue. The
+  live edge is marked by a shadow rather than a position-computed marker
+  (layout values are frozen at archive time, so a marker could never track
+  the animated fill): a second `ProgressView` on the same `timerInterval`
+  overlays the current segment's fill with a custom `ProgressViewStyle`
+  that draws only a fading shadow band just ahead of `fractionCompleted`,
+  so it rides the fill head for as long as the render server keeps
+  re-evaluating the style — and freezes at the last render position,
+  rather than disappearing, if it doesn't.
   Ticks
   and compression marks are edge/center overlays inside each segment's
   own frame rather than geometry-positioned layers, because Live
