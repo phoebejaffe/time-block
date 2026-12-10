@@ -28,6 +28,12 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-10',
     kind: 'feature',
+    title: 'Tidier alarm lists',
+    text: 'Reopening a block with several alarms now shows a compact "4 alarms (10:00a, 10:10a, …)" summary instead of a stack of alarm cards — tap it to expand.',
+  },
+  {
+    date: '2026-12-10',
+    kind: 'feature',
     title: 'What’s new',
     text: 'This running change log — from the app menu or the App updated toast. A blue dot marks it when there’s something new to read; open it once and the dot clears on all your devices.',
   },

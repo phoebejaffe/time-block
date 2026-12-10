@@ -902,7 +902,8 @@ Top to bottom:
        matching "at" option. New sound rows default to the synced default
        alarm sound and there is no “Default” entry.
        When the block has two or more alarms, a toggle row above the cards
-       collapses them behind a summary — "N alarms" plus, when the editor
+       collapses them behind a summary — "N alarms" (preceded by a bell
+       icon while collapsed) plus, when the editor
        knows the block's resolved start (plan blocks, not library or
        unsaved new blocks), the sorted resolved fire times in parentheses:
        "4 alarms (10:00a, 10:10a, 10:13a, 10:15a)". Reopening a block that

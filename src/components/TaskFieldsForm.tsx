@@ -702,6 +702,11 @@ export function TaskFieldsForm({
               <span className="task-form-alarms-chevron" aria-hidden>
                 <ChevronIcon />
               </span>
+              {alarmsCollapsed && (
+                <span className="task-form-alarms-toggle-icon" aria-hidden>
+                  <BellIcon />
+                </span>
+              )}
               {alarms.length} alarms
               {alarmSummaryTimes !== '' && (
                 <span className="muted"> ({alarmSummaryTimes})</span>

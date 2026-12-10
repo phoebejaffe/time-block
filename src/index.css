@@ -5498,6 +5498,18 @@ body.is-task-reordering .settings-modal-body {
   color: var(--accent);
 }
 
+.task-form-alarms-toggle-icon {
+  flex-shrink: 0;
+  display: inline-flex;
+  color: var(--warn);
+}
+
+/* Collapsed summary reads as one alarm-yellow indicator, icon included. */
+.task-form-alarms-toggle[aria-expanded='false'],
+.task-form-alarms-toggle[aria-expanded='false'] .muted {
+  color: var(--warn);
+}
+
 .task-form-alarm-row {
   display: flex;
   align-items: flex-start;
