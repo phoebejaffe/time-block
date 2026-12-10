@@ -625,8 +625,8 @@ struct LockScreenView: View {
                         Spacer()
                         if surface.isStale {
                             Text("Out of date")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
+                                .font(.callout.weight(.bold))
+                                .foregroundStyle(.orange)
                         }
                     }
                     if !compact, let previous = previousBlock(surface) {
