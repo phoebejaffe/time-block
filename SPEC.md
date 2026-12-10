@@ -906,7 +906,9 @@ Top to bottom:
        icon while collapsed) plus, when the editor
        knows the block's resolved start (plan blocks, not library or
        unsaved new blocks), the sorted resolved fire times in parentheses:
-       "4 alarms (10:00a, 10:10a, 10:13a, 10:15a)". Reopening a block that
+       "4 alarms (10:00a, 10:10a, 10:13a, 10:15a)". Times sharing a day
+       collapse under one date label ("Dec 12, 10:00a, 10:10a"); days join
+       with ";" and today carries no label. Reopening a block that
        already has ≥2 alarms starts collapsed; a fresh editor starts
        expanded, and **Add alarm** re-expands the list.
        A card whose resolved instant collides with another alarm's — a
@@ -1298,7 +1300,9 @@ for running one group against the clock:
    Re-enabling a single alarm while muted keeps the rest muted. The summary
    badge shows enabled/total whenever some upcoming alarms are muted. While
    collapsed, the summary bar also carries a one-line right-aligned preview
-   — "N will fire: 9:00, 9:30, +2 more" from the enabled upcoming alarms (or
+   — "N will fire: 9:00, 9:30, +2 more" from the enabled upcoming alarms,
+   with times sharing a day collapsed under one date label (days join with
+   ";", today unlabelled) (or
    "All muted for this run", or "No alarms remaining" with the summary greyed
    once nothing is left) — hidden once the section is expanded.
    Those run-only
@@ -2137,7 +2141,8 @@ alarms rather than leaving stale times. When a run begins, alarms that
 resolve into the past on the prepared stack are never armed — the app
 instead shows a toast (resolved against `prepareGroupForExecution`'s
 geometry) that previews the upcoming alarms: on iOS, "N alarms will fire:
-9:00, 9:30, +2 more" plus a permission warning when alarm delivery is
+9:00, 9:30, +2 more" — same day-collapsed format as the execution summary —
+plus a permission warning when alarm delivery is
 unavailable or denied; on the web, a note that the configured alarms won't
 schedule because web-started runs arm none in v1. The same toast reports
 how many alarms are already in the past and won't fire.

@@ -18,7 +18,7 @@ import type { NoticeOptions } from '../lib/notice'
 import type { PushedEvent, PushSnapshot } from '../lib/pushedEvents'
 import type { SavedCalendarUser } from '../lib/savedCalendarUsers'
 import { resolveAlarmSound } from '../lib/alarmSounds'
-import { formatAlarmTime } from '../lib/blockAlarms'
+import { formatAlarmTime, formatAlarmTimeList } from '../lib/blockAlarms'
 import { TimeBlockBridge } from '../lib/nativeBridge'
 import { isIOS } from '../lib/platform'
 import type { ExecutionOwner } from '../lib/userDataSync'
@@ -93,10 +93,9 @@ function ExecutionAlarmsPanel({
   const allMuted = alarmsShown.length > 0 && enabledCount === 0
   const collapsedSummary =
     enabledShown.length > 0
-      ? `${enabledShown.length} will fire: ${enabledShown
-          .slice(0, 3)
-          .map((alarm) => formatAlarmTime(alarm.fireAt))
-          .join(', ')}${
+      ? `${enabledShown.length} will fire: ${formatAlarmTimeList(
+          enabledShown.slice(0, 3).map((alarm) => alarm.fireAt),
+        )}${
           enabledShown.length > 3 ? `, +${enabledShown.length - 3} more` : ''
         }`
       : alarmsShown.length > 0

@@ -11,6 +11,7 @@ import {
 import { DEFAULT_ALARM_SOUND_ID } from '../lib/alarmSounds'
 import {
   describeAlarmCollision,
+  formatAlarmTimeList,
   type AlarmCollision,
 } from '../lib/blockAlarms'
 import { AlarmSoundSelect } from './AlarmSoundSelect'
@@ -53,8 +54,7 @@ const SCRUB_PX = 25
 const SCRUB_ACTIVATE_PX = 8
 
 /** Compact clock label for the collapsed alarm summary — "9:05a". */
-function formatAlarmSummaryTime(ms: number): string {
-  const d = new Date(ms)
+function formatAlarmSummaryTime(d: Date): string {
   const hour24 = d.getHours()
   return `${hour24 % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}${
     hour24 < 12 ? 'a' : 'p'
@@ -305,7 +305,7 @@ export function TaskFieldsForm({
   }, [alarmCollisions, alarms, draftDuration])
   const alarmSummaryTimes = useMemo(() => {
     if (blockStartMs == null || alarms.length < 2) return ''
-    return alarms
+    const fireAts = alarms
       .map(
         (alarm) =>
           blockStartMs +
@@ -318,8 +318,7 @@ export function TaskFieldsForm({
             60_000,
       )
       .sort((a, b) => a - b)
-      .map(formatAlarmSummaryTime)
-      .join(', ')
+    return formatAlarmTimeList(fireAts, formatAlarmSummaryTime)
   }, [alarms, blockStartMs, draftDuration])
   const [location, setLocation] = useState(initialLocation)
   const [locationOpen, setLocationOpen] = useState(

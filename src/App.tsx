@@ -29,7 +29,7 @@ import {
 import { logDiagnostic } from './lib/appDiagnostics'
 import {
   foregroundAlarmOccurrenceKey,
-  formatAlarmTime,
+  formatAlarmTimeList,
   resolveBlockAlarms,
 } from './lib/blockAlarms'
 import { TimeBlockBridge } from './lib/nativeBridge'
@@ -617,12 +617,12 @@ export default function App() {
     const alarmNotes: string[] = []
     if (upcomingRunAlarms.length > 0) {
       if (identity.platform === 'ios') {
-        const times = upcomingRunAlarms
-          .slice(0, 4)
-          .map((alarm) => formatAlarmTime(alarm.fireAt))
-        const extra = upcomingRunAlarms.length - times.length
+        const times = formatAlarmTimeList(
+          upcomingRunAlarms.slice(0, 4).map((alarm) => alarm.fireAt),
+        )
+        const extra = Math.max(0, upcomingRunAlarms.length - 4)
         alarmNotes.push(
-          `${upcomingRunAlarms.length} alarm${upcomingRunAlarms.length === 1 ? '' : 's'} will fire: ${times.join(', ')}${extra > 0 ? `, +${extra} more` : ''}.`,
+          `${upcomingRunAlarms.length} alarm${upcomingRunAlarms.length === 1 ? '' : 's'} will fire: ${times}${extra > 0 ? `, +${extra} more` : ''}.`,
         )
         const caps = await TimeBlockBridge.getAlarmCapabilities().catch(
           () => null,

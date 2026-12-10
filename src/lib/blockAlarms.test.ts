@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   collidingAlarms,
   collidingTaskIds,
   describeAlarm,
   describeAlarmCollision,
+  formatAlarmTimeList,
   resolveBlockAlarms,
   type AlarmCollision,
   type AlarmCollisionOther,
@@ -688,3 +689,58 @@ describe('describeAlarmCollision', () => {
 })
 
 
+
+describe('formatAlarmTimeList', () => {
+  const timeFmt = new Intl.DateTimeFormat(undefined, {
+    hour: 'numeric',
+    minute: '2-digit',
+  })
+  const dayFmt = new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    day: 'numeric',
+  })
+  const t = (day: number, hour: number, minute = 0) =>
+    new Date(2026, 11, day, hour, minute).getTime()
+
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date(2026, 11, 10, 12, 0))
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('joins same-day times without a day label', () => {
+    expect(formatAlarmTimeList([t(10, 21), t(10, 21, 30)])).toBe(
+      `${timeFmt.format(new Date(2026, 11, 10, 21))}, ${timeFmt.format(new Date(2026, 11, 10, 21, 30))}`,
+    )
+  })
+
+  it('collapses each non-today day under one label', () => {
+    expect(
+      formatAlarmTimeList([t(11, 21), t(12, 10), t(12, 10, 10), t(12, 10, 15)]),
+    ).toBe(
+      `${dayFmt.format(new Date(2026, 11, 11))}, ${timeFmt.format(new Date(2026, 11, 11, 21))}; ` +
+        `${dayFmt.format(new Date(2026, 11, 12))}, ${timeFmt.format(new Date(2026, 11, 12, 10))}, ` +
+        `${timeFmt.format(new Date(2026, 11, 12, 10, 10))}, ${timeFmt.format(new Date(2026, 11, 12, 10, 15))}`,
+    )
+  })
+
+  it('mixes an unlabelled today group with labelled days', () => {
+    expect(formatAlarmTimeList([t(10, 23, 50), t(11, 0, 5)])).toBe(
+      `${timeFmt.format(new Date(2026, 11, 10, 23, 50))}; ` +
+        `${dayFmt.format(new Date(2026, 11, 11))}, ${timeFmt.format(new Date(2026, 11, 11, 0, 5))}`,
+    )
+  })
+
+  it('honors a custom time formatter', () => {
+    const compact = (d: Date) =>
+      `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}${
+        d.getHours() < 12 ? 'a' : 'p'
+      }`
+    expect(formatAlarmTimeList([t(11, 10), t(11, 10, 10)], compact)).toBe(
+      `${dayFmt.format(new Date(2026, 11, 11))}, 10:00a, 10:10a`,
+    )
+  })
+})

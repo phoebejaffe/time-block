@@ -321,22 +321,70 @@ export function foregroundAlarmOccurrenceKey(
   return `${alarm.key}:${alarm.fireAt}`
 }
 
+const alarmTimeFormat = new Intl.DateTimeFormat(undefined, {
+  hour: 'numeric',
+  minute: '2-digit',
+})
+const alarmDayFormat = new Intl.DateTimeFormat(undefined, {
+  month: 'short',
+  day: 'numeric',
+})
+
+function sameLocalDay(a: Date, b: Date): boolean {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  )
+}
+
+function localDayKey(date: Date): number {
+  return (
+    date.getFullYear() * 10_000 + (date.getMonth() + 1) * 100 + date.getDate()
+  )
+}
+
 /** Alarm fire time for lists/previews — clock time, plus a date when not today. */
 export function formatAlarmTime(fireAt: number): string {
   const date = new Date(fireAt)
+  const time = alarmTimeFormat.format(date)
+  if (sameLocalDay(date, new Date())) return time
+  return `${alarmDayFormat.format(date)}, ${time}`
+}
+
+/**
+ * Alarm fire times joined for one-line previews, collapsing shared days:
+ * "9:00 PM; Dec 12, 10:00 AM, 10:10 AM" instead of repeating the date on
+ * every entry. Times join with ", ", days with "; ", and today's group
+ * carries no day label (matching formatAlarmTime). Callers pass sorted
+ * instants. `formatTime` overrides the clock label for compact contexts
+ * like the block editor.
+ */
+export function formatAlarmTimeList(
+  fireAts: readonly number[],
+  formatTime: (date: Date) => string = (date) => alarmTimeFormat.format(date),
+): string {
   const now = new Date()
-  const sameDay =
-    date.getFullYear() === now.getFullYear() &&
-    date.getMonth() === now.getMonth() &&
-    date.getDate() === now.getDate()
-  const time = new Intl.DateTimeFormat(undefined, {
-    hour: 'numeric',
-    minute: '2-digit',
-  }).format(date)
-  if (sameDay) return time
-  const day = new Intl.DateTimeFormat(undefined, {
-    month: 'short',
-    day: 'numeric',
-  }).format(date)
-  return `${day}, ${time}`
+  const groups: { dayKey: number; day: string; times: string[] }[] = []
+  for (const fireAt of fireAts) {
+    const date = new Date(fireAt)
+    const dayKey = localDayKey(date)
+    const last = groups[groups.length - 1]
+    if (last && last.dayKey === dayKey) {
+      last.times.push(formatTime(date))
+      continue
+    }
+    groups.push({
+      dayKey,
+      day: sameLocalDay(date, now) ? '' : alarmDayFormat.format(date),
+      times: [formatTime(date)],
+    })
+  }
+  return groups
+    .map((group) =>
+      group.day
+        ? `${group.day}, ${group.times.join(', ')}`
+        : group.times.join(', '),
+    )
+    .join('; ')
 }
