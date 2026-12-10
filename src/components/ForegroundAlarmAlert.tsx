@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { getAlarmSound } from '../lib/alarmSounds'
+import { resolveAlarmSound } from '../lib/alarmSounds'
 import { logDiagnostic } from '../lib/appDiagnostics'
 import type { ForegroundAlarmOccurrence } from '../lib/blockAlarms'
 import { stopSoundPreview } from '../lib/soundPreview'
@@ -16,7 +16,7 @@ export function ForegroundAlarmAlert({
   const { alarm } = occurrence
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const [audioBlocked, setAudioBlocked] = useState(false)
-  const sound = getAlarmSound(alarm.effectiveSoundId)
+  const sound = resolveAlarmSound(alarm.effectiveSoundId)
 
   useEffect(() => {
     if (!sound?.previewUrl) return

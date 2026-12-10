@@ -32,6 +32,10 @@ import {
   type BillingEntitlement,
   type UsageMeter,
 } from './billing'
+import {
+  normalizeCustomSounds,
+  type CustomSoundMap,
+} from './customSounds'
 import { getFirestoreDb } from './firebase'
 
 export type ExecutionOwner = {
@@ -115,6 +119,8 @@ export type SyncPayload = {
   usage: UsageMeter
   /** Account-wide entitlement, set by the checkout webhook. */
   billing: BillingEntitlement
+  /** User-uploaded alarm sounds (registry; audio lives in Firebase Storage). */
+  customSounds: CustomSoundMap
 }
 
 export type UserStateSnapshot = SyncPayload & {
@@ -184,6 +190,7 @@ export function subscribeUserState(
             : defaultUserSettings(),
         usage: normalizeUsage(data.usage),
         billing: normalizeBilling(data.billing),
+        customSounds: normalizeCustomSounds(data.customSounds),
         legacyPlanArchive: data.planArchive,
       })
     },

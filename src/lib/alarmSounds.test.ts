@@ -1,10 +1,28 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import {
   ALARM_SOUNDS,
   DEFAULT_ALARM_SOUND_ID,
   effectiveAlarmSoundId,
   getAlarmSound,
+  resolveAlarmSound,
 } from './alarmSounds'
+import { setCustomSoundRegistry, type CustomSoundMeta } from './customSounds'
+
+function customMeta(overrides: Partial<CustomSoundMeta> = {}): CustomSoundMeta {
+  return {
+    label: 'Gong',
+    durationSeconds: 4.2,
+    sizeBytes: 370_000,
+    storagePath: 'users/u1/sounds/custom-abc.wav',
+    downloadUrl: 'https://storage.example/custom-abc.wav?token=t',
+    createdAt: '2026-12-10T00:00:00.000Z',
+    ...overrides,
+  }
+}
+
+afterEach(() => {
+  setCustomSoundRegistry({})
+})
 
 describe('alarm sounds', () => {
   it('puts vibrate-only first and makes it the default', () => {
@@ -34,5 +52,27 @@ describe('alarm sounds', () => {
     expect(effectiveAlarmSoundId('future', 'temple')).toBe('vibrate-only')
     expect(effectiveAlarmSoundId(undefined, 'future')).toBe('vibrate-only')
     expect(effectiveAlarmSoundId(undefined, undefined)).toBe('vibrate-only')
+  })
+
+  it('resolves registered custom sounds as AlarmSound views', () => {
+    setCustomSoundRegistry({ 'custom-abc': customMeta() })
+    expect(resolveAlarmSound('custom-abc')).toEqual({
+      id: 'custom-abc',
+      label: 'Gong',
+      nativeFilename: 'custom-abc.wav',
+      previewUrl: 'https://storage.example/custom-abc.wav?token=t',
+    })
+    expect(resolveAlarmSound('custom-missing')).toBeUndefined()
+  })
+
+  it('treats registered custom ids as effective, deleted ones fall back', () => {
+    setCustomSoundRegistry({
+      'custom-abc': customMeta(),
+      'custom-def': customMeta(),
+    })
+    expect(effectiveAlarmSoundId('custom-abc', 'temple')).toBe('custom-abc')
+    expect(effectiveAlarmSoundId(undefined, 'custom-def')).toBe('custom-def')
+    expect(effectiveAlarmSoundId('custom-gone', 'temple')).toBe('vibrate-only')
+    expect(effectiveAlarmSoundId(undefined, 'custom-gone')).toBe('vibrate-only')
   })
 })

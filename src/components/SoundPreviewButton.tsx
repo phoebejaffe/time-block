@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
   DEFAULT_ALARM_SOUND_ID,
-  getAlarmSound,
+  resolveAlarmSound,
 } from '../lib/alarmSounds'
 import {
   isSoundPreviewActive,
@@ -19,8 +19,8 @@ export function SoundPreviewButton({ soundId }: { soundId?: string }) {
   const [token] = useState(() => Symbol('sound-preview'))
   const [playing, setPlaying] = useState(false)
   const sound =
-    getAlarmSound(soundId ?? DEFAULT_ALARM_SOUND_ID) ??
-    getAlarmSound(DEFAULT_ALARM_SOUND_ID)
+    resolveAlarmSound(soundId ?? DEFAULT_ALARM_SOUND_ID) ??
+    resolveAlarmSound(DEFAULT_ALARM_SOUND_ID)
 
   useEffect(() => {
     const sync = () => setPlaying(isSoundPreviewActive(token))

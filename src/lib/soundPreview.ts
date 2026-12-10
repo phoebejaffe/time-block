@@ -1,4 +1,6 @@
 import type { AlarmSound } from './alarmSounds'
+import { isCustomSoundId } from './customSounds'
+import { ensureCustomSoundInstalled } from './iosAlarms'
 import { TimeBlockBridge } from './nativeBridge'
 import { isIOS } from './platform'
 
@@ -109,7 +111,17 @@ export function startSoundPreview(sound: AlarmSound, token: symbol) {
   stopSoundPreview()
   activeToken = token
   if (isIOS()) {
-    startNativeSoundPreview(sound, token)
+    // Custom sounds must be downloaded into Library/Sounds before the
+    // native preview can resolve them; bundled sounds skip the hop.
+    if (isCustomSoundId(sound.id)) {
+      void ensureCustomSoundInstalled(sound.id)
+        .catch(() => {})
+        .finally(() => {
+          if (activeToken === token) startNativeSoundPreview(sound, token)
+        })
+    } else {
+      startNativeSoundPreview(sound, token)
+    }
   } else {
     startWebSoundPreview(sound, token)
   }

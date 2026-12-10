@@ -3,6 +3,11 @@ import {
   type LocalNotificationSchema,
 } from '@capacitor/local-notifications'
 import { getAlarmSound } from './alarmSounds'
+import {
+  customSoundFilename,
+  getCustomSoundMeta,
+  isCustomSoundId,
+} from './customSounds'
 import type { ResolvedBlockAlarm } from './blockAlarms'
 import { logDiagnostic } from './appDiagnostics'
 import { notificationId } from './blockNotifications'
@@ -40,12 +45,56 @@ export const TEST_ALARM_LEAD_SECONDS = 15
 
 /** Bundled Core Audio filename for an effective sound id, when one is known. */
 export function alarmSoundFile(soundId: string): string | undefined {
+  if (isCustomSoundId(soundId)) return customSoundFilename(soundId)
   return getAlarmSound(soundId)?.nativeFilename
+}
+
+/**
+ * Install every custom sound the desired alarms reference into
+ * Library/Sounds and prune installed custom files no longer needed.
+ * Both native surfaces (AlarmKit and the notification fallback) resolve
+ * sounds from Library/Sounds, so this runs regardless of delivery path.
+ */
+export async function syncLibrarySoundsForAlarms(
+  alarms: RunAlarmView[],
+): Promise<void> {
+  const desired = new Map<string, string>()
+  for (const alarm of alarms) {
+    if (!isCustomSoundId(alarm.effectiveSoundId)) continue
+    const meta = getCustomSoundMeta(alarm.effectiveSoundId)
+    if (!meta) continue
+    desired.set(customSoundFilename(alarm.effectiveSoundId), meta.downloadUrl)
+  }
+  await TimeBlockBridge.syncLibrarySounds({
+    sounds: JSON.stringify(
+      [...desired].map(([name, url]) => ({ name, url })),
+    ),
+  })
+}
+
+/** Download a registered custom sound into Library/Sounds (preview path). */
+export async function ensureCustomSoundInstalled(id: string): Promise<void> {
+  const meta = getCustomSoundMeta(id)
+  if (!meta) return
+  await TimeBlockBridge.installAlarmSound({
+    soundFile: customSoundFilename(id),
+    url: meta.downloadUrl,
+  })
+}
+
+/** Best-effort removal of an installed custom sound file. */
+export async function removeLibrarySound(soundFile: string): Promise<void> {
+  await TimeBlockBridge.removeLibrarySound({ soundFile })
 }
 
 export async function syncNativeRunAlarms(
   alarms: RunAlarmView[],
 ): Promise<SyncAlarmsResult | void> {
+  await syncLibrarySoundsForAlarms(alarms).catch((err) => {
+    logDiagnostic('alarm', 'library-sounds-sync-error', {
+      error: err instanceof Error ? err.message : String(err),
+    })
+  })
   logDiagnostic('alarm', 'native-sync-request', { desiredCount: alarms.length })
   const result = await TimeBlockBridge.syncAlarms({
     alarms: JSON.stringify(
@@ -202,6 +251,11 @@ export function reconcileFallbackAlarmNotifications(
 export async function syncFallbackAlarmNotifications(
   alarms: RunAlarmView[],
 ): Promise<{ scheduled: number; warning: string | null }> {
+  await syncLibrarySoundsForAlarms(alarms).catch((err) => {
+    logDiagnostic('alarm', 'library-sounds-sync-error', {
+      error: err instanceof Error ? err.message : String(err),
+    })
+  })
   const desired = fallbackAlarmNotificationSchemas(alarms)
   const { notifications: pending } = await LocalNotifications.getPending()
   const ours = pending.filter(

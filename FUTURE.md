@@ -10,12 +10,11 @@ Deferred product ideas that are intentionally not part of the current implementa
 - **Alarm templates** — reusable combinations such as “wrap-up + hard stop” or “start cue + midpoint check-in.”
 - **Group-level alarms** — cues for the plan starting, wrapping up, or leaving before a fixed calendar commitment.
 - **Escalating sounds** — longer or progressively more insistent sounds for alarms that must not be missed.
-- **User-provided alarm sounds** — verified feasible: the `spike/library-sounds-alarm`
-  branch proved AlarmKit plays a `.caf` installed at runtime into
-  `~/Library/Sounds` (not the bundle) on a physical iPhone running iOS 27.2.1
-  (`installSpikeLibrarySound` + the Test Library/Sounds alarm button in
-  Settings). Older forum reports called `Library/Sounds` broken for AlarmKit
-  on early iOS 26 builds, so shipping this should keep the bundled fallback.
-  Remaining work: synced sound registry + audio storage (Firebase Storage or
-  similar), transcode to CAF/WAV ≤30s, picker UI, download-before-scheduling
-  ordering on the alarm-owner device.
+- **User-provided alarm sounds** — shipped on this branch: uploads transcode
+  to WAV client-side, live in Firebase Storage under
+  `users/{uid}/sounds/{id}.wav` (registry on the synced user doc, capped at
+  25), and install into `~/Library/Sounds` on the alarm-owner iOS device
+  before scheduling. The `spike/library-sounds-alarm` branch verified
+  AlarmKit plays `~/Library/Sounds` files on iOS 27.2.1; early iOS 26 builds
+  were reported buggy, so the bundled-sound fallback remains.
+  Remaining polish ideas: rename inline, duration display, sound packs.

@@ -107,8 +107,9 @@ type BlockAlarm = {
   id: string               // uuid/stable within the task copy
   pin: BlockAlarmPin
   offsetMinutes: number    // signed integer, clamped to ±24h
-  soundId?: string         // concrete bundled sound; omitted legacy/imported
-                            // rows use the synced default alarm sound
+  soundId?: string         // concrete bundled or custom- sound; omitted
+                            // legacy/imported rows use the synced default
+                            // alarm sound
   name?: string            // optional label; becomes the fired alert's title
   disabled?: boolean       // true = rule is kept but suppressed until re-enabled
 }
@@ -1524,7 +1525,10 @@ whenever the calendar's visible date range changes.
   block minutes, time step, Quick/Major undo seconds (`0s` disables undo),
   execution auto-end hours, default alarm sound, execution Live Activity
   enabled, text-size scale, hidden calendar ids, visible overlay calendar
-  ids — see §7.4).
+  ids — see §7.4), `customSounds` (registry of user-uploaded alarm sounds —
+  a map keyed by `custom-<uuid>` id with `{label, durationSeconds, sizeBytes,
+  storagePath, downloadUrl, createdAt}` entries; capped at 25 by
+  firestore.rules, audio files live in Firebase Storage — see §12.7).
 - **`executionOwner`** is informational sync metadata, not a presence or
   health guarantee:
 
@@ -1606,6 +1610,15 @@ whenever the calendar's visible date range changes.
   `users/{uid}` to being read/written only by a request whose
   authenticated uid equals that document's `{userId}` path segment —
   i.e. users can only ever touch their own document.
+
+- **Custom alarm sounds** — `users/{uid}.customSounds` is a map
+  `{custom-<uuid>: {label, durationSeconds, sizeBytes, storagePath,
+  downloadUrl, createdAt}}`, capped at 25 entries by firestore.rules; the
+  audio files live in Firebase Storage at
+  `users/{uid}/sounds/{id}.wav` (uploads are transcoded to mono 44.1kHz WAV
+  client-side, ≤30s, ≤4 MiB — see §12.7). storage.rules additionally
+  requires that a file's registry id already exist once the registry is at
+  cap, so file count stays bounded.
 
 ### 8.5 Pushing the plan to Google Calendar ("Add"/"Update")
 
@@ -1751,6 +1764,7 @@ touch the in-app plan/tasks at all — it only removes calendar-side events.
 | Calendar push history (events + snapshots) | Firestore `users/{uid}.pushedEvents` / `.pushSnapshots` | Yes |
 | Usage meter (`{monthKey, runs}`) | Firestore `users/{uid}.usage` | Yes |
 | Supporter entitlement (`{pro?}`) | Firestore `users/{uid}.billing` | Yes |
+| Custom alarm sounds | registry: Firestore `users/{uid}.customSounds`; audio: Firebase Storage `users/{uid}/sounds/` + iOS `~/Library/Sounds` cache | Yes (registry); files re-download per device |
 | Widget snapshot + pending-action queue (iOS) | App Group container files | Device-local (rebuilt from synced plan) |
 | Google OAuth session (access/refresh token, granted scopes) | `localStorage` (device) | No |
 | Sidebar width (desktop) | `localStorage` (device) | No |
@@ -2253,6 +2267,30 @@ preserved in `public/sounds/SOUND_LICENSES.md` for provenance. Additional
 added to `ios/App/App/Sounds/`; MP3/M4R/OGG are not final native bundle
 formats because local notifications expect Core Audio-compatible sound
 files.
+
+**Custom sounds.** Users can also upload their own sounds from the
+bundled-sound picker (**＋ Add sound…**). The client decodes the file with
+Web Audio, rejects non-audio and anything over 30 seconds, re-renders it as
+mono 44.1kHz 16-bit WAV (legal for both `UNNotificationSound`/AlarmKit and
+browser playback), uploads it to Firebase Storage at
+`users/{uid}/sounds/{id}.wav`, and registers it in the synced
+`users/{uid}.customSounds` map (`src/lib/customSounds.ts`; cap 25, upload
+≤4 MiB — enforced by `firestore.rules` + `storage.rules`). A custom sound
+id (`custom-<uuid>`) can be stored anywhere a bundled `soundId` can —
+per-alarm override or the synced default — and resolves to `{nativeFilename:
+<id>.wav, previewUrl: <storage download URL>}` via `resolveAlarmSound`
+(`alarmSounds.ts`). The module-level registry in `customSounds.ts` is
+mirrored from `useUserData` so resolution needs no prop threading; unknown
+or deleted ids fall back to the default sound exactly like unknown bundled
+ids. On iOS, run-alarm sync first calls `syncLibrarySounds` on the native
+bridge — downloading any missing `custom-*.wav` files into
+`~/Library/Sounds` and pruning ones no longer referenced — before
+scheduling with AlarmKit or local notifications; both surfaces resolve
+runtime-installed files from `~/Library/Sounds` (verified on-device, iOS
+27.2.1 — see `spike/library-sounds-alarm`). iOS previews install the file
+before playing. Deleting a sound removes the registry entry, the Storage
+object, and the on-device copy; alarms that referenced it fall back to the
+default sound.
 
 ### 12.8 Supporter prompt scaffolding (prompt currently disabled)
 

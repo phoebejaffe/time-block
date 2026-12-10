@@ -45,6 +45,9 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         CAPPluginMethod(name: "playAlarmSoundPreview", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stopAlarmSoundPreview", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "installSpikeLibrarySound", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "installAlarmSound", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "removeLibrarySound", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "syncLibrarySounds", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise),
     ]
 
@@ -147,6 +150,105 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         }
         try file.write(from: buffer)
         return url
+    }
+
+    /// Download a custom alarm sound into Library/Sounds. Existing files are
+    /// left alone — sound filenames derive from the immutable registry id.
+    @objc func installAlarmSound(_ call: CAPPluginCall) {
+        guard let urlString = call.getString("url"),
+              let url = URL(string: urlString),
+              let soundFile = call.getString("soundFile"),
+              !soundFile.isEmpty,
+              soundFile == (soundFile as NSString).lastPathComponent
+        else {
+            call.reject("Invalid install request")
+            return
+        }
+        let dest = librarySoundsDirectoryURL(create: true)
+            .appendingPathComponent(soundFile)
+        if FileManager.default.fileExists(atPath: dest.path) {
+            call.resolve(["installed": false])
+            return
+        }
+        URLSession.shared.downloadTask(with: url) { tmp, _, error in
+            if let error {
+                call.reject("Sound download failed", nil, error)
+                return
+            }
+            guard let tmp else {
+                call.reject("Sound download failed")
+                return
+            }
+            do {
+                try FileManager.default.moveItem(at: tmp, to: dest)
+                WidgetSnapshotStore.diag("library-sound installed \(soundFile)")
+                call.resolve(["installed": true])
+            } catch {
+                call.reject("Could not install sound file", nil, error)
+            }
+        }.resume()
+    }
+
+    @objc func removeLibrarySound(_ call: CAPPluginCall) {
+        guard let soundFile = call.getString("soundFile"),
+              !soundFile.isEmpty,
+              soundFile == (soundFile as NSString).lastPathComponent
+        else {
+            call.reject("Invalid sound file")
+            return
+        }
+        let url = librarySoundsDirectoryURL(create: false)
+            .appendingPathComponent(soundFile)
+        try? FileManager.default.removeItem(at: url)
+        call.resolve()
+    }
+
+    /// Reconcile Library/Sounds against the desired custom-sound set:
+    /// installs missing files from their download URLs and prunes
+    /// `custom-*` files that are no longer wanted (deleted sounds, or
+    /// sounds removed on another device).
+    @objc func syncLibrarySounds(_ call: CAPPluginCall) {
+        struct DesiredSound: Decodable {
+            var name: String
+            var url: String
+        }
+        let raw = call.getString("sounds") ?? "[]"
+        let desired = ((try? JSONDecoder().decode(
+            [DesiredSound].self, from: Data(raw.utf8))) ?? [])
+            .filter {
+                !$0.name.isEmpty
+                    && $0.name == ($0.name as NSString).lastPathComponent
+                    && URL(string: $0.url) != nil
+            }
+        Task {
+            let dir = self.librarySoundsDirectoryURL(create: true)
+            let keep = Set(desired.map(\.name))
+            let existing = (try? FileManager.default.contentsOfDirectory(
+                atPath: dir.path)) ?? []
+            for file in existing
+            where file.hasPrefix("custom-") && !keep.contains(file) {
+                try? FileManager.default.removeItem(
+                    at: dir.appendingPathComponent(file))
+                WidgetSnapshotStore.diag("library-sound pruned \(file)")
+            }
+            for sound in desired {
+                let dest = dir.appendingPathComponent(sound.name)
+                if FileManager.default.fileExists(atPath: dest.path) {
+                    continue
+                }
+                guard let url = URL(string: sound.url) else { continue }
+                do {
+                    let (tmp, _) = try await URLSession.shared.download(from: url)
+                    try FileManager.default.moveItem(at: tmp, to: dest)
+                    WidgetSnapshotStore.diag(
+                        "library-sound installed \(sound.name)")
+                } catch {
+                    WidgetSnapshotStore.diag(
+                        "library-sound install-failed \(sound.name) \(error.localizedDescription)")
+                }
+            }
+            call.resolve()
+        }
     }
 
     @objc func playAlarmSoundPreview(_ call: CAPPluginCall) {

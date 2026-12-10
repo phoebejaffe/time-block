@@ -1,4 +1,11 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { AlarmDiagnostics } from './AlarmDiagnostics'
 import { AuthSessionDiagnostics } from './AuthSessionDiagnostics'
 import { ReadOnlyIcon, TrashIcon } from './icons'
@@ -34,7 +41,15 @@ import {
 } from '../lib/userSettings'
 import { TimeScrubInput } from './TimeScrubInput'
 import { SoundPreviewButton } from './SoundPreviewButton'
-import { ALARM_SOUNDS, DEFAULT_ALARM_SOUND_ID } from '../lib/alarmSounds'
+import {
+  ALARM_SOUNDS,
+  DEFAULT_ALARM_SOUND_ID,
+  resolveAlarmSound,
+} from '../lib/alarmSounds'
+import {
+  getCustomSounds,
+  subscribeCustomSounds,
+} from '../lib/customSounds'
 import {
   scheduleTestAlarm,
   scheduleLibrarySoundsTestAlarm,
@@ -141,6 +156,10 @@ export function SettingsModal({
   const [dataError, setDataError] = useState<string | null>(null)
   const [testingAlarm, setTestingAlarm] = useState(false)
   const [testingSpike, setTestingSpike] = useState(false)
+  const customSounds = useSyncExternalStore(
+    subscribeCustomSounds,
+    getCustomSounds,
+  )
   const libraryFileRef = useRef<HTMLInputElement>(null)
   const plansFileRef = useRef<HTMLInputElement>(null)
   const titleId = useId()
@@ -743,9 +762,7 @@ export function SettingsModal({
                   <div className="settings-inline-input settings-sound-row">
                     <select
                       value={
-                        ALARM_SOUNDS.some(
-                          (sound) => sound.id === settings.defaultAlarmSoundId,
-                        )
+                        resolveAlarmSound(settings.defaultAlarmSoundId)
                           ? settings.defaultAlarmSoundId
                           : DEFAULT_ALARM_SOUND_ID
                       }
@@ -759,6 +776,15 @@ export function SettingsModal({
                           {sound.label}
                         </option>
                       ))}
+                      {Object.entries(customSounds).length > 0 && (
+                        <optgroup label="My sounds">
+                          {Object.entries(customSounds).map(([id, meta]) => (
+                            <option key={id} value={id}>
+                              {meta.label}
+                            </option>
+                          ))}
+                        </optgroup>
+                      )}
                     </select>
                     <SoundPreviewButton
                       soundId={settings.defaultAlarmSoundId}

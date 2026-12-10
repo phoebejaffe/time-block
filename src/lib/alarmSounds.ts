@@ -1,3 +1,9 @@
+import {
+  customSoundFilename,
+  getCustomSoundMeta,
+  isCustomSoundId,
+} from './customSounds'
+
 export type AlarmSound = {
   id: string
   label: string
@@ -62,11 +68,37 @@ export function getAlarmSound(id: string | undefined): AlarmSound | undefined {
   return ALARM_SOUNDS.find((sound) => sound.id === id)
 }
 
+/**
+ * Bundled sounds plus registered custom sounds. Custom entries synthesize an
+ * AlarmSound view over the synced registry: `nativeFilename` is the file
+ * installed under iOS Library/Sounds and `previewUrl` the storage download
+ * URL.
+ */
+export function resolveAlarmSound(id: string | undefined): AlarmSound | undefined {
+  const bundled = getAlarmSound(id)
+  if (bundled) return bundled
+  if (id && isCustomSoundId(id)) {
+    const meta = getCustomSoundMeta(id)
+    if (meta) {
+      return {
+        id,
+        label: meta.label,
+        nativeFilename: customSoundFilename(id),
+        previewUrl: meta.downloadUrl,
+      }
+    }
+  }
+  return undefined
+}
+
 /** Resolve an optional per-alarm override over the synced default, falling back to vibrate-only. */
 export function effectiveAlarmSoundId(
   soundId: string | undefined,
   defaultSoundId: string = DEFAULT_ALARM_SOUND_ID,
 ): string {
   const candidate = soundId?.trim() ? soundId : defaultSoundId
+  if (isCustomSoundId(candidate) && getCustomSoundMeta(candidate)) {
+    return candidate
+  }
   return getAlarmSound(candidate)?.id ?? DEFAULT_ALARM_SOUND_ID
 }
