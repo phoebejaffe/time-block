@@ -253,8 +253,9 @@ export function SettingsModal({
   async function uploadSound(file: File, trimToFit: boolean) {
     try {
       const label = file.name.replace(/\.[^.]+$/, '').trim() || 'Custom sound'
-      await uploadCustomSound(file, label, { trimToFit })
+      const id = await uploadCustomSound(file, label, { trimToFit })
       onShowNotice?.('Custom sound added.')
+      startSoundRename(id, label)
     } catch (err) {
       if (err instanceof CustomSoundTooLongError) {
         if (
