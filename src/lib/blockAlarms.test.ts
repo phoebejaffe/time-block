@@ -694,6 +694,7 @@ describe('formatAlarmTimeList', () => {
   const timeFmt = new Intl.DateTimeFormat(undefined, {
     hour: 'numeric',
     minute: '2-digit',
+    hourCycle: 'h12',
   })
   const dayFmt = new Intl.DateTimeFormat(undefined, {
     month: 'short',
@@ -712,14 +713,17 @@ describe('formatAlarmTimeList', () => {
   })
 
   it('joins same-day times without a day label', () => {
-    expect(formatAlarmTimeList([t(10, 21), t(10, 21, 30)])).toBe(
+    expect(formatAlarmTimeList([t(10, 21), t(10, 21, 30)], '12h')).toBe(
       `${timeFmt.format(new Date(2026, 11, 10, 21))}, ${timeFmt.format(new Date(2026, 11, 10, 21, 30))}`,
     )
   })
 
   it('collapses each non-today day under one label', () => {
     expect(
-      formatAlarmTimeList([t(11, 21), t(12, 10), t(12, 10, 10), t(12, 10, 15)]),
+      formatAlarmTimeList(
+        [t(11, 21), t(12, 10), t(12, 10, 10), t(12, 10, 15)],
+        '12h',
+      ),
     ).toBe(
       `${dayFmt.format(new Date(2026, 11, 11))}, ${timeFmt.format(new Date(2026, 11, 11, 21))}; ` +
         `${dayFmt.format(new Date(2026, 11, 12))}, ${timeFmt.format(new Date(2026, 11, 12, 10))}, ` +
@@ -728,19 +732,18 @@ describe('formatAlarmTimeList', () => {
   })
 
   it('mixes an unlabelled today group with labelled days', () => {
-    expect(formatAlarmTimeList([t(10, 23, 50), t(11, 0, 5)])).toBe(
+    expect(formatAlarmTimeList([t(10, 23, 50), t(11, 0, 5)], '12h')).toBe(
       `${timeFmt.format(new Date(2026, 11, 10, 23, 50))}; ` +
         `${dayFmt.format(new Date(2026, 11, 11))}, ${timeFmt.format(new Date(2026, 11, 11, 0, 5))}`,
     )
   })
 
-  it('honors a custom time formatter', () => {
-    const compact = (d: Date) =>
-      `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}${
-        d.getHours() < 12 ? 'a' : 'p'
-      }`
-    expect(formatAlarmTimeList([t(11, 10), t(11, 10, 10)], compact)).toBe(
-      `${dayFmt.format(new Date(2026, 11, 11))}, 10:00a, 10:10a`,
+  it('renders 24-hour and compact styles', () => {
+    expect(formatAlarmTimeList([t(11, 10), t(11, 10, 10)], '24h')).toBe(
+      `${dayFmt.format(new Date(2026, 11, 11))}, 10:00, 10:10`,
+    )
+    expect(formatAlarmTimeList([t(11, 10), t(11, 10, 10)], 'compact')).toBe(
+      `${dayFmt.format(new Date(2026, 11, 11))}, 10a, 10:10a`,
     )
   })
 })

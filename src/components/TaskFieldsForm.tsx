@@ -14,6 +14,7 @@ import {
   formatAlarmTimeList,
   type AlarmCollision,
 } from '../lib/blockAlarms'
+import { resolveClockFormat, type ClockFormat } from '../lib/clockFormat'
 import { AlarmSoundSelect } from './AlarmSoundSelect'
 import { ColorSwatchGrid } from './ColorSwatchGrid'
 import { BLOCK_COLOR_PRESETS } from '../lib/colors'
@@ -52,14 +53,6 @@ const ALARM_TIMING_OPTIONS: readonly AlarmTimingOption[] = [
 
 const SCRUB_PX = 25
 const SCRUB_ACTIVATE_PX = 8
-
-/** Compact clock label for the collapsed alarm summary — "9:05a". */
-function formatAlarmSummaryTime(d: Date): string {
-  const hour24 = d.getHours()
-  return `${hour24 % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}${
-    hour24 < 12 ? 'a' : 'p'
-  }`
-}
 
 function ChevronIcon() {
   return (
@@ -166,6 +159,7 @@ export function TaskFieldsForm({
   initialAlarms,
   allowAlarms = true,
   blockStartMs,
+  clockFormat,
   initialLocation = '',
   autoFocusNote = false,
   autoFocusLocation = false,
@@ -198,6 +192,8 @@ export function TaskFieldsForm({
    *  alarm summary list clock times. Omitted where no anchor exists
    *  (block library, unsaved new block). */
   blockStartMs?: number
+  /** Clock render style for the collapsed alarm summary. */
+  clockFormat?: ClockFormat
   initialLocation?: string
   autoFocusNote?: boolean
   /** Focus the location field when opening the editor (e.g. row menu "Add location"). */
@@ -318,8 +314,10 @@ export function TaskFieldsForm({
             60_000,
       )
       .sort((a, b) => a - b)
-    return formatAlarmTimeList(fireAts, formatAlarmSummaryTime)
-  }, [alarms, blockStartMs, draftDuration])
+    return formatAlarmTimeList(fireAts, resolveClockFormat(clockFormat), {
+      tight: true,
+    })
+  }, [alarms, blockStartMs, draftDuration, clockFormat])
   const [location, setLocation] = useState(initialLocation)
   const [locationOpen, setLocationOpen] = useState(
     () => autoFocusLocation || Boolean(initialLocation.trim()),

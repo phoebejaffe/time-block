@@ -21,6 +21,11 @@ import type { SavedCalendarUser } from '../lib/savedCalendarUsers'
 import type { UserSettings } from '../lib/userSettings'
 import { defaultUserSettings } from '../lib/userSettings'
 import {
+  formatClockTime,
+  resolveClockFormat,
+  type ClockFormat,
+} from '../lib/clockFormat'
+import {
   blockLibraryKey,
   DEFAULT_GROUP_COLOR,
   createSavedBlock,
@@ -104,11 +109,6 @@ import {
   extractClosestEdge,
 } from '@atlaskit/pragmatic-drag-and-drop-hitbox/closest-edge'
 import { ArchivedPlansModal } from './ArchivedPlansModal'
-
-const timeFmt = new Intl.DateTimeFormat(undefined, {
-  hour: 'numeric',
-  minute: '2-digit',
-})
 
 const NEW_EDIT_ID = '__new__'
 const ANCHOR_SCRUB_PX = 25
@@ -611,6 +611,7 @@ export function TaskSidebar({
             timeStepMinutes={settings.timeStepMinutes}
             defaultBlockMinutes={settings.defaultBlockMinutes}
             defaultAlarmSoundId={settings.defaultAlarmSoundId}
+            clockFormat={settings.clockFormat}
             customAddChained={customAddChained}
             onCustomAddPasteMultiline={
               onCustomAddPasteMultiline
@@ -994,6 +995,7 @@ export type BlockGroupPanelProps = {
   timeStepMinutes?: number
   defaultBlockMinutes?: number
   defaultAlarmSoundId?: string
+  clockFormat?: ClockFormat
   /** Keep the Custom add-editor open after each Add (rapid serial entry). */
   customAddChained?: boolean
   /** Pasted multi-line text in the Custom title field (bulk-entry seam). */
@@ -1107,9 +1109,11 @@ export function BlockGroupPanel({
   timeStepMinutes = 5,
   defaultBlockMinutes = 30,
   defaultAlarmSoundId,
+  clockFormat,
   customAddChained = false,
   onCustomAddPasteMultiline,
 }: BlockGroupPanelProps) {
+  const clockFmt = resolveClockFormat(clockFormat)
   const { tasks, anchor } = group
   const enabled = isGroupEnabled(group)
   const [dragIndex, setDragIndex] = useState<number | null>(null)
@@ -1501,7 +1505,7 @@ export function BlockGroupPanel({
     activeResolved.length === 0 ? null : (
       <>
         <span>
-          {timeFmt.format(activeResolved[0]!.start)}
+          {formatClockTime(activeResolved[0]!.start, clockFmt)}
           {stackBoundaryOffsets.startPreviousDay && (
             <sup
               className="task-range-day-offset"
@@ -1513,7 +1517,7 @@ export function BlockGroupPanel({
         </span>{' '}
         –{' '}
         <span>
-          {timeFmt.format(activeResolved[activeResolved.length - 1]!.end)}
+          {formatClockTime(activeResolved[activeResolved.length - 1]!.end, clockFmt)}
           {stackBoundaryOffsets.endNextDay && (
             <span
               className="task-range-day-offset"
@@ -2054,6 +2058,7 @@ export function BlockGroupPanel({
         initialDuration={defaultBlockMinutes}
         stepMinutes={timeStepMinutes}
         defaultSoundId={defaultAlarmSoundId}
+        clockFormat={clockFmt}
         colorResetColor={groupEventColors(group.color).backgroundColor}
         submitLabel="Add"
         busy={busy}
@@ -2358,7 +2363,7 @@ export function BlockGroupPanel({
             {endStatus?.kind === 'late' ? (
               <span className="execution-ending-copy">
                 {endingVerb} late at{' '}
-                <strong>{timeFmt.format(endStatus.actualEnd)}</strong>{' '}
+                <strong>{formatClockTime(endStatus.actualEnd, clockFmt)}</strong>{' '}
                 ({formatDurationMinutes(endStatus.delayedMinutes)} late)
               </span>
             ) : endStatus?.kind === 'early' ? (
@@ -2367,21 +2372,22 @@ export function BlockGroupPanel({
                   ✨
                 </span>{' '}
                 {endingVerb} early at{' '}
-                <strong>{timeFmt.format(endStatus.actualEnd)}</strong>{' '}
+                <strong>{formatClockTime(endStatus.actualEnd, clockFmt)}</strong>{' '}
                 ({formatDurationMinutes(endStatus.earlyMinutes)} early)
               </span>
             ) : endStatus?.kind === 'on-time' ? (
               <span className="execution-ending-copy">
                 {endingVerb} on time at{' '}
-                <strong>{timeFmt.format(endStatus.actualEnd)}</strong>
+                <strong>{formatClockTime(endStatus.actualEnd, clockFmt)}</strong>
               </span>
             ) : (
               <span className="execution-ending-copy">
                 {endingVerb} at{' '}
                 <strong>
-                  {timeFmt.format(
+                  {formatClockTime(
                     (activeResolved[activeResolved.length - 1] ??
                       resolved[resolved.length - 1])!.end,
+                    clockFmt,
                   )}
                 </strong>
               </span>
@@ -2489,6 +2495,7 @@ export function BlockGroupPanel({
                   autoFocusDuration={!focusNoteOnEdit && !focusLocationOnEdit}
                   stepMinutes={timeStepMinutes}
                   defaultSoundId={defaultAlarmSoundId}
+                  clockFormat={clockFmt}
                   initialColor={task.color}
                   colorResetColor={groupEventColors(group.color).backgroundColor}
                   submitLabel="Save"
@@ -2608,7 +2615,7 @@ export function BlockGroupPanel({
                   </div>
                   {resolvedTask && !isTaskDisabled(task) && (
                     <span className="muted task-time">
-                      {timeFmt.format(resolvedTask.start)}
+                      {formatClockTime(resolvedTask.start, clockFmt)}
                     </span>
                   )}
                   <div

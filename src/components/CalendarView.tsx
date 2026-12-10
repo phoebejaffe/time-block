@@ -13,6 +13,11 @@ import type {
 import timeGridPlugin from '@fullcalendar/timegrid'
 import interactionPlugin from '@fullcalendar/interaction'
 import type { CalendarEvent, GoogleCalendar } from '../lib/calendarApi'
+import {
+  formatClockTime,
+  resolveClockFormat,
+  type ClockFormat,
+} from '../lib/clockFormat'
 import type { BlockGroup, StackAnchor } from '../lib/tasks'
 import {
   canNavigateCalendarRange,
@@ -83,6 +88,8 @@ type CalendarViewProps = {
   onTaskClick: (taskId: string) => void
   busy?: boolean
   calendarsLoading?: boolean
+  /** Synced clock render style; falls back to the device locale. */
+  clockFormat?: ClockFormat
   /** When false, task stack drag on the calendar is disabled (execution mode). */
   stackDragEnabled?: boolean
   /**
@@ -172,15 +179,28 @@ function durationClass(start: Date | string, end: Date | string): string[] {
 /** Width for task-event time labels (≈ longest en-US 12h string, slightly tight). */
 const TASK_EVENT_TIME_CHARS = 6.5
 
-function formatTaskEventTime(date: Date): string {
-  return new Intl.DateTimeFormat(undefined, {
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  })
-    .format(date)
-    .replace(/\s/g, '')
-    .toLowerCase()
+function formatTaskEventTime(date: Date, clockFormat: ClockFormat): string {
+  return formatClockTime(date, clockFormat, { tight: true })
+}
+
+/** FullCalendar axis/event time formats for each clock-format choice. */
+function fullCalendarTimeFormat(clockFormat: ClockFormat) {
+  if (clockFormat === '24h') {
+    return {
+      hour: '2-digit' as const,
+      minute: '2-digit' as const,
+      meridiem: false as const,
+      hour12: false as const,
+    }
+  }
+  return {
+    hour: 'numeric' as const,
+    minute: '2-digit' as const,
+    omitZeroMinute: true,
+    meridiem: (clockFormat === 'compact' ? 'narrow' : 'short') as
+      | 'narrow'
+      | 'short',
+  }
 }
 
 function localDayOffset(date: Date, baseDay: Date): number {
@@ -355,6 +375,7 @@ export function CalendarView({
   onTaskClick,
   busy,
   calendarsLoading = false,
+  clockFormat,
   stackDragEnabled = true,
   navDayBounds = null,
   scrollTasksIntoViewOnMount = false,
@@ -363,6 +384,10 @@ export function CalendarView({
   executionAlarmState,
 }: CalendarViewProps) {
   const calendarRef = useRef<FullCalendar>(null)
+  const clockFmt = resolveClockFormat(clockFormat)
+  const clockFmtRef = useRef(clockFmt)
+  clockFmtRef.current = clockFmt
+  const fcTimeFormat = useMemo(() => fullCalendarTimeFormat(clockFmt), [clockFmt])
   const shellRef = useRef<HTMLDivElement>(null)
   const calendarBodyRef = useRef<HTMLDivElement>(null)
   const slotScrollSnapshotRef = useRef<{
@@ -563,7 +588,10 @@ export function CalendarView({
         deltaMs !== 0 &&
         elGroupId === previewGroupId
       const next = applyDelta ? startMs + deltaMs : startMs
-      timeEl.textContent = formatTaskEventTime(new Date(next))
+      timeEl.textContent = formatTaskEventTime(
+        new Date(next),
+        clockFmtRef.current,
+      )
     })
   }
 
@@ -1092,7 +1120,7 @@ export function CalendarView({
       ? resolvedTaskEventsRef.current.find((task) => task.taskId === taskId)
       : undefined
     const start = resolved?.start ?? arg.event.start
-    const timeText = start ? formatTaskEventTime(start) : ''
+    const timeText = start ? formatTaskEventTime(start, clockFmt) : ''
     const groupBg = calendarEventColors(resolved?.color).backgroundColor
     const textStyle = taskEventTextStyle(groupBg)
 
@@ -1237,6 +1265,8 @@ export function CalendarView({
           }}
           slotMinTime={slotRange.min}
           slotMaxTime={slotRange.max}
+          slotLabelFormat={fcTimeFormat}
+          eventTimeFormat={fcTimeFormat}
           slotLabelClassNames={handleSlotLabelClassNames}
           slotLabelDidMount={handleSlotLabelDidMount}
           slotLabelContent={handleSlotLabelContent}

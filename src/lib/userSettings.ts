@@ -1,4 +1,5 @@
 import { DEFAULT_ALARM_SOUND_ID } from './alarmSounds'
+import { CLOCK_FORMAT_OPTIONS, type ClockFormat } from './clockFormat'
 import type { StackAnchor } from './tasks'
 
 /** Allowed scrub / spinner / time-input grids (minutes). */
@@ -42,6 +43,8 @@ export type UserSettings = {
   executionLiveActivityEnabled: boolean
   /** App-wide text scale; one of the slider stops (1 = default). */
   fontScale: FontScale
+  /** Clock render style; `undefined` = follow the device locale. */
+  clockFormat?: ClockFormat
   /** Google calendar ids omitted from calendars picker + commit modal. */
   hiddenCalendarIds: string[]
   /**
@@ -112,6 +115,9 @@ export function normalizeUserSettings(raw: unknown): UserSettings {
   const hidden = normalizeIdList(s.hiddenCalendarIds) ?? d.hiddenCalendarIds
   const visible = normalizeIdList(s.visibleCalendarIds)
   const soundOrder = normalizeIdList(s.alarmSoundOrder)
+  const clockFormat = CLOCK_FORMAT_OPTIONS.includes(s.clockFormat as ClockFormat)
+    ? (s.clockFormat as ClockFormat)
+    : undefined
 
   return {
     defaultAnchorKind: kind,
@@ -153,6 +159,7 @@ export function normalizeUserSettings(raw: unknown): UserSettings {
         : d.executionLiveActivityEnabled,
     fontScale: normalizeFontScale(s.fontScale),
     hiddenCalendarIds: hidden,
+    ...(clockFormat !== undefined ? { clockFormat } : {}),
     ...(visible !== undefined ? { visibleCalendarIds: visible } : {}),
     ...(soundOrder !== undefined ? { alarmSoundOrder: soundOrder } : {}),
   }

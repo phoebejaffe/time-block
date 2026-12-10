@@ -905,7 +905,8 @@ Top to bottom:
        collapses them behind a summary — "N alarms" (preceded by a bell
        icon while collapsed) plus, when the editor
        knows the block's resolved start (plan blocks, not library or
-       unsaved new blocks), the sorted resolved fire times in parentheses:
+       unsaved new blocks), the sorted resolved fire times in parentheses
+       (rendered in the synced clock format):
        "4 alarms (10:00a, 10:10a, 10:13a, 10:15a)". Times sharing a day
        collapse under one date label ("Dec 12, 10:00a, 10:10a"); days join
        with ";" and today carries no label. Reopening a block that
@@ -1040,7 +1041,11 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
     the resolved value lands on `<html data-theme>`, pre-applied before
     React mounts, and the dark palette is a set of CSS-variable overrides
     under `:root[data-theme='dark']`);
-    time & duration step (1, 2, 5, or 15 minutes for scrubbing /
+    a synced **Clock format** (12-hour / 24-hour / Compact "9p, 9:05a";
+    unset follows the device locale — it drives block start/end times,
+    calendar axis and event time labels, collapsed alarm summaries, and
+    the run-alarm toast; native Live Activity/widget times render per
+    iOS); time & duration step (1, 2, 5, or 15 minutes for scrubbing /
     inputs); a **Text size** slider (five stops — 85%, 92%, 100%, 108%,
     115% — default 100% in the middle) that scales text across the app by
     setting the root font size; **Quick undo** and **Major undo** windows in

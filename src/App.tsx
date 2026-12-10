@@ -619,6 +619,7 @@ export default function App() {
       if (identity.platform === 'ios') {
         const times = formatAlarmTimeList(
           upcomingRunAlarms.slice(0, 4).map((alarm) => alarm.fireAt),
+          userData.settings.clockFormat,
         )
         const extra = Math.max(0, upcomingRunAlarms.length - 4)
         alarmNotes.push(
@@ -1385,6 +1386,7 @@ export default function App() {
               onTaskClick={handleCalendarTaskClick}
               busy={busy}
               calendarsLoading={calendars.busy}
+              clockFormat={userData.settings.clockFormat}
               focusDay={focusDay}
               executionAlarmState={calendarExecutionAlarmState}
             />
@@ -1487,6 +1489,7 @@ export default function App() {
             onReplaceSavedCalendarUsers={userData.replaceSavedCalendarUsers}
             onClose={() => setExecutionModalOpen(false)}
             onEndExecution={handleEndExecution}
+            settings={userData.settings}
             executionOwner={userData.executionOwner}
             runAlarms={runAlarms}
             splitStyle={splitStyle}

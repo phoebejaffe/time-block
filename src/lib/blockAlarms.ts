@@ -1,5 +1,10 @@
 import { effectiveAlarmSoundId } from './alarmSounds'
 import {
+  formatClockTime,
+  resolveClockFormat,
+  type ClockFormat,
+} from './clockFormat'
+import {
   isTaskDelay,
   isTaskDisabled,
   resolveStack,
@@ -321,10 +326,6 @@ export function foregroundAlarmOccurrenceKey(
   return `${alarm.key}:${alarm.fireAt}`
 }
 
-const alarmTimeFormat = new Intl.DateTimeFormat(undefined, {
-  hour: 'numeric',
-  minute: '2-digit',
-})
 const alarmDayFormat = new Intl.DateTimeFormat(undefined, {
   month: 'short',
   day: 'numeric',
@@ -345,9 +346,9 @@ function localDayKey(date: Date): number {
 }
 
 /** Alarm fire time for lists/previews — clock time, plus a date when not today. */
-export function formatAlarmTime(fireAt: number): string {
+export function formatAlarmTime(fireAt: number, format?: ClockFormat): string {
   const date = new Date(fireAt)
-  const time = alarmTimeFormat.format(date)
+  const time = formatClockTime(date, resolveClockFormat(format))
   if (sameLocalDay(date, new Date())) return time
   return `${alarmDayFormat.format(date)}, ${time}`
 }
@@ -357,13 +358,15 @@ export function formatAlarmTime(fireAt: number): string {
  * "9:00 PM; Dec 12, 10:00 AM, 10:10 AM" instead of repeating the date on
  * every entry. Times join with ", ", days with "; ", and today's group
  * carries no day label (matching formatAlarmTime). Callers pass sorted
- * instants. `formatTime` overrides the clock label for compact contexts
- * like the block editor.
+ * instants. `format` follows the synced clock-format choice; `tight`
+ * shrinks labels for cramped contexts like the block editor.
  */
 export function formatAlarmTimeList(
   fireAts: readonly number[],
-  formatTime: (date: Date) => string = (date) => alarmTimeFormat.format(date),
+  format?: ClockFormat,
+  options?: { tight?: boolean },
 ): string {
+  const resolved = resolveClockFormat(format)
   const now = new Date()
   const groups: { dayKey: number; day: string; times: string[] }[] = []
   for (const fireAt of fireAts) {
@@ -371,13 +374,13 @@ export function formatAlarmTimeList(
     const dayKey = localDayKey(date)
     const last = groups[groups.length - 1]
     if (last && last.dayKey === dayKey) {
-      last.times.push(formatTime(date))
+      last.times.push(formatClockTime(date, resolved, options))
       continue
     }
     groups.push({
       dayKey,
       day: sameLocalDay(date, now) ? '' : alarmDayFormat.format(date),
-      times: [formatTime(date)],
+      times: [formatClockTime(date, resolved, options)],
     })
   }
   return groups

@@ -19,6 +19,11 @@ import type { PushedEvent, PushSnapshot } from '../lib/pushedEvents'
 import type { SavedCalendarUser } from '../lib/savedCalendarUsers'
 import { resolveAlarmSound } from '../lib/alarmSounds'
 import { formatAlarmTime, formatAlarmTimeList } from '../lib/blockAlarms'
+import {
+  resolveClockFormat,
+  type ClockFormat,
+} from '../lib/clockFormat'
+import { defaultUserSettings, type UserSettings } from '../lib/userSettings'
 import { TimeBlockBridge } from '../lib/nativeBridge'
 import { isIOS } from '../lib/platform'
 import type { ExecutionOwner } from '../lib/userDataSync'
@@ -79,9 +84,11 @@ function ownerAlarmCopy(runAlarms: RunAlarmsController): string {
 function ExecutionAlarmsPanel({
   runAlarms,
   executionOwner,
+  clockFormat,
 }: {
   runAlarms: RunAlarmsController
   executionOwner: ExecutionOwner | null
+  clockFormat: ClockFormat
 }) {
   const owner = runAlarms.isOwner
   const webOwned = !owner && executionOwner?.platform === 'web'
@@ -95,6 +102,7 @@ function ExecutionAlarmsPanel({
     enabledShown.length > 0
       ? `${enabledShown.length} will fire: ${formatAlarmTimeList(
           enabledShown.slice(0, 3).map((alarm) => alarm.fireAt),
+          clockFormat,
         )}${
           enabledShown.length > 3 ? `, +${enabledShown.length - 3} more` : ''
         }`
@@ -197,7 +205,7 @@ function ExecutionAlarmsPanel({
               const content = (
                 <span className="execution-alarm-text">
                   <span className={disabled ? 'execution-alarm-title is-disabled' : 'execution-alarm-title'}>
-                    {formatAlarmTime(alarm.fireAt)} · {alarm.name || alarm.taskTitle || 'Untitled block'}
+                    {formatAlarmTime(alarm.fireAt, clockFormat)} · {alarm.name || alarm.taskTitle || 'Untitled block'}
                   </span>
                   <span className="execution-alarm-meta">
                     {alarm.timingLabel}
@@ -321,6 +329,7 @@ type ExecutionModalProps = {
   onReplaceSavedCalendarUsers: (users: SavedCalendarUser[]) => void
   onClose: () => void
   onEndExecution: () => void
+  settings?: UserSettings
   executionOwner?: ExecutionOwner | null
   runAlarms?: RunAlarmsController | null
   /** Same mobile split CSS vars / setter as the main app body. */
@@ -381,6 +390,7 @@ export function ExecutionModal({
   onReplaceSavedCalendarUsers,
   onClose,
   onEndExecution,
+  settings = defaultUserSettings(),
   executionOwner = null,
   runAlarms = null,
   splitStyle,
@@ -402,9 +412,14 @@ export function ExecutionModal({
     () => stackOccupiedLocalDays(group),
     [group],
   )
+  const clockFmt = resolveClockFormat(settings.clockFormat)
   const executionAlarms =
     runAlarms && groupHasAlarmRules(group) ? (
-      <ExecutionAlarmsPanel runAlarms={runAlarms} executionOwner={executionOwner} />
+      <ExecutionAlarmsPanel
+        runAlarms={runAlarms}
+        executionOwner={executionOwner}
+        clockFormat={clockFmt}
+      />
     ) : null
 
   return (
@@ -477,6 +492,7 @@ export function ExecutionModal({
           onClearNotice={onClearNotice}
           savedCalendarUsers={savedCalendarUsers}
           onReplaceSavedCalendarUsers={onReplaceSavedCalendarUsers}
+          settings={settings}
         />
         {onSplitChange && (
           <MobileSplitHandle bodyRef={bodyRef} onSplitChange={onSplitChange} />
@@ -492,6 +508,7 @@ export function ExecutionModal({
             onAnchorCommit={() => {}}
             onTaskClick={onTaskClick}
             busy={busy}
+            clockFormat={settings.clockFormat}
             stackDragEnabled={false}
             navDayBounds={navDayBounds}
             initialDate={startOfLocalDay(new Date(group.anchor.at))}

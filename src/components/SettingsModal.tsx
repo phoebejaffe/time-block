@@ -49,6 +49,11 @@ import {
   THEME_OPTIONS,
   type ThemePreference,
 } from '../lib/theme'
+import {
+  CLOCK_FORMAT_OPTIONS,
+  resolveClockFormat,
+  type ClockFormat,
+} from '../lib/clockFormat'
 import { TimeScrubInput } from './TimeScrubInput'
 import { SoundPreviewButton } from './SoundPreviewButton'
 import {
@@ -792,6 +797,39 @@ export function SettingsModal({
                           : option === 'light'
                             ? 'Light'
                             : 'Dark'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <h3 className="settings-section-title settings-section-title-spaced">
+                  Clock format
+                </h3>
+                <p className="muted settings-section-hint">
+                  How times render on blocks, the calendar, and alarm lists.
+                  Follows this device until you choose.
+                </p>
+                <div className="settings-field">
+                  <div className="segmented segmented-3" aria-label="Clock format">
+                    {CLOCK_FORMAT_OPTIONS.map((option: ClockFormat) => (
+                      <button
+                        key={option}
+                        type="button"
+                        aria-pressed={
+                          resolveClockFormat(settings.clockFormat) === option
+                        }
+                        className={
+                          resolveClockFormat(settings.clockFormat) === option
+                            ? 'active'
+                            : ''
+                        }
+                        onClick={() => patch({ clockFormat: option })}
+                      >
+                        {option === '12h'
+                          ? '12-hour'
+                          : option === '24h'
+                            ? '24-hour'
+                            : 'Compact'}
                       </button>
                     ))}
                   </div>
