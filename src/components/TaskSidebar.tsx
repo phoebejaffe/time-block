@@ -1045,6 +1045,15 @@ function planMenuItemProps(run: () => void) {
   }
 }
 
+/** Scroll-edge hints: flag hidden rows below the fold / scrolled off top. */
+function markListScrollEdges(list: HTMLUListElement) {
+  list.classList.toggle(
+    'list-has-below',
+    list.scrollTop + list.clientHeight < list.scrollHeight - 1,
+  )
+  list.classList.toggle('list-has-above', list.scrollTop > 1)
+}
+
 export function BlockGroupPanel({
   group,
   collapsedLabel,
@@ -1128,6 +1137,10 @@ export function BlockGroupPanel({
 
   const listRef = useRef<HTMLUListElement>(null)
   const listMenuRef = useRef<HTMLDivElement>(null)
+
+  useLayoutEffect(() => {
+    if (listRef.current) markListScrollEdges(listRef.current)
+  })
 
   useEffect(() => {
     const list = listRef.current
@@ -2391,7 +2404,11 @@ export function BlockGroupPanel({
         )}
       </div>
 
-      <ul className="task-list" ref={listRef}>
+      <ul
+        className="task-list"
+        ref={listRef}
+        onScroll={(e) => markListScrollEdges(e.currentTarget)}
+      >
         {tasks.map((task, index) => {
           const editing = editingId === task.id
           const resolvedTask = resolved.find((r) => r.id === task.id)

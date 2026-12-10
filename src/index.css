@@ -239,7 +239,8 @@ body.is-sidebar-resizing .main-panel {
 }
 
 .task-sidebar {
-  display: block;
+  display: flex;
+  flex-direction: column;
   padding: 1.1rem 1rem 1rem;
   background: var(--panel);
   overflow: auto;
@@ -267,6 +268,7 @@ body.is-sidebar-resizing .main-panel {
 .task-sidebar-execution .block-group {
   flex: 1;
   min-height: 0;
+  max-height: none;
   width: 100%;
   margin: 0;
   padding: 0.4rem 0.9rem 1rem;
@@ -1787,6 +1789,7 @@ body.is-datetime-scrubbing .task-form-duration input {
   border: 0;
   border-bottom: 1px solid var(--line);
   border-radius: 0;
+  flex: 0 0 auto;
   /* Room for color dot + disable icon + block ··· menu. */
   padding: calc(0.35rem + 4px)
     calc(0.15rem + 1.45rem + 0.05rem + 1.45rem + 0.05rem + 1.5rem)
@@ -2683,6 +2686,7 @@ body.is-datetime-scrubbing .task-form-duration input {
   display: flex;
   flex-direction: column;
   gap: 0.7rem;
+  flex: 1;
   min-height: 0;
 }
 
@@ -2692,6 +2696,8 @@ body.is-datetime-scrubbing .task-form-duration input {
   gap: 0.5rem;
   width: 100%;
   min-width: 0;
+  flex: 0 0 auto;
+  max-height: 95%;
   padding: 0.7rem 0.65rem 0.65rem;
   border: 1px solid var(--line);
   border-left: 4px solid var(--group-accent, var(--accent));
@@ -2704,7 +2710,33 @@ body.is-datetime-scrubbing .task-form-duration input {
   background: var(--group-ink-wash);
   border-color: rgba(26, 31, 28, 0.1);
   border-radius: 4px;
-  overflow: visible;
+  overflow-y: auto;
+}
+
+/* Add-row card stays pinned to the list's bottom edge while it scrolls —
+   the wash over the group color so rows can't bleed through. */
+.block-group .task-list > .task-card-new {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background:
+    linear-gradient(var(--group-ink-wash), var(--group-ink-wash)),
+    var(--group);
+}
+
+/* "more below" hint while hidden rows remain under the pinned add row */
+.block-group .task-list.list-has-below > .task-card-new {
+  box-shadow: 0 -2px 5px rgba(26, 31, 28, 0.15);
+}
+
+/* "more above" hint — a fade pinned to the scrollport's top edge; the
+   default background-attachment keeps it fixed while rows slide under it */
+.block-group .task-list.list-has-above {
+  background-image: linear-gradient(
+    rgba(26, 31, 28, 0.18),
+    rgba(26, 31, 28, 0));
+  background-size: 100% 5px;
+  background-repeat: no-repeat;
 }
 
 .block-group .task-list > .task-card:first-child {
