@@ -38,7 +38,22 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-09',
     kind: 'feature',
+    text: 'Resize all the app’s text — five sizes on a slider in Settings › Interface.',
+  },
+  {
+    date: '2026-12-09',
+    kind: 'feature',
     text: "Give a block its own color from the editor's swatches; blocks without one still use the plan's color.",
+  },
+  {
+    date: '2026-12-09',
+    kind: 'feature',
+    text: 'Each block row shows the time it starts, next to its length.',
+  },
+  {
+    date: '2026-12-09',
+    kind: 'feature',
+    text: 'The block you’re on is bolded while a plan runs.',
   },
   {
     date: '2026-12-09',
@@ -53,6 +68,11 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-09',
     kind: 'fix',
+    text: 'New alarms now use your default sound, and the alarms panel stays at the bottom of the run view.',
+  },
+  {
+    date: '2026-12-09',
+    kind: 'fix',
     text: "The plan's progress bar on the lock screen no longer flickers between layouts.",
   },
   {
@@ -63,7 +83,72 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-08',
     kind: 'feature',
+    text: 'The editor warns when two blocks’ alarms would ring at the same time, and says which one wins; a small flag marks them on collapsed blocks.',
+  },
+  {
+    date: '2026-12-08',
+    kind: 'feature',
+    text: 'See upcoming alarm times when a run starts — or mute them all for that run with one switch.',
+  },
+  {
+    date: '2026-12-08',
+    kind: 'feature',
+    text: 'Turning a plan on now zooms the calendar to fit it.',
+  },
+  {
+    date: '2026-12-08',
+    kind: 'feature',
     text: 'The block editor’s action row and dropdowns look consistent.',
+  },
+  {
+    date: '2026-12-07',
+    kind: 'feature',
+    text: 'Alarms on blocks: attach one or more to any block and they ring on iPhone while the plan runs. Give each a name and a sound (including vibrate-only), and their times appear as marks in the calendar’s edge.',
+  },
+  {
+    date: '2026-12-07',
+    kind: 'feature',
+    text: 'Blocks can have a location, which carries onto the Google Calendar event when you push.',
+  },
+  {
+    date: '2026-12-07',
+    kind: 'feature',
+    text: 'The running plan’s card is tinted with its color.',
+  },
+  {
+    date: '2026-12-07',
+    kind: 'fix',
+    text: 'Coming back after a session expired could leave you stuck offline — sign-in now recovers cleanly.',
+  },
+  {
+    date: '2026-12-05',
+    kind: 'feature',
+    text: 'Time Block is now an iPhone app — same plans, synced with your Google account.',
+  },
+  {
+    date: '2026-12-05',
+    kind: 'feature',
+    text: 'While a plan runs on iPhone, a Live Activity on the lock screen and Dynamic Island shows the current block, a countdown, and what’s next — plus a home-screen widget.',
+  },
+  {
+    date: '2026-12-05',
+    kind: 'fix',
+    text: 'New library blocks could be dropped when saving, and menu taps could leak through to blocks behind them.',
+  },
+  {
+    date: '2026-12-04',
+    kind: 'feature',
+    text: 'The app moved to timeblock.day — and Google sign-in now asks for narrower calendar permissions.',
+  },
+  {
+    date: '2026-11-27',
+    kind: 'feature',
+    text: 'Signed-out visitors see a landing page explaining what Time Block is for.',
+  },
+  {
+    date: '2026-11-27',
+    kind: 'feature',
+    text: 'Added privacy policy and terms of service pages, linked from the app menu.',
   },
 ]
 
