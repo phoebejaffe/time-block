@@ -8,7 +8,7 @@ import {
 } from 'react'
 import { AlarmDiagnostics } from './AlarmDiagnostics'
 import { AuthSessionDiagnostics } from './AuthSessionDiagnostics'
-import { ReadOnlyIcon, TrashIcon } from './icons'
+import { EditIcon, ReadOnlyIcon, TrashIcon } from './icons'
 import {
   guestEmailKey,
   isValidEmail,
@@ -49,6 +49,7 @@ import {
 import {
   deleteCustomSound,
   getCustomSounds,
+  renameCustomSound,
   subscribeCustomSounds,
   uploadCustomSound,
   CustomSoundError,
@@ -165,6 +166,9 @@ export function SettingsModal({
   const [testingSpike, setTestingSpike] = useState(false)
   const [uploadingSound, setUploadingSound] = useState(false)
   const [soundError, setSoundError] = useState<string | null>(null)
+  const [pendingSoundLabel, setPendingSoundLabel] = useState('')
+  const [renamingSoundId, setRenamingSoundId] = useState<string | null>(null)
+  const [renameSoundDraft, setRenameSoundDraft] = useState('')
   const customSounds = useSyncExternalStore(
     subscribeCustomSounds,
     getCustomSounds,
@@ -274,13 +278,29 @@ export function SettingsModal({
   }
 
   async function onPickSoundFile(file: File) {
+    setPendingSoundLabel(
+      file.name.replace(/\.[^.]+$/, '').trim() || 'Custom sound',
+    )
     setUploadingSound(true)
     setSoundError(null)
     try {
       await uploadSound(file, false)
     } finally {
       setUploadingSound(false)
+      setPendingSoundLabel('')
     }
+  }
+
+  function startSoundRename(id: string, label: string) {
+    setRenamingSoundId(id)
+    setRenameSoundDraft(label)
+  }
+
+  function commitSoundRename() {
+    if (renamingSoundId) {
+      void renameCustomSound(renamingSoundId, renameSoundDraft)
+    }
+    setRenamingSoundId(null)
   }
 
   function addUser(event: React.FormEvent) {
@@ -892,7 +912,8 @@ export function SettingsModal({
                   only fire on iPhone; sounds you add sync across your
                   devices.
                 </p>
-                {Object.keys(customSounds).length === 0 ? (
+                {Object.keys(customSounds).length === 0 &&
+                !uploadingSound ? (
                   <p className="muted settings-section-empty">
                     No custom sounds yet.
                   </p>
@@ -905,14 +926,40 @@ export function SettingsModal({
                       .map(([id, meta]) => (
                         <li key={id} className="settings-saved-user">
                           <div className="settings-saved-user-text">
-                            <span className="settings-saved-user-name">
-                              {meta.label}
-                            </span>
+                            {renamingSoundId === id ? (
+                              <input
+                                className="settings-sound-rename"
+                                value={renameSoundDraft}
+                                aria-label={`Rename ${meta.label}`}
+                                autoFocus
+                                onChange={(e) =>
+                                  setRenameSoundDraft(e.target.value)
+                                }
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') commitSoundRename()
+                                  if (e.key === 'Escape')
+                                    setRenamingSoundId(null)
+                                }}
+                                onBlur={commitSoundRename}
+                              />
+                            ) : (
+                              <span className="settings-saved-user-name">
+                                {meta.label}
+                              </span>
+                            )}
                             <span className="muted settings-saved-user-email">
-                              {Math.round(meta.durationSeconds)}s
+                              {formatSoundDuration(meta.durationSeconds)}
                             </span>
                           </div>
                           <SoundPreviewButton soundId={id} />
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            aria-label={`Rename ${meta.label}`}
+                            onClick={() => startSoundRename(id, meta.label)}
+                          >
+                            <EditIcon />
+                          </button>
                           <button
                             type="button"
                             className="icon-btn"
@@ -925,6 +972,19 @@ export function SettingsModal({
                           </button>
                         </li>
                       ))}
+                    {uploadingSound && (
+                      <li
+                        className="settings-saved-user settings-sound-pending"
+                        aria-busy="true"
+                      >
+                        <div className="settings-saved-user-text">
+                          <span className="settings-saved-user-name">
+                            {pendingSoundLabel}
+                          </span>
+                          <span className="skeleton-bar" />
+                        </div>
+                      </li>
+                    )}
                   </ul>
                 )}
                 <button

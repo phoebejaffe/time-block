@@ -2269,10 +2269,11 @@ formats because local notifications expect Core Audio-compatible sound
 files.
 
 **Custom sounds.** Users can also upload their own sounds in Settings →
-Running Plans → Custom alarm sounds. The client decodes the file with
-Web Audio, rejects non-audio, and asks before using an over-30-second
-file — accepting keeps the first 30 seconds with a 3-second fade-out.
-It re-renders as
+Running Plans → Custom alarm sounds — sounds take their name from the
+uploaded file and can be renamed inline in the same list. The client
+decodes the file with Web Audio, rejects non-audio, and asks before
+using an over-30-second file — accepting keeps the first 30 seconds
+with a 3-second fade-out. It re-renders as
 mono 44.1kHz 16-bit WAV (legal for both `UNNotificationSound`/AlarmKit and
 browser playback), uploads it to Firebase Storage at
 `users/{uid}/sounds/{id}.wav`, and registers it in the synced
