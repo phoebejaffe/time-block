@@ -914,7 +914,10 @@ Top to bottom:
        any other preview and previews stop when the editor/modal unmounts.
        See §7.7 for duration/time interaction details.
      - **"Add new" row** (bottom of the list, when not actively adding or
-       editing): two side-by-side triggers — **"Library block"** opens a
+       editing — the plan card caps at 95% of the sidebar pane height and
+       over-long block lists scroll inside it, with this row pinned to
+       the list's bottom edge):
+       two side-by-side triggers — **"Library block"** opens a
        **block library picker** dropdown (grouped by category, each block
        showing its title + duration, a note/pin icon when it has a
        note/location, and a
