@@ -247,6 +247,14 @@ type TaskSidebarProps = {
   allCalendars?: GoogleCalendar[]
   plan?: Plan
   onReplacePlan?: (plan: Plan) => void
+  /** Keep the Custom add-editor open after each Add (rapid serial entry). */
+  customAddChained?: boolean
+  /** Pasted multi-line text in a group's Custom title field. */
+  onCustomAddPasteMultiline?: (
+    text: string,
+    groupId: string,
+    insertIndex: number | null,
+  ) => void
 }
 
 export function TaskSidebar({
@@ -309,6 +317,8 @@ export function TaskSidebar({
   allCalendars = [],
   plan = { groups: [] },
   onReplacePlan,
+  customAddChained = false,
+  onCustomAddPasteMultiline,
 }: TaskSidebarProps) {
   const [groupNameInput, setGroupNameInput] = useState('')
   const [modal, setModal] = useState<ModalKind | null>(null)
@@ -544,6 +554,7 @@ export function TaskSidebar({
             }}
             onAdd={(task, index) => {
               onAdd(group.id, task, index)
+              if (customAddChained) return
               setAddingGroupId(null)
               onEditingIdChange(null)
             }}
@@ -594,6 +605,13 @@ export function TaskSidebar({
             timeStepMinutes={settings.timeStepMinutes}
             defaultBlockMinutes={settings.defaultBlockMinutes}
             defaultAlarmSoundId={settings.defaultAlarmSoundId}
+            customAddChained={customAddChained}
+            onCustomAddPasteMultiline={
+              onCustomAddPasteMultiline
+                ? (text, insertIndex) =>
+                    onCustomAddPasteMultiline(text, group.id, insertIndex)
+                : undefined
+            }
           />
         ))}
         {mode === 'planning' && (
@@ -969,6 +987,13 @@ export type BlockGroupPanelProps = {
   timeStepMinutes?: number
   defaultBlockMinutes?: number
   defaultAlarmSoundId?: string
+  /** Keep the Custom add-editor open after each Add (rapid serial entry). */
+  customAddChained?: boolean
+  /** Pasted multi-line text in the Custom title field (bulk-entry seam). */
+  onCustomAddPasteMultiline?: (
+    text: string,
+    insertIndex: number | null,
+  ) => void
 }
 
 function GroupColorMenuItem({
@@ -1075,6 +1100,8 @@ export function BlockGroupPanel({
   timeStepMinutes = 5,
   defaultBlockMinutes = 30,
   defaultAlarmSoundId,
+  customAddChained = false,
+  onCustomAddPasteMultiline,
 }: BlockGroupPanelProps) {
   const { tasks, anchor } = group
   const enabled = isGroupEnabled(group)
@@ -2022,6 +2049,12 @@ export function BlockGroupPanel({
         defaultSoundId={defaultAlarmSoundId}
         submitLabel="Add"
         busy={busy}
+        keepAddingOnSubmit={customAddChained}
+        onTitlePasteMultiline={
+          onCustomAddPasteMultiline
+            ? (text) => onCustomAddPasteMultiline(text, customInsertIndex)
+            : undefined
+        }
         alarmCollisions={(draft) => {
           const draftTask: Task = {
             id: NEW_EDIT_ID,
@@ -2056,6 +2089,12 @@ export function BlockGroupPanel({
             },
             customInsertIndex ?? tasks.length,
           )
+          if (customAddChained) {
+            if (customInsertIndex != null) {
+              setCustomInsertIndex(customInsertIndex + 1)
+            }
+            return
+          }
           setCustomInsertIndex(null)
           setPendingInsertIndex(null)
         }}

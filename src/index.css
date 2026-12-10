@@ -456,29 +456,24 @@ body.is-sidebar-resizing .main-panel {
   font-size: 0.8rem;
 }
 
-.task-form-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-}
-
 .task-form-chip {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
   padding: 0.26rem 0.6rem;
-  border: 1px dashed var(--line);
+  border: 0;
   border-radius: 999px;
   background: transparent;
   color: var(--ink-muted);
   font: inherit;
   font-size: 0.78rem;
   cursor: pointer;
+  align-self: center;
 }
 
 .task-form-chip:hover {
+  background: var(--paper-2);
   color: var(--ink);
-  border-color: var(--ink-muted);
 }
 
 .stack-anchor {
@@ -1370,6 +1365,21 @@ body.is-datetime-scrubbing .task-form-duration input {
   padding: 0.4rem 0.5rem;
   background: #fff;
   color: var(--ink);
+}
+
+/* Native select arrows can't be nudged off the border — same caret as the
+   alarm sound picker everywhere instead. The alarm-row select has its own
+   tighter version of this below. */
+.task-form select,
+.modal-form select,
+.settings-field select {
+  -webkit-appearance: none;
+  appearance: none;
+  padding-right: 1.5rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235c6b63' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.5rem center;
+  background-size: 0.6rem;
 }
 
 .settings-inline-input {
@@ -5304,8 +5314,8 @@ body.is-task-reordering .block-library-body {
  * specificity and make this field taller than the sound button. */
 .task-form-alarm-row input.task-form-alarm-name {
   flex: 0 1 auto;
-  width: 8rem;
-  min-width: 5rem;
+  width: 7.25rem;
+  min-width: 4.5rem;
 }
 
 /* Every control on the row shares one height; native select/input metrics
@@ -5349,13 +5359,25 @@ body.is-task-reordering .block-library-body {
   -webkit-appearance: none;
 }
 
-.task-form-alarm-row select {
+/* Native select arrows sit flush on the border and can't be nudged with
+   padding — use the same caret as the alarm sound picker instead. Needs
+   .task-form in the selector to override .block-group .task-form select's
+   background. */
+.task-form .task-form-alarm-row select {
   width: auto;
-  padding: 0.24rem 0.5rem 0.24rem 0.35rem;
+  padding: 0.24rem 0.95rem 0.24rem 0.35rem;
   border-radius: 7px;
   font: inherit;
   font-size: 0.78rem;
+  -webkit-appearance: none;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235c6b63' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.3rem center;
+  background-size: 0.55rem;
 }
+
+
 
 .task-form-alarm-sound-btn {
   display: inline-flex;
@@ -5583,4 +5605,298 @@ body.is-task-reordering .block-library-body {
 
 .foreground-alarm-stop {
   min-width: 7rem;
+}
+
+/* ---- Prototype lab (?lab) ------------------------------------------- */
+
+/* #root trava o viewport; o lab é o próprio container de scroll. */
+.lab-page {
+  width: 100%;
+  max-width: 44rem;
+  margin: 0 auto;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 1.5rem 1rem 4rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.lab-header h1 {
+  font-family: var(--font-display);
+  font-weight: 560;
+  font-size: 1.7rem;
+  margin: 0 0 0.5rem;
+}
+
+.lab-header p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.lab-header code,
+.lab-hint code {
+  background: var(--paper-2);
+  border-radius: 4px;
+  padding: 0.05em 0.3em;
+  font-size: 0.9em;
+}
+
+.lab-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+
+.lab-section-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.55rem;
+}
+
+.lab-section-head h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.lab-tag {
+  flex-shrink: 0;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-radius: 999px;
+  padding: 0.15rem 0.5rem;
+}
+
+.lab-hint {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.45;
+}
+
+/* shared text-entry surface (B / D2 / D3) */
+
+.lab-text-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.lab-text-input {
+  width: 100%;
+  /* ~3 rows at the size below; JS auto-grows it as the user types. */
+  min-height: 5.3rem;
+  max-height: 45vh;
+  overflow-y: auto;
+  resize: vertical;
+  font: inherit;
+  font-size: 0.92rem;
+  line-height: 1.5;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fffcf6;
+  color: var(--ink);
+}
+
+.lab-text-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.lab-preview {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: rgba(255, 252, 246, 0.6);
+}
+
+.lab-preview-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.55rem;
+  padding: 0.3rem 0.6rem;
+  font-size: 0.88rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.lab-preview-row:last-child {
+  border-bottom: 0;
+}
+
+.lab-preview-row.lab-preview-skip {
+  color: var(--ink-muted);
+  font-style: italic;
+}
+
+.lab-preview-duration {
+  flex-shrink: 0;
+  min-width: 3.2rem;
+  font-weight: 600;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.lab-preview-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lab-preview-title.is-untitled {
+  font-style: italic;
+  color: var(--ink-muted);
+}
+
+.lab-badge {
+  flex-shrink: 0;
+  font-size: 0.68rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--ink-muted);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.05rem 0.4rem;
+}
+
+.lab-badge-warn {
+  color: var(--warn);
+  border-color: currentColor;
+}
+
+.lab-text-actions {
+  justify-content: flex-end;
+}
+
+.lab-paste-card {
+  margin-top: 0.6rem;
+  padding-top: 0.4rem;
+  border-top: 1px dashed var(--line);
+}
+
+/* A2 quick-add */
+
+.lab-quick-add {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.lab-quick-add-input {
+  width: 100%;
+  font: inherit;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fffcf6;
+  color: var(--ink);
+}
+
+.lab-quick-add-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.lab-quick-add-preview {
+  font-size: 0.82rem;
+  min-height: 1.2em;
+}
+
+/* A3 grid */
+
+.lab-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.lab-grid-head,
+.lab-grid-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5.5rem 1.9rem;
+  gap: 0.4rem;
+  align-items: center;
+}
+
+.lab-grid-head {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0 0.15rem;
+}
+
+.lab-grid-title,
+.lab-grid-minutes {
+  width: 100%;
+  font: inherit;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: #fffcf6;
+  color: var(--ink);
+}
+
+.lab-grid-title:focus-visible,
+.lab-grid-minutes:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.lab-grid-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 0.25rem;
+}
+
+/* per-section echo list */
+
+.lab-echo {
+  list-style: none;
+  margin: 0.15rem 0 0;
+  padding: 0.45rem 0.6rem;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  font-size: 0.84rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.lab-echo-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.lab-echo-row .is-disabled {
+  text-decoration: line-through;
+  color: var(--ink-muted);
+}
+
+.lab-echo-empty {
+  margin: 0.15rem 0 0;
+  font-size: 0.84rem;
+}
+
+.lab-d4-note {
+  margin: 0;
+  font-size: 0.8rem;
 }

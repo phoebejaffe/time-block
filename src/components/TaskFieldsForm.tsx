@@ -38,13 +38,13 @@ type AlarmTimingOption = {
 }
 
 const ALARM_TIMING_OPTIONS: readonly AlarmTimingOption[] = [
-  { key: 'at-start', pin: 'start', relation: 'at', label: 'At the start', width: 102 },
-  { key: 'at-middle', pin: 'middle', relation: 'at', label: 'At the middle', width: 113 },
-  { key: 'at-end', pin: 'end', relation: 'at', label: 'At the end', width: 95 },
-  { key: 'before-start', pin: 'start', relation: 'before', label: 'before the start', width: 127 },
-  { key: 'after-start', pin: 'start', relation: 'after', label: 'after the start', width: 117 },
-  { key: 'before-end', pin: 'end', relation: 'before', label: 'before the end', width: 120 },
-  { key: 'after-end', pin: 'end', relation: 'after', label: 'after the end', width: 110 },
+  { key: 'at-start', pin: 'start', relation: 'at', label: 'At the start', width: 96 },
+  { key: 'at-middle', pin: 'middle', relation: 'at', label: 'At the middle', width: 107 },
+  { key: 'at-end', pin: 'end', relation: 'at', label: 'At the end', width: 89 },
+  { key: 'before-start', pin: 'start', relation: 'before', label: 'before the start', width: 121 },
+  { key: 'after-start', pin: 'start', relation: 'after', label: 'after the start', width: 111 },
+  { key: 'before-end', pin: 'end', relation: 'before', label: 'before the end', width: 114 },
+  { key: 'after-end', pin: 'end', relation: 'after', label: 'after the end', width: 104 },
 ]
 
 const SCRUB_PX = 25
@@ -141,6 +141,8 @@ export function TaskFieldsForm({
   autoFocusLocation = false,
   autoFocusDuration = false,
   menuOverModal = false,
+  keepAddingOnSubmit = false,
+  onTitlePasteMultiline,
   submitLabel,
   busy,
   previewGroupId,
@@ -167,6 +169,10 @@ export function TaskFieldsForm({
   menuOverModal?: boolean
   /** Focus duration minutes when opening the editor (e.g. row tap on an existing block). */
   autoFocusDuration?: boolean
+  /** Stay mounted after each submit — fields reset for the next block. */
+  keepAddingOnSubmit?: boolean
+  /** Fired when multi-line text is pasted into the title (bulk-add seam). */
+  onTitlePasteMultiline?: (text: string) => void
   submitLabel: string
   busy?: boolean
   previewGroupId?: string
@@ -259,6 +265,7 @@ export function TaskFieldsForm({
     align: 'end',
     onClose: () => setMenuOpen(false),
   })
+  const titleRef = useRef<HTMLInputElement>(null)
   const noteRef = useRef<HTMLTextAreaElement>(null)
   const locationRef = useRef<HTMLInputElement>(null)
   const minutesRef = useRef<HTMLInputElement>(null)
@@ -484,14 +491,33 @@ export function TaskFieldsForm({
         ? { location: optionalLocation(location) }
         : {}),
     })
+    if (keepAddingOnSubmit) {
+      setTitle('')
+      setTotalDuration(initialDuration)
+      setEmpty(false)
+      setNote('')
+      setNoteOpen(false)
+      setLocation('')
+      setLocationOpen(false)
+      setAlarms((initialAlarms ?? []).map((alarm) => ({ ...alarm })))
+      titleRef.current?.focus()
+    }
   }
 
   return (
     <form className="task-form" onSubmit={handleSubmit} noValidate>
       <input
+        ref={titleRef}
         className="task-form-name"
         value={title}
         onChange={(e) => setTitle(e.target.value)}
+        onPaste={(e) => {
+          if (!onTitlePasteMultiline) return
+          const pasted = e.clipboardData.getData('text/plain')
+          if (!pasted.includes('\n')) return
+          e.preventDefault()
+          onTitlePasteMultiline(pasted)
+        }}
         placeholder="Event Name"
         aria-label="Event name"
         required
@@ -721,8 +747,8 @@ export function TaskFieldsForm({
               })}
         </div>
       )}
-      {allowAlarms && (
-        <div className="task-form-chips">
+      <div className="task-form-row">
+        {allowAlarms && (
           <button
             type="button"
             className="task-form-chip"
@@ -731,9 +757,7 @@ export function TaskFieldsForm({
             <BellIcon />
             Add alarm
           </button>
-        </div>
-      )}
-      <div className="task-form-row">
+        )}
         <div className="task-form-actions">
           <button
             ref={menu.triggerRef}
