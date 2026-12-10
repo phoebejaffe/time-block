@@ -1,10 +1,11 @@
-import { useState, useSyncExternalStore } from 'react'
+import { useMemo, useState, useSyncExternalStore } from 'react'
 import {
-  ALARM_SOUNDS,
   DEFAULT_ALARM_SOUND_ID,
+  orderedAlarmSounds,
   resolveAlarmSound,
 } from '../lib/alarmSounds'
 import {
+  getAlarmSoundOrder,
   getCustomSounds,
   subscribeCustomSounds,
 } from '../lib/customSounds'
@@ -30,6 +31,14 @@ export function AlarmSoundSelect({
     subscribeCustomSounds,
     getCustomSounds,
   )
+  const soundOrder = useSyncExternalStore(
+    subscribeCustomSounds,
+    getAlarmSoundOrder,
+  )
+  const sounds = useMemo(
+    () => orderedAlarmSounds(soundOrder, customSounds),
+    [soundOrder, customSounds],
+  )
   const menu = useFixedMenu<HTMLButtonElement>({
     open,
     align: 'start',
@@ -37,9 +46,6 @@ export function AlarmSoundSelect({
   })
   const current =
     resolveAlarmSound(value) ?? resolveAlarmSound(DEFAULT_ALARM_SOUND_ID)
-  const customEntries = Object.entries(customSounds).sort(
-    ([, a], [, b]) => a.createdAt.localeCompare(b.createdAt),
-  )
 
   return (
     <>
@@ -79,7 +85,7 @@ export function AlarmSoundSelect({
           .filter(Boolean)
           .join(' ')}
       >
-        {ALARM_SOUNDS.map((sound) => (
+        {sounds.map((sound) => (
           <div className="alarm-sound-option" key={sound.id}>
             <button
               type="button"
@@ -100,32 +106,6 @@ export function AlarmSoundSelect({
               {sound.label}
             </button>
             <SoundPreviewButton soundId={sound.id} />
-          </div>
-        ))}
-        {customEntries.length > 0 && (
-          <div className="alarm-sound-section-label">My sounds</div>
-        )}
-        {customEntries.map(([id, meta]) => (
-          <div className="alarm-sound-option" key={id}>
-            <button
-              type="button"
-              role="menuitemradio"
-              aria-checked={id === current?.id}
-              className={[
-                'calendar-menu-item',
-                'alarm-sound-option-label',
-                id === current?.id ? 'is-active' : '',
-              ]
-                .filter(Boolean)
-                .join(' ')}
-              onClick={() => {
-                onChange(id)
-                setOpen(false)
-              }}
-            >
-              {meta.label}
-            </button>
-            <SoundPreviewButton soundId={id} />
           </div>
         ))}
       </FixedMenuPortal>

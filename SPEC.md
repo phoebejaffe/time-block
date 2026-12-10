@@ -1024,15 +1024,21 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
     115% — default 100% in the middle) that scales text across the app by
     setting the root font size; **Quick undo** and **Major undo** windows in
     seconds (`0s` disables undo).
-  - **Running Plans**: auto-end a run N hours after the last active block
-    (default 2); **Default alarm sound** (the bundled sound used by alarms
-    without a per-alarm override, with a preview button); a **Test alarm**
-    button on iOS, which schedules a real one-shot alarm ~15 seconds out
-    through the device's actual delivery path so delivery, sound, and
-    permissions can be verified; and **Show Live
-    Activity while a plan runs** (default on), which controls whether iOS
-    shows the current block and upcoming alarms on the lock screen/Dynamic
-    Island.
+  - **Running Plans**: **Alarms** — one reorderable list of every alarm
+    sound, bundled and custom intermingled (drag to reorder; the order
+    persists as `settings.alarmSoundOrder` and drives the alarm-sound
+    pickers too). Each row has a preview button and a ··· menu with
+    **Set as default** (the default is marked by a star next to its name
+    and is the sound alarms without a per-alarm override use) plus, for
+    custom sounds only, **Rename** and **Delete**; an **Add custom alarm**
+    button uploads a new sound (≤30s — longer files can be trimmed with a
+    fade-out, see §12.7). A **Test alarm** button on iOS schedules a real
+    one-shot alarm ~15 seconds out through the device's actual delivery
+    path so delivery, sound, and permissions can be verified. Then
+    **Live Activity** (**Show Live Activity while a plan runs**, default
+    on — whether iOS shows the current block and upcoming alarms on the
+    lock screen/Dynamic Island) and **Run auto-end** (auto-end a run N
+    hours after the last active block, default 2).
   - **App**: export/import JSON for the block library and for Home plans
     + archived plans (import confirms replace); session diagnostics.
   Closed via header "×", click-outside, or Escape.
@@ -1523,7 +1529,8 @@ whenever the calendar's visible date range changes.
   invites; unique by lowercased email),
   `settings` (user preferences: default new-plan anchor, default Custom
   block minutes, time step, Quick/Major undo seconds (`0s` disables undo),
-  execution auto-end hours, default alarm sound, execution Live Activity
+  execution auto-end hours, default alarm sound, alarm sound order,
+  execution Live Activity
   enabled, text-size scale, hidden calendar ids, visible overlay calendar
   ids — see §7.4), `customSounds` (registry of user-uploaded alarm sounds —
   a map keyed by `custom-<uuid>` id with `{label, durationSeconds, sizeBytes,
@@ -2269,8 +2276,11 @@ formats because local notifications expect Core Audio-compatible sound
 files.
 
 **Custom sounds.** Users can also upload their own sounds in Settings →
-Running Plans → Custom alarm sounds — sounds take their name from the
-uploaded file and can be renamed inline in the same list. The client
+Running Plans → Alarms — sounds take their name from the
+uploaded file and can be renamed inline or via the row's ··· menu. Custom
+and bundled sounds share one reorderable list there (`settings.alarmSoundOrder`
+holds the intermingled id order; the same order drives the alarm-sound
+pickers). The client
 decodes the file with Web Audio, rejects non-audio, and asks before
 using an over-30-second file — accepting keeps the first 30 seconds
 with a 3-second fade-out. It re-renders as

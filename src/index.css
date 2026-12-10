@@ -1555,6 +1555,7 @@ body.is-datetime-scrubbing .task-form-duration input {
 }
 
 .settings-saved-user {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 0.35rem;
@@ -1616,6 +1617,42 @@ body.is-datetime-scrubbing .task-form-duration input {
 
 .settings-sound-pending .settings-saved-user-name {
   color: var(--ink-muted);
+}
+
+.settings-alarm-main {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: grab;
+}
+
+.settings-alarm-default {
+  display: inline-flex;
+  color: var(--accent);
+}
+
+.settings-alarm-row.is-dragging {
+  opacity: 0.45;
+}
+
+.settings-saved-user.drop-line-before::before,
+.settings-saved-user.drop-line-after::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--accent);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.settings-saved-user.drop-line-before::before {
+  top: -1px;
+}
+
+.settings-saved-user.drop-line-after::after {
+  bottom: -1px;
 }
 
 .skeleton-bar {
@@ -2969,7 +3006,8 @@ body.is-task-reordering {
 }
 
 body.is-task-reordering .task-sidebar,
-body.is-task-reordering .block-library-body {
+body.is-task-reordering .block-library-body,
+body.is-task-reordering .settings-modal-body {
   touch-action: none;
   overscroll-behavior: none;
 }

@@ -65,6 +65,7 @@ export function customSoundStoragePath(uid: string, id: string): string {
 // --- module registry ----------------------------------------------------
 
 let registry: CustomSoundMap = {}
+let soundOrder: string[] = []
 let registryUid: string | null = null
 let registryWriter: ((next: CustomSoundMap) => void) | null = null
 const listeners = new Set<() => void>()
@@ -96,6 +97,16 @@ export function customSoundCount(): number {
 export function setCustomSoundRegistry(next: CustomSoundMap): void {
   registry = next
   listeners.forEach((listener) => listener())
+}
+
+/** Synced `settings.alarmSoundOrder`, mirrored so pickers can read it without prop drilling. */
+export function setAlarmSoundOrder(next: string[] | undefined): void {
+  soundOrder = next ?? []
+  listeners.forEach((listener) => listener())
+}
+
+export function getAlarmSoundOrder(): string[] {
+  return soundOrder
 }
 
 /** Called by useUserData on sign-in/sign-out; writes go through sync. */

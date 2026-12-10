@@ -33,6 +33,11 @@ export type UserSettings = {
   executionAutoEndHours: number
   /** Bundled/default alarm sound id; unknown future ids are preserved opaquely. */
   defaultAlarmSoundId: string
+  /**
+   * Saved display order for the Settings alarms list — bundled and
+   * `custom-` sound ids intermingled. `undefined` = catalog order.
+   */
+  alarmSoundOrder?: string[]
   /** Whether iOS shows the execution Live Activity while a plan runs. */
   executionLiveActivityEnabled: boolean
   /** App-wide text scale; one of the slider stops (1 = default). */
@@ -106,6 +111,7 @@ export function normalizeUserSettings(raw: unknown): UserSettings {
 
   const hidden = normalizeIdList(s.hiddenCalendarIds) ?? d.hiddenCalendarIds
   const visible = normalizeIdList(s.visibleCalendarIds)
+  const soundOrder = normalizeIdList(s.alarmSoundOrder)
 
   return {
     defaultAnchorKind: kind,
@@ -148,6 +154,7 @@ export function normalizeUserSettings(raw: unknown): UserSettings {
     fontScale: normalizeFontScale(s.fontScale),
     hiddenCalendarIds: hidden,
     ...(visible !== undefined ? { visibleCalendarIds: visible } : {}),
+    ...(soundOrder !== undefined ? { alarmSoundOrder: soundOrder } : {}),
   }
 }
 

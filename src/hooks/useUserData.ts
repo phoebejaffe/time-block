@@ -58,6 +58,7 @@ import {
 import {
   bindCustomSoundStore,
   normalizeCustomSounds,
+  setAlarmSoundOrder,
   setCustomSoundRegistry,
   type CustomSoundMap,
 } from '../lib/customSounds'
@@ -564,6 +565,11 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
   useEffect(() => {
     setCustomSoundRegistry(customSounds)
   }, [customSounds])
+
+  // Same for the saved alarms ordering (bundled + custom ids intermingled).
+  useEffect(() => {
+    setAlarmSoundOrder(settings.alarmSoundOrder)
+  }, [settings])
 
   // Debounced push when archived plans change (after first load).
   useEffect(() => {

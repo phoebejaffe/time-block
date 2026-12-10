@@ -4,6 +4,7 @@ import {
   DEFAULT_ALARM_SOUND_ID,
   effectiveAlarmSoundId,
   getAlarmSound,
+  orderedAlarmSounds,
   resolveAlarmSound,
 } from './alarmSounds'
 import { setCustomSoundRegistry, type CustomSoundMeta } from './customSounds'
@@ -74,5 +75,57 @@ describe('alarm sounds', () => {
     expect(effectiveAlarmSoundId(undefined, 'custom-def')).toBe('custom-def')
     expect(effectiveAlarmSoundId('custom-gone', 'temple')).toBe('vibrate-only')
     expect(effectiveAlarmSoundId(undefined, 'custom-gone')).toBe('vibrate-only')
+  })
+
+  it('orders bundled sounds by catalog order when no saved order exists', () => {
+    const ordered = orderedAlarmSounds(undefined, {
+      'custom-abc': customMeta(),
+    })
+    expect(ordered.map((s) => s.id)).toEqual([
+      ...ALARM_SOUNDS.map((s) => s.id),
+      'custom-abc',
+    ])
+  })
+
+  it('intermingles bundled and custom sounds per the saved order', () => {
+    const customs = {
+      'custom-abc': customMeta({ label: 'Gong' }),
+      'custom-def': customMeta({
+        label: 'Chirp',
+        createdAt: '2026-12-11T00:00:00.000Z',
+      }),
+    }
+    const ordered = orderedAlarmSounds(
+      ['custom-def', 'chime', 'custom-abc'],
+      customs,
+    )
+    expect(ordered.map((s) => s.id)).toEqual([
+      'custom-def',
+      'chime',
+      'custom-abc',
+      'vibrate-only',
+      'temple',
+      'bells',
+      'mallet',
+      'glass',
+      'double-ping',
+      'rising-chime',
+    ])
+    expect(ordered[0]?.label).toBe('Chirp')
+    expect(ordered[0]?.nativeFilename).toBe('custom-def.wav')
+  })
+
+  it('skips missing ids and appends unlisted customs oldest-first', () => {
+    const customs = {
+      'custom-new': customMeta({ createdAt: '2026-12-11T00:00:00.000Z' }),
+      'custom-old': customMeta({ createdAt: '2026-12-09T00:00:00.000Z' }),
+    }
+    const ordered = orderedAlarmSounds(['gone', 'temple'], customs)
+    expect(ordered[0]?.id).toBe('temple')
+    expect(ordered.map((s) => s.id).slice(-2)).toEqual([
+      'custom-old',
+      'custom-new',
+    ])
+    expect(ordered).toHaveLength(ALARM_SOUNDS.length + 2)
   })
 })
