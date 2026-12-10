@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState, useCallback, useEffect, use
 import { AuthButton } from './components/AuthButton'
 import { AuthSessionDiagnostics } from './components/AuthSessionDiagnostics'
 import { CalendarView } from './components/CalendarView'
+import { ChangelogModal } from './components/ChangelogModal'
 import { ExecutionModal } from './components/ExecutionModal'
 import { ForegroundAlarmAlert } from './components/ForegroundAlarmAlert'
 import { LandingPage } from './components/LandingPage'
@@ -34,7 +35,13 @@ import {
 import { TimeBlockBridge } from './lib/nativeBridge'
 import { isFirebaseConfigured } from './lib/firebase'
 import { formatError } from './lib/errors'
-import { undoNoticeOptions } from './lib/notice'
+import { undoNoticeOptions, UNDO_MS_LONG } from './lib/notice'
+import {
+  closeChangelog,
+  isChangelogOpen,
+  openChangelog,
+  subscribeChangelog,
+} from './lib/changelog'
 import { ensureWriteScope } from './lib/google'
 import { isIOS } from './lib/platform'
 import { hasPushedGroupOnDay } from './lib/pushedEvents'
@@ -127,6 +134,7 @@ export default function App() {
   // Appearance is a per-device pref; `system` follows the OS and re-applies
   // when it flips.
   const theme = useSyncExternalStore(subscribeTheme, getThemePreference)
+  const changelogOpen = useSyncExternalStore(subscribeChangelog, isChangelogOpen)
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)')
     const apply = () => applyThemePreference(theme)
@@ -1084,7 +1092,12 @@ export default function App() {
         LAST_SEEN_BUILD_TIME_KEY,
       )
       if (previousBuildTime && previousBuildTime !== __BUILD_TIME__) {
-        show('success', 'App updated')
+        const majorUndoMs = settingsRef.current.majorUndoSeconds * 1000
+        show('success', 'App updated', {
+          actionLabel: "What's new",
+          progressMs: majorUndoMs > 0 ? majorUndoMs : UNDO_MS_LONG,
+          onAction: openChangelog,
+        })
       }
       window.localStorage.setItem(LAST_SEEN_BUILD_TIME_KEY, __BUILD_TIME__)
     } catch {
@@ -1469,6 +1482,8 @@ export default function App() {
             onSplitChange={setSplitPercent}
           />
         )}
+
+      {changelogOpen && <ChangelogModal onClose={closeChangelog} />}
 
       {notice && <NoticeToast notice={notice} />}
     </div>

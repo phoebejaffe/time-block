@@ -15,6 +15,7 @@ import type { SessionDiagnostics } from '../lib/google'
 import type { GoogleCalendar } from '../lib/calendarApi'
 import type { UserSettings } from '../lib/userSettings'
 import { hardReloadApp } from '../lib/hardReload'
+import { openChangelog } from '../lib/changelog'
 import { useFixedMenu } from '../hooks/useFixedMenu'
 
 type SettingsMenuProps = {
@@ -176,6 +177,17 @@ export function SettingsMenu({
           }}
         >
           How Time Block works
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          className="calendar-menu-item"
+          onClick={() => {
+            setOpen(false)
+            openChangelog()
+          }}
+        >
+          What&apos;s new
         </button>
         <button
           type="button"

@@ -117,6 +117,7 @@ Domain model + pure logic (no React) lives in `src/lib/`:
 | `src/lib/billing.ts` | Runs-per-month meter + `pro` entitlement + storefront-gated checkout link (soft prompt only) |
 | `src/lib/firebase.ts` / `src/lib/userDataSync.ts` | Firebase init + the Firestore read/write for the per-user sync document |
 | `src/lib/errors.ts` / `src/lib/notice.ts` | Error-message normalization; toast/notice types + undo duration helpers |
+| `src/lib/changelog.ts` | `CHANGELOG_ENTRIES` (user-facing changelog) + week/day grouping + the What's-new modal's open flag |
 
 UI components live in `src/components/`; the two big ones are
 `TaskSidebar.tsx` (the whole "Plan" panel: groups, tasks, checkpoints,
@@ -125,7 +126,7 @@ modals, block-library picker, archived plans, block ··· menus) and
 stack-drag visual). Notable modals/sheets: `SettingsModal.tsx` (synced
 prefs), `SettingsMenu.tsx` (app menu + opens settings/library/help),
 `BlockLibraryModal.tsx`, `ArchivedPlansModal.tsx`, `ExecutionModal.tsx`,
-`HowItWorksModal.tsx`. Overflow menus portal via `FixedMenuPortal` +
+`HowItWorksModal.tsx`, `ChangelogModal.tsx`. Overflow menus portal via `FixedMenuPortal` +
 `useFixedMenu` so they aren't clipped by sidebar/modal overflow.
 
 Tests live next to the code they cover (`*.test.ts`), mostly under
@@ -398,12 +399,33 @@ or mutate anything just to draw the picture. Also note stray state worth
 attention: unpushed commits, stashes, untracked files, uncommitted work in
 the tree (`git status`/`git stash list` are enough).
 
+## Changelog
+
+User-visible changes get a line in `CHANGELOG_ENTRIES`
+(`src/lib/changelog.ts`), shown in the **What's new** modal (app menu, or
+the "App updated" toast's action button). Conventions:
+
+- One line per entry, written for someone who never reads commit logs —
+  name what they tap ("the block editor", "Settings › Running Plans"),
+  not the mechanism. Concise but clear.
+- `kind: 'feature'` renders as a normal bullet; `kind: 'fix'` renders
+  much smaller under a **Fixed** heading within the same section.
+- Fold repeat tweaks to the same feature or fix into a single entry —
+  don't list every iteration of the same work.
+- Grouping is automatic: entries cluster into "Week of …" sections, and a
+  week with ≥8 entries splits into per-day sections — just set `date`
+  (`YYYY-MM-DD`, newest first).
+- Add an entry whenever you finish user-visible work ("if it makes
+  sense"); skip internal-only changes (refactors, test/deploy plumbing).
+
 ## Before you finish a change
 
 1. Run `npm run build` (typecheck) and `npm run test`; run `npm run lint`
    for anything touching React/JSX.
 2. If you changed a data shape, interaction, or added/removed a feature,
    update `SPEC.md`'s corresponding section(s).
-3. Check `git status`/`git diff` for uncommitted work already in the tree
+3. If the change is user-visible, add a `CHANGELOG_ENTRIES` line (see
+   Changelog above).
+4. Check `git status`/`git diff` for uncommitted work already in the tree
    before assuming the working directory matches the last commit — this
    repo sometimes has in-progress changes from other sessions.

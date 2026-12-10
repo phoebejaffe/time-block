@@ -1110,13 +1110,23 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
   time for ADHD / time blindness), then a short narrative of planning,
   block library, execution, calendar, Settings, and layout; opened from the
   app menu.
+- **What's new** (changelog) — a running list of user-facing changes from
+  `CHANGELOG_ENTRIES` (`src/lib/changelog.ts`), newest first. Entries are
+  grouped into "Week of …" sections; a week with many entries splits into
+  per-day sections instead. Within a section, `feature` entries render as
+  normal bullets and `fix` entries render under a smaller **Fixed**
+  heading. Opened from the app menu or the "App updated" toast's action
+  button; both route through a module-level open flag
+  (`openChangelog`/`subscribeChangelog`) so a single host in `App.tsx`
+  renders it regardless of which menu instance asked.
 
 ### 7.5 App menu (sidebar header)
 
 An icon-button dropdown (hamburger, labeled "Menu") containing, top to
 bottom: "Block library" (opens that modal), "Archived plans" (opens the
 archive modal), "Settings" (opens the Settings modal, §7.4), — separator — /
-"How Time Block works" (opens the help modal), "Share app" (copies
+"How Time Block works" (opens the help modal), "What's new" (opens the
+changelog modal), "Share app" (copies
 `https://timeblock.day/` to the clipboard and toasts
 "Link copied."), "Reload app" (clears
 Cache Storage / service workers if any, then navigates to the same URL with
@@ -1157,7 +1167,10 @@ error notices persist until the user causes
 another notice or the current action completes/clears it, since they must
 not be missed. On app startup, the current build timestamp is compared with
 the last timestamp stored in local storage; when it changes, a success toast
-says "App updated".
+says "App updated" with a "What's new" action button that opens the
+changelog modal. That toast stays up for the Major undo window (10s
+default; a `0s` setting falls back to the 10s default rather than
+vanishing).
 
 ### 7.7 Time & duration "scrub" interaction
 

@@ -766,6 +766,55 @@ body.is-sidebar-resizing .main-panel {
   font-weight: 600;
 }
 
+.changelog-modal-body {
+  overflow: auto;
+  padding-top: 0.25rem;
+  padding-bottom: 1.1rem;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.changelog-section + .changelog-section {
+  margin-top: 1rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--line);
+}
+
+.changelog-heading {
+  margin: 0 0 0.45rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.changelog-list {
+  margin: 0;
+  padding-left: 1.15rem;
+}
+
+.changelog-list li + li {
+  margin-top: 0.25rem;
+}
+
+.changelog-fixes-heading {
+  margin: 0.65rem 0 0.25rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.changelog-fixes {
+  font-size: 0.76rem;
+  color: var(--ink-muted);
+}
+
+.changelog-empty {
+  margin: 0.35rem 0 0;
+  color: var(--ink-muted);
+}
+
 .modal-header {
   flex-shrink: 0;
   display: flex;
