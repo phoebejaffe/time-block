@@ -4693,6 +4693,24 @@ body.is-task-reordering .settings-modal-body {
   opacity: 1;
 }
 
+/* Live Activity publish in flight — cue to keep the app open a moment. */
+.execution-la-sync {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.execution-la-sync .spinner-inline {
+  margin-right: 0;
+}
+
+/* The modal toolbar sits on the accent color — tint the ring off the
+   current text color instead of the muted page ink. */
+.execution-modal-toolbar .execution-la-sync .spinner-inline {
+  border-color: color-mix(in srgb, currentColor 35%, transparent);
+  border-top-color: currentColor;
+}
+
 .execution-modal {
   position: fixed;
   inset: 0;

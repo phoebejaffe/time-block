@@ -359,7 +359,7 @@ export default function App() {
 
   // Native bridge: widget snapshot, block notifications, Live Activity, and
   // actions queued by native surfaces. No-op off iOS.
-  useNativeBridge({
+  const { laSyncing } = useNativeBridge({
     groups: plan.plan.groups,
     executingGroupId,
     signedIn: session.signedIn,
@@ -1327,6 +1327,15 @@ export default function App() {
           >
             Running “{executingGroup.name?.trim() || 'Untitled plan'}”
           </button>
+          {laSyncing && (
+            <span
+              className="execution-la-sync"
+              aria-label="Syncing the Live Activity — keep the app open a moment"
+              title="Syncing the Live Activity — keep the app open a moment"
+            >
+              <span className="spinner spinner-inline" aria-hidden />
+            </span>
+          )}
           <button
             type="button"
             className="execution-chrome-action"
@@ -1651,6 +1660,7 @@ export default function App() {
             runAlarms={runAlarms}
             splitStyle={splitStyle}
             onSplitChange={setSplitPercent}
+            laSyncing={laSyncing}
           />
         )}
 

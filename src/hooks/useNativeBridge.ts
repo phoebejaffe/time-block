@@ -55,7 +55,7 @@ export function useNativeBridge({
   executionLiveActivityEnabled?: boolean
   /** Owner-device enabled alarms (past + future) to serialize into the activity state. */
   upcomingAlarms?: LiveActivityUpcomingAlarm[]
-}): void {
+}): { laSyncing: boolean } {
   const onActionRef = useRef(onAction)
   onActionRef.current = onAction
   const executingRef = useRef(executingGroupId)
@@ -71,7 +71,30 @@ export function useNativeBridge({
   const laPublishedGroup = useRef<string | null>(null)
   const laEndedForDisabledSetting = useRef(false)
   const boundaryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const publishRetryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [laRetryTick, setLaRetryTick] = useState(0)
+  // Edge-triggered pushes (run start/end, token events, app resume) skip the
+  // debounce — it exists to coalesce content churn, not to stall arming.
+  const laImmediate = useRef(false)
+  const prevExecGroupId = useRef<string | null>(null)
+  // laSyncing = "an LA-affecting change hasn't reached the seam-push backend":
+  // content awaiting its publish (laDirty) or a POST in flight (laOps). It
+  // drives the execution-chrome spinner — the cue to keep the app open.
+  const laDirty = useRef(false)
+  const laDirtyJson = useRef<string | null>(null)
+  const laOps = useRef(0)
+  const [laSyncing, setLaSyncing] = useState(false)
+  const refreshSyncing = () =>
+    setLaSyncing(laDirty.current || laOps.current > 0)
+  // `post` must already be rejection-handled — this only counts it.
+  const trackPost = (post: Promise<unknown>) => {
+    laOps.current += 1
+    refreshSyncing()
+    void post.finally(() => {
+      laOps.current -= 1
+      refreshSyncing()
+    })
+  }
 
   // Tell the seam-push backend the activity ended — pending seam tasks
   // no-op from then on and an `end` push clears any lingering presentation.
@@ -81,7 +104,9 @@ export function useNativeBridge({
     laLastActivityId.current = null
     laPushRegistration.current = null
     laPublishedGroup.current = null
-    void endLiveActivityPush(id).catch(() => {})
+    laDirty.current = false
+    laDirtyJson.current = null
+    trackPost(endLiveActivityPush(id).catch(() => {}))
   }
 
   useEffect(() => {
@@ -116,6 +141,7 @@ export function useNativeBridge({
       }
       laLastActivityId.current = e.activityId
       laPublishedGroup.current = null
+      laImmediate.current = true
       setLaRetryTick((t) => t + 1)
     }).then((h) => cleanups.push(() => void h.remove()))
     // The device-level push-to-start token lets the backend push-start a
@@ -129,6 +155,7 @@ export function useNativeBridge({
     void TimeBlockBridge.addListener('laPushToStartToken', (e) => {
       pushToStartToken.current = e.token
       laPublishedGroup.current = null
+      laImmediate.current = true
       setLaRetryTick((t) => t + 1)
     }).then((h) => cleanups.push(() => void h.remove()))
     // Re-emit per-activity tokens — covers a push-started successor whose
@@ -151,6 +178,7 @@ export function useNativeBridge({
         // suspended never reaches the backend (pushTokenUpdates is
         // unreliable off-foreground), leaving pushes aimed at a dead token.
         laPublishedGroup.current = null
+        laImmediate.current = true
         setLaRetryTick((t) => t + 1)
       }
     }).then((h) => cleanups.push(() => void h.remove()))
@@ -166,6 +194,9 @@ export function useNativeBridge({
       if (executingRef.current) setLaRetryTick((t) => t + 1)
     }, 15_000)
     cleanups.push(() => clearInterval(repushPoll))
+    cleanups.push(() => {
+      if (publishRetryTimer.current) clearTimeout(publishRetryTimer.current)
+    })
 
     return () => {
       cancelled = true
@@ -179,7 +210,48 @@ export function useNativeBridge({
 
   useEffect(() => {
     if (!isIOS()) return
-    const timer = setTimeout(() => {
+    // Edges (run start/end, token events, app resume) run immediately — the
+    // debounce only coalesces content churn like mid-run edits and the
+    // heartbeat repush.
+    const execEdge = executingGroupId !== prevExecGroupId.current
+    prevExecGroupId.current = executingGroupId
+    const immediate = laImmediate.current || execEdge
+    laImmediate.current = false
+    // Built at entry rather than inside the debounce so the pending-publish
+    // spinner reflects the change now, not when the timer fires.
+    const snapshot = buildWidgetSnapshot(
+      groups,
+      executingGroupId,
+      new Date(),
+      upcomingAlarms,
+    )
+    const executing = snapshot.groups.find((g) => g.executing)
+    // A run the backend needs to hear about — registration deliberately not
+    // required, so the wait for a fresh push token is covered too.
+    const publishable = Boolean(
+      signedIn &&
+        executing &&
+        import.meta.env.VITE_LA_ENDPOINT &&
+        executionLiveActivityEnabled &&
+        localStorage.getItem('tbSeamPush') !== '0',
+    )
+    const entryJson =
+      publishable && executing
+        ? JSON.stringify({ group: executing, alarms: upcomingAlarms })
+        : null
+    if (!publishable) {
+      laDirty.current = false
+      laDirtyJson.current = null
+    } else if (entryJson !== laPublishedGroup.current) {
+      laDirty.current = true
+      laDirtyJson.current = entryJson
+    } else if (laDirtyJson.current === entryJson) {
+      laDirty.current = false
+      laDirtyJson.current = null
+    }
+    refreshSyncing()
+    const timer = setTimeout(
+      () => {
       const now = new Date()
       if (!signedIn) {
         void TimeBlockBridge.pushSnapshot({ snapshot: '' }).catch(warn('pushSnapshot'))
@@ -193,19 +265,12 @@ export function useNativeBridge({
         }
         return
       }
-      const snapshot = buildWidgetSnapshot(
-        groups,
-        executingGroupId,
-        now,
-        upcomingAlarms,
-      )
       void TimeBlockBridge.pushSnapshot({
         snapshot: serializeSnapshot(snapshot),
       }).catch(warn('pushSnapshot'))
       // Fallback block notifications disabled — cancel anything pending.
       void cancelAllBlockNotifications().catch(warn('cancelAllBlockNotifications'))
 
-      const executing = snapshot.groups.find((g) => g.executing)
       console.log(
         `[TimeBlock] push: groups=${snapshot.groups.length} executing=${executing?.id ?? '-'} la=${liveActivityGroupId.current ?? '-'}`,
       )
@@ -332,16 +397,33 @@ export function useNativeBridge({
           groupJson !== laPublishedGroup.current
         ) {
           const reg = laPushRegistration.current
-          void publishLiveActivityPush(reg, activity, {
+          const post = publishLiveActivityPush(reg, activity, {
             installationId: installationId.current ?? undefined,
             pushToStartToken: pushToStartToken.current ?? undefined,
           })
+          trackPost(post.catch(() => {}))
+          void post
             .then(() => {
               // Mark only on success — a failed publish retries on the next
               // repush tick rather than silently skipping the whole run.
               laPublishedGroup.current = groupJson
+              if (laDirtyJson.current === groupJson) {
+                laDirty.current = false
+                laDirtyJson.current = null
+              }
             })
-            .catch(warn('laPublish'))
+            .catch((e) => {
+              warn('laPublish')(e)
+              // A lost publish (suspended mid-flight, server hiccup) leaves
+              // the run's seam pushes unarmed — retry shortly while the app
+              // is alive instead of waiting for a foreground or an edit.
+              if (!publishRetryTimer.current) {
+                publishRetryTimer.current = setTimeout(() => {
+                  publishRetryTimer.current = null
+                  if (laDirty.current) setLaRetryTick((t) => t + 1)
+                }, 10_000)
+              }
+            })
         }
       } else if (liveActivityGroupId.current) {
         liveActivityGroupId.current = null
@@ -367,10 +449,14 @@ export function useNativeBridge({
             nextBoundary - now.getTime() + 1_500,
           )
         : null
-    }, PUSH_DEBOUNCE_MS)
+      },
+      immediate ? 0 : PUSH_DEBOUNCE_MS,
+    )
     return () => {
       clearTimeout(timer)
       if (boundaryTimer.current) clearTimeout(boundaryTimer.current)
     }
   }, [groups, executingGroupId, signedIn, executionLiveActivityEnabled, upcomingAlarms, laRetryTick])
+
+  return { laSyncing }
 }

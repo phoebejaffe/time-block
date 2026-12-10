@@ -1387,7 +1387,10 @@ for running one group against the clock:
    wall-clock now is at or past the stack's actual end.
 8. **← Plan mode** / Escape leaves `executingGroupId` set and shows a
    light-grey **top banner** with left-aligned `Running "…"` (click to
-   reopen the modal) and plain-text **End run** flush right. **End run**
+   reopen the modal) and plain-text **End run** flush right. A small
+   spinner appears beside **End run** (and in the modal toolbar) while a
+   Live Activity publish is still in flight to the backend — the cue to
+   keep the app foregrounded a moment so seam pushes get armed. **End run**
    (banner or modal) clears `executingGroupId`/`executionOwner` and that group's
    `intendedEndAt` and any task `done` flags. Ending first confirms via a
    native dialog only when alarms could still be interrupted: the owner
@@ -2044,7 +2047,13 @@ two systems cannot cancel or duplicate each other (§12.7).
   a Cloud Tasks queue fires `/send` at each block boundary with the latest
   state, so seams roll on lock screen, drawer, and Dynamic Island even
   with the app dead. State-change publishes (block done, edits, delays)
-  push immediately. The final boundary — or any publish where no seams
+  push immediately. The push pipeline coalesces content churn behind a ~2s
+  debounce, but run start/end edges, push-token events, and app resume
+  bypass it, so the backend is armed within a couple of seconds of
+  pressing Start; a failed publish retries on a 10s timer while the app is
+  alive. While any LA-affecting change is in flight — unpublished content,
+  an outstanding POST, or a wait for the activity's fresh push token — the
+  execution chrome (top banner and modal toolbar) shows a spinner. The final boundary — or any publish where no seams
   remain — sends `event: end` with a 10-minute `dismissal-date`, so the
   card renders the plan start/end summary and removes itself. Signed-out
   or unconfigured → legacy replace-on-visible-change fallback. Renders

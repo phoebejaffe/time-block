@@ -21,7 +21,10 @@ export type LaPushRegistration = {
 
 async function postLa(body: Record<string, unknown>): Promise<void> {
   const endpoint = import.meta.env.VITE_LA_ENDPOINT as string | undefined
-  if (!endpoint || !isFirebaseConfigured()) return
+  if (!endpoint || !isFirebaseConfigured()) {
+    console.warn('[laPush] skipped — VITE_LA_ENDPOINT or Firebase config missing')
+    return
+  }
   const idToken = await getFirebaseAuth().currentUser?.getIdToken()
   if (!idToken) return
   const resp = await fetch(`${endpoint}/schedule`, {

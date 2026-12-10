@@ -335,6 +335,8 @@ type ExecutionModalProps = {
   /** Same mobile split CSS vars / setter as the main app body. */
   splitStyle?: CSSProperties
   onSplitChange?: (percent: number) => void
+  /** True while a Live-Activity change is in flight to the push backend. */
+  laSyncing?: boolean
 }
 
 /**
@@ -395,6 +397,7 @@ export function ExecutionModal({
   runAlarms = null,
   splitStyle,
   onSplitChange,
+  laSyncing = false,
 }: ExecutionModalProps) {
   const bodyRef = useRef<HTMLDivElement>(null)
 
@@ -436,6 +439,15 @@ export function ExecutionModal({
         </div>
         <div className="execution-modal-toolbar-title">{titleText}</div>
         <div className="execution-modal-toolbar-rail execution-modal-toolbar-rail-end">
+          {laSyncing && (
+            <span
+              className="execution-la-sync"
+              aria-label="Syncing the Live Activity — keep the app open a moment"
+              title="Syncing the Live Activity — keep the app open a moment"
+            >
+              <span className="spinner spinner-inline" aria-hidden />
+            </span>
+          )}
           <button
             type="button"
             className="execution-chrome-action"
