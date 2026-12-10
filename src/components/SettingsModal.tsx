@@ -35,7 +35,12 @@ import {
 import { TimeScrubInput } from './TimeScrubInput'
 import { SoundPreviewButton } from './SoundPreviewButton'
 import { ALARM_SOUNDS, DEFAULT_ALARM_SOUND_ID } from '../lib/alarmSounds'
-import { scheduleTestAlarm, TEST_ALARM_LEAD_SECONDS } from '../lib/iosAlarms'
+import {
+  scheduleTestAlarm,
+  scheduleLibrarySoundsTestAlarm,
+  previewLibrarySoundsTestTone,
+  TEST_ALARM_LEAD_SECONDS,
+} from '../lib/iosAlarms'
 import { isIOS } from '../lib/platform'
 
 type SettingsSectionId =
@@ -135,6 +140,7 @@ export function SettingsModal({
   const [peopleError, setPeopleError] = useState<string | null>(null)
   const [dataError, setDataError] = useState<string | null>(null)
   const [testingAlarm, setTestingAlarm] = useState(false)
+  const [testingSpike, setTestingSpike] = useState(false)
   const libraryFileRef = useRef<HTMLInputElement>(null)
   const plansFileRef = useRef<HTMLInputElement>(null)
   const titleId = useId()
@@ -181,6 +187,33 @@ export function SettingsModal({
       )
     } finally {
       setTestingAlarm(false)
+    }
+  }
+
+  async function onSpikeLibrarySoundsTest() {
+    if (testingSpike) return
+    setTestingSpike(true)
+    try {
+      const result = await scheduleLibrarySoundsTestAlarm()
+      onShowNotice?.(
+        result.delivery === 'unavailable'
+          ? 'Could not schedule the Library/Sounds test alarm — check alarm and notification permissions in Settings.'
+          : `Library/Sounds test alarm scheduled — it fires in about ${TEST_ALARM_LEAD_SECONDS} seconds with the synthesized tone.`,
+      )
+    } catch {
+      onShowNotice?.(
+        'Could not schedule the Library/Sounds test alarm — the app may need an update.',
+      )
+    } finally {
+      setTestingSpike(false)
+    }
+  }
+
+  async function onSpikeLibrarySoundsPreview() {
+    try {
+      await previewLibrarySoundsTestTone()
+    } catch {
+      onShowNotice?.('Could not play the Library/Sounds test tone.')
     }
   }
 
@@ -747,6 +780,31 @@ export function SettingsModal({
                         Fires a real alarm {TEST_ALARM_LEAD_SECONDS} seconds
                         out with the default sound — leave the app or lock the
                         screen to see how it arrives.
+                      </span>
+                    </div>
+                    <div className="settings-inline-input">
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        disabled={testingSpike}
+                        onClick={onSpikeLibrarySoundsTest}
+                      >
+                        {testingSpike
+                          ? 'Scheduling…'
+                          : 'Test Library/Sounds alarm'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        onClick={onSpikeLibrarySoundsPreview}
+                      >
+                        Preview spike tone
+                      </button>
+                      <span className="muted">
+                        Spike: synthesizes a distinctive tone into
+                        Library/Sounds and fires a real alarm with it —
+                        verifies whether AlarmKit plays sounds that aren't in
+                        the app bundle.
                       </span>
                     </div>
                   </div>

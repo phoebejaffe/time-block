@@ -88,6 +88,32 @@ export async function scheduleTestAlarm(
   })
 }
 
+/** Spike: install the synthesized Library/Sounds tone, then fire a real test alarm with it. */
+export async function scheduleLibrarySoundsTestAlarm(): Promise<{
+  delivery: 'alarmkit' | 'notifications' | 'unavailable'
+}> {
+  const installed = await TimeBlockBridge.installSpikeLibrarySound()
+  logDiagnostic('alarm', 'spike-libsound-installed', {
+    path: installed.path,
+    soundFile: installed.soundFile,
+  })
+  return TimeBlockBridge.testAlarm({
+    title: 'Time Block Library/Sounds test',
+    body: 'This alarm is using a sound installed outside the app bundle.',
+    inSeconds: TEST_ALARM_LEAD_SECONDS,
+    soundFile: installed.soundFile,
+  })
+}
+
+/** Spike: install the tone and play it through the native preview path. */
+export async function previewLibrarySoundsTestTone(): Promise<void> {
+  const installed = await TimeBlockBridge.installSpikeLibrarySound()
+  await TimeBlockBridge.playAlarmSoundPreview({
+    soundFile: installed.soundFile,
+    playbackId: `spike-preview-${Date.now()}`,
+  })
+}
+
 function fingerprint(alarm: RunAlarmView): string {
   return JSON.stringify([
     alarm.fireAt,

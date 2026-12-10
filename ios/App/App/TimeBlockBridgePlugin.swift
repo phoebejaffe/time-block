@@ -44,11 +44,110 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         CAPPluginMethod(name: "testAlarm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "playAlarmSoundPreview", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stopAlarmSoundPreview", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "installSpikeLibrarySound", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise),
     ]
 
     private var soundPreviewPlayer: AVAudioPlayer?
     private var soundPreviewPlaybackId: String?
+
+    /// ~/Library/Sounds — where the system resolves `UNNotificationSound`/
+    /// `AlertSound.named` files added at runtime (docs say AlarmKit reads it
+    /// too; this spike verifies that on a physical device).
+    private func librarySoundsDirectoryURL(create: Bool) -> URL {
+        let dir = FileManager.default
+            .urls(for: .libraryDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Sounds", isDirectory: true)
+        if create {
+            try? FileManager.default.createDirectory(
+                at: dir, withIntermediateDirectories: true)
+        }
+        return dir
+    }
+
+    /// Resolve a bare sound filename against Library/Sounds first, then the
+    /// main bundle — the same search order the system documents.
+    private func resolveSoundFile(_ soundFile: String?) -> (url: URL, location: String)? {
+        guard let soundFile,
+              !soundFile.isEmpty,
+              soundFile == (soundFile as NSString).lastPathComponent
+        else { return nil }
+        let libraryURL = librarySoundsDirectoryURL(create: false)
+            .appendingPathComponent(soundFile)
+        if FileManager.default.fileExists(atPath: libraryURL.path) {
+            return (libraryURL, "library-sounds")
+        }
+        if let url = Bundle.main.url(forResource: soundFile, withExtension: nil) {
+            return (url, "bundle")
+        }
+        return nil
+    }
+
+    /// Spike: write a distinctive synthesized tone into Library/Sounds so a
+    /// test alarm can prove whether AlarmKit plays non-bundled files. The
+    /// ascending beeps can't be confused with any bundled sound.
+    @objc func installSpikeLibrarySound(_ call: CAPPluginCall) {
+        let name = "timeblock-spike-custom.caf"
+        do {
+            let url = try writeSpikeTone(named: name)
+            let bytes = ((try? FileManager.default
+                .attributesOfItem(atPath: url.path)[.size]) as? Int) ?? 0
+            WidgetSnapshotStore.diag(
+                "spike-libsound installed path=\(url.path) bytes=\(bytes)")
+            call.resolve(["path": url.path, "soundFile": name])
+        } catch {
+            call.reject("Failed to write Library/Sounds tone", nil, error)
+        }
+    }
+
+    private func writeSpikeTone(named name: String) throws -> URL {
+        let url = librarySoundsDirectoryURL(create: true)
+            .appendingPathComponent(name)
+        try? FileManager.default.removeItem(at: url)
+
+        let sampleRate = 44_100.0
+        let settings: [String: Any] = [
+            AVFormatIDKey: Int(kAudioFormatLinearPCM),
+            AVSampleRateKey: sampleRate,
+            AVNumberOfChannelsKey: 1,
+            AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsBigEndianKey: false,
+            AVLinearPCMIsFloatKey: false,
+        ]
+        let file = try AVAudioFile(
+            forWriting: url, settings: settings,
+            commonFormat: .pcmFormatInt16, interleaved: true)
+        let frequencies: [Double] = [660, 880, 1100, 1320]
+        let beepSeconds = 0.22
+        let gapSeconds = 0.12
+        let fadeSeconds = 0.02
+        let totalSeconds = Double(frequencies.count) * (beepSeconds + gapSeconds)
+        let frameCount = AVAudioFrameCount(totalSeconds * sampleRate)
+        guard let buffer = AVAudioPCMBuffer(
+            pcmFormat: file.processingFormat, frameCapacity: frameCount)
+        else {
+            throw NSError(
+                domain: "TimeBlockSpike", code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "Audio buffer allocation failed"])
+        }
+        buffer.frameLength = frameCount
+        let channel = buffer.int16ChannelData![0]
+        for i in 0..<Int(frameCount) {
+            let t = Double(i) / sampleRate
+            let beepIndex = Int(t / (beepSeconds + gapSeconds))
+            let inBeep = t.truncatingRemainder(dividingBy: beepSeconds + gapSeconds)
+            var sample = 0.0
+            if beepIndex < frequencies.count, inBeep < beepSeconds {
+                let edge = min(inBeep, beepSeconds - inBeep)
+                let envelope = min(1.0, edge / fadeSeconds)
+                sample = 0.55 * envelope
+                    * sin(2.0 * .pi * frequencies[beepIndex] * inBeep)
+            }
+            channel[i] = Int16(max(-1.0, min(1.0, sample)) * Double(Int16.max))
+        }
+        try file.write(from: buffer)
+        return url
+    }
 
     @objc func playAlarmSoundPreview(_ call: CAPPluginCall) {
         guard let soundFile = call.getString("soundFile"),
@@ -58,10 +157,11 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
             call.reject("Invalid sound file")
             return
         }
-        guard let url = Bundle.main.url(forResource: soundFile, withExtension: nil) else {
+        guard let resolved = resolveSoundFile(soundFile) else {
             call.reject("Unknown sound file")
             return
         }
+        let url = resolved.url
         do {
             teardownSoundPreviewPlayer()
             try AVAudioSession.sharedInstance().setCategory(
@@ -376,8 +476,12 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
                 id: id, configuration: makeAlarmConfiguration(for: desired, id: id))
             state.testAlarmIds = [id.uuidString]
             TimeBlockAlarmStore.writeState(state)
+            let resolvedSound = resolveSoundFile(desired.soundFile)
+            let soundDiag = desired.soundFile.map {
+                "\($0)@\(resolvedSound?.location ?? "missing")"
+            } ?? "default"
             WidgetSnapshotStore.diag(
-                "alarm-test scheduled id=\(shortAlarmId(id)) fire=\(isoAlarmFireAtString(desired.fireAt))")
+                "alarm-test scheduled id=\(shortAlarmId(id)) fire=\(isoAlarmFireAtString(desired.fireAt)) sound=\(soundDiag)")
             return "alarmkit"
         } catch {
             WidgetSnapshotStore.diag("alarm-test error \(error.localizedDescription)")
@@ -403,9 +507,7 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         content.title = title
         content.body = body
         content.interruptionLevel = .timeSensitive
-        if let soundFile,
-           soundFile == (soundFile as NSString).lastPathComponent,
-           Bundle.main.url(forResource: soundFile, withExtension: nil) != nil {
+        if let soundFile, resolveSoundFile(soundFile) != nil {
             content.sound = UNNotificationSound(named: UNNotificationSoundName(soundFile))
         } else {
             content.sound = .default
@@ -438,10 +540,7 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
 
     @available(iOS 26.0, *)
     private func bundledAlarmSound(_ soundFile: String?) -> ActivityKit.AlertConfiguration.AlertSound {
-        guard let soundFile,
-              !soundFile.isEmpty,
-              soundFile == (soundFile as NSString).lastPathComponent,
-              Bundle.main.url(forResource: soundFile, withExtension: nil) != nil
+        guard let soundFile, resolveSoundFile(soundFile) != nil
         else { return .default }
         return .named(soundFile)
     }

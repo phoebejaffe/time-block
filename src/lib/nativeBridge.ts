@@ -74,6 +74,8 @@ export interface TimeBlockBridgePlugin {
     playbackId: string
   }): Promise<{ duration: number }>
   stopAlarmSoundPreview(options: { playbackId?: string }): Promise<void>
+  /** Spike: synthesize a distinctive tone into Library/Sounds for AlarmKit resolution testing. */
+  installSpikeLibrarySound(): Promise<{ path: string; soundFile: string }>
   /** Deep-link to this app's page in iOS Settings (alarm/notification permission recovery). */
   openSettings(): Promise<void>
   startLiveActivity(options: { activity: string }): Promise<void>
