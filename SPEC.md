@@ -901,6 +901,13 @@ Top to bottom:
        minutes is zero seeds it to 5, and entering 0 collapses back to the
        matching "at" option. New sound rows default to the synced default
        alarm sound and there is no “Default” entry.
+       When the block has two or more alarms, a toggle row above the cards
+       collapses them behind a summary — "N alarms" plus, when the editor
+       knows the block's resolved start (plan blocks, not library or
+       unsaved new blocks), the sorted resolved fire times in parentheses:
+       "4 alarms (10:00a, 10:10a, 10:13a, 10:15a)". Reopening a block that
+       already has ≥2 alarms starts collapsed; a fresh editor starts
+       expanded, and **Add alarm** re-expands the list.
        A card whose resolved instant collides with another alarm's — a
        sibling on the same block or an alarm on a neighboring block —
        gains a full-width line naming which side wins, computed by
@@ -1024,7 +1031,13 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
     once, and an empty list means none shown. Hiding a calendar leaves it
     out of the picker and overlay without clearing the overlay check, so
     un-hiding restores it.
-  - **Interface**: time & duration step (1, 2, 5, or 15 minutes for scrubbing /
+  - **Interface**: **Appearance** (System / Light / Dark — a **per-device**
+    pref in `time-block:theme` localStorage, not synced; System resolves
+    against the OS `prefers-color-scheme` and re-applies live when it flips;
+    the resolved value lands on `<html data-theme>`, pre-applied before
+    React mounts, and the dark palette is a set of CSS-variable overrides
+    under `:root[data-theme='dark']`);
+    time & duration step (1, 2, 5, or 15 minutes for scrubbing /
     inputs); a **Text size** slider (five stops — 85%, 92%, 100%, 108%,
     115% — default 100% in the middle) that scales text across the app by
     setting the root font size; **Quick undo** and **Major undo** windows in
@@ -1860,10 +1873,18 @@ A refresh failure is classified, never fatal:
 ### 12.3 Widget snapshot contract (v1)
 
 `src/lib/widgetSnapshot.ts` builds the serialized contract shared with the
-widget extension and Live Activity: `{version, generatedAt, groups[]}` where
-each group is `{id, name, color, executing, blocks[]}` and each block is
-`{id, title, startAt, endAt, kind: normal|empty|delay, done, color?}` — absolute
-resolved times, so Swift never reimplements stack logic. Non-executing
+widget extension and Live Activity: `{version, generatedAt, upcomingAlarms?,
+groups[]}` where each group is `{id, name, color, executing, blocks[]}` and
+each block is `{id, title, startAt, endAt, kind: normal|empty|delay, done,
+color?}` — absolute resolved times, so Swift never reimplements stack logic.
+The optional root-level `upcomingAlarms` (`{key, fireAt, blockTitle}[]`,
+past entries included) carries the alarm-owning device's enabled run alarms
+whenever a group is executing — the same entries the Live Activity's
+optional `upcomingAlarms` state carries — so the widget's plan bar and ring
+can mark alarm fire times like the Live Activity does. It stays off the
+group so the group's wire shape remains identical to the one embedded in
+Live Activity states (whose `fireAt` fields the `la` backend rewrites).
+Older Swift decoders ignore the field, so `version` stays 1. Non-executing
 groups resolve onto today's occurrence (`anchorOnDay(anchor, now)`); the
 executing group keeps its stored anchor so a run past midnight doesn't
 re-anchor. Disabled groups/tasks are omitted. `useNativeBridge` debounce-
@@ -1873,9 +1894,10 @@ timelines. Swift decodes `version: 1`; unknown versions read as absent.
 
 ### 12.4 Pending actions
 
-Native surfaces can't run plan logic, so widget/Live-Activity buttons
+Native surfaces can't run plan logic, so AppIntent actions
 (`MarkDoneIntent`, `DelayBlockIntent` — iOS 18 `openAppWhenRun`
-AppIntents) append `{type, groupId, taskId?}` to `pending-actions.json`
+AppIntents; the widget no longer renders buttons for them but the system
+still exposes them to Shortcuts) append `{type, groupId, taskId?}` to `pending-actions.json`
 in the App Group and open the app. `MarkDoneIntent` also mutates the
 snapshot and any running Activity state optimistically, so Done visibly
 applies even when the app never comes to the foreground. The bridge drains
@@ -1917,11 +1939,21 @@ two systems cannot cancel or duplicate each other (§12.7).
 ### 12.6 Widget + Live Activity
 
 - **Widget** (`ios/App/TimeBlockWidget/`): timeline entries at every block
-  boundary for ~24h; shows current + next block, prefers the executing
-  group. Families: small, medium, accessory rectangular, accessory inline —
-  which also gives StandBy for free. Medium adds interactive Done/Delay
-  buttons. The reload policy is `.after(nextBlockBoundary)` so the widget
-  rolls onto the next block without needing the app open.
+  boundary for ~24h; prefers the executing group, then the stack owning
+  `now`, then the latest-ending one. Home-screen families render the same
+  plan card as the Live Activity's lock-screen surface — group header,
+  previous/current/upcoming agenda rows, the clock-style progress ring
+  with the block countdown, and the compressed whole-plan progress bar
+  with block-boundary and alarm ticks — built from the same `PlanSurface`
+  model in `TimeBlockLiveActivity.swift`. `systemMedium` shows the full
+  card; `systemSmall` uses its compact variant (smaller ring, narrower
+  time column, no previous row, one upcoming row, stacked
+  "Plan starts in"). The card is read-only, matching the Live Activity.
+  Accessory rectangular pairs a small ring with the current/next rows;
+  inline stays text-only (it also gives StandBy for free). The container
+  background mirrors the activity card: a dark tint in dark mode, the
+  default material in light. The reload policy is `.after(nextBlockBoundary)`
+  so the widget rolls onto the next block without needing the app open.
 - **Live Activity** (`TimeBlockActivityAttributes`): started when execution
   begins (`pushType: .token`), updated on each snapshot push while running,
   ended when execution ends. The synced **Show Live Activity while a plan
@@ -1956,6 +1988,10 @@ two systems cannot cancel or duplicate each other (§12.7).
   the running block is highlighted white (title and time); every other
   row — previous, upcoming, and anything before the plan starts — renders
   grey.
+  The lock-screen card follows the system appearance: a dark tinted
+  background in dark mode, the system's default light material in light
+  mode, with plan-bar fills/tracks and the ring countdown's halo adapting
+  to match.
   It also has a clock-style filling ring (circular `ProgressView`) on the
   right with the block countdown inside, and a whole-plan progress bar
   along the bottom with tick marks at each block start. The progress bar

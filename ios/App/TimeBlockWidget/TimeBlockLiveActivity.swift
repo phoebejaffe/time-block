@@ -13,89 +13,111 @@ extension FormatStyle where Self == Date.ComponentsFormatStyle {
 
 private typealias LAContext = ActivityViewContext<TimeBlockActivityAttributes>
 
-private func currentBlock(_ state: TimeBlockActivityAttributes.ContentState)
+/// Render model shared by the Live Activity and the home-screen widget —
+/// the resolved group plus owner-side run alarms, narrowed to plain data
+/// so both surfaces draw the same card.
+struct PlanSurface {
+    var groupName: String
+    var groupColor: String
+    var group: WidgetSnapshot.Group
+    var upcomingAlarms: [WidgetSnapshotAlarm]?
+    var isStale = false
+}
+
+private func surface(for context: LAContext) -> PlanSurface {
+    PlanSurface(
+        groupName: context.attributes.groupName,
+        groupColor: context.attributes.groupColor,
+        group: context.state.group,
+        upcomingAlarms: context.state.upcomingAlarms,
+        isStale: context.isStale)
+}
+
+func currentBlock(_ surface: PlanSurface)
     -> WidgetSnapshot.Block?
 {
     let now = Date()
-    return state.group.blocks.first { $0.startAt <= now && $0.endAt > now && !$0.done }
+    return surface.group.blocks.first { $0.startAt <= now && $0.endAt > now && !$0.done }
 }
 
-private func nextBlock(_ state: TimeBlockActivityAttributes.ContentState)
+func nextBlock(_ surface: PlanSurface)
     -> WidgetSnapshot.Block?
 {
     let now = Date()
-    return state.group.blocks.first { $0.startAt > now && !$0.done }
+    return surface.group.blocks.first { $0.startAt > now && !$0.done }
 }
 
 
-private func upcomingBlocks(_ state: TimeBlockActivityAttributes.ContentState)
+func upcomingBlocks(_ surface: PlanSurface)
     -> [WidgetSnapshot.Block]
 {
     let now = Date()
-    return Array(state.group.blocks.filter { $0.startAt > now && !$0.done }.prefix(2))
+    return Array(surface.group.blocks.filter { $0.startAt > now && !$0.done }.prefix(2))
 }
 
-private func previousBlock(_ state: TimeBlockActivityAttributes.ContentState)
+func previousBlock(_ surface: PlanSurface)
     -> WidgetSnapshot.Block?
 {
-    guard let current = currentBlock(state),
-          let index = state.group.blocks.firstIndex(where: { $0.id == current.id }),
+    guard let current = currentBlock(surface),
+          let index = surface.group.blocks.firstIndex(where: { $0.id == current.id }),
           index > 0
     else { return nil }
-    return state.group.blocks[index - 1]
+    return surface.group.blocks[index - 1]
 }
 
 /// Whole-plan span (first block start → last block end) for the bottom
 /// progress bar.
-private func planInterval(_ state: TimeBlockActivityAttributes.ContentState)
+func planInterval(_ surface: PlanSurface)
     -> ClosedRange<Date>?
 {
-    guard let start = state.group.blocks.first?.startAt,
-          let end = state.group.blocks.last?.endAt, start < end
+    guard let start = surface.group.blocks.first?.startAt,
+          let end = surface.group.blocks.last?.endAt, start < end
     else { return nil }
     return start...end
 }
 
-private func planSummary(_ state: TimeBlockActivityAttributes.ContentState) -> String? {
-    guard let interval = planInterval(state) else { return nil }
+func planSummary(_ surface: PlanSurface) -> String? {
+    guard let interval = planInterval(surface) else { return nil }
     let start = interval.lowerBound.formatted(date: .omitted, time: .shortened)
     let end = interval.upperBound.formatted(date: .omitted, time: .shortened)
     return "Plan started at \(start) and ended at \(end)"
 }
 
-private func accent(_ context: LAContext) -> Color {
-    Color(hex: context.attributes.groupColor) ?? .green
+func accent(_ surface: PlanSurface) -> Color {
+    Color(hex: surface.groupColor) ?? .green
 }
 
 /// Compact countdown content shared by the island's trailing slot and the
 /// small-family overlay: blocks an hour or longer count down in narrow
 /// hour/minute components since seconds-precision timers can't fit.
 @ViewBuilder
-private func compactCountdown(_ state: TimeBlockActivityAttributes.ContentState)
+private func compactCountdown(_ surface: PlanSurface)
     -> some View
 {
-    if let current = currentBlock(state),
+    if let current = currentBlock(surface),
        current.endAt.timeIntervalSince(current.startAt) >= 3600 {
         Text(.dateRange(endingAt: current.endAt), format: .hoursMinutesNarrow)
-    } else if let date = currentBlock(state)?.endAt
-        ?? nextBlock(state)?.startAt {
+    } else if let date = currentBlock(surface)?.endAt
+        ?? nextBlock(surface)?.startAt {
         Text(date, style: .timer)
     }
 }
 
 /// Mini-agenda row for a non-current block: "11:35 AM  Out the door".
 /// The fixed-width time column keeps block titles aligned.
-private struct AgendaRow: View {
+struct AgendaRow: View {
     let title: String
     let time: String
+    var timeWidth: CGFloat = 56
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text(time)
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(.secondary)
-                .frame(width: 56, alignment: .leading)
+                .frame(width: timeWidth, alignment: .leading)
                 .lineLimit(1)
+                .minimumScaleFactor(0.7)
             Text(title)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
@@ -118,11 +140,13 @@ private struct PlanBarSegment: Identifiable {
     let trackColor: Color
 }
 
-/// Fill colors for the plan bar: lighten toward white until luminance
-/// clears the target (or the mix floor) so fills read bright on the dark
-/// activity card — a thick flat fill of the raw color reads much duller
-/// than the ring's thin arc of the same hue.
-private func lightenedFillColor(_ hex: String) -> Color? {
+/// Fill colors for the plan bar. Dark cards lighten toward white until
+/// luminance clears the target (or the mix floor) so fills read bright — a
+/// thick flat fill of the raw color reads much duller than the ring's thin
+/// arc of the same hue. On a light card the raw color already reads well,
+/// and lightening would wash the fill out.
+private func lightenedFillColor(_ hex: String, scheme: ColorScheme) -> Color? {
+    if scheme == .light { return Color(hex: hex) }
     var raw = hex.trimmingCharacters(in: .whitespacesAndNewlines)
     if raw.hasPrefix("#") { raw.removeFirst() }
     guard raw.count == 6, let value = UInt32(raw, radix: 16) else { return nil }
@@ -145,14 +169,16 @@ private func lightenedFillColor(_ hex: String) -> Color? {
 }
 
 /// Muted variant of a block color for the unfilled bar track: mostly the
-/// dark backing grey with enough hue to tell segments apart.
-private func mutedTrackColor(_ hex: String) -> Color {
+/// backing grey with enough hue to tell segments apart. The grey anchor
+/// follows the card (dark in dark mode, light in light mode).
+private func mutedTrackColor(_ hex: String, scheme: ColorScheme) -> Color {
+    let base = scheme == .dark ? 0.18 : 0.82
     var raw = hex.trimmingCharacters(in: .whitespacesAndNewlines)
     if raw.hasPrefix("#") { raw.removeFirst() }
     guard raw.count == 6, let value = UInt32(raw, radix: 16) else {
-        return Color(white: 0.18)
+        return Color(white: base)
     }
-    let base = 0.18, mix = 0.5
+    let mix = 0.5
     func channel(_ shift: UInt32) -> Double {
         Double((value >> shift) & 0xff) / 255 * mix + base * (1 - mix)
     }
@@ -199,10 +225,12 @@ private struct PlanBarAlarmTick: Identifiable {
 /// Whole-plan progress bar with tick marks at each block boundary. Blocks
 /// longer than 45 minutes are allotted a fixed 45-minute visual duration and
 /// carry a compression mark, so an overnight block cannot dominate the bar.
-private struct PlanBar: View {
-    let state: TimeBlockActivityAttributes.ContentState
-    let accent: Color
+struct PlanBar: View {
+    let surface: PlanSurface
+    @Environment(\.colorScheme) private var colorScheme
     private let barHeight: CGFloat = 5
+
+    private var accentColor: Color { accent(surface) }
 
     /// The bar avoids `.position()` entirely: Live Activities render
     /// out-of-process from an archived view tree, and geometry-positioned
@@ -210,7 +238,7 @@ private struct PlanBar: View {
     /// Ticks and compression marks are therefore edge/center overlays inside
     /// each segment's own frame.
     var body: some View {
-        let segments = segmentLayouts(state)
+        let segments = segmentLayouts(surface)
         if !segments.isEmpty {
             GeometryReader { geo in
                 ZStack {
@@ -267,7 +295,7 @@ private struct PlanBar: View {
                     // a ZStack instead anchors every mark at the layer's
                     // center in the archived render tree.
                     HStack(spacing: 0) {
-                        ForEach(alarmTicks(state, segments: segments)) { tick in
+                        ForEach(alarmTicks(surface, segments: segments)) { tick in
                             Color.clear
                                 .frame(
                                     width: geo.size.width * tick.width,
@@ -292,7 +320,7 @@ private struct PlanBar: View {
     /// times, which render dimmed. Alarms outside the whole plan span have
     /// no markable position.
     private func alarmTicks(
-        _ state: TimeBlockActivityAttributes.ContentState,
+        _ surface: PlanSurface,
         segments: [PlanBarSegment],
     ) -> [PlanBarAlarmTick] {
         let now = Date()
@@ -303,7 +331,7 @@ private struct PlanBar: View {
             let duration = segment.interval.upperBound
                 .timeIntervalSince(segment.interval.lowerBound)
             if duration > 0 {
-                for alarm in state.upcomingAlarms ?? [] {
+                for alarm in surface.upcomingAlarms ?? [] {
                     let t = alarm.fireAt
                     let inside = t >= segment.interval.lowerBound
                         && (t < segment.interval.upperBound
@@ -351,10 +379,10 @@ private struct PlanBar: View {
         return duration > 45 * 60 ? 45 * 60 : duration
     }
 
-    private func segmentLayouts(_ state: TimeBlockActivityAttributes.ContentState)
+    private func segmentLayouts(_ surface: PlanSurface)
         -> [PlanBarSegment]
     {
-        let blocks = state.group.blocks.filter { $0.endAt > $0.startAt }
+        let blocks = surface.group.blocks.filter { $0.endAt > $0.startAt }
         let total = blocks.reduce(0) { $0 + visualDuration(of: $1) }
         guard total > 0 else { return [] }
         return blocks.enumerated().map { index, block in
@@ -364,8 +392,9 @@ private struct PlanBar: View {
                 widthFraction: CGFloat(visualDuration(of: block) / total),
                 compressed: block.endAt.timeIntervalSince(block.startAt) > 45 * 60,
                 isLast: index == blocks.count - 1,
-                color: lightenedFillColor(block.color ?? state.group.color) ?? accent,
-                trackColor: mutedTrackColor(block.color ?? state.group.color))
+                color: lightenedFillColor(block.color ?? surface.group.color, scheme: colorScheme)
+                    ?? accentColor,
+                trackColor: mutedTrackColor(block.color ?? surface.group.color, scheme: colorScheme))
         }
     }
 }
@@ -374,17 +403,18 @@ private struct PlanBar: View {
 /// is the only Live Activity primitive that animates on its own — that's what
 /// drives the rotational fill. Between blocks the ring stays empty and the
 /// optional text counts down to the next block's start.
-private struct BlockRing: View {
-    let context: LAContext
+struct BlockRing: View {
+    let surface: PlanSurface
     let diameter: CGFloat
     let showsTimer: Bool
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let now = Date()
         let tickLength = max(3, diameter * 0.12)
         let tickWidth = max(1.5, diameter * 0.03)
         return Group {
-            if let current = currentBlock(context.state) {
+            if let current = currentBlock(surface) {
                 ZStack {
                     ProgressView(
                         timerInterval: current.startAt...current.endAt,
@@ -395,11 +425,11 @@ private struct BlockRing: View {
                         EmptyView()
                     }
                     .progressViewStyle(.circular)
-                    .tint(Color(hex: current.color ?? context.attributes.groupColor)
-                        ?? accent(context))
+                    .tint(Color(hex: current.color ?? surface.groupColor)
+                        ?? accent(surface))
                     // Radial red ticks for alarms firing inside this block —
                     // angle matches the ring's elapsed sweep (0° at top).
-                    ForEach(ringAlarms(current, context.state), id: \.key) { alarm in
+                    ForEach(ringAlarms(current, surface), id: \.key) { alarm in
                         ZStack {
                             Rectangle()
                                 .fill(alarm.fireAt <= now
@@ -418,7 +448,7 @@ private struct BlockRing: View {
                     }
                 }
                 .frame(width: diameter, height: diameter)
-            } else if let next = nextBlock(context.state) {
+            } else if let next = nextBlock(surface) {
                 ZStack {
                     Circle().stroke(
                         Color.secondary.opacity(0.35),
@@ -436,9 +466,9 @@ private struct BlockRing: View {
     /// position on the ring.
     private func ringAlarms(
         _ block: WidgetSnapshot.Block,
-        _ state: TimeBlockActivityAttributes.ContentState,
-    ) -> [TimeBlockActivityAttributes.UpcomingAlarm] {
-        (state.upcomingAlarms ?? []).filter {
+        _ surface: PlanSurface,
+    ) -> [WidgetSnapshotAlarm] {
+        (surface.upcomingAlarms ?? []).filter {
             $0.fireAt >= block.startAt && $0.fireAt < block.endAt
         }
     }
@@ -446,7 +476,7 @@ private struct BlockRing: View {
     /// Radians clockwise from 12 o'clock, matching the circular
     /// ProgressView's elapsed sweep.
     private func ringAngle(
-        _ alarm: TimeBlockActivityAttributes.UpcomingAlarm,
+        _ alarm: WidgetSnapshotAlarm,
         in block: WidgetSnapshot.Block,
     ) -> Double {
         let duration = block.endAt.timeIntervalSince(block.startAt)
@@ -456,21 +486,25 @@ private struct BlockRing: View {
 
     private func pieTimer(_ interval: ClosedRange<Date>) -> some View {
         Text(timerInterval: interval)
-            .font(.callout.monospacedDigit().weight(.semibold))
+            .font((diameter >= 60 ? Font.callout : Font.caption)
+                .monospacedDigit().weight(.semibold))
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
             .lineLimit(1)
             .minimumScaleFactor(0.6)
-            .shadow(color: .black.opacity(0.7), radius: 2)
+            .shadow(
+                color: colorScheme == .dark ? .black.opacity(0.7) : .white.opacity(0.85),
+                radius: 2)
     }
 }
 
 /// Lock-screen-sized ring, nudged right to balance the agenda column.
-private struct BlockPie: View {
-    let context: LAContext
+struct BlockPie: View {
+    let surface: PlanSurface
+    var diameter: CGFloat = 74
 
     var body: some View {
-        BlockRing(context: context, diameter: 74, showsTimer: true)
+        BlockRing(surface: surface, diameter: diameter, showsTimer: true)
             .offset(x: 2)
     }
 }
@@ -498,11 +532,11 @@ private struct IslandBlockRow: View {
 
 /// Current and next blocks for the expanded island's left column.
 private struct IslandBlockRows: View {
-    let state: TimeBlockActivityAttributes.ContentState
+    let surface: PlanSurface
 
     var body: some View {
-        let current = currentBlock(state)
-        let upcoming = upcomingBlocks(state)
+        let current = currentBlock(surface)
+        let upcoming = upcomingBlocks(surface)
         VStack(alignment: .leading, spacing: 4) {
             if let current {
                 IslandBlockRow(marker: "NOW", title: current.title, prominent: true)
@@ -513,7 +547,7 @@ private struct IslandBlockRows: View {
                     title: block.title,
                     prominent: false)
             }
-            if current == nil && upcoming.isEmpty, let summary = planSummary(state) {
+            if current == nil && upcoming.isEmpty, let summary = planSummary(surface) {
                 Text(summary)
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(1)
@@ -528,12 +562,12 @@ private struct IslandBlockRows: View {
 /// side by default and clip both, so instead the countdown overlays the
 /// ring as one compact unit — the count may overlap the ring a little.
 private struct SmallFamilyView: View {
-    let context: LAContext
+    let surface: PlanSurface
 
     var body: some View {
         ZStack {
-            BlockRing(context: context, diameter: 22, showsTimer: false)
-            compactCountdown(context.state)
+            BlockRing(surface: surface, diameter: 22, showsTimer: false)
+            compactCountdown(surface)
                 .font(.caption2.monospacedDigit().weight(.semibold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
@@ -548,85 +582,117 @@ private struct SmallFamilyView: View {
 private struct ActivityContent: View {
     let context: LAContext
     @Environment(\.activityFamily) private var activityFamily
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         if activityFamily == .small {
-            SmallFamilyView(context: context)
+            SmallFamilyView(surface: surface(for: context))
         } else {
-            LockScreenView(context: context)
+            LockScreenView(surface: surface(for: context))
+                .padding(14)
+                // The card stays deliberately tinted in dark mode only; light
+                // mode uses the system's default light material.
+                .activityBackgroundTint(
+                    colorScheme == .dark ? .black.opacity(0.75) : nil)
         }
     }
 }
 
-private struct LockScreenView: View {
-    let context: LAContext
+/// The plan card: group header, previous/current/upcoming agenda rows, the
+/// clock ring, and the whole-plan progress bar. Drawn unmodified by the
+/// Live Activity's lock-screen surface and (via `compact`) by the
+/// home-screen widget.
+struct LockScreenView: View {
+    let surface: PlanSurface
+    /// systemSmall home-widget variant: smaller ring, narrower time column,
+    /// no previous row, one upcoming row.
+    var compact = false
+
+    private var timeColumn: CGFloat { compact ? 46 : 56 }
+    private var upcomingLimit: Int { compact ? 1 : 2 }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: compact ? 4 : 6) {
             HStack {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: compact ? 3 : 4) {
                     HStack {
                         Circle()
-                            .fill(accent(context))
+                            .fill(accent(surface))
                             .frame(width: 8, height: 8)
-                        Text(context.attributes.groupName)
+                        Text(surface.groupName)
                             .font(.caption.weight(.semibold))
                             .lineLimit(1)
                         Spacer()
-                        if context.isStale {
+                        if surface.isStale {
                             Text("Out of date")
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    if let previous = previousBlock(context.state) {
+                    if !compact, let previous = previousBlock(surface) {
                         AgendaRow(
                             title: previous.title,
                             time: previous.startAt.formatted(
-                                date: .omitted, time: .shortened))
+                                date: .omitted, time: .shortened),
+                            timeWidth: timeColumn)
                     }
-                    if let current = currentBlock(context.state) {
+                    if let current = currentBlock(surface) {
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
                             Text(current.startAt.formatted(date: .omitted, time: .shortened))
                                 .font(.caption.monospacedDigit())
-                                .frame(width: 56, alignment: .leading)
+                                .frame(width: timeColumn, alignment: .leading)
                                 .lineLimit(1)
-                            Text(current.title).font(.title3).lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                            Text(current.title)
+                                .font(compact ? .headline : .title3)
+                                .lineLimit(1)
                             Spacer()
                         }
-                    } else if let next = nextBlock(context.state) {
-                        HStack(alignment: .firstTextBaseline, spacing: 4) {
-                            Text("Plan starts in")
-                                .font(.title3).lineLimit(1)
-                            Text(timerInterval: Date()...next.startAt)
-                                .font(.title3.monospacedDigit())
-                            Spacer()
+                    } else if let next = nextBlock(surface) {
+                        if compact {
+                            VStack(alignment: .leading, spacing: 0) {
+                                Text("Plan starts in")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(.secondary)
+                                Text(timerInterval: Date()...next.startAt)
+                                    .font(.headline.monospacedDigit())
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.7)
+                            }
+                        } else {
+                            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                                Text("Plan starts in")
+                                    .font(.title3).lineLimit(1)
+                                Text(timerInterval: Date()...next.startAt)
+                                    .font(.title3.monospacedDigit())
+                                Spacer()
+                            }
                         }
                     }
                     VStack(alignment: .leading, spacing: 2) {
-                        ForEach(upcomingBlocks(context.state), id: \.id) { block in
+                        ForEach(upcomingBlocks(surface).prefix(upcomingLimit), id: \.id) { block in
                             AgendaRow(
                                 title: block.title,
                                 time: block.startAt.formatted(
-                                    date: .omitted, time: .shortened))
+                                    date: .omitted, time: .shortened),
+                                timeWidth: timeColumn)
                         }
                     }
-                    if currentBlock(context.state) == nil
-                        && upcomingBlocks(context.state).isEmpty,
-                       let summary = planSummary(context.state) {
+                    if currentBlock(surface) == nil
+                        && upcomingBlocks(surface).isEmpty,
+                       let summary = planSummary(surface) {
                         Text(summary)
-                            .font(.subheadline.weight(.semibold))
+                            .font(compact ? .caption.weight(.semibold)
+                                : .subheadline.weight(.semibold))
                             .lineLimit(1)
                             .minimumScaleFactor(0.75)
                     }
                 }
                 Spacer()
-                BlockPie(context: context)
+                BlockPie(surface: surface, diameter: compact ? 48 : 74)
             }
-            PlanBar(state: context.state, accent: accent(context))
+            PlanBar(surface: surface)
         }
-        .padding(14)
-        .activityBackgroundTint(.black.opacity(0.75))
     }
 }
 
@@ -648,25 +714,26 @@ struct TimeBlockLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.bottom, priority: 1) {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(alignment: .center, spacing: 12) {
-                            IslandBlockRows(state: context.state)
+                            IslandBlockRows(surface: surface(for: context))
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .offset(y: -6)
-                            BlockRing(context: context, diameter: 64, showsTimer: true)
+                            BlockRing(surface: surface(for: context), diameter: 64, showsTimer: true)
                                 .offset(y: -8)
                         }
-                        PlanBar(state: context.state, accent: accent(context))
+                        PlanBar(surface: surface(for: context))
                             .padding(.horizontal, 2)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             } compactLeading: {
-                if currentBlock(context.state) != nil || nextBlock(context.state) != nil {
-                    BlockRing(context: context, diameter: 22, showsTimer: false)
+                if currentBlock(surface(for: context)) != nil
+                    || nextBlock(surface(for: context)) != nil {
+                    BlockRing(surface: surface(for: context), diameter: 22, showsTimer: false)
                 } else {
                     Image(systemName: "timer")
                 }
             } compactTrailing: {
-                compactCountdown(context.state)
+                compactCountdown(surface(for: context))
                     .font(.caption2.monospacedDigit())
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)

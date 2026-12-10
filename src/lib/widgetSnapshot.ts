@@ -15,6 +15,14 @@ import {
  * logic. Bump `version` on any breaking change; Swift ignores unknown
  * versions rather than crash.
  */
+export type WidgetSnapshotAlarm = {
+  key: string
+  /** Absolute alarm fire time. */
+  fireAt: string
+  /** Title of the block the alarm belongs to. */
+  blockTitle: string
+}
+
 export type WidgetSnapshotBlock = {
   id: string
   title: string
@@ -37,6 +45,15 @@ export type WidgetSnapshotGroup = {
 export type WidgetSnapshot = {
   version: 1
   generatedAt: string
+  /**
+   * The alarm-owning device's enabled run alarms — including already-fired
+   * entries so the widget can dim their ticks. Same shape the Live Activity
+   * carries; optional so older decoders stay tolerant and `version` stays 1.
+   * Kept at the root — not on the group — so the Live Activity's serialized
+   * state (which embeds a group) stays byte-compatible with the APNs seam
+   * pushes, where `server/la.js` converts dates to its compact format.
+   */
+  upcomingAlarms?: WidgetSnapshotAlarm[]
   groups: WidgetSnapshotGroup[]
 }
 
@@ -55,10 +72,12 @@ export function buildWidgetSnapshot(
   groups: BlockGroup[],
   executingGroupId: string | null,
   now: Date,
+  upcomingAlarms: WidgetSnapshotAlarm[] = [],
 ): WidgetSnapshot {
   return {
     version: 1,
     generatedAt: now.toISOString(),
+    ...(executingGroupId && upcomingAlarms.length > 0 ? { upcomingAlarms } : {}),
     groups: groups
       .filter(isGroupEnabled)
       .map((group) => {

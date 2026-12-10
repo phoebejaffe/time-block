@@ -42,6 +42,13 @@ import {
   type FontScale,
   type TimeStepMinutes,
 } from '../lib/userSettings'
+import {
+  getThemePreference,
+  setThemePreference,
+  subscribeTheme,
+  THEME_OPTIONS,
+  type ThemePreference,
+} from '../lib/theme'
 import { TimeScrubInput } from './TimeScrubInput'
 import { SoundPreviewButton } from './SoundPreviewButton'
 import {
@@ -189,6 +196,7 @@ export function SettingsModal({
     subscribeSoundPreview,
     getSoundPreviewState,
   )
+  const theme = useSyncExternalStore(subscribeTheme, getThemePreference)
   const libraryFileRef = useRef<HTMLInputElement>(null)
   const plansFileRef = useRef<HTMLInputElement>(null)
   const soundFileRef = useRef<HTMLInputElement>(null)
@@ -764,7 +772,34 @@ export function SettingsModal({
 
             {active === 'interface' && (
               <section className="settings-section settings-section-enter">
-                <h3 className="settings-section-title">Time & duration step</h3>
+                <h3 className="settings-section-title">Appearance</h3>
+                <p className="muted settings-section-hint">
+                  Light, dark, or follow the system setting. Applies to this
+                  device only.
+                </p>
+                <div className="settings-field">
+                  <div className="segmented segmented-3" aria-label="Appearance">
+                    {THEME_OPTIONS.map((option: ThemePreference) => (
+                      <button
+                        key={option}
+                        type="button"
+                        aria-pressed={theme === option}
+                        className={theme === option ? 'active' : ''}
+                        onClick={() => setThemePreference(option)}
+                      >
+                        {option === 'system'
+                          ? 'System'
+                          : option === 'light'
+                            ? 'Light'
+                            : 'Dark'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <h3 className="settings-section-title settings-section-title-spaced">
+                  Time & duration step
+                </h3>
                 <p className="muted settings-section-hint">
                   Scrubbing and time inputs snap to this grid.
                 </p>

@@ -4,17 +4,18 @@ import WidgetKit
 import ActivityKit
 #endif
 
-/// Current/next-block widget. The JS app pushes a resolved snapshot to the
-/// App Group; the timeline is built entirely from baked block times — entries
-/// land on block boundaries, and `reloadAllTimelines` is requested whenever
-/// the app pushes a fresh snapshot.
+/// Home/lock-screen widget rendering the same plan card as the execution
+/// Live Activity. The JS app pushes a resolved snapshot to the App Group;
+/// the timeline is built entirely from baked block times — entries land on
+/// block boundaries, and `reloadAllTimelines` is requested whenever the app
+/// pushes a fresh snapshot.
 struct BlockEntry: TimelineEntry {
     let date: Date
     let group: WidgetSnapshot.Group?
     let current: WidgetSnapshot.Block?
     let next: WidgetSnapshot.Block?
-
-    var executing: Bool { group?.executing == true }
+    /// Owner-device run alarms for the executing group (nil otherwise).
+    var upcomingAlarms: [WidgetSnapshotAlarm]? = nil
 }
 
 /// Flattened (group, block) view of the snapshot's busiest stack. When
@@ -39,7 +40,9 @@ private func resolveEntry(
     }
     let current = group.blocks.first { $0.startAt <= date && $0.endAt > date && !$0.done }
     let next = group.blocks.first { $0.startAt > date && !$0.done }
-    return BlockEntry(date: date, group: group, current: current, next: next)
+    return BlockEntry(
+        date: date, group: group, current: current, next: next,
+        upcomingAlarms: group.executing ? snapshot.upcomingAlarms : nil)
 }
 
 struct TimeBlockProvider: TimelineProvider {
@@ -104,6 +107,18 @@ struct TimeBlockWidgetEntryView: View {
     @Environment(\.widgetFamily) var family
     let entry: BlockEntry
 
+    /// The render model the shared card views draw from — same shape the
+    /// Live Activity builds from its content state.
+    private var surface: PlanSurface? {
+        entry.group.map {
+            PlanSurface(
+                groupName: $0.name,
+                groupColor: $0.color,
+                group: $0,
+                upcomingAlarms: entry.upcomingAlarms)
+        }
+    }
+
     var body: some View {
         switch family {
         case .accessoryInline:
@@ -130,80 +145,65 @@ struct TimeBlockWidgetEntryView: View {
     }
 
     private var rectangularView: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            if let current = entry.current {
-                Text(current.title).font(.headline).lineLimit(1)
-                Text("until \(current.endAt.formatted(date: .omitted, time: .shortened))")
-                    .font(.caption).foregroundStyle(.secondary)
-            } else if let next = entry.next {
-                Text("Next: \(next.title)").font(.headline).lineLimit(1)
-                Text(next.startAt.formatted(date: .omitted, time: .shortened))
-                    .font(.caption).foregroundStyle(.secondary)
-            } else {
-                Text(entry.group?.name ?? "No plan").font(.headline)
-                Text("Nothing scheduled").font(.caption).foregroundStyle(.secondary)
+        HStack(spacing: 8) {
+            if let surface {
+                BlockRing(surface: surface, diameter: 34, showsTimer: false)
             }
-        }
-    }
-
-    private var homeView: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Circle().fill(blockColor(entry.group?.color ?? "")).frame(width: 8, height: 8)
-                Text(entry.group?.name ?? "Time Block")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                if entry.executing {
-                    Text("RUNNING").font(.caption2.weight(.bold))
-                        .foregroundStyle(blockColor(
-                            entry.current?.color ?? entry.group?.color ?? ""))
-                }
-                Spacer()
-            }
-            if let current = entry.current {
-                labeledTime("NOW") {
-                    Text(current.endAt, style: .timer)
-                }
-                Text(current.title).font(.headline).lineLimit(1)
-            } else {
-                Text("No block in progress").font(.subheadline).foregroundStyle(.secondary)
-            }
-            if let next = entry.next {
-                labeledTime("NEXT") {
+            VStack(alignment: .leading, spacing: 2) {
+                if let current = entry.current {
+                    Text(current.title).font(.headline).lineLimit(1)
+                    Text("until \(current.endAt.formatted(date: .omitted, time: .shortened))")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else if let next = entry.next {
+                    Text("Next: \(next.title)").font(.headline).lineLimit(1)
                     Text(next.startAt.formatted(date: .omitted, time: .shortened))
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text(entry.group?.name ?? "No plan").font(.headline)
+                    Text("Nothing scheduled").font(.caption).foregroundStyle(.secondary)
                 }
-                Text(next.title).font(.subheadline).lineLimit(1)
             }
             Spacer(minLength: 0)
-            if family == .systemMedium, let current = entry.current {
-                HStack(spacing: 8) {
-                    Button(intent: MarkDoneIntent(groupId: entry.group?.id ?? "", taskId: current.id)) {
-                        Label("Done", systemImage: "checkmark.circle.fill")
-                    }
-                    Button(intent: DelayBlockIntent(groupId: entry.group?.id ?? "")) {
-                        Label("Delay", systemImage: "clock.badge.plus")
-                    }
-                }
-                .font(.caption.weight(.medium))
-                .buttonStyle(.bordered)
-                .tint(blockColor(entry.current?.color ?? entry.group?.color ?? ""))
-            }
         }
     }
 
-    /// "NOW  0:37" / "NEXT  11:35 AM" — label and time on one baseline, with a
-    /// fixed-width label so the time columns line up between rows.
-    private func labeledTime<V: View>(
-        _ label: String, @ViewBuilder value: () -> V
-    ) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text(label)
-                .font(.caption2.weight(.bold))
-                .frame(minWidth: 30, alignment: .leading)
-            value()
-                .font(.caption.monospacedDigit())
+    /// Same card the Live Activity draws on the lock screen, compacted for
+    /// the small family.
+    @ViewBuilder
+    private var homeView: some View {
+        if let surface {
+            LockScreenView(surface: surface, compact: family == .systemSmall)
+        } else {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Circle()
+                        .fill(blockColor(""))
+                        .frame(width: 8, height: 8)
+                    Text("Time Block")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                }
+                Text("No plan")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+            }
         }
-        .foregroundStyle(.secondary)
+    }
+}
+
+/// Card background matching the Live Activity: dark tint in dark mode, the
+/// default material in light mode.
+private struct WidgetCardBackground: View {
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        if colorScheme == .dark {
+            Color.black.opacity(0.75)
+        } else {
+            Rectangle().fill(.fill.tertiary)
+        }
     }
 }
 
@@ -213,7 +213,9 @@ struct TimeBlockWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: TimeBlockProvider()) { entry in
             TimeBlockWidgetEntryView(entry: entry)
-                .containerBackground(.fill.tertiary, for: .widget)
+                .containerBackground(for: .widget) {
+                    WidgetCardBackground()
+                }
         }
         .configurationDisplayName("Current block")
         .description("See your current and next time block.")

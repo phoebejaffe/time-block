@@ -168,7 +168,12 @@ export function useNativeBridge({
         }
         return
       }
-      const snapshot = buildWidgetSnapshot(groups, executingGroupId, now)
+      const snapshot = buildWidgetSnapshot(
+        groups,
+        executingGroupId,
+        now,
+        upcomingAlarms,
+      )
       void TimeBlockBridge.pushSnapshot({
         snapshot: serializeSnapshot(snapshot),
       }).catch(warn('pushSnapshot'))

@@ -2,10 +2,10 @@ import AppIntents
 import Foundation
 import WidgetKit
 
-/// Interactive widget / Live Activity buttons. iOS 18's `openAppWhenRun`
-/// launches the app, which drains the pending-action FIFO — the action is
-/// applied by the JS plan logic, then the app repushes the snapshot and the
-/// widget redraws.
+/// Done/Delay AppIntents for native surfaces (the system also exposes them
+/// to Shortcuts). iOS 18's `openAppWhenRun` launches the app, which drains
+/// the pending-action FIFO — the action is applied by the JS plan logic,
+/// then the app repushes the snapshot and the widget redraws.
 struct MarkDoneIntent: AppIntent {
     static var title: LocalizedStringResource = "Mark block done"
     static var openAppWhenRun: Bool = true

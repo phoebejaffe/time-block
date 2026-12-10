@@ -212,10 +212,22 @@ struct PendingAction: Codable {
 
 // MARK: - Snapshot contract v1 (mirror of src/lib/widgetSnapshot.ts)
 
+/// Owner-device run alarm carried in the snapshot and in the Live
+/// Activity's `upcomingAlarms` — identical wire shape in both payloads.
+struct WidgetSnapshotAlarm: Codable, Hashable {
+    var key: String
+    var fireAt: Date
+    var blockTitle: String
+}
+
 // Hashable: ActivityAttributes.ContentState requires it.
 struct WidgetSnapshot: Codable, Hashable {
     var version: Int
     var generatedAt: Date
+    /// Owner-device run alarms (absent on non-owning devices). Root-level —
+    /// not on a group — so groups stay byte-identical to the ones embedded
+    /// in Live Activity states.
+    var upcomingAlarms: [WidgetSnapshotAlarm]?
     var groups: [Group]
 
     struct Group: Codable, Hashable {

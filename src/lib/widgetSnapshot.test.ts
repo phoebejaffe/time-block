@@ -102,6 +102,27 @@ describe('buildWidgetSnapshot', () => {
     expect(new Date(g.blocks[0]!.startAt)).toEqual(yesterday)
   })
 
+  it('attaches run alarms at the root when a group is executing', () => {
+    const group = createBlockGroup({ tasks: baseTasks, anchor: anchorAt(TODAY_9AM) })
+    const alarms = [
+      {
+        key: 'a:0',
+        fireAt: new Date(TODAY_9AM.getTime() + 10 * 60_000).toISOString(),
+        blockTitle: 'Email',
+      },
+    ]
+    const snapshot = buildWidgetSnapshot([group], group.id, NOW, alarms)
+    expect(snapshot.upcomingAlarms).toEqual(alarms)
+    expect(snapshot.groups[0]).not.toHaveProperty('upcomingAlarms')
+    // No executing group or no alarms → the optional field stays absent.
+    expect(
+      buildWidgetSnapshot([group], null, NOW, alarms),
+    ).not.toHaveProperty('upcomingAlarms')
+    expect(
+      buildWidgetSnapshot([group], group.id, NOW),
+    ).not.toHaveProperty('upcomingAlarms')
+  })
+
   it('resolves Ends anchors backward', () => {
     const fivePm = startOfDayAt(17)
     const group = createBlockGroup({

@@ -14,6 +14,25 @@
   --danger: #8b2e2e;
   --task: #0f6e56;
   --shadow: 0 18px 50px rgba(26, 31, 28, 0.08);
+  --card: #ffffff;
+  --surface: #fffcf6;
+  --surface-2: #f3f3f2;
+  --surface-3: #e8e8e6;
+  --scrim: rgba(26, 31, 28, 0.35);
+  --shadow-ink: #1a1f1c;
+  --danger-wash: #f8e4e1;
+  --danger-line: rgba(139, 46, 46, 0.2);
+  --danger-ink: #b42318;
+  --warn-wash: #f3eee1;
+  --warn-line: rgba(110, 90, 30, 0.25);
+  --warn-ink: #b46318;
+  --success-wash: #e4f3ea;
+  --success-line: rgba(15, 110, 86, 0.22);
+  --success-ink: #0f6e56;
+  --halo: #ffffff;
+  --toast-warm: #c4a574;
+  --card-inset: rgba(255, 255, 255, 0.8);
+  --nav-bg: #f4efe4;
   --radius: 14px;
   --menu-bg: #fffcf6;
   --menu-pad: 0.35rem;
@@ -132,7 +151,7 @@ body.is-calendar-dragging {
   padding: 1rem 1.25rem;
   border-bottom: 1px solid var(--line);
   backdrop-filter: blur(10px);
-  background: rgba(255, 252, 246, 0.7);
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
   position: relative;
   z-index: 40;
 }
@@ -183,15 +202,15 @@ body.is-calendar-dragging {
 }
 
 .banner-error {
-  background: #f8e4e1;
+  background: var(--danger-wash);
   color: var(--danger);
-  border-bottom: 1px solid rgba(139, 46, 46, 0.2);
+  border-bottom: 1px solid var(--danger-line);
 }
 
 .banner-offline {
-  background: #f3eee1;
+  background: var(--warn-wash);
   color: var(--ink);
-  border-bottom: 1px solid rgba(110, 90, 30, 0.25);
+  border-bottom: 1px solid var(--warn-line);
 }
 
 .app-body {
@@ -331,11 +350,11 @@ body.is-sidebar-resizing .main-panel {
 }
 
 .task-sidebar-execution .block-group .task-list {
-  background: #ffffff;
+  background: var(--card);
 }
 
 .task-sidebar-execution .block-group .task-card {
-  background: #ffffff;
+  background: var(--card);
   /* Planning cards use +4px; tighten a few px now that the done control is present. */
   padding-top: calc(0.35rem + 1px);
   padding-bottom: calc(0.35rem + 1px);
@@ -354,7 +373,7 @@ body.is-sidebar-resizing .main-panel {
 .task-sidebar-execution .block-group .task-form input,
 .task-sidebar-execution .block-group .task-form select,
 .task-sidebar-execution .block-group .task-form textarea {
-  background: #ffffff;
+  background: var(--card);
 }
 
 .muted,
@@ -619,7 +638,7 @@ body.is-sidebar-resizing .main-panel {
     calc(1rem + env(safe-area-inset-right, 0px))
     calc(1rem + env(safe-area-inset-bottom, 0px))
     calc(1rem + env(safe-area-inset-left, 0px));
-  background: rgba(26, 31, 28, 0.35);
+  background: var(--scrim);
 }
 
 .modal-dialog {
@@ -629,7 +648,7 @@ body.is-sidebar-resizing .main-panel {
   flex-direction: column;
   border-radius: var(--radius);
   border: 1px solid var(--line);
-  background: #fffcf6;
+  background: var(--surface);
   box-shadow: var(--shadow);
   user-select: text;
   -webkit-user-select: text;
@@ -674,7 +693,7 @@ body.is-sidebar-resizing .main-panel {
   flex-shrink: 0;
   padding-top: 0.35rem;
   border-top: 1px solid var(--line);
-  background: #fffcf6;
+  background: var(--surface);
 }
 
 .commit-progress {
@@ -796,7 +815,7 @@ body.is-sidebar-resizing .main-panel {
 .modal-form input:not([type='checkbox']):not([type='radio']),
 .modal-form select {
   border: 1px solid var(--line);
-  background: #fffdf8;
+  background: var(--surface);
   border-radius: 10px;
   padding: 0.55rem 0.7rem;
   color: var(--ink);
@@ -829,7 +848,7 @@ body.is-sidebar-resizing .main-panel {
 .task-form select,
 .task-form textarea {
   border: 1px solid var(--line);
-  background: #fffdf8;
+  background: var(--surface);
   border-radius: 10px;
   padding: 0.55rem 0.7rem;
   color: var(--ink);
@@ -908,9 +927,9 @@ body.is-datetime-scrubbing .task-form-duration input {
   margin: 0;
   padding: 0;
   flex-shrink: 0;
-  border: 1.5px solid rgba(26, 31, 28, 0.35);
+  border: 1.5px solid color-mix(in srgb, var(--ink) 35%, transparent);
   border-radius: 4px;
-  background: #fff;
+  background: var(--card);
   background-position: center;
   background-repeat: no-repeat;
   background-size: 0.7rem 0.7rem;
@@ -1019,7 +1038,7 @@ body.is-datetime-scrubbing .task-form-duration input {
   flex: 1;
   min-width: 0;
   border: 1px solid var(--line);
-  background: #fff;
+  background: var(--card);
   border-radius: 8px;
   padding: 0.35rem 0.5rem;
   color: var(--ink);
@@ -1061,7 +1080,7 @@ body.is-datetime-scrubbing .task-form-duration input {
   max-width: 100%;
   padding: 0.12rem 0.2rem 0.12rem 0.45rem;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 12%, #fff);
+  background: color-mix(in srgb, var(--accent) 12%, var(--card));
   color: var(--ink);
   font-size: 0.75rem;
 }
@@ -1113,10 +1132,10 @@ body.is-datetime-scrubbing .task-form-duration input {
   background:
     linear-gradient(
       165deg,
-      rgba(15, 110, 86, 0.07) 0%,
+      color-mix(in srgb, var(--accent) 7%, transparent) 0%,
       transparent 38%
     ),
-    #f4efe4;
+    var(--nav-bg);
 }
 
 .settings-nav-item {
@@ -1142,7 +1161,7 @@ body.is-datetime-scrubbing .task-form-duration input {
 
 .settings-nav-item:hover {
   color: var(--ink);
-  background: rgba(255, 252, 246, 0.45);
+  background: color-mix(in srgb, var(--surface) 45%, transparent);
 }
 
 .settings-nav-item.is-active {
@@ -1226,7 +1245,7 @@ body.is-datetime-scrubbing .task-form-duration input {
   padding: 0.7rem 0.75rem;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: #fff;
+  background: var(--card);
 }
 
 .settings-icon-hero-stages {
@@ -1310,7 +1329,7 @@ body.is-datetime-scrubbing .task-form-duration input {
 }
 
 .settings-icon-option:hover {
-  background: #fff;
+  background: var(--card);
 }
 
 .settings-icon-option:focus-visible {
@@ -1320,7 +1339,7 @@ body.is-datetime-scrubbing .task-form-duration input {
 
 .settings-icon-option.is-selected {
   border-color: var(--accent);
-  background: #fff;
+  background: var(--card);
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 
@@ -1379,7 +1398,7 @@ body.is-datetime-scrubbing .task-form-duration input {
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 0.4rem 0.5rem;
-  background: #fff;
+  background: var(--card);
   color: var(--ink);
 }
 
@@ -1452,7 +1471,7 @@ body.is-datetime-scrubbing .task-form-duration input {
   padding: 0;
   border: 1px solid var(--line);
   border-radius: calc(var(--radius) - 2px);
-  background: #fff;
+  background: var(--card);
   max-height: 14rem;
   overflow: auto;
 }
@@ -1507,7 +1526,7 @@ body.is-datetime-scrubbing .task-form-duration input {
   padding: 0.65rem 0.7rem;
   border: 1px solid var(--line);
   border-radius: calc(var(--radius) - 2px);
-  background: #fff;
+  background: var(--card);
 }
 
 .settings-data-card strong {
@@ -1534,7 +1553,7 @@ body.is-datetime-scrubbing .task-form-duration input {
   flex-direction: column;
   border: 1px solid var(--line);
   border-radius: calc(var(--radius) - 2px);
-  background: #fff;
+  background: var(--card);
 }
 
 @media (max-width: 560px) {
@@ -1621,7 +1640,7 @@ body.is-datetime-scrubbing .task-form-duration input {
 .settings-sound-rename {
   font-size: 0.85rem;
   border: 1px solid var(--line);
-  background: #fff;
+  background: var(--card);
   border-radius: 8px;
   padding: 0.15rem 0.4rem;
   color: var(--ink);
@@ -1714,7 +1733,7 @@ body.is-datetime-scrubbing .task-form-duration input {
 
 .settings-saved-user-form input {
   border: 1px solid var(--line);
-  background: #fff;
+  background: var(--card);
   border-radius: 10px;
   padding: 0.45rem 0.55rem;
   color: var(--ink);
@@ -1747,9 +1766,9 @@ body.is-datetime-scrubbing .task-form-duration input {
 }
 
 .segmented button.active {
-  background: #fffdf8;
+  background: var(--card);
   color: var(--ink);
-  box-shadow: 0 1px 2px rgba(26, 31, 28, 0.08);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-ink) 8%, transparent);
 }
 
 .segmented.segmented-sm {
@@ -1768,6 +1787,10 @@ body.is-datetime-scrubbing .task-form-duration input {
 
 .segmented.segmented-single {
   grid-template-columns: auto;
+}
+
+.segmented.segmented-3 {
+  grid-template-columns: repeat(3, 1fr);
 }
 
 .btn {
@@ -1887,7 +1910,7 @@ body.is-datetime-scrubbing .task-form-duration input {
   flex-direction: column;
   gap: 0;
   border: 1px solid var(--line);
-  background: #fffdf8;
+  background: var(--surface);
 }
 
 .task-card {
@@ -2190,7 +2213,7 @@ body.is-datetime-scrubbing .task-form-duration input {
   padding: 0.3rem 0.45rem;
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: #fff;
+  background: var(--card);
   color: var(--ink);
   font: inherit;
   font-size: 0.75rem;
@@ -2250,11 +2273,11 @@ body.is-datetime-scrubbing .task-form-duration input {
 
 .block-library-picker-item:hover,
 .block-library-picker-item.is-highlighted {
-  background: rgba(15, 110, 86, 0.08);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
 }
 
 .block-library-picker-item.is-selected {
-  background: rgba(15, 110, 86, 0.14);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
 .block-library-picker-item.is-empty {
@@ -2269,7 +2292,7 @@ body.is-datetime-scrubbing .task-form-duration input {
   height: 1.1rem;
   border-radius: 999px;
   background: var(--accent);
-  color: #fff;
+  color: var(--accent-ink);
   font-size: 0.68rem;
   font-weight: 600;
   flex-shrink: 0;
@@ -2327,7 +2350,7 @@ body.is-datetime-scrubbing .task-form-duration input {
   margin-top: 0;
   padding: 0.45rem 0.35rem 0.35rem;
   border-top: 1px solid var(--line);
-  background: #fffcf6;
+  background: var(--surface);
   display: flex;
   justify-content: flex-end;
 }
@@ -2360,7 +2383,7 @@ body.is-datetime-scrubbing .task-form-duration input {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 0.7rem;
-  background: #fffdf8;
+  background: var(--surface);
 }
 
 .block-library-category-header {
@@ -2388,13 +2411,13 @@ body.is-datetime-scrubbing .task-form-duration input {
 .block-library-list {
   border: 1px solid var(--line);
   border-radius: calc(var(--radius) - 2px);
-  background: #fff;
+  background: var(--card);
   transition: border-color 120ms ease, background-color 120ms ease;
 }
 
 .block-library-list.is-drop-target {
   border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 6%, #fff);
+  background: color-mix(in srgb, var(--accent) 6%, var(--card));
 }
 
 .block-library-list .task-card {
@@ -2429,7 +2452,7 @@ body.is-datetime-scrubbing .task-form-duration input {
 @keyframes library-block-highlight {
   0%,
   66.666% {
-    background-color: color-mix(in srgb, var(--accent) 18%, #fff);
+    background-color: color-mix(in srgb, var(--accent) 18%, var(--card));
   }
   100% {
     background-color: transparent;
@@ -2457,7 +2480,7 @@ body.is-datetime-scrubbing .task-form-duration input {
 @media (prefers-reduced-motion: reduce) {
   .block-library-list .task-card.is-just-added {
     animation: none;
-    background-color: color-mix(in srgb, var(--accent) 18%, #fff);
+    background-color: color-mix(in srgb, var(--accent) 18%, var(--card));
   }
 }
 
@@ -2483,7 +2506,7 @@ body.is-datetime-scrubbing .task-form-duration input {
   padding: 0.45rem 0.6rem;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: #fff;
+  background: var(--card);
   color: var(--ink);
   font: inherit;
   font-size: 0.88rem;
@@ -2567,7 +2590,7 @@ body.is-datetime-scrubbing .task-form-duration input {
   border: 1px solid var(--line);
   border-left: 4px solid var(--group-accent, var(--accent));
   border-radius: 3px;
-  background: #fff;
+  background: var(--card);
 }
 
 .archived-plan-row.is-dragging {
@@ -2664,19 +2687,19 @@ body.is-datetime-scrubbing .task-form-duration input {
   padding: 0.55rem 0.55rem 0.5rem;
   border: 1px solid var(--line);
   border-radius: 3px;
-  background: #f3f3f2;
+  background: var(--surface-2);
   animation: archived-plan-unfold 0.16s ease;
 }
 
 .archived-plan-blocks .task-list {
-  background: #fff;
+  background: var(--card);
   border: 1px solid var(--line);
   border-radius: 3px;
 }
 
 .archived-plan-blocks .task-card {
   padding-right: 0.5rem;
-  background: #fff;
+  background: var(--card);
 }
 
 .archived-plan-blocks-empty {
@@ -2721,7 +2744,7 @@ body.is-datetime-scrubbing .task-form-duration input {
   list-style: none;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: #fffdf8;
+  background: var(--surface);
   overflow: hidden;
 }
 
@@ -2785,7 +2808,7 @@ body.is-datetime-scrubbing .task-form-duration input {
 
 .task-new-trigger[aria-expanded='true'] {
   color: var(--accent);
-  background: rgba(15, 110, 86, 0.1);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 .block-groups {
@@ -2814,7 +2837,7 @@ body.is-datetime-scrubbing .task-form-duration input {
 
 .block-group .task-list {
   background: var(--group-ink-wash);
-  border-color: rgba(26, 31, 28, 0.1);
+  border-color: color-mix(in srgb, var(--ink) 10%, transparent);
   border-radius: 4px;
   overflow-y: auto;
 }
@@ -2832,15 +2855,15 @@ body.is-datetime-scrubbing .task-form-duration input {
 
 /* "more below" hint while hidden rows remain under the pinned add row */
 .block-group .task-list.list-has-below > .task-card-new {
-  box-shadow: 0 -2px 5px rgba(26, 31, 28, 0.15);
+  box-shadow: 0 -2px 5px color-mix(in srgb, var(--shadow-ink) 15%, transparent);
 }
 
 /* "more above" hint — a fade pinned to the scrollport's top edge; the
    default background-attachment keeps it fixed while rows slide under it */
 .block-group .task-list.list-has-above {
   background-image: linear-gradient(
-    rgba(26, 31, 28, 0.18),
-    rgba(26, 31, 28, 0));
+    color-mix(in srgb, var(--shadow-ink) 18%, transparent),
+    color-mix(in srgb, var(--shadow-ink) 0%, transparent));
   background-size: 100% 5px;
   background-repeat: no-repeat;
 }
@@ -2863,7 +2886,7 @@ body.is-datetime-scrubbing .task-form-duration input {
 }
 
 .block-group .segmented {
-  background: rgba(26, 31, 28, 0.06);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 
 .block-group .segmented button.active {
@@ -2980,7 +3003,7 @@ body.is-datetime-scrubbing .task-form-duration input {
   min-width: 0;
   margin: 0;
   padding: 0.35rem 0.65rem;
-  border: 1px dashed rgba(26, 31, 28, 0.16);
+  border: 1px dashed color-mix(in srgb, var(--ink) 16%, transparent);
   border-radius: 4px;
   background: transparent;
   color: var(--ink-muted);
@@ -3041,7 +3064,7 @@ body.is-task-reordering .settings-modal-body {
   z-index: var(--z-toast);
   width: min(18rem, calc(100vw - 1.5rem));
   pointer-events: none;
-  background: #fff;
+  background: var(--card);
   box-shadow: var(--shadow);
 }
 
@@ -3209,14 +3232,14 @@ body.is-task-reordering .settings-modal-body {
   width: max-content;
   max-width: min(15.5rem, calc(100vw - 2rem));
   padding: 0;
-  border: 1px solid rgba(26, 31, 28, 0.1);
+  border: 1px solid color-mix(in srgb, var(--ink) 10%, transparent);
   border-radius: 14px;
   background:
-    linear-gradient(180deg, #ffffff 0%, #fffcf7 100%);
+    linear-gradient(180deg, var(--card) 0%, var(--surface) 100%);
   box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.8) inset,
-    0 14px 36px rgba(26, 31, 28, 0.12),
-    0 2px 6px rgba(26, 31, 28, 0.06);
+    0 1px 0 var(--card-inset) inset,
+    0 14px 36px color-mix(in srgb, var(--shadow-ink) 12%, transparent),
+    0 2px 6px color-mix(in srgb, var(--shadow-ink) 6%, transparent);
   color: var(--toast-ink);
   animation: notice-toast-enter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
@@ -3266,7 +3289,7 @@ body.is-task-reordering .settings-modal-body {
   padding: 0.3rem 0.5rem;
   border: 1px solid color-mix(in srgb, var(--toast-accent) 28%, transparent);
   border-radius: 8px;
-  background: color-mix(in srgb, var(--toast-accent) 9%, #fff);
+  background: color-mix(in srgb, var(--toast-accent) 9%, var(--card));
   color: var(--toast-accent);
   font-family: var(--font-body);
   font-size: 0.68rem;
@@ -3281,7 +3304,7 @@ body.is-task-reordering .settings-modal-body {
 }
 
 .notice-toast-action:hover {
-  background: color-mix(in srgb, var(--toast-accent) 16%, #fff);
+  background: color-mix(in srgb, var(--toast-accent) 16%, var(--card));
   border-color: color-mix(in srgb, var(--toast-accent) 45%, transparent);
 }
 
@@ -3297,7 +3320,7 @@ body.is-task-reordering .settings-modal-body {
   height: 2px;
   background: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--toast-accent) 55%, #c4a574),
+    color-mix(in srgb, var(--toast-accent) 55%, var(--toast-warm)),
     var(--toast-accent)
   );
   transform-origin: left center;
@@ -3320,7 +3343,7 @@ body.is-task-reordering .settings-modal-body {
   height: 100%;
   background: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--toast-accent) 55%, #c4a574),
+    color-mix(in srgb, var(--toast-accent) 55%, var(--toast-warm)),
     var(--toast-accent)
   );
   transition: width 0.3s ease-in;
@@ -3404,7 +3427,7 @@ body.is-task-reordering .settings-modal-body {
   min-height: 0;
   border-radius: calc(var(--radius) + 2px);
   border: 1px solid var(--line);
-  background: rgba(255, 252, 246, 0.88);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
   box-shadow: var(--shadow);
   padding: 0.7rem 0.7rem 0.55rem;
   overflow: hidden;
@@ -3726,14 +3749,14 @@ body.is-task-reordering .settings-modal-body {
 }
 
 .calendar-body .fc .fc-timegrid-slot-label.calendar-adjacent-slot-label-cell {
-  background: rgba(230, 153, 54, 0.2);
+  background: color-mix(in srgb, var(--warn) 20%, transparent);
 }
 
 .calendar-adjacent-slot-label {
   display: inline-flex;
   align-items: center;
   gap: 0.2rem;
-  color: #b46318;
+  color: var(--warn-ink);
 }
 
 .calendar-adjacent-slot-icon {
@@ -4159,8 +4182,8 @@ body.is-task-reordering .settings-modal-body {
   border-radius: 8px;
   background: var(--paper-2);
   box-shadow:
-    0 1px 2px rgba(26, 31, 28, 0.08),
-    0 6px 18px rgba(26, 31, 28, 0.12);
+    0 1px 2px color-mix(in srgb, var(--shadow-ink) 8%, transparent),
+    0 6px 18px color-mix(in srgb, var(--shadow-ink) 12%, transparent);
   padding: 0.35rem 0.55rem 0.45rem;
 }
 
@@ -4181,7 +4204,7 @@ body.is-task-reordering .settings-modal-body {
 .app-gate-footer .auth-diagnostics-body {
   margin-top: 0.3rem;
   padding-top: 0.3rem;
-  border-top-color: rgba(26, 31, 28, 0.08);
+  border-top-color: color-mix(in srgb, var(--ink) 8%, transparent);
   text-align: left;
 }
 
@@ -4212,7 +4235,7 @@ body.is-task-reordering .settings-modal-body {
   padding: 0.35rem 0.65rem;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: rgba(255, 253, 248, 0.85);
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
   text-align: left;
 }
 
@@ -4222,7 +4245,7 @@ body.is-task-reordering .settings-modal-body {
 
 .auth-diagnostics-recoverable {
   border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
-  background: color-mix(in srgb, var(--accent) 6%, #fffdf8);
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
 }
 
 .auth-diagnostics-toggle {
@@ -4320,7 +4343,7 @@ body.is-task-reordering .settings-modal-body {
 }
 
 .auth-diagnostics-err {
-  color: #b42318;
+  color: var(--danger-ink);
 }
 
 .auth-diagnostics-hint {
@@ -4360,7 +4383,7 @@ body.is-task-reordering .settings-modal-body {
 }
 
 .settings-menu-dropdown .auth-diagnostics-body {
-  border-top-color: rgba(26, 31, 28, 0.08);
+  border-top-color: color-mix(in srgb, var(--ink) 8%, transparent);
   margin-top: 0.3rem;
   padding-top: 0.3rem;
 }
@@ -4528,7 +4551,7 @@ body.is-task-reordering .settings-modal-body {
 
 .banner-execution {
   padding-inline: 1rem;
-  background: #e8e8e6;
+  background: var(--surface-3);
   color: var(--ink);
   border-bottom: 1px solid var(--line);
   position: sticky;
@@ -4656,18 +4679,18 @@ body.is-task-reordering .settings-modal-body {
   margin-top: 0.45rem;
   padding: 0.45rem 0.65rem;
   border-radius: 8px;
-  background: #f8e4e1;
+  background: var(--danger-wash);
   color: var(--danger);
-  border: 1px solid rgba(139, 46, 46, 0.2);
+  border: 1px solid var(--danger-line);
 }
 
 .execution-end-row-ok {
   margin-top: 0.45rem;
   padding: 0.45rem 0.65rem;
   border-radius: 8px;
-  background: #e4f3ea;
-  color: #0f6e56;
-  border: 1px solid rgba(15, 110, 86, 0.22);
+  background: var(--success-wash);
+  color: var(--success-ink);
+  border: 1px solid var(--success-line);
 }
 
 .execution-early-stars {
@@ -4809,8 +4832,8 @@ body.is-task-reordering .settings-modal-body {
   min-width: 1.2rem;
   padding: 0.05rem 0.32rem;
   border-radius: 999px;
-  background: rgba(196, 52, 45, 0.12);
-  color: #a92f29;
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger-ink);
   font-size: 0.68rem;
   text-align: center;
 }
@@ -4881,7 +4904,7 @@ body.is-task-reordering .settings-modal-body {
 
 .execution-alarms-mute-all {
   padding-bottom: 0.4rem;
-  border-bottom: 1px solid rgba(26, 31, 28, 0.14);
+  border-bottom: 1px solid color-mix(in srgb, var(--ink) 14%, transparent);
 }
 
 .execution-alarm-disable {
@@ -4941,7 +4964,7 @@ body.is-task-reordering .settings-modal-body {
   align-items: center;
   justify-content: space-between;
   padding: 0.7rem clamp(1rem, 4vw, 2.5rem);
-  background: rgba(243, 239, 230, 0.82);
+  background: color-mix(in srgb, var(--paper) 82%, transparent);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--line);
@@ -5124,7 +5147,7 @@ body.is-task-reordering .settings-modal-body {
   padding: 0.2rem 0.4rem;
   background: rgba(15, 110, 86, 0.8);
   border: 1px dashed #0b5341;
-  color: #fff;
+  color: var(--accent-ink);
   font-size: 0.66rem;
   line-height: 1.2;
   overflow: hidden;
@@ -5328,15 +5351,15 @@ body.is-task-reordering .settings-modal-body {
   line-height: 1;
   font-variant-numeric: tabular-nums;
   text-shadow:
-    -1px 0 0 #fff,
-    1px 0 0 #fff,
-    0 -1px 0 #fff,
-    0 1px 0 #fff,
-    -1px -1px 0 #fff,
-    1px -1px 0 #fff,
-    -1px 1px 0 #fff,
-    1px 1px 0 #fff,
-    0 0 3px #fff;
+    -1px 0 0 var(--halo),
+    1px 0 0 var(--halo),
+    0 -1px 0 var(--halo),
+    0 1px 0 var(--halo),
+    -1px -1px 0 var(--halo),
+    1px -1px 0 var(--halo),
+    -1px 1px 0 var(--halo),
+    1px 1px 0 var(--halo),
+    0 0 3px var(--halo);
 }
 
 /* Warning mark beside the bell when a block's alarm shares an instant. */
@@ -5363,6 +5386,38 @@ body.is-task-reordering .settings-modal-body {
   font-size: 0.78rem;
 }
 
+.task-form-alarms-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.32rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.14rem 0.1rem;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.task-form-alarms-toggle:hover {
+  color: var(--accent);
+}
+
+.task-form-alarms-chevron {
+  flex-shrink: 0;
+  display: inline-flex;
+  color: var(--ink-muted);
+  transform: rotate(0deg);
+  transition: transform 0.16s ease;
+}
+
+.task-form-alarms-toggle[aria-expanded='true'] .task-form-alarms-chevron {
+  transform: rotate(90deg);
+  color: var(--accent);
+}
+
 .task-form-alarm-row {
   display: flex;
   align-items: flex-start;
@@ -5372,7 +5427,7 @@ body.is-task-reordering .settings-modal-body {
   border: 1px solid color-mix(in srgb, var(--warn) 34%, var(--line));
   border-left: 3px solid var(--warn);
   border-radius: 10px;
-  background: color-mix(in srgb, var(--warn) 8%, #fffdf8);
+  background: color-mix(in srgb, var(--warn) 8%, var(--surface));
 }
 
 .task-form-alarm-body {
@@ -5493,7 +5548,7 @@ body.is-task-reordering .settings-modal-body {
   max-width: 7rem;
   padding: 0.24rem 0.35rem;
   border: 1px solid color-mix(in srgb, var(--warn) 16%, var(--line));
-  background: #fffdf8;
+  background: var(--surface);
   border-radius: 7px;
   color: var(--ink);
   font: inherit;
@@ -5539,7 +5594,7 @@ body.is-task-reordering .settings-modal-body {
 .task-form-alarm-row.is-disabled {
   border-color: color-mix(in srgb, var(--ink-muted) 25%, var(--line));
   border-left-color: color-mix(in srgb, var(--ink-muted) 60%, transparent);
-  background: color-mix(in srgb, var(--ink-muted) 8%, #fffdf8);
+  background: color-mix(in srgb, var(--ink-muted) 8%, var(--surface));
 }
 
 .task-form-alarm-row.is-disabled .task-form-alarm-timing,
@@ -5822,7 +5877,7 @@ body.is-task-reordering .settings-modal-body {
   padding: 0.55rem 0.65rem;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: #fffcf6;
+  background: var(--surface);
   color: var(--ink);
 }
 
@@ -5840,7 +5895,7 @@ body.is-task-reordering .settings-modal-body {
   border: 1px solid var(--line);
   border-radius: 8px;
   overflow: hidden;
-  background: rgba(255, 252, 246, 0.6);
+  background: color-mix(in srgb, var(--surface) 60%, transparent);
 }
 
 .lab-preview-row {
@@ -5922,7 +5977,7 @@ body.is-task-reordering .settings-modal-body {
   padding: 0.5rem 0.65rem;
   border: 1px solid var(--line);
   border-radius: 8px;
-  background: #fffcf6;
+  background: var(--surface);
   color: var(--ink);
 }
 
@@ -5966,7 +6021,7 @@ body.is-task-reordering .settings-modal-body {
   padding: 0.4rem 0.55rem;
   border: 1px solid var(--line);
   border-radius: 7px;
-  background: #fffcf6;
+  background: var(--surface);
   color: var(--ink);
 }
 
@@ -6015,4 +6070,66 @@ body.is-task-reordering .settings-modal-body {
 .lab-d4-note {
   margin: 0;
   font-size: 0.8rem;
+}
+
+/* Dark appearance (Settings → Interface → Appearance → Dark, or System). */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --ink: #ede8db;
+  --ink-muted: #a89d8a;
+  --paper: #1b1812;
+  --paper-2: #2c2820;
+  --panel: rgba(41, 37, 30, 0.92);
+  --group: #241f18;
+  --group-ink-wash: rgba(46, 42, 33, 0.85);
+  --line: rgba(237, 232, 219, 0.14);
+  --accent: #2ea87f;
+  --accent-ink: #071f16;
+  --warn: #d9a544;
+  --danger: #e0685f;
+  --task: #2ea87f;
+  --shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
+  --menu-bg: #292520;
+  --card: #38332a;
+  --surface: #292520;
+  --surface-2: #221f19;
+  --surface-3: #221f19;
+  --scrim: rgba(0, 0, 0, 0.55);
+  --shadow-ink: #000000;
+  --danger-wash: rgba(224, 104, 95, 0.15);
+  --danger-line: rgba(224, 104, 95, 0.35);
+  --danger-ink: #e8908a;
+  --warn-wash: rgba(217, 165, 68, 0.13);
+  --warn-line: rgba(217, 165, 68, 0.32);
+  --warn-ink: #e5b45f;
+  --success-wash: rgba(103, 201, 166, 0.12);
+  --success-line: rgba(103, 201, 166, 0.32);
+  --success-ink: #74cba9;
+  --halo: #171410;
+  --toast-warm: #57493a;
+  --card-inset: rgba(255, 255, 255, 0.07);
+  --nav-bg: #211d16;
+  --fc-page-bg-color: transparent;
+  --fc-border-color: rgba(237, 232, 219, 0.14);
+  --fc-neutral-bg-color: rgba(255, 255, 255, 0.06);
+  --fc-today-bg-color: rgba(217, 165, 68, 0.09);
+  --fc-non-business-color: rgba(255, 255, 255, 0.04);
+  --fc-list-event-hover-bg-color: rgba(255, 255, 255, 0.08);
+  --fc-highlight-color: rgba(46, 168, 127, 0.22);
+  background:
+    radial-gradient(1200px 600px at 10% -10%, #16241c 0%, transparent 55%),
+    radial-gradient(900px 500px at 100% 0%, #2a2214 0%, transparent 50%),
+    linear-gradient(160deg, #17140f 0%, #100d09 100%);
+}
+
+/* The prev/next-day slot glyphs are black-stroke SVGs — flip them in dark. */
+:root[data-theme='dark']
+  .calendar-body
+  .fc
+  .fc-timegrid-slot-label.calendar-previous-day-slot-label-cell[data-time$=':30:00']::after,
+:root[data-theme='dark']
+  .calendar-body
+  .fc
+  .fc-timegrid-slot-label.calendar-next-day-slot-label-cell[data-time$=':30:00']::after {
+  filter: invert(0.9);
 }

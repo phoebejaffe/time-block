@@ -2478,6 +2478,7 @@ export function BlockGroupPanel({
                   initialNote={task.note ?? ''}
                   initialAlarms={task.alarms}
                   allowAlarms={!isTaskDelay(task)}
+                  blockStartMs={resolvedTask?.start.getTime()}
                   initialLocation={task.location ?? ''}
                   autoFocusNote={focusNoteOnEdit}
                   autoFocusLocation={focusLocationOnEdit}

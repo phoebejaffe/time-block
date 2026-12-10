@@ -4,6 +4,9 @@ import './index.css'
 import App from './App.tsx'
 import { E2eHarness } from './e2eHarness'
 import { PrototypeLab } from './components/lab/PrototypeLab'
+import { seedTheme } from './lib/theme'
+
+seedTheme()
 
 // Drop the cache-bust param from "Reload app" so it doesn't linger in the URL.
 const bootUrl = new URL(window.location.href)

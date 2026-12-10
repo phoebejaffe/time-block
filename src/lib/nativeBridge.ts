@@ -1,5 +1,5 @@
 import { registerPlugin, type PluginListenerHandle } from '@capacitor/core'
-import type { WidgetSnapshot } from './widgetSnapshot'
+import type { WidgetSnapshot, WidgetSnapshotAlarm } from './widgetSnapshot'
 import type { LaPushRegistration } from './laPush'
 
 /**
@@ -101,13 +101,7 @@ export interface TimeBlockBridgePlugin {
   ): Promise<PluginListenerHandle>
 }
 
-export type LiveActivityUpcomingAlarm = {
-  key: string
-  /** Absolute alarm fire time. */
-  fireAt: string
-  /** Title of the block the alarm belongs to. */
-  blockTitle: string
-}
+export type LiveActivityUpcomingAlarm = WidgetSnapshotAlarm
 
 export type LiveActivityState = {
   group: WidgetSnapshot['groups'][number]

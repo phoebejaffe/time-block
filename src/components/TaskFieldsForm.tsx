@@ -52,6 +52,33 @@ const ALARM_TIMING_OPTIONS: readonly AlarmTimingOption[] = [
 const SCRUB_PX = 25
 const SCRUB_ACTIVATE_PX = 8
 
+/** Compact clock label for the collapsed alarm summary — "9:05a". */
+function formatAlarmSummaryTime(ms: number): string {
+  const d = new Date(ms)
+  const hour24 = d.getHours()
+  return `${hour24 % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}${
+    hour24 < 12 ? 'a' : 'p'
+  }`
+}
+
+function ChevronIcon() {
+  return (
+    <svg
+      width="10"
+      height="10"
+      viewBox="0 0 12 12"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <path d="M4 2.2 8.2 6 4 9.8" />
+    </svg>
+  )
+}
+
 function normalizeDurationFields(
   hours: number | '',
   minutes: number | '',
@@ -138,6 +165,7 @@ export function TaskFieldsForm({
   initialNote = '',
   initialAlarms,
   allowAlarms = true,
+  blockStartMs,
   initialLocation = '',
   autoFocusNote = false,
   autoFocusLocation = false,
@@ -166,6 +194,10 @@ export function TaskFieldsForm({
   initialAlarms?: BlockAlarm[]
   /** Delay spacers omit alarm editing; existing inert rules are preserved unchanged. */
   allowAlarms?: boolean
+  /** Resolved start (ms) of the block being edited — lets the collapsed
+   *  alarm summary list clock times. Omitted where no anchor exists
+   *  (block library, unsaved new block). */
+  blockStartMs?: number
   initialLocation?: string
   autoFocusNote?: boolean
   /** Focus the location field when opening the editor (e.g. row menu "Add location"). */
@@ -224,6 +256,9 @@ export function TaskFieldsForm({
   const [alarms, setAlarms] = useState<BlockAlarm[]>(() =>
     (initialAlarms ?? []).map((alarm) => ({ ...alarm })),
   )
+  const [alarmsCollapsed, setAlarmsCollapsed] = useState(
+    () => (initialAlarms?.length ?? 0) >= 2,
+  )
   const draftDuration = (() => {
     const normalized = normalizeDurationFields(hours, minutes)
     return combineDurationMinutes(normalized.hours, normalized.minutes)
@@ -268,6 +303,24 @@ export function TaskFieldsForm({
     }
     return collisions
   }, [alarmCollisions, alarms, draftDuration])
+  const alarmSummaryTimes = useMemo(() => {
+    if (blockStartMs == null || alarms.length < 2) return ''
+    return alarms
+      .map(
+        (alarm) =>
+          blockStartMs +
+          ((alarm.pin === 'middle'
+            ? draftDuration / 2
+            : alarm.pin === 'end'
+              ? draftDuration
+              : 0) +
+            alarm.offsetMinutes) *
+            60_000,
+      )
+      .sort((a, b) => a - b)
+      .map(formatAlarmSummaryTime)
+      .join(', ')
+  }, [alarms, blockStartMs, draftDuration])
   const [location, setLocation] = useState(initialLocation)
   const [locationOpen, setLocationOpen] = useState(
     () => autoFocusLocation || Boolean(initialLocation.trim()),
@@ -470,6 +523,7 @@ export function TaskFieldsForm({
   }
 
   function addAlarm() {
+    setAlarmsCollapsed(false)
     setAlarms((current) => [
       ...current,
       {
@@ -638,7 +692,23 @@ export function TaskFieldsForm({
       </div>
       {allowAlarms && alarms.length > 0 && (
         <div className="task-form-alarms" role="group" aria-label="Alarms">
-          {alarms.map((alarm) => {
+          {alarms.length >= 2 && (
+            <button
+              type="button"
+              className="task-form-alarms-toggle"
+              aria-expanded={!alarmsCollapsed}
+              onClick={() => setAlarmsCollapsed((collapsed) => !collapsed)}
+            >
+              <span className="task-form-alarms-chevron" aria-hidden>
+                <ChevronIcon />
+              </span>
+              {alarms.length} alarms
+              {alarmSummaryTimes !== '' && (
+                <span className="muted"> ({alarmSummaryTimes})</span>
+              )}
+            </button>
+          )}
+          {!alarmsCollapsed && alarms.map((alarm) => {
                 const collision = collidingAlarmMap.get(alarm.id)
                 const relation = alarm.offsetMinutes > 0 ? 'after' : 'before'
                 const minutesAbs = Math.abs(alarm.offsetMinutes)

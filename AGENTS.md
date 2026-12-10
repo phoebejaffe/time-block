@@ -24,8 +24,8 @@ run-alarm rules), save a
 plan's blocks as a reusable "default" checkpoint, keep a personal library
 of reusable blocks, archive whole plans off Home and stamp them back as
 fresh copies, invite guests when pushing to Google Calendar, tune synced
-Settings (defaults, hidden calendars, time step, undo windows, auto-end,
-alarm sound, Live Activity),
+Settings (appearance, defaults, hidden calendars, time step, undo windows,
+auto-end, alarm sound, Live Activity),
 and push ("Add"/"Update") the resolved blocks as real events onto a chosen
 Google Calendar. Everything syncs across devices via Firestore, keyed by the
 signed-in user. Sign-in is mandatory — there's no local-only mode.
@@ -201,7 +201,12 @@ testing.
   else lives in `settings`. Default target calendar is set only in Settings
   (not overwritten on successful push). `hiddenCalendarIds` filters calendars
   app-wide (picker + commit modal). Overlay checkboxes persist as
-  `visibleCalendarIds` (synced; empty means none shown). Time step is 1, 2, 5, or 15 minutes.
+  `visibleCalendarIds` (synced; empty means none shown). Appearance
+  (system/light/dark) is **per-device** — `time-block:theme` localStorage
+  via `src/lib/theme.ts`, not in `settings`; it resolves on
+  `<html data-theme>` and the dark palette is CSS-variable overrides under
+  `:root[data-theme='dark']` — add new surface colors as vars, not literals.
+  Time step is 1, 2, 5, or 15 minutes.
   Quick/Major undo seconds (`0` disables undo) feed `undoNoticeOptions`.
 - **Plan block rows** — a color dot (`BlockColorDot`) and the disable icon
   stay on the row; each row shows its resolved start time, muted and
@@ -277,8 +282,13 @@ testing.
   must be wired as app-target resources. Alarm diagnostics are viewable in
   Settings → App and can be pulled from a connected phone with
   `scripts/pull-ios-diagnostics.sh`.
-- `App/TimeBlockWidget/` — WidgetKit extension: widget (current/next block,
-  small/medium/rectangular/inline → StandBy), Live Activity, AppIntents.
+- `App/TimeBlockWidget/` — WidgetKit extension: widget + Live Activity,
+  AppIntents. The home-screen widget and the Live Activity's lock-screen
+  card share one render model (`PlanSurface` in
+  `TimeBlockLiveActivity.swift`): agenda rows + progress ring + plan bar;
+  `systemSmall` uses the card's `compact` variant, accessory rectangular
+  shows a small ring beside current/next rows, and root-level
+  `upcomingAlarms` in the snapshot feeds the widget's alarm ticks.
 - `setup-targets.rb` — re-adds all of the above to `App.xcodeproj` and
   re-adds `TimeBlockBridgePlugin` to `capacitor.config.json`'s
   `packageClassList` (Capacitor only auto-registers classes listed there;
@@ -286,6 +296,53 @@ testing.
   drop it — calls then fail with `UNIMPLEMENTED`)
   (idempotent). The App Group `group.<bundleId>.snapshot` must exist in the
   developer portal; both `.entitlements` files reference it.
+
+## Debugging Live Activity seam pushes (`la` logs)
+
+The `la` function logs to Cloud Logging in project `time-blocker-502417`
+(Cloud Run service `la`, us-west1). To investigate "the Live Activity
+didn't update" for a user, filter on their uid prefix — only `schedule`
+lines log `uid=`; `seam push`/`endcheck`/`end push` lines log just the
+activityId, so correlate by matching activityIds between the two, or read
+the `laPush/{activityId}` Firestore doc (it stores `uid`).
+
+```bash
+gcloud logging read \
+  'resource.type="cloud_run_revision" AND resource.labels.service_name="la" AND textPayload:"<uid-prefix or activityId>"' \
+  --project time-blocker-502417 --freshness=24h \
+  --format='value(timestamp,textPayload)'
+```
+
+Known uid prefixes (Firebase `users` doc ids):
+
+| Who | uid starts with |
+| --- | --- |
+| Phoebe | `U3gTVL0C` |
+| Emily | `T3ysIyCI` |
+| Mas | `gGXihRyJ` |
+
+For anyone else, map uid→email directly (the `users/{uid}` Firestore doc
+doesn't store email):
+
+```bash
+curl -s -X POST \
+  "https://identitytoolkit.googleapis.com/v1/projects/time-blocker-502417/accounts:lookup" \
+  -H "Authorization: Bearer $(gcloud auth print-access-token)" \
+  -H "x-goog-user-project: time-blocker-502417" \
+  -H 'Content-Type: application/json' \
+  -d '{"localId":["<uid>"]}'
+```
+
+Prefer this targeted lookup over sweeping commands like
+`firebase auth:export`, which dump every user's account data to disk —
+don't export hundreds of users' data just to identify one.
+
+**Known platform limit (measured 2026-12-10):** iOS ends a Live Activity
+~8h after creation and its push token dies with it. An overnight run's
+first seam past the 8h mark shows `seam push … → 410 ExpiredToken`; the
+doc then self-deletes and remaining seam tasks no-op. Not a Cloud Tasks
+issue (its schedule horizon is 30 days) — a suspended app can't republish
+a fresh token, and only a new `Activity.request` gets one.
 
 ## Supporter prompt scaffolding (disabled)
 

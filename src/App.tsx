@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, useCallback, useEffect } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, useCallback, useEffect, useSyncExternalStore } from 'react'
 import { AuthButton } from './components/AuthButton'
 import { AuthSessionDiagnostics } from './components/AuthSessionDiagnostics'
 import { CalendarView } from './components/CalendarView'
@@ -38,6 +38,11 @@ import { undoNoticeOptions } from './lib/notice'
 import { ensureWriteScope } from './lib/google'
 import { isIOS } from './lib/platform'
 import { hasPushedGroupOnDay } from './lib/pushedEvents'
+import {
+  applyThemePreference,
+  getThemePreference,
+  subscribeTheme,
+} from './lib/theme'
 import {
   addArchivedPlan,
   archivedPlanFromGroup,
@@ -118,6 +123,18 @@ export default function App() {
     const scale = userData.settings.fontScale
     document.documentElement.style.fontSize = scale === 1 ? '' : `${scale}em`
   }, [userData.settings.fontScale])
+
+  // Appearance is a per-device pref; `system` follows the OS and re-applies
+  // when it flips.
+  const theme = useSyncExternalStore(subscribeTheme, getThemePreference)
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)')
+    const apply = () => applyThemePreference(theme)
+    apply()
+    if (theme !== 'system') return
+    media.addEventListener('change', apply)
+    return () => media.removeEventListener('change', apply)
+  }, [theme])
 
   const [editingTaskId, setEditingTaskId] = useState<string | null>(null)
   const [focusedTaskId, setFocusedTaskId] = useState<string | null>(null)
