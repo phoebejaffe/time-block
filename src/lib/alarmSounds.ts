@@ -32,30 +32,6 @@ export const ALARM_SOUNDS: readonly AlarmSound[] = [
     previewUrl: 'sounds/timeblock-temple.mp3',
   },
   {
-    id: 'bells',
-    label: 'Bells',
-    nativeFilename: 'timeblock-bells.caf',
-    previewUrl: 'sounds/timeblock-bells.mp3',
-  },
-  {
-    id: 'mallet',
-    label: 'Mallet',
-    nativeFilename: 'timeblock-mallet.caf',
-    previewUrl: 'sounds/timeblock-mallet.mp3',
-  },
-  {
-    id: 'glass',
-    label: 'Glass',
-    nativeFilename: 'timeblock-glass.caf',
-    previewUrl: 'sounds/timeblock-glass.mp3',
-  },
-  {
-    id: 'double-ping',
-    label: 'Double ping',
-    nativeFilename: 'timeblock-double-ping.caf',
-    previewUrl: 'sounds/timeblock-double-ping.mp3',
-  },
-  {
     id: 'rising-chime',
     label: 'Rising chime',
     nativeFilename: 'timeblock-rising-chime.caf',

@@ -685,7 +685,7 @@ describe('block alarm normalization', () => {
         id: 'alarm-1',
         pin: 'middle' as const,
         offsetMinutes: 10,
-        soundId: 'bells',
+        soundId: 'rising-chime',
         disabled: true,
       },
     ]
@@ -818,7 +818,7 @@ describe('block library', () => {
     expect(
       isTaskInBlockLibrary(library, {
         ...task!,
-        alarms: [{ ...task!.alarms![0]!, soundId: 'glass' }],
+        alarms: [{ ...task!.alarms![0]!, soundId: 'chime' }],
       }),
     ).toBe(false)
     expect(
@@ -1024,7 +1024,7 @@ describe('checkpoints', () => {
         durationMinutes: 30,
         alarms: [
           { id: 'start-alarm', pin: 'start', offsetMinutes: 0 },
-          { id: 'end-alarm', pin: 'end', offsetMinutes: -5, soundId: 'glass' },
+          { id: 'end-alarm', pin: 'end', offsetMinutes: -5, soundId: 'chime' },
         ],
       },
       { id: 'b', title: 'B', durationMinutes: 15 },
@@ -1058,7 +1058,7 @@ describe('checkpoints', () => {
     const semanticEdits = [
       [{ ...withAlarms[0]!, alarms: [{ ...withAlarms[0]!.alarms![0]!, pin: 'middle' as const }, withAlarms[0]!.alarms![1]!] }, withAlarms[1]!],
       [{ ...withAlarms[0]!, alarms: [{ ...withAlarms[0]!.alarms![0]!, offsetMinutes: 1 }, withAlarms[0]!.alarms![1]!] }, withAlarms[1]!],
-      [{ ...withAlarms[0]!, alarms: [withAlarms[0]!.alarms![0]!, { ...withAlarms[0]!.alarms![1]!, soundId: 'bells' }] }, withAlarms[1]!],
+      [{ ...withAlarms[0]!, alarms: [withAlarms[0]!.alarms![0]!, { ...withAlarms[0]!.alarms![1]!, soundId: 'rising-chime' }] }, withAlarms[1]!],
       [{ ...withAlarms[0]!, alarms: [withAlarms[0]!.alarms![0]!, { ...withAlarms[0]!.alarms![1]!, disabled: true }] }, withAlarms[1]!],
       [{ ...withAlarms[0]!, alarms: [withAlarms[0]!.alarms![1]!, withAlarms[0]!.alarms![0]!] }, withAlarms[1]!],
       [{ ...withAlarms[0]!, alarms: [withAlarms[0]!.alarms![0]!] }, withAlarms[1]!],

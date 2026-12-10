@@ -534,8 +534,8 @@ choice. If older or
 imported data omits `soundId`, resolution falls back to the synced
 `settings.defaultAlarmSoundId`. The bundled sound options are **Vibrate only**
 (`vibrate-only`, generated silence, the factory default), **Chime** (`chime`),
-**Temple**, **Bells**, **Mallet**, **Glass**, **Double ping**,
-and **Rising chime** (§12.7). Unknown future sound ids are
+**Temple** (`temple`), and **Rising chime** (`rising-chime`) (§12.7).
+Unknown future sound ids are
 preserved opaquely in synced data so newer clients do not lose them; older
 clients fall back to a safe default sound rather than failing to schedule.
 
@@ -2243,10 +2243,6 @@ labels, native filenames, and web-preview URLs:
 | `vibrate-only` | Vibrate only | `timeblock-vibrate-only.caf` |
 | `chime` | Chime | `timeblock-chime.caf` |
 | `temple` | Temple | `timeblock-temple.caf` |
-| `bells` | Bells | `timeblock-bells.caf` |
-| `mallet` | Mallet | `timeblock-mallet.caf` |
-| `glass` | Glass | `timeblock-glass.caf` |
-| `double-ping` | Double ping | `timeblock-double-ping.caf` |
 | `rising-chime` | Rising chime | `timeblock-rising-chime.caf` |
 
 **Vibrate only** is a generated one-second silent CAF: AlarmKit has no
@@ -2267,8 +2263,8 @@ back safely to the system default; fallback
 notifications likewise omit unknown sound files rather than failing to
 schedule.
 
-All seven sounds come from SlapAlert pages that mark them **CC0 / public
-domain**; attribution is not required. Exact source and asset URLs are
+All three audible bundled sounds come from SlapAlert pages that mark them
+**CC0 / public domain**; attribution is not required. Exact source and asset URLs are
 preserved in `public/sounds/SOUND_LICENSES.md` for provenance. Additional
 `.wav`/`.aiff`/`.caf` candidates can be converted to mono 44.1kHz `.caf` and
 added to `ios/App/App/Sounds/`; MP3/M4R/OGG are not final native bundle

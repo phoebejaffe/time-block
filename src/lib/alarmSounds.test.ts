@@ -47,7 +47,7 @@ describe('alarm sounds', () => {
 
   it('resolves override, default, and vibrate-only fallback', () => {
     expect(DEFAULT_ALARM_SOUND_ID).toBe('vibrate-only')
-    expect(effectiveAlarmSoundId('glass', 'temple')).toBe('glass')
+    expect(effectiveAlarmSoundId('chime', 'temple')).toBe('chime')
     expect(effectiveAlarmSoundId(undefined, 'temple')).toBe('temple')
     expect(effectiveAlarmSoundId('', 'temple')).toBe('temple')
     expect(effectiveAlarmSoundId('future', 'temple')).toBe('vibrate-only')
@@ -105,10 +105,6 @@ describe('alarm sounds', () => {
       'custom-abc',
       'vibrate-only',
       'temple',
-      'bells',
-      'mallet',
-      'glass',
-      'double-ping',
       'rising-chime',
     ])
     expect(ordered[0]?.label).toBe('Chirp')
