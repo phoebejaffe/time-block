@@ -106,26 +106,42 @@ private struct AgendaRow: View {
 }
 
 private struct PlanBarSegment: Identifiable {
-    enum FillState {
-        /// Entirely in the past — static full fill, never animates.
-        case elapsed
-        /// Contains now — the one live `ProgressView` in the bar.
-        case current
-        /// Entirely in the future — static empty fill, never animates.
-        case upcoming
-    }
-
     let id: String
     let interval: ClosedRange<Date>
     let widthFraction: CGFloat
     let compressed: Bool
     let isLast: Bool
-    let fillState: FillState
     /// The block's own color, falling back to the group accent.
     let color: Color
     /// Muted variant painted under the unfilled track so upcoming blocks
     /// still read as their color instead of uniform track grey.
     let trackColor: Color
+}
+
+/// Fill colors for the plan bar: lighten toward white until luminance
+/// clears the target (or the mix floor) so fills read bright on the dark
+/// activity card — a thick flat fill of the raw color reads much duller
+/// than the ring's thin arc of the same hue.
+private func lightenedFillColor(_ hex: String) -> Color? {
+    var raw = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+    if raw.hasPrefix("#") { raw.removeFirst() }
+    guard raw.count == 6, let value = UInt32(raw, radix: 16) else { return nil }
+    func channel(_ shift: UInt32) -> Double {
+        Double((value >> shift) & 0xff) / 255
+    }
+    let r = channel(16), g = channel(8), b = channel(0)
+    func linear(_ c: Double) -> Double {
+        c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+    }
+    var t = 1.0
+    while t > 0.35,
+          0.2126 * linear(r * t + (1 - t))
+            + 0.7152 * linear(g * t + (1 - t))
+            + 0.0722 * linear(b * t + (1 - t)) < 0.5
+    {
+        t -= 0.05
+    }
+    return Color(red: r * t + (1 - t), green: g * t + (1 - t), blue: b * t + (1 - t))
 }
 
 /// Muted variant of a block color for the unfilled bar track: mostly the
@@ -178,30 +194,6 @@ private struct PlanBarAlarmTick: Identifiable {
     let id: String
     let width: CGFloat
     let fired: Bool
-}
-
-/// Shadow band drawn just ahead of the live fill's leading edge.
-/// `fractionCompleted` is the one value the render server keeps feeding a
-/// `ProgressView(timerInterval:)` between re-renders, so this style skips
-/// the stock track/fill and draws only the band at the head. Stacked over
-/// the stock fill on the same interval it tracks the edge; if the render
-/// server doesn't re-evaluate custom styles on this iOS version, the band
-/// freezes at its archive-time position rather than dropping out.
-private struct FillEdgeShadowStyle: ProgressViewStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        GeometryReader { geo in
-            Rectangle()
-                .fill(LinearGradient(
-                    colors: [Color.black.opacity(0.55), .clear],
-                    startPoint: .leading,
-                    endPoint: .trailing))
-                .frame(width: 9)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .offset(
-                    x: geo.size.width
-                        * CGFloat(configuration.fractionCompleted ?? 0))
-        }
-    }
 }
 
 /// Whole-plan progress bar with tick marks at each block boundary. Blocks
@@ -336,47 +328,22 @@ private struct PlanBar: View {
         }
     }
 
-    /// Only the block containing now gets a live system `ProgressView`;
-    /// elapsed blocks are statically full and upcoming blocks statically
-    /// empty. Correctness across seams comes from the activity replacement
-    /// every other element already depends on — and a 30-block plan costs
-    /// one live element instead of thirty. Every segment uses the stock
-    /// linear style (value 1/0 or timerInterval) so the system draws one
-    /// uniform track gray across the whole bar. The stock style is also
-    /// required for animation: a custom `ProgressViewStyle` is not a
-    /// system primitive, so if the render server evaluates it only once at
-    /// archive time the fill freezes — the animated fill itself must stay
-    /// stock. The current segment *does* stack a custom-styled second
-    /// `ProgressView` on the same interval (`FillEdgeShadowStyle`) purely
-    /// to decorate the fill head; whether it animates or sits frozen at
-    /// the archive-time position, the fill beneath is unaffected.
-    @ViewBuilder
+    /// Every segment is the same `ProgressView(timerInterval:)` — a past
+    /// interval clamps full, a future one clamps empty, the current one
+    /// animates. Uniform view type per position is load-bearing: when the
+    /// state changes at a seam, views that swap type crossfade as two
+    /// mismatched rectangles instead of animating the fill; keeping them
+    /// identical lets the system animate the fraction change in place.
+    /// The style must stay stock — a custom `ProgressViewStyle` is not a
+    /// system primitive, so the render server evaluates it once at archive
+    /// time and the fill freezes.
     private func fill(for segment: PlanBarSegment) -> some View {
-        switch segment.fillState {
-        case .elapsed:
-            ProgressView(value: 1)
-                .tint(segment.color)
-        case .current:
-            ZStack {
-                ProgressView(timerInterval: segment.interval, countsDown: false) {
-                    EmptyView()
-                } currentValueLabel: {
-                    EmptyView()
-                }
-                .tint(segment.color)
-                // Same interval as the fill so its fractionCompleted — and
-                // therefore the shadow band — lands exactly on the fill head.
-                ProgressView(timerInterval: segment.interval, countsDown: false) {
-                    EmptyView()
-                } currentValueLabel: {
-                    EmptyView()
-                }
-                .progressViewStyle(FillEdgeShadowStyle())
-            }
-        case .upcoming:
-            ProgressView(value: 0)
-                .tint(segment.color)
+        ProgressView(timerInterval: segment.interval, countsDown: false) {
+            EmptyView()
+        } currentValueLabel: {
+            EmptyView()
         }
+        .tint(segment.color)
     }
 
     private func visualDuration(of block: WidgetSnapshot.Block) -> TimeInterval {
@@ -390,24 +357,14 @@ private struct PlanBar: View {
         let blocks = state.group.blocks.filter { $0.endAt > $0.startAt }
         let total = blocks.reduce(0) { $0 + visualDuration(of: $1) }
         guard total > 0 else { return [] }
-        let now = Date()
         return blocks.enumerated().map { index, block in
-            let fillState: PlanBarSegment.FillState
-            if now >= block.endAt {
-                fillState = .elapsed
-            } else if now < block.startAt {
-                fillState = .upcoming
-            } else {
-                fillState = .current
-            }
-            return PlanBarSegment(
+            PlanBarSegment(
                 id: block.id,
                 interval: block.startAt...block.endAt,
                 widthFraction: CGFloat(visualDuration(of: block) / total),
                 compressed: block.endAt.timeIntervalSince(block.startAt) > 45 * 60,
                 isLast: index == blocks.count - 1,
-                fillState: fillState,
-                color: Color(hex: block.color ?? state.group.color) ?? accent,
+                color: lightenedFillColor(block.color ?? state.group.color) ?? accent,
                 trackColor: mutedTrackColor(block.color ?? state.group.color))
         }
     }
