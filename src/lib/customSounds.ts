@@ -29,6 +29,8 @@ export const CUSTOM_SOUND_ID_PREFIX = 'custom-'
 export const MAX_CUSTOM_SOUNDS = 25
 /** Alarm sounds longer than 30s fall back to the system sound on iOS. */
 export const MAX_CUSTOM_SOUND_SECONDS = 30
+/** Fade applied to the tail when a too-long upload is trimmed to fit. */
+export const CUSTOM_SOUND_FADE_OUT_SECONDS = 3
 /** storage.rules caps uploads at 4 MiB — 30s of mono 44.1kHz s16 WAV is ~2.6MB. */
 export const MAX_CUSTOM_SOUND_BYTES = 4 * 1024 * 1024
 /** Reject absurdly large source files before decoding. */
@@ -184,12 +186,34 @@ export function encodeWavPcm16(
   return new Blob([buffer], { type: 'audio/wav' })
 }
 
+/** Linear ramp to silence over the last `fadeSeconds` of the buffer. */
+export function applyFadeOut(
+  samples: Float32Array<ArrayBuffer>,
+  sampleRate: number,
+  fadeSeconds: number,
+): Float32Array<ArrayBuffer> {
+  const fadeFrames = Math.min(
+    samples.length,
+    Math.max(0, Math.round(fadeSeconds * sampleRate)),
+  )
+  if (fadeFrames === 0) return samples
+  const out = samples.slice()
+  const start = samples.length - fadeFrames
+  for (let i = 0; i < fadeFrames; i++) {
+    out[start + i] = samples[start + i]! * (1 - (i + 1) / fadeFrames)
+  }
+  return out
+}
+
 /**
  * Decode an uploaded audio file and re-render it as mono 44.1kHz PCM —
- * rejects non-audio files and enforces the duration cap.
+ * rejects non-audio files and enforces the duration cap. When
+ * `trimToSeconds` is passed, an over-long file renders its first
+ * `trimToSeconds` instead of throwing, optionally with a tail fade-out.
  */
 export async function transcodeToWav(
   file: File,
+  opts?: { trimToSeconds?: number; fadeOutSeconds?: number },
 ): Promise<{ blob: Blob; durationSeconds: number }> {
   if (file.size > MAX_UPLOAD_FILE_BYTES) {
     throw new Error('That file is too large to use as an alarm sound.')
@@ -208,23 +232,31 @@ export async function transcodeToWav(
     if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) {
       throw new Error('That file does not look like audio.')
     }
-    if (durationSeconds > MAX_CUSTOM_SOUND_SECONDS) {
-      throw new Error(
-        `Alarm sounds can be at most ${MAX_CUSTOM_SOUND_SECONDS} seconds — trim it and try again.`,
-      )
+    if (
+      durationSeconds > MAX_CUSTOM_SOUND_SECONDS &&
+      opts?.trimToSeconds == null
+    ) {
+      throw new CustomSoundTooLongError(durationSeconds)
     }
+    const renderSeconds = Math.min(
+      durationSeconds,
+      opts?.trimToSeconds ?? durationSeconds,
+    )
     const targetRate = 44_100
-    const frameCount = Math.max(1, Math.ceil(durationSeconds * targetRate))
+    const frameCount = Math.max(1, Math.ceil(renderSeconds * targetRate))
     const renderContext = new OfflineAudioContext(1, frameCount, targetRate)
     const source = renderContext.createBufferSource()
     source.buffer = decoded
     source.connect(renderContext.destination)
     source.start(0)
     const rendered = await renderContext.startRendering()
-    const samples = rendered.getChannelData(0)
+    let samples = rendered.getChannelData(0)
+    if (renderSeconds < durationSeconds && opts?.fadeOutSeconds) {
+      samples = applyFadeOut(samples, targetRate, opts.fadeOutSeconds)
+    }
     return {
       blob: encodeWavPcm16(samples, targetRate),
-      durationSeconds,
+      durationSeconds: renderSeconds,
     }
   } finally {
     void decodeContext.close().catch(() => {})
@@ -234,6 +266,23 @@ export async function transcodeToWav(
 // --- storage + registry mutations ----------------------------------------
 
 export class CustomSoundError extends Error {}
+
+/** "1:25"-style duration label for uploaded sounds. */
+export function formatSoundDuration(seconds: number): string {
+  const total = Math.round(seconds)
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`
+}
+
+/** Upload decoded fine but exceeds the alarm duration cap — UI can offer a trim. */
+export class CustomSoundTooLongError extends CustomSoundError {
+  readonly durationSeconds: number
+  constructor(durationSeconds: number) {
+    super(
+      `That file is ${formatSoundDuration(durationSeconds)} long — alarm sounds can be at most ${MAX_CUSTOM_SOUND_SECONDS} seconds.`,
+    )
+    this.durationSeconds = durationSeconds
+  }
+}
 
 function soundStorageRef(uid: string, id: string) {
   return ref(getStorage(getFirebaseApp()), customSoundStoragePath(uid, id))
@@ -247,6 +296,7 @@ function soundStorageRef(uid: string, id: string) {
 export async function uploadCustomSound(
   file: File,
   label: string,
+  opts?: { trimToFit?: boolean },
 ): Promise<string> {
   if (!registryUid || !registryWriter) {
     throw new CustomSoundError('Sign in before adding sounds.')
@@ -259,7 +309,15 @@ export async function uploadCustomSound(
   const trimmedLabel = label.trim().slice(0, 80)
   if (!trimmedLabel) throw new CustomSoundError('Name the sound first.')
 
-  const { blob, durationSeconds } = await transcodeToWav(file)
+  const { blob, durationSeconds } = await transcodeToWav(
+    file,
+    opts?.trimToFit
+      ? {
+          trimToSeconds: MAX_CUSTOM_SOUND_SECONDS,
+          fadeOutSeconds: CUSTOM_SOUND_FADE_OUT_SECONDS,
+        }
+      : undefined,
+  )
   if (blob.size > MAX_CUSTOM_SOUND_BYTES) {
     throw new CustomSoundError('The transcoded sound is too large.')
   }

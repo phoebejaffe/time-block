@@ -52,6 +52,10 @@ import {
   subscribeCustomSounds,
   uploadCustomSound,
   CustomSoundError,
+  CustomSoundTooLongError,
+  CUSTOM_SOUND_FADE_OUT_SECONDS,
+  formatSoundDuration,
+  MAX_CUSTOM_SOUND_SECONDS,
 } from '../lib/customSounds'
 import {
   scheduleTestAlarm,
@@ -242,19 +246,38 @@ export function SettingsModal({
     }
   }
 
-  async function onPickSoundFile(file: File) {
-    setUploadingSound(true)
-    setSoundError(null)
+  async function uploadSound(file: File, trimToFit: boolean) {
     try {
       const label = file.name.replace(/\.[^.]+$/, '').trim() || 'Custom sound'
-      await uploadCustomSound(file, label)
+      await uploadCustomSound(file, label, { trimToFit })
       onShowNotice?.('Custom sound added.')
     } catch (err) {
+      if (err instanceof CustomSoundTooLongError) {
+        if (
+          window.confirm(
+            `${file.name} is ${formatSoundDuration(err.durationSeconds)} long — ` +
+              `alarm sounds can be at most ${MAX_CUSTOM_SOUND_SECONDS} seconds. ` +
+              `Use the first ${MAX_CUSTOM_SOUND_SECONDS} seconds with a ` +
+              `${CUSTOM_SOUND_FADE_OUT_SECONDS}-second fade-out?`,
+          )
+        ) {
+          await uploadSound(file, true)
+        }
+        return
+      }
       setSoundError(
         err instanceof CustomSoundError || err instanceof Error
           ? err.message
           : 'Could not add that sound.',
       )
+    }
+  }
+
+  async function onPickSoundFile(file: File) {
+    setUploadingSound(true)
+    setSoundError(null)
+    try {
+      await uploadSound(file, false)
     } finally {
       setUploadingSound(false)
     }
@@ -865,8 +888,9 @@ export function SettingsModal({
                 </h3>
                 <p className="muted settings-section-hint">
                   Your own sounds for alarms — an audio file up to 30
-                  seconds. Alarms only fire on iPhone; sounds you add sync
-                  across your devices.
+                  seconds (longer files can be trimmed on upload). Alarms
+                  only fire on iPhone; sounds you add sync across your
+                  devices.
                 </p>
                 {Object.keys(customSounds).length === 0 ? (
                   <p className="muted settings-section-empty">

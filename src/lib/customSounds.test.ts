@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import {
+  applyFadeOut,
   customSoundFilename,
   customSoundIds,
   customSoundStoragePath,
+  CustomSoundTooLongError,
   encodeWavPcm16,
   getCustomSoundMeta,
   isCustomSoundId,
@@ -92,6 +94,39 @@ describe('registry', () => {
     expect(getCustomSoundMeta('custom-a')?.label).toBe('Gong')
     expect(getCustomSoundMeta('custom-missing')).toBeUndefined()
     expect(customSoundIds()).toEqual(new Set(['custom-a']))
+  })
+})
+
+describe('applyFadeOut', () => {
+  it('ramps the tail to silence and leaves the rest untouched', () => {
+    // 10 samples at 10 samples/sec → fadeSeconds 0.5 fades the last 5.
+    const samples = new Float32Array(10).fill(1)
+    const out = applyFadeOut(samples, 10, 0.5)
+    expect([...out.slice(0, 5)]).toEqual([1, 1, 1, 1, 1])
+    expect(out[9]).toBe(0)
+    for (let i = 5; i < 10; i++) {
+      expect(out[i]).toBeLessThan(1)
+      if (i > 5) expect(out[i]!).toBeLessThan(out[i - 1]!)
+    }
+  })
+
+  it('returns the input unchanged for a zero-length fade', () => {
+    const samples = new Float32Array([0.5, -0.5])
+    expect(applyFadeOut(samples, 44_100, 0)).toBe(samples)
+  })
+
+  it('caps the fade at the buffer length', () => {
+    const out = applyFadeOut(new Float32Array([1, 1]), 44_100, 10)
+    expect(out[1]).toBe(0)
+    expect(out[0]).toBeCloseTo(0.5)
+  })
+})
+
+describe('CustomSoundTooLongError', () => {
+  it('carries the decoded duration for the trim prompt', () => {
+    const err = new CustomSoundTooLongError(84.4)
+    expect(err.durationSeconds).toBe(84.4)
+    expect(err.message).toContain('1:24')
   })
 })
 
