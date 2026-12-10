@@ -25,7 +25,7 @@ export function ChangelogModal({ onClose }: ChangelogModalProps) {
       }}
     >
       <div
-        className="modal-dialog modal-dialog-wide"
+        className="modal-dialog modal-dialog-wide changelog-dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby="changelog-title"

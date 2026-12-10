@@ -766,6 +766,11 @@ body.is-sidebar-resizing .main-panel {
   font-weight: 600;
 }
 
+.changelog-dialog {
+  width: min(44rem, calc(100vw - 1.5rem));
+  max-height: min(92vh, 56rem);
+}
+
 .changelog-modal-body {
   overflow: auto;
   padding-top: 0.25rem;
