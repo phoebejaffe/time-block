@@ -47,8 +47,11 @@ import {
   resolveAlarmSound,
 } from '../lib/alarmSounds'
 import {
+  deleteCustomSound,
   getCustomSounds,
   subscribeCustomSounds,
+  uploadCustomSound,
+  CustomSoundError,
 } from '../lib/customSounds'
 import {
   scheduleTestAlarm,
@@ -156,12 +159,15 @@ export function SettingsModal({
   const [dataError, setDataError] = useState<string | null>(null)
   const [testingAlarm, setTestingAlarm] = useState(false)
   const [testingSpike, setTestingSpike] = useState(false)
+  const [uploadingSound, setUploadingSound] = useState(false)
+  const [soundError, setSoundError] = useState<string | null>(null)
   const customSounds = useSyncExternalStore(
     subscribeCustomSounds,
     getCustomSounds,
   )
   const libraryFileRef = useRef<HTMLInputElement>(null)
   const plansFileRef = useRef<HTMLInputElement>(null)
+  const soundFileRef = useRef<HTMLInputElement>(null)
   const titleId = useId()
 
   const hidden = useMemo(
@@ -233,6 +239,24 @@ export function SettingsModal({
       await previewLibrarySoundsTestTone()
     } catch {
       onShowNotice?.('Could not play the Library/Sounds test tone.')
+    }
+  }
+
+  async function onPickSoundFile(file: File) {
+    setUploadingSound(true)
+    setSoundError(null)
+    try {
+      const label = file.name.replace(/\.[^.]+$/, '').trim() || 'Custom sound'
+      await uploadCustomSound(file, label)
+      onShowNotice?.('Custom sound added.')
+    } catch (err) {
+      setSoundError(
+        err instanceof CustomSoundError || err instanceof Error
+          ? err.message
+          : 'Could not add that sound.',
+      )
+    } finally {
+      setUploadingSound(false)
     }
   }
 
@@ -834,6 +858,71 @@ export function SettingsModal({
                       </span>
                     </div>
                   </div>
+                )}
+
+                <h3 className="settings-section-title settings-section-title-spaced">
+                  Custom alarm sounds
+                </h3>
+                <p className="muted settings-section-hint">
+                  Your own sounds for alarms — an audio file up to 30
+                  seconds.
+                </p>
+                {Object.keys(customSounds).length === 0 ? (
+                  <p className="muted settings-section-empty">
+                    No custom sounds yet.
+                  </p>
+                ) : (
+                  <ul className="settings-saved-users">
+                    {Object.entries(customSounds)
+                      .sort(([, a], [, b]) =>
+                        a.createdAt.localeCompare(b.createdAt),
+                      )
+                      .map(([id, meta]) => (
+                        <li key={id} className="settings-saved-user">
+                          <div className="settings-saved-user-text">
+                            <span className="settings-saved-user-name">
+                              {meta.label}
+                            </span>
+                            <span className="muted settings-saved-user-email">
+                              {Math.round(meta.durationSeconds)}s
+                            </span>
+                          </div>
+                          <SoundPreviewButton soundId={id} />
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            aria-label={`Delete ${meta.label}`}
+                            onClick={() => {
+                              void deleteCustomSound(id)
+                            }}
+                          >
+                            <TrashIcon />
+                          </button>
+                        </li>
+                      ))}
+                  </ul>
+                )}
+                <button
+                  type="button"
+                  className="settings-text-link"
+                  disabled={uploadingSound}
+                  onClick={() => soundFileRef.current?.click()}
+                >
+                  {uploadingSound ? 'Adding…' : 'Add sound'}
+                </button>
+                <input
+                  ref={soundFileRef}
+                  type="file"
+                  accept="audio/*"
+                  hidden
+                  onChange={(e) => {
+                    const file = e.target.files?.[0]
+                    e.target.value = ''
+                    if (file) void onPickSoundFile(file)
+                  }}
+                />
+                {soundError && (
+                  <p className="settings-section-error">{soundError}</p>
                 )}
 
                 <h3 className="settings-section-title settings-section-title-spaced">

@@ -2268,8 +2268,8 @@ added to `ios/App/App/Sounds/`; MP3/M4R/OGG are not final native bundle
 formats because local notifications expect Core Audio-compatible sound
 files.
 
-**Custom sounds.** Users can also upload their own sounds from the
-bundled-sound picker (**＋ Add sound…**). The client decodes the file with
+**Custom sounds.** Users can also upload their own sounds in Settings →
+Running Plans → Custom alarm sounds. The client decodes the file with
 Web Audio, rejects non-audio and anything over 30 seconds, re-renders it as
 mono 44.1kHz 16-bit WAV (legal for both `UNNotificationSound`/AlarmKit and
 browser playback), uploads it to Firebase Storage at

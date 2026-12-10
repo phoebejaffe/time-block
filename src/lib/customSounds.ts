@@ -197,7 +197,13 @@ export async function transcodeToWav(
   const bytes = await file.arrayBuffer()
   const decodeContext = new AudioContext()
   try {
-    const decoded = await decodeContext.decodeAudioData(bytes)
+    const decoded = await decodeContext
+      .decodeAudioData(bytes)
+      .catch(() => {
+        throw new CustomSoundError(
+          'Could not read audio from that file — use a format like MP3, WAV, or M4A.',
+        )
+      })
     const durationSeconds = decoded.duration
     if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) {
       throw new Error('That file does not look like audio.')
