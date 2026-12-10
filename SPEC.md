@@ -1287,8 +1287,11 @@ for running one group against the clock:
 4. **Alarms**: when the running group has alarm rules, the execution view
    includes a muted-grey **Alarms** section — starting collapsed — pinned to
    the bottom of the
-   screen as a full-width footer below the sidebar/calendar split and
-   capped at 22vh; when its contents exceed that height the summary
+   screen as a full-width footer below the sidebar/calendar split, styled
+   like a bottom sheet: rounded top corners, and its surface extends into
+   the bottom safe-area inset so it reaches the physical screen edge while
+   its contents stay clear of the home indicator. It is
+   capped at 22vh (plus that inset); when its contents exceed that height the summary
    stays fixed and the body scrolls. While a software keyboard is up the
    section hides entirely (detected via the visual viewport) so it can't
    cover the input. On the iOS device that owns the run it lists upcoming alarms

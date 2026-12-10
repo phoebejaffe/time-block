@@ -44,6 +44,11 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     text: 'Pick a Light or Dark look in Settings › Interface, or follow your device.',
   },
   {
+    date: '2026-12-10',
+    kind: 'fix',
+    text: 'On iPhone, the alarms bar in the run view now reaches the bottom edge of the screen with rounded top corners instead of floating above the home indicator.',
+  },
+  {
     date: '2026-12-09',
     kind: 'feature',
     title: 'Custom alarm sounds',
