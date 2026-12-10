@@ -792,6 +792,19 @@ body.is-sidebar-resizing .main-panel {
   font-weight: 600;
 }
 
+.changelog-feature + .changelog-feature {
+  margin-top: 0.75rem;
+}
+
+.changelog-feature-title {
+  margin: 0;
+  font-weight: 600;
+}
+
+.changelog-feature-text {
+  margin: 0.15rem 0 0;
+}
+
 .changelog-list {
   margin: 0;
   padding-left: 1.15rem;

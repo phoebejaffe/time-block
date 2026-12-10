@@ -48,13 +48,14 @@ export function ChangelogModal({ onClose }: ChangelogModalProps) {
           {sections.map((section) => (
             <section className="changelog-section" key={section.heading}>
               <h3 className="changelog-heading">{section.heading}</h3>
-              {section.features.length > 0 && (
-                <ul className="changelog-list">
-                  {section.features.map((entry, index) => (
-                    <li key={index}>{entry.text}</li>
-                  ))}
-                </ul>
-              )}
+              {section.features.map((entry, index) => (
+                <div className="changelog-feature" key={index}>
+                  {entry.title && (
+                    <p className="changelog-feature-title">{entry.title}</p>
+                  )}
+                  <p className="changelog-feature-text">{entry.text}</p>
+                </div>
+              ))}
               {section.fixes.length > 0 && (
                 <>
                   <h4 className="changelog-fixes-heading">Fixed</h4>

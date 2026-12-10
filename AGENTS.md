@@ -405,11 +405,12 @@ User-visible changes get a line in `CHANGELOG_ENTRIES`
 (`src/lib/changelog.ts`), shown in the **What's new** modal (app menu, or
 the "App updated" toast's action button). Conventions:
 
-- One line per entry, written for someone who never reads commit logs —
-  name what they tap ("the block editor", "Settings › Running Plans"),
-  not the mechanism. Concise but clear.
-- `kind: 'feature'` renders as a normal bullet; `kind: 'fix'` renders
-  much smaller under a **Fixed** heading within the same section.
+- Features get a short bold `title` plus a line or two of `text` —
+  written for someone who never reads commit logs: name what they tap
+  ("the block editor", "Settings › Running Plans"), not the mechanism.
+  Concise but clear.
+- `kind: 'fix'` entries are a single untitled line, rendered much
+  smaller under a **Fixed** heading within the same section.
 - Fold repeat tweaks to the same feature or fix into a single entry —
   don't list every iteration of the same work.
 - Grouping is automatic: entries cluster into "Week of …" sections, and a
