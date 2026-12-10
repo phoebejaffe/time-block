@@ -924,6 +924,18 @@ body.is-sidebar-resizing .main-panel {
   color: var(--ink);
 }
 
+.task-form input:focus-visible,
+.task-form select:focus-visible,
+.task-form textarea:focus-visible,
+.modal-form input:not([type='checkbox']):not([type='radio']):focus-visible,
+.modal-form select:focus-visible,
+.modal-form textarea:focus-visible,
+.settings-field input:focus-visible,
+.settings-field select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .stack-anchor .stack-anchor-time input {
   padding: 0.28rem 0.5rem;
   font-size: 0.75rem;
@@ -5777,6 +5789,10 @@ body.is-task-reordering .settings-modal-body {
   gap: 0.45rem;
 }
 
+.settings-checkbox-field input[type='checkbox'] {
+  accent-color: var(--accent);
+}
+
 .alarm-diagnostics {
   margin-top: 0.5rem;
 }
@@ -6168,7 +6184,7 @@ body.is-task-reordering .settings-modal-body {
 :root[data-theme='dark'] {
   color-scheme: dark;
   --ink: #ede8db;
-  --ink-muted: #a89d8a;
+  --ink-muted: #b3a897;
   --paper: #1b1812;
   --paper-2: #2c2820;
   --panel: rgba(41, 37, 30, 0.92);
@@ -6224,4 +6240,22 @@ body.is-task-reordering .settings-modal-body {
   .fc
   .fc-timegrid-slot-label.calendar-next-day-slot-label-cell[data-time$=':30:00']::after {
   filter: invert(0.9);
+}
+
+/* The search-field clear glyph is a black-stroke SVG — flip it in dark. */
+:root[data-theme='dark']
+  .archived-plans-search
+  input[type='search']::-webkit-search-cancel-button,
+:root[data-theme='dark']
+  .block-library-picker-filter
+  input[type='search']::-webkit-search-cancel-button {
+  filter: invert(0.9);
+}
+
+/* Select chevrons ship a light-mode-muted stroke — swap for an ink-muted one. */
+:root[data-theme='dark'] .task-form select,
+:root[data-theme='dark'] .task-form .task-form-alarm-row select,
+:root[data-theme='dark'] .modal-form select,
+:root[data-theme='dark'] .settings-field select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b3a897' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
 }
