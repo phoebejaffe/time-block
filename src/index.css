@@ -767,7 +767,6 @@ body.is-sidebar-resizing .main-panel {
 }
 
 .changelog-dialog {
-  width: min(44rem, calc(100vw - 1.5rem));
   max-height: min(92vh, 56rem);
 }
 
