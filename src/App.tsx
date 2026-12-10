@@ -1095,7 +1095,8 @@ export default function App() {
         const majorUndoMs = settingsRef.current.majorUndoSeconds * 1000
         show('success', 'App updated', {
           actionLabel: "What's new",
-          progressMs: majorUndoMs > 0 ? majorUndoMs : UNDO_MS_LONG,
+          progressMs:
+            majorUndoMs > 0 ? Math.max(majorUndoMs, 5_000) : UNDO_MS_LONG,
           onAction: openChangelog,
         })
       }

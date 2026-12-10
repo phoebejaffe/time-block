@@ -1168,9 +1168,9 @@ another notice or the current action completes/clears it, since they must
 not be missed. On app startup, the current build timestamp is compared with
 the last timestamp stored in local storage; when it changes, a success toast
 says "App updated" with a "What's new" action button that opens the
-changelog modal. That toast stays up for the Major undo window (10s
-default; a `0s` setting falls back to the 10s default rather than
-vanishing).
+changelog modal. That toast stays up for the Major undo window, at least
+5s (10s default; a `0s` setting falls back to the 10s default rather
+than vanishing).
 
 ### 7.7 Time & duration "scrub" interaction
 

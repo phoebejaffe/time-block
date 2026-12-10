@@ -805,6 +805,10 @@ body.is-sidebar-resizing .main-panel {
   margin: 0.15rem 0 0;
 }
 
+:root[data-theme='dark'] .changelog-feature-text {
+  color: var(--ink-muted);
+}
+
 .changelog-list {
   margin: 0;
   padding-left: 1.15rem;
