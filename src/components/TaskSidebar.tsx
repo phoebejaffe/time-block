@@ -27,6 +27,7 @@ import {
   formatDurationMinutes,
   fromLocalTimeValue,
   getStackEndStatus,
+  groupEventColors,
   groupSidebarAccentColor,
   isGroupEnabled,
   isGroupExecutableNow,
@@ -209,6 +210,7 @@ type TaskSidebarProps = {
     durationMinutes: number
     title: string
     empty?: boolean
+    color?: string
   } | null) => void
   editingId: string | null
   onEditingIdChange: (id: string | null) => void
@@ -977,6 +979,7 @@ export type BlockGroupPanelProps = {
     title: string
     durationMinutes: number
     empty?: boolean
+    color?: string
   } | null) => void
   onOpenName: () => void
   onSetGroupColor: (color: string | undefined) => void
@@ -2047,6 +2050,7 @@ export function BlockGroupPanel({
         initialDuration={defaultBlockMinutes}
         stepMinutes={timeStepMinutes}
         defaultSoundId={defaultAlarmSoundId}
+        colorResetColor={groupEventColors(group.color).backgroundColor}
         submitLabel="Add"
         busy={busy}
         keepAddingOnSubmit={customAddChained}
@@ -2083,6 +2087,7 @@ export function BlockGroupPanel({
               title: next.title,
               durationMinutes: next.durationMinutes,
               ...(next.empty ? { empty: true } : {}),
+              ...(next.color ? { color: next.color } : {}),
               ...(next.note ? { note: next.note } : {}),
               ...(next.alarms ? { alarms: next.alarms } : {}),
               ...(next.location ? { location: next.location } : {}),
@@ -2479,6 +2484,8 @@ export function BlockGroupPanel({
                   autoFocusDuration={!focusNoteOnEdit && !focusLocationOnEdit}
                   stepMinutes={timeStepMinutes}
                   defaultSoundId={defaultAlarmSoundId}
+                  initialColor={task.color}
+                  colorResetColor={groupEventColors(group.color).backgroundColor}
                   submitLabel="Save"
                   busy={busy}
                   previewGroupId={group.id}
@@ -2500,6 +2507,8 @@ export function BlockGroupPanel({
                     }
                     if (next.empty) updated.empty = true
                     else delete updated.empty
+                    if (next.color) updated.color = next.color
+                    else delete updated.color
                     if (next.note) updated.note = next.note
                     else delete updated.note
                     if (next.alarms) {

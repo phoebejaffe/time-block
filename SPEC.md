@@ -184,7 +184,8 @@ type Task = {
   dot, and its Live Activity/widget tint; unset blocks inherit the group
   color (§4.3). It is included in checkpoints, the block library, archive,
   and duplicate; like the group color it is never sent to Google Calendar.
-  Set via the color dot on the block row (§7.3) or the block library row.
+  Set via the color dot on the block row (§7.3), the block library row, or
+  the inline editor's Color swatch row (§7.3).
 
 ### 4.2 StackAnchor
 
@@ -867,10 +868,14 @@ Top to bottom:
        again while the field is open hides it — labels swap to **Hide
        note** / **Hide location** — without clearing saved text), separate
        hours and minutes duration fields on their own row, compact alarm
-       cards below that (omitted only on delay spacers), a dashed **Add
-       alarm** chip just above the bottom action row, and a right-aligned
-       ··· overflow menu plus Cancel/Save (or Cancel/Add) on that action
-       row — wrapping when the editor is narrow. The menu holds **Add note** /
+       cards below that (omitted only on delay spacers), a compact
+       color-swatch strip right-aligned on the duration row (the preset
+       block colors plus a "Plan color" reset well and a custom-color
+       disc — the chosen swatch is the block's `color`, defaulting to
+       inherit), and a bottom action row
+       holding a dashed **Add alarm** chip beside a right-aligned
+       ··· overflow menu plus Cancel/Save (or Cancel/Add) — wrapping when
+       the editor is narrow. The menu holds **Add note** /
        **Edit note** / **Hide note**, **Add location** /
        **Edit location** / **Hide location**, and finally **Convert to empty
        block** / **Convert to normal block** (a toggle, highlighted while
@@ -1957,37 +1962,30 @@ two systems cannot cancel or duplicate each other (§12.7).
   uses a compressed visual time scale: blocks longer than 45 minutes are
   allotted exactly 45 minutes of visual width and interrupted at their
   midpoint by a zigzag compression mark. Block ticks use the same
-  compressed scale, while a single stock linear `ProgressView` in the
-  current block's segment keeps elapsed time accurate across the nonlinear
-  scale. The stock style is load-bearing: a custom `ProgressViewStyle` is
-  not a system primitive, so the out-of-process render server evaluates it
-  once at archive time and the fill freezes — it cannot animate in a Live
-  Activity. Elapsed segments use determinate `ProgressView(value: 1)` so
-  every segment shares the same stock metrics.
-  Only that one segment animates: elapsed segments render statically full
-  and upcoming segments statically empty, with correctness across seams
-  coming from the activity replacement everything else already depends
-  on — so a 30-block plan costs one live element instead of thirty. Every
-  segment is a stock linear progress view (elapsed `value: 1`, current
-  `timerInterval`, upcoming `value: 0`), so the system draws one uniform
-  track gray across the whole bar; each segment fills with its block's
-  `color` (or the group's accent color when the block has none), and the
-  block progress ring tints with the current block's color the same way.
+  compressed scale. Every segment is the same stock linear
+  `ProgressView(timerInterval:)` — a past interval clamps full, a future
+  one clamps empty, and only the current one visibly animates. The
+  uniform view type is load-bearing twice over: the stock style is
+  required because a custom `ProgressViewStyle` is not a system primitive
+  and the render server evaluates it once at archive time (the fill would
+  freeze), and matching view types per bar position let a seam update
+  animate the fraction change in place — when the elapsed/current/upcoming
+  segments used different progress-view types, the seam transition
+  crossfaded mismatched rectangles instead. Each segment fills with its
+  block's `color` (or the group's accent color when the block has none)
+  lightened toward white until its luminance clears ~0.5 — a thick flat
+  fill of the raw color reads duller on the dark card than the ring's thin
+  arc of the same hue, which keeps the raw color.
   Because the stock tracks are translucent and the activity background is
   translucent over the wallpaper, the bar sits on an opaque backing —
   slightly shorter than the stock fill so it can't peek out above or
   below — so the track cannot composite into invisibility. The backing is
   per-segment rather than one uniform capsule: each segment's share is a
   muted variant of its block color (50% color over the dark grey), so
-  unreached and in-progress stretches still read as their block's hue. The
-  live edge is marked by a shadow rather than a position-computed marker
-  (layout values are frozen at archive time, so a marker could never track
-  the animated fill): a second `ProgressView` on the same `timerInterval`
-  overlays the current segment's fill with a custom `ProgressViewStyle`
-  that draws only a fading shadow band just ahead of `fractionCompleted`,
-  so it rides the fill head for as long as the render server keeps
-  re-evaluating the style — and freezes at the last render position,
-  rather than disappearing, if it doesn't.
+  unreached and in-progress stretches still read as their block's hue.
+  The fill's leading edge has no separate marker — a position-computed
+  view's layout is frozen at archive time, so it could never track the
+  animated fill; the fill head itself is the "now" indicator.
   Ticks
   and compression marks are edge/center overlays inside each segment's
   own frame rather than geometry-positioned layers, because Live

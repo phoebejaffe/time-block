@@ -377,6 +377,22 @@ body.is-sidebar-resizing .main-panel {
   width: 100%;
 }
 
+.task-form-colors {
+  margin-left: auto;
+}
+
+.task-form-colors .color-swatch-grid {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0;
+}
+
+.task-form-colors .color-swatch {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
 .task-form-row {
   display: flex;
   flex-wrap: wrap;
