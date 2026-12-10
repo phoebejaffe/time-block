@@ -59,6 +59,10 @@ import {
   MAX_CUSTOM_SOUND_SECONDS,
 } from '../lib/customSounds'
 import {
+  getSoundPreviewState,
+  subscribeSoundPreview,
+} from '../lib/soundPreview'
+import {
   scheduleTestAlarm,
   scheduleLibrarySoundsTestAlarm,
   previewLibrarySoundsTestTone,
@@ -172,6 +176,10 @@ export function SettingsModal({
   const customSounds = useSyncExternalStore(
     subscribeCustomSounds,
     getCustomSounds,
+  )
+  const soundPreview = useSyncExternalStore(
+    subscribeSoundPreview,
+    getSoundPreviewState,
   )
   const libraryFileRef = useRef<HTMLInputElement>(null)
   const plansFileRef = useRef<HTMLInputElement>(null)
@@ -908,10 +916,10 @@ export function SettingsModal({
                   Custom alarm sounds
                 </h3>
                 <p className="muted settings-section-hint">
-                  Your own sounds for alarms — an audio file up to 30
-                  seconds (longer files can be trimmed on upload). Alarms
-                  only fire on iPhone; sounds you add sync across your
-                  devices.
+                  Custom alerts can be up to 30 seconds (if you submit
+                  longer files, Time Block can trim them for you). Alarms
+                  only fire on the iPhone app, but you can customize the
+                  available alarms here.
                 </p>
                 {Object.keys(customSounds).length === 0 &&
                 !uploadingSound ? (
@@ -926,7 +934,7 @@ export function SettingsModal({
                       )
                       .map(([id, meta]) => (
                         <li key={id} className="settings-saved-user">
-                          <div className="settings-saved-user-text">
+                          <div className="settings-sound-main">
                             {renamingSoundId === id ? (
                               <input
                                 className="settings-sound-rename"
@@ -944,29 +952,43 @@ export function SettingsModal({
                                 onBlur={commitSoundRename}
                               />
                             ) : (
-                              <span className="settings-saved-user-name">
-                                {meta.label}
-                              </span>
+                              <>
+                                <span className="settings-saved-user-name">
+                                  {meta.label}
+                                </span>
+                                <button
+                                  type="button"
+                                  className="icon-btn"
+                                  aria-label={`Rename ${meta.label}`}
+                                  onClick={() =>
+                                    startSoundRename(id, meta.label)
+                                  }
+                                >
+                                  <EditIcon />
+                                </button>
+                              </>
                             )}
-                            <span className="muted settings-saved-user-email">
-                              {formatSoundDuration(meta.durationSeconds)}
-                            </span>
                           </div>
+                          <span className="muted settings-sound-duration">
+                            {soundPreview?.soundId === id
+                              ? `${formatSoundDuration(
+                                  soundPreview.elapsedSeconds,
+                                )}/${formatSoundDuration(meta.durationSeconds)}`
+                              : formatSoundDuration(meta.durationSeconds)}
+                          </span>
                           <SoundPreviewButton soundId={id} />
-                          <button
-                            type="button"
-                            className="icon-btn"
-                            aria-label={`Rename ${meta.label}`}
-                            onClick={() => startSoundRename(id, meta.label)}
-                          >
-                            <EditIcon />
-                          </button>
                           <button
                             type="button"
                             className="icon-btn"
                             aria-label={`Delete ${meta.label}`}
                             onClick={() => {
-                              void deleteCustomSound(id)
+                              if (
+                                window.confirm(
+                                  `Delete "${meta.label}"? Alarms using it will fall back to the default sound.`,
+                                )
+                              ) {
+                                void deleteCustomSound(id)
+                              }
                             }}
                           >
                             <TrashIcon />
@@ -978,12 +1000,12 @@ export function SettingsModal({
                         className="settings-saved-user settings-sound-pending"
                         aria-busy="true"
                       >
-                        <div className="settings-saved-user-text">
+                        <div className="settings-sound-main">
                           <span className="settings-saved-user-name">
                             {pendingSoundLabel}
                           </span>
-                          <span className="skeleton-bar" />
                         </div>
+                        <span className="skeleton-bar" />
                       </li>
                     )}
                   </ul>

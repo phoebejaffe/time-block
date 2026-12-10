@@ -8,9 +8,16 @@ import { isIOS } from './platform'
 // preview stops when its button unmounts (modal close, editor cancel, …).
 let activeAudio: HTMLAudioElement | null = null
 let activeToken: symbol | null = null
+let activeSound: AlarmSound | null = null
 let activeNativePlaybackId: string | null = null
 let activeEndTimer: ReturnType<typeof setTimeout> | null = null
+let activeStartedAt = 0
+let progressTimer: ReturnType<typeof setInterval> | null = null
 let nextNativePreviewId = 0
+let previewStateCache: {
+  soundId: string
+  elapsedSeconds: number
+} | null = null
 const listeners = new Set<() => void>()
 
 export function subscribeSoundPreview(listener: () => void): () => void {
@@ -30,11 +37,49 @@ function clearEndTimer() {
   activeEndTimer = null
 }
 
+function clearProgressTimer() {
+  if (progressTimer == null) return
+  clearInterval(progressTimer)
+  progressTimer = null
+}
+
 function clearActivePlayback() {
   clearEndTimer()
+  clearProgressTimer()
   activeAudio = null
   activeToken = null
+  activeSound = null
   activeNativePlaybackId = null
+  activeStartedAt = 0
+  previewStateCache = null
+}
+
+function elapsedSeconds(): number {
+  if (activeAudio) return activeAudio.currentTime
+  if (activeNativePlaybackId && activeStartedAt) {
+    return (Date.now() - activeStartedAt) / 1000
+  }
+  return 0
+}
+
+/**
+ * What's previewing + how far in — for "0:06/0:30"-style UI. Returns a
+ * stable snapshot (unchanged objects) for useSyncExternalStore.
+ */
+export function getSoundPreviewState(): {
+  soundId: string
+  elapsedSeconds: number
+} | null {
+  if (activeToken == null || !activeSound) return null
+  const elapsed = Math.floor(elapsedSeconds())
+  if (
+    !previewStateCache ||
+    previewStateCache.soundId !== activeSound.id ||
+    previewStateCache.elapsedSeconds !== elapsed
+  ) {
+    previewStateCache = { soundId: activeSound.id, elapsedSeconds: elapsed }
+  }
+  return previewStateCache
 }
 
 /** True while this button's token owns a live preview (drives the play/pause icon). */
@@ -98,6 +143,7 @@ function startNativeSoundPreview(sound: AlarmSound, token: symbol) {
       return
     }
     const durationMs = Number.isFinite(duration) ? duration * 1000 + 150 : 6000
+    activeStartedAt = Date.now()
     activeEndTimer = setTimeout(
       () => finishIfCurrent(token, playbackId),
       durationMs,
@@ -110,6 +156,9 @@ function startNativeSoundPreview(sound: AlarmSound, token: symbol) {
 export function startSoundPreview(sound: AlarmSound, token: symbol) {
   stopSoundPreview()
   activeToken = token
+  activeSound = sound
+  // Tick subscribers so elapsed/duration UI counts along with playback.
+  progressTimer = setInterval(notify, 250)
   if (isIOS()) {
     // Custom sounds must be downloaded into Library/Sounds before the
     // native preview can resolve them; bundled sounds skip the hop.
