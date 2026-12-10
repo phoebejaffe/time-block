@@ -13,19 +13,19 @@ test.describe('block library', () => {
     await page.getByRole('button', { name: 'New block +' }).click()
     const form = page.locator('.block-library-dialog .task-form')
     await form.getByLabel('Event name').fill('Library save regression')
-    await form.getByRole('button', { name: 'Save' }).click()
+    await form.getByRole('button', { name: 'Done' }).click()
 
     await expect(rows).toHaveCount(initialCount + 1)
     await expect(rows.filter({ hasText: 'Library save regression' })).toHaveCount(1)
   })
 
-  test('still discards a blank new block on cancel', async ({ page }) => {
+  test('still discards a blank new block on close', async ({ page }) => {
     const rows = page.locator('[data-block-id]')
     const initialCount = await rows.count()
 
     await page.getByRole('button', { name: 'New block +' }).click()
     const form = page.locator('.block-library-dialog .task-form')
-    await form.getByRole('button', { name: 'Cancel' }).click()
+    await form.getByRole('button', { name: 'Done' }).click()
 
     await expect(rows).toHaveCount(initialCount)
   })
@@ -45,9 +45,9 @@ test.describe('block library', () => {
     await row.getByLabel('Alarm timing').selectOption('after-end')
     await expect(row.getByLabel('Alarm minutes')).toHaveValue('5')
     await row.getByLabel('Alarm sound').click()
-    await page.getByRole('menuitemradio', { name: 'Glass' }).click()
+    await page.getByRole('menuitemradio', { name: 'Temple' }).click()
     await row.getByLabel('Disable alarm').click()
-    await form.getByRole('button', { name: 'Save' }).click()
+    await form.getByRole('button', { name: 'Done' }).click()
 
     await page
       .locator('[data-block-id]', { hasText: 'Alarm editor regression' })
@@ -58,7 +58,7 @@ test.describe('block library', () => {
     const savedRow = reopened.locator('.task-form-alarm-row')
     await expect(savedRow.getByLabel('Alarm timing')).toHaveValue('after-end')
     await expect(savedRow.getByLabel('Alarm minutes')).toHaveValue('5')
-    await expect(savedRow.getByLabel('Alarm sound')).toHaveText('Glass')
+    await expect(savedRow.getByLabel('Alarm sound')).toHaveText('Temple')
     await expect(savedRow.getByLabel('Enable alarm')).toHaveAttribute(
       'aria-pressed',
       'true',

@@ -110,7 +110,6 @@ import {
 } from '@atlaskit/pragmatic-drag-and-drop-hitbox/closest-edge'
 import { ArchivedPlansModal } from './ArchivedPlansModal'
 
-const NEW_EDIT_ID = '__new__'
 const ANCHOR_SCRUB_PX = 25
 const ANCHOR_SCRUB_ACTIVATE_PX = 8
 const TASK_FOCUS_SCROLL_MARGIN = 40
@@ -167,7 +166,8 @@ type TaskSidebarProps = {
   groups: BlockGroup[]
   canDeleteGroup: boolean
   writableCalendars: GoogleCalendar[]
-  onAdd: (groupId: string, task: Omit<Task, 'id'>, index?: number) => void
+  /** Insert a fully-formed task (incl. id) at a list position — Custom add. */
+  onInsertTask: (groupId: string, task: Task, index: number) => void
   onAddBlocks: (
     groupId: string,
     tasks: Omit<Task, 'id'>[],
@@ -249,8 +249,6 @@ type TaskSidebarProps = {
   allCalendars?: GoogleCalendar[]
   plan?: Plan
   onReplacePlan?: (plan: Plan) => void
-  /** Keep the Custom add-editor open after each Add (rapid serial entry). */
-  customAddChained?: boolean
   /** Pasted multi-line text in a group's Custom title field. */
   onCustomAddPasteMultiline?: (
     text: string,
@@ -265,7 +263,7 @@ export function TaskSidebar({
   groups,
   canDeleteGroup,
   writableCalendars,
-  onAdd,
+  onInsertTask,
   onAddBlocks,
   onUpdate,
   onRemove,
@@ -321,14 +319,12 @@ export function TaskSidebar({
   allCalendars = [],
   plan = { groups: [] },
   onReplacePlan,
-  customAddChained = false,
   onCustomAddPasteMultiline,
   changelogUnread = false,
 }: TaskSidebarProps) {
   const [groupNameInput, setGroupNameInput] = useState('')
   const [modal, setModal] = useState<ModalKind | null>(null)
   const [modalGroupId, setModalGroupId] = useState<string | null>(null)
-  const [addingGroupId, setAddingGroupId] = useState<string | null>(null)
   const [archivedPlansOpen, setArchivedPlansOpen] = useState(false)
 
   function openArchivedPlans() {
@@ -382,11 +378,12 @@ export function TaskSidebar({
   }, [groups])
 
   useEffect(() => {
-    if (!editingId || editingId === NEW_EDIT_ID) return
-    if (!groups.some((g) => g.tasks.some((t) => t.id === editingId))) {
+    if (!editingId) return
+    const group = groups.find((g) => g.tasks.some((t) => t.id === editingId))
+    if (!group || (mode !== 'execution' && !isGroupEnabled(group))) {
       onEditingIdChange(null)
     }
-  }, [editingId, groups, onEditingIdChange])
+  }, [editingId, groups, mode, onEditingIdChange])
 
   useLayoutEffect(() => {
     if (!scrollToGroupId) return
@@ -548,22 +545,8 @@ export function TaskSidebar({
             pushSnapshots={pushSnapshots}
             editingId={editingId}
             focusedTaskId={focusedTaskId}
-            adding={addingGroupId === group.id && editingId === NEW_EDIT_ID}
             onEditingIdChange={onEditingIdChange}
-            onStartAdd={() => {
-              setAddingGroupId(group.id)
-              onEditingIdChange(NEW_EDIT_ID)
-            }}
-            onCancelAdd={() => {
-              setAddingGroupId(null)
-              onEditingIdChange(null)
-            }}
-            onAdd={(task, index) => {
-              onAdd(group.id, task, index)
-              if (customAddChained) return
-              setAddingGroupId(null)
-              onEditingIdChange(null)
-            }}
+            onInsertTask={(task, index) => onInsertTask(group.id, task, index)}
             onUpdate={(task) => onUpdate(group.id, task)}
             onRemove={(id) => onRemove(group.id, id)}
             onReorder={(from, to) => onReorder(group.id, from, to)}
@@ -612,7 +595,6 @@ export function TaskSidebar({
             defaultBlockMinutes={settings.defaultBlockMinutes}
             defaultAlarmSoundId={settings.defaultAlarmSoundId}
             clockFormat={settings.clockFormat}
-            customAddChained={customAddChained}
             onCustomAddPasteMultiline={
               onCustomAddPasteMultiline
                 ? (text, insertIndex) =>
@@ -954,11 +936,8 @@ export type BlockGroupPanelProps = {
   pushSnapshots: PushSnapshot[]
   editingId: string | null
   focusedTaskId?: string | null
-  adding: boolean
   onEditingIdChange: (id: string | null) => void
-  onStartAdd: () => void
-  onCancelAdd: () => void
-  onAdd: (task: Omit<Task, 'id'>, index?: number) => void
+  onInsertTask: (task: Task, index: number) => void
   onUpdate: (task: Task) => void
   onRemove: (id: string) => void
   onReorder: (fromIndex: number, toIndex: number) => void
@@ -996,8 +975,6 @@ export type BlockGroupPanelProps = {
   defaultBlockMinutes?: number
   defaultAlarmSoundId?: string
   clockFormat?: ClockFormat
-  /** Keep the Custom add-editor open after each Add (rapid serial entry). */
-  customAddChained?: boolean
   /** Pasted multi-line text in the Custom title field (bulk-entry seam). */
   onCustomAddPasteMultiline?: (
     text: string,
@@ -1075,11 +1052,8 @@ export function BlockGroupPanel({
   pushSnapshots,
   editingId,
   focusedTaskId = null,
-  adding,
   onEditingIdChange,
-  onStartAdd,
-  onCancelAdd,
-  onAdd,
+  onInsertTask,
   onUpdate,
   onRemove,
   onReorder,
@@ -1110,7 +1084,6 @@ export function BlockGroupPanel({
   defaultBlockMinutes = 30,
   defaultAlarmSoundId,
   clockFormat,
-  customAddChained = false,
   onCustomAddPasteMultiline,
 }: BlockGroupPanelProps) {
   const clockFmt = resolveClockFormat(clockFormat)
@@ -1132,9 +1105,6 @@ export function BlockGroupPanel({
   >(null)
   const [dropLineIndex, setDropLineIndex] = useState<number | null>(null)
   const [pendingInsertIndex, setPendingInsertIndex] = useState<number | null>(
-    null,
-  )
-  const [customInsertIndex, setCustomInsertIndex] = useState<number | null>(
     null,
   )
   const [listMenuOpen, setListMenuOpen] = useState(false)
@@ -1388,7 +1358,7 @@ export function BlockGroupPanel({
   }, [focusedTaskId, tasks])
 
   useEffect(() => {
-    if (!editingId || editingId === NEW_EDIT_ID) return
+    if (!editingId) return
     if (!tasks.some((t) => t.id === editingId)) return
     const card = listRef.current?.querySelector(
       `[data-task-id="${CSS.escape(editingId)}"]`,
@@ -2018,14 +1988,13 @@ export function BlockGroupPanel({
         setDropLineIndex(null)
         dropLineIndexRef.current = null
         if (index == null || !droppedSource) return
-        setPendingInsertIndex(index)
         if (droppedSource === 'library') {
+          setPendingInsertIndex(index)
           setLibrarySelection([])
           setLibraryOpen(true)
           setListMenuOpen(false)
         } else {
-          setCustomInsertIndex(index)
-          onStartAdd()
+          startCustomAdd(index)
         }
       },
       onSuppressClick: () => {
@@ -2045,75 +2014,19 @@ export function BlockGroupPanel({
     })
   }
 
-  function clearCustomAdd() {
-    setCustomInsertIndex(null)
-    setPendingInsertIndex(null)
-    onCancelAdd()
-  }
-
-  function renderCustomAddEditor() {
-    return (
-      <TaskFieldsForm
-        initialTitle=""
-        initialDuration={defaultBlockMinutes}
-        stepMinutes={timeStepMinutes}
-        defaultSoundId={defaultAlarmSoundId}
-        clockFormat={clockFmt}
-        colorResetColor={groupEventColors(group.color).backgroundColor}
-        submitLabel="Add"
-        busy={busy}
-        keepAddingOnSubmit={customAddChained}
-        onTitlePasteMultiline={
-          onCustomAddPasteMultiline
-            ? (text) => onCustomAddPasteMultiline(text, customInsertIndex)
-            : undefined
-        }
-        alarmCollisions={(draft) => {
-          const draftTask: Task = {
-            id: NEW_EDIT_ID,
-            title: '',
-            durationMinutes: draft.durationMinutes,
-            alarms: draft.alarms,
-          }
-          const at = customInsertIndex ?? tasks.length
-          return collidingAlarms(
-            {
-              ...group,
-              tasks: [
-                ...tasks.slice(0, at),
-                draftTask,
-                ...tasks.slice(at),
-              ],
-            },
-            draftTask.id,
-            draft,
-          )
-        }}
-        onCancel={clearCustomAdd}
-        onSubmit={(next) => {
-          onAdd(
-            {
-              title: next.title,
-              durationMinutes: next.durationMinutes,
-              ...(next.empty ? { empty: true } : {}),
-              ...(next.color ? { color: next.color } : {}),
-              ...(next.note ? { note: next.note } : {}),
-              ...(next.alarms ? { alarms: next.alarms } : {}),
-              ...(next.location ? { location: next.location } : {}),
-            },
-            customInsertIndex ?? tasks.length,
-          )
-          if (customAddChained) {
-            if (customInsertIndex != null) {
-              setCustomInsertIndex(customInsertIndex + 1)
-            }
-            return
-          }
-          setCustomInsertIndex(null)
-          setPendingInsertIndex(null)
-        }}
-      />
-    )
+  /**
+   * "Custom" add: insert a blank block immediately and open its editor —
+   * edits apply live; the caller discards the block on close if its title
+   * stays blank.
+   */
+  function startCustomAdd(index: number) {
+    const task: Task = {
+      id: crypto.randomUUID(),
+      title: '',
+      durationMinutes: defaultBlockMinutes,
+    }
+    onInsertTask(task, index)
+    onEditingIdChange(task.id)
   }
 
   if (!enabled && mode !== 'execution') {
@@ -2458,11 +2371,6 @@ export function BlockGroupPanel({
 
           return (
             <Fragment key={task.id}>
-              {adding && customInsertIndex === index && (
-                <li className="task-card task-card-new is-editing">
-                  {renderCustomAddEditor()}
-                </li>
-              )}
               <li
                 data-task-index={index}
                 data-task-id={task.id}
@@ -2492,26 +2400,35 @@ export function BlockGroupPanel({
                   initialLocation={task.location ?? ''}
                   autoFocusNote={focusNoteOnEdit}
                   autoFocusLocation={focusLocationOnEdit}
-                  autoFocusDuration={!focusNoteOnEdit && !focusLocationOnEdit}
+                  autoFocusDuration={
+                    !focusNoteOnEdit &&
+                    !focusLocationOnEdit &&
+                    task.title.trim() !== ''
+                  }
                   stepMinutes={timeStepMinutes}
                   defaultSoundId={defaultAlarmSoundId}
                   clockFormat={clockFmt}
                   initialColor={task.color}
                   colorResetColor={groupEventColors(group.color).backgroundColor}
-                  submitLabel="Save"
                   busy={busy}
                   previewGroupId={group.id}
                   previewTaskId={task.id}
                   onTaskEditPreview={onTaskEditPreview}
+                  onTitlePasteMultiline={
+                    onCustomAddPasteMultiline && task.title.trim() === ''
+                      ? (text) => onCustomAddPasteMultiline(text, index)
+                      : undefined
+                  }
                   alarmCollisions={(draft) =>
                     collidingAlarms(group, task.id, draft)
                   }
-                  onCancel={() => {
+                  onClose={() => {
                     setFocusNoteOnEdit(false)
                     setFocusLocationOnEdit(false)
                     onEditingIdChange(null)
                   }}
-                  onSubmit={(next) => {
+                  onDelete={() => onRemove(task.id)}
+                  onApply={(next) => {
                     const updated: Task = {
                       ...task,
                       title: next.title,
@@ -2529,9 +2446,6 @@ export function BlockGroupPanel({
                     if (next.location) updated.location = next.location
                     else delete updated.location
                     onUpdate(updated)
-                    setFocusNoteOnEdit(false)
-                    setFocusLocationOnEdit(false)
-                    onEditingIdChange(null)
                   }}
                 />
               ) : (
@@ -2707,19 +2621,16 @@ export function BlockGroupPanel({
           )
         })}
 
-        {(!adding || customInsertIndex === tasks.length) && (
-          <li
-            className={[
-              'task-card',
-              'task-card-new',
-            adding ? 'is-editing' : '',
+        <li
+          className={[
+            'task-card',
+            'task-card-new',
             showDropLineAt(tasks.length) ? 'drop-line-before' : '',
           ]
             .filter(Boolean)
             .join(' ')}
         >
-          {adding ? renderCustomAddEditor() : (
-            <div className="task-new-row">
+          <div className="task-new-row">
               <div className="task-new-triggers">
                 <div className="task-new-menu task-new-library" ref={libraryMenuRef}>
                   <button
@@ -2899,8 +2810,7 @@ export function BlockGroupPanel({
                   onClick={() => {
                     if (consumeReorderClickSuppression(suppressClickRef)) return
                     setPendingInsertIndex(null)
-                    setCustomInsertIndex(tasks.length)
-                    onStartAdd()
+                    startCustomAdd(tasks.length)
                   }}
                   disabled={busy}
                 >
@@ -2909,9 +2819,7 @@ export function BlockGroupPanel({
                 </button>
               </div>
             </div>
-          )}
           </li>
-        )}
       </ul>
       {mode !== 'execution' && (
         <div className="block-group-footer">

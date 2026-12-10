@@ -71,6 +71,11 @@ drops `TimeBlockBridgePlugin`, leaving every bridge method `UNIMPLEMENTED`.
 After a bare `cap sync`/`cap update`, re-run `ruby ios/setup-targets.rb`
 manually to re-wire the bridge + widget extension into the pbxproj.
 
+**Working in a git worktree:** `.env` is gitignored, so a fresh worktree
+build has none — every `VITE_*` (including `VITE_LA_ENDPOINT`) compiles to
+`undefined` and things like the `/schedule` publish silently no-op. Copy
+`.env` from the main checkout into the worktree before building.
+
 The SPA deploys to GitHub Pages automatically: deploying is as simple as
 pushing to `main`, which triggers `.github/workflows/deploy.yml`.
 

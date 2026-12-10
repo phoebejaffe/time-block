@@ -874,12 +874,15 @@ Top to bottom:
        disc — the chosen swatch is the block's `color`, defaulting to
        inherit), and a bottom action row
        holding a dashed **Add alarm** chip beside a right-aligned
-       ··· overflow menu plus Cancel/Save (or Cancel/Add) — wrapping when
+       ··· overflow menu plus a **Done** button — wrapping when
        the editor is narrow. The menu holds **Add note** /
        **Edit note** / **Hide note**, **Add location** /
-       **Edit location** / **Hide location**, and finally **Convert to empty
+       **Edit location** / **Hide location**, **Convert to empty
        block** / **Convert to normal block** (a toggle, highlighted while
-       `empty` is on); the ··· button is highlighted whenever the block has
+       `empty` is on), and — after a separator — **Delete block**, which
+       removes it exactly like the collapsed row's ··· Delete (undo toast
+       for a named block, silent discard for a blank draft). The ···
+       button is highlighted whenever the block has
        `empty`, a note, or a location. The alarm area allows any number of
        compact alarm cards, rendered with a subtle yellow/orange alarm
        treatment rather than a leading alarm icon. The first line of a card
@@ -929,6 +932,23 @@ Top to bottom:
        badge. **Add alarm** appends another card. Sound previews use
        browser-friendly copies of the bundled sounds; starting one stops
        any other preview and previews stop when the editor/modal unmounts.
+       **The editor applies changes immediately — there is no Save:**
+       every field commits to the block as it changes (title, note,
+       location, color, empty flag, and alarm add/edit/delete/disable all
+       go live per keystroke/click). The duration hours/minutes fields are
+       the exception: focusing one selects its text so typing replaces it,
+       and typed values commit only when the field blurs — clicking
+       another block, switching to another field, or scrubbing (which
+       blurs the field first, so scrub ticks still apply live). A blank
+       title never applies (the block keeps its last non-blank title), and
+       clearing both duration fields restores the duration the editor
+       opened with. **Done**, **Escape**, or **Enter** in a text/duration
+       field closes the editor, flushing any not-yet-blurred duration
+       first. In place of the old Cancel, opening the editor snapshots the
+       block: closing it after any change fires an undo toast ("Block
+       updated." / "Block added." — Quick-undo seconds) that restores the
+       pre-edit state, while closing it with the title still blank
+       discards a never-named draft block outright.
        See §7.7 for duration/time interaction details.
      - **"Add new" row** (bottom of the list, when not actively adding or
        editing — the plan card caps at 95% of the sidebar pane height and
@@ -950,13 +970,17 @@ Top to bottom:
        items are skipped by Tab so it jumps input → "Add blocks" → "Edit";
        shows an
        empty-state message pointing at the header menu → Block library if the
-       library has no categories yet) and **"Custom"** opens the inline
-       task editor directly for a one-off task. Clicking either trigger retains
+       library has no categories yet) and **"Custom"** inserts a blank-titled
+       placeholder block (default duration) at the end and opens it in the
+       inline editor — live-applied edits land on it as typed, and closing
+       the editor while its title is still blank discards the block.
+       Clicking either trigger retains
        append-at-end behavior. Pressing and dragging either trigger uses the
        same task-list insertion line as task reordering; releasing over a valid
-       boundary opens the Library picker or Custom editor with that boundary
+       boundary opens the Library picker or inserts the Custom placeholder
+       with that boundary
        remembered. Confirmed library blocks are inserted there in selection
-       order, and a Custom block is created there. Releasing outside the task
+       order, and a Custom placeholder is created there. Releasing outside the task
        list cancels the insertion. This interaction is available in planning
        and execution mode.
      - **Group footer** (below the task list, on the group's grey outer
@@ -1084,10 +1108,10 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
   so the category is named before it exists. Closed via its header's "×"
   button, clicking outside, or Escape. Shows an
   empty-state message if there are no categories. A freshly-added block
-  opens its inline editor with a *blank* title field (unlike the sidebar's
-  task editor, this is the one place a draft can be cancelled: if its title
-  is still blank when the user cancels, the whole draft block is discarded
-  rather than being kept as "Untitled"). Deleting an already-saved block
+  opens its inline editor with a *blank* title field; as in the plan
+  sidebar (§7.3), edits apply live, closing after a change offers an undo
+  toast restoring the pre-edit library, and closing while the title is
+  still blank discards the block. Deleting an already-saved block
   shows an "Undo" toast (§7.6), the same mechanism used for deleting a task
   from the plan.
 - **Archived plans** (opened from the sidebar footer next to "New plan +"
@@ -1414,12 +1438,14 @@ Two kinds of in-progress edits are mirrored onto the calendar overlay
 resolved via a small preview layer sitting between the raw Plan and what's
 actually rendered:
 
-1. **Editing a task's title/duration/empty-flag inline** streams a live
-   preview object `{ groupId, taskId, title, durationMinutes, empty }` up
+1. **Editing a task inline** applies changes to the Plan live, and the
+   form additionally streams a live preview object `{ groupId, taskId,
+   title, durationMinutes, empty }` up
    to the top level on every keystroke/toggle (debounced only by React's
    own render batching — effectively "live"), which is overlaid onto that
-   one task (by id) wherever it's rendered, without touching the underlying
-   Plan until the form is actually submitted.
+   one task (by id) wherever it's rendered — so the calendar also mirrors
+   draft states the Plan doesn't hold yet (a blanked-out title, an
+   un-blurred duration being typed).
 2. **Dragging a block-stack event on the calendar** (see §8.3) streams a
    live millisecond delta for the whole group up to the top level. The
    *sidebar's* derived group list applies that delta to the dragged group's

@@ -165,19 +165,18 @@ export function TaskFieldsForm({
   autoFocusLocation = false,
   autoFocusDuration = false,
   menuOverModal = false,
-  keepAddingOnSubmit = false,
   onTitlePasteMultiline,
   initialColor,
   colorResetColor,
   colorResetLabel = 'Plan color',
-  submitLabel,
   busy,
   previewGroupId,
   previewTaskId,
   onTaskEditPreview,
   alarmCollisions,
-  onSubmit,
-  onCancel,
+  onApply,
+  onClose,
+  onDelete,
   stepMinutes = 5,
   defaultSoundId = DEFAULT_ALARM_SOUND_ID,
 }: {
@@ -202,8 +201,6 @@ export function TaskFieldsForm({
   menuOverModal?: boolean
   /** Focus duration minutes when opening the editor (e.g. row tap on an existing block). */
   autoFocusDuration?: boolean
-  /** Stay mounted after each submit — fields reset for the next block. */
-  keepAddingOnSubmit?: boolean
   /** Fired when multi-line text is pasted into the title (bulk-add seam). */
   onTitlePasteMultiline?: (text: string) => void
   /** Existing block color when editing. */
@@ -213,7 +210,6 @@ export function TaskFieldsForm({
   colorResetColor?: string
   /** Tooltip/label for the reset (inherit) swatch. */
   colorResetLabel?: string
-  submitLabel: string
   busy?: boolean
   previewGroupId?: string
   previewTaskId?: string
@@ -231,8 +227,12 @@ export function TaskFieldsForm({
     durationMinutes: number
     alarms: BlockAlarm[]
   }) => ReadonlyMap<string, AlarmCollision>
-  onSubmit: (task: Omit<Task, 'id'>) => void
-  onCancel: () => void
+  /** Fired with the normalized draft whenever it changes — edits apply live. */
+  onApply: (task: Omit<Task, 'id'>) => void
+  /** Close the editor (Escape, Done, Enter on a field). */
+  onClose: () => void
+  /** Delete the block outright — adds a "Delete block" item to the ··· menu. */
+  onDelete?: () => void
   /** Scrub / spinner grid in minutes (1, 2, 5, or 15). */
   stepMinutes?: number
   /** Synced default stamped on new alarm rows and soundless legacy rows. */
@@ -378,18 +378,105 @@ export function TaskFieldsForm({
     if (autoFocusNote || !autoFocusDuration) return
     minutesRef.current?.focus()
     minutesRef.current?.select()
-  }, [autoFocusNote, autoFocusDuration])
+    // Mount-only: autoFocusDuration is derived from live task data (e.g.
+    // title non-blank) and can flip mid-session under live apply — it must
+    // not steal focus when it does.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if (e.key !== 'Escape') return
       if (menuOpen) return
       e.preventDefault()
-      onCancel()
+      flushDraftRef.current()
+      onClose()
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [onCancel, menuOpen])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onClose, menuOpen])
+
+  /**
+   * Live apply: fires onApply whenever the normalized draft changes after
+   * mount. A blank title never applies (the committed value holds the last
+   * non-blank one; a fresh draft block is discarded by the caller on close).
+   * Duration edits stay local while a duration field is focused — they apply
+   * on blur (scrubbing blurs first, so scrub ticks still apply live).
+   */
+  const [durationDirty, setDurationDirty] = useState(false)
+  const lastAppliedRef = useRef<string | null | undefined>(undefined)
+
+  function buildDraft(durationMinutes: number): Omit<Task, 'id'> | null {
+    const trimmedTitle = title.trim()
+    if (!trimmedTitle) return null
+    const cleanAlarms = alarms.map((alarm) => ({
+      id: alarm.id,
+      pin: alarm.pin,
+      offsetMinutes: clampAlarmOffset(alarm.offsetMinutes),
+      soundId: alarm.soundId ?? defaultSoundId,
+      ...(alarm.name?.trim() ? { name: alarm.name.trim() } : {}),
+      ...(alarm.disabled === true ? { disabled: true } : {}),
+    }))
+    const noteValue = optionalNote(note)
+    const locationValue = optionalLocation(location)
+    return {
+      title: trimmedTitle,
+      durationMinutes,
+      ...(empty ? { empty: true } : {}),
+      ...(color ? { color } : {}),
+      ...(noteValue ? { note: noteValue } : {}),
+      ...(cleanAlarms.length > 0 ? { alarms: cleanAlarms } : {}),
+      ...(locationValue ? { location: locationValue } : {}),
+    }
+  }
+
+  /** Commit the current draft (incl. a not-yet-blurred duration) if it
+   *  differs from the last applied payload — used before programmatic
+   *  closes (Escape/Enter/Done) that never blur the focused field. */
+  function flushDraft() {
+    const draft = buildDraft(resolveTotalMinutes(hours, minutes))
+    if (!draft) return
+    const json = JSON.stringify(draft)
+    if (json === lastAppliedRef.current) return
+    lastAppliedRef.current = json
+    onApply(draft)
+  }
+  // The document-level Escape listener is registered once; keep the latest
+  // closure in a ref so it never flushes stale field values.
+  const flushDraftRef = useRef(flushDraft)
+  flushDraftRef.current = flushDraft
+
+  useEffect(() => {
+    const draft = buildDraft(
+      durationDirty ? initialDuration : resolveTotalMinutes(hours, minutes),
+    )
+    const json = draft ? JSON.stringify(draft) : null
+    if (lastAppliedRef.current === undefined) {
+      lastAppliedRef.current = json
+      return
+    }
+    if (draft == null || json === lastAppliedRef.current) return
+    lastAppliedRef.current = json
+    onApply(draft)
+    // buildDraft is a fresh closure each render; the lastAppliedRef guard
+    // keeps redundant runs cheap.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    title,
+    hours,
+    minutes,
+    empty,
+    color,
+    note,
+    location,
+    alarms,
+    durationDirty,
+    initialDuration,
+    defaultSoundId,
+    resolveTotalMinutes,
+    onApply,
+  ])
 
   function setTotalDuration(total: number) {
     const split = splitDurationMinutes(total)
@@ -398,6 +485,7 @@ export function TaskFieldsForm({
   }
 
   function commitDurationBlur() {
+    setDurationDirty(false)
     if (hours === '' && minutes === '') {
       setTotalDuration(initialDuration)
       return
@@ -405,6 +493,11 @@ export function TaskFieldsForm({
     const normalized = normalizeDurationFields(hours, minutes)
     setHours(normalized.hours)
     setMinutes(normalized.minutes)
+  }
+
+  function focusDurationField(e: React.FocusEvent<HTMLInputElement>) {
+    e.currentTarget.select()
+    setDurationDirty(true)
   }
 
   function handleHoursChange(raw: string) {
@@ -532,53 +625,25 @@ export function TaskFieldsForm({
     ])
   }
 
-  function handleSubmit(e: React.FormEvent) {
+  function handleFieldEnter(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key !== 'Enter') return
     e.preventDefault()
-    if (!title.trim()) return
-    const normalized = normalizeDurationFields(hours, minutes)
-    const cleanAlarms = alarms.map((alarm) => ({
-      id: alarm.id,
-      pin: alarm.pin,
-      offsetMinutes: clampAlarmOffset(alarm.offsetMinutes),
-      soundId: alarm.soundId ?? defaultSoundId,
-      ...(alarm.name?.trim() ? { name: alarm.name.trim() } : {}),
-      ...(alarm.disabled === true ? { disabled: true } : {}),
-    }))
-    onSubmit({
-      title: title.trim(),
-      durationMinutes: combineDurationMinutes(
-        normalized.hours,
-        normalized.minutes,
-      ),
-      ...(empty ? { empty: true } : {}),
-      ...(color ? { color } : {}),
-      ...(optionalNote(note) ? { note: optionalNote(note) } : {}),
-      ...(cleanAlarms.length > 0 ? { alarms: cleanAlarms } : {}),
-      ...(optionalLocation(location)
-        ? { location: optionalLocation(location) }
-        : {}),
-    })
-    if (keepAddingOnSubmit) {
-      setTitle('')
-      setTotalDuration(initialDuration)
-      setEmpty(false)
-      setColor(initialColor)
-      setNote('')
-      setNoteOpen(false)
-      setLocation('')
-      setLocationOpen(false)
-      setAlarms((initialAlarms ?? []).map((alarm) => ({ ...alarm })))
-      titleRef.current?.focus()
-    }
+    flushDraft()
+    onClose()
   }
 
   return (
-    <form className="task-form" onSubmit={handleSubmit} noValidate>
+    <form
+      className="task-form"
+      onSubmit={(e) => e.preventDefault()}
+      noValidate
+    >
       <input
         ref={titleRef}
         className="task-form-name"
         value={title}
         onChange={(e) => setTitle(e.target.value)}
+        onKeyDown={handleFieldEnter}
         onPaste={(e) => {
           if (!onTitlePasteMultiline) return
           const pasted = e.clipboardData.getData('text/plain')
@@ -608,6 +673,7 @@ export function TaskFieldsForm({
           className="task-form-location"
           value={location}
           onChange={(e) => setLocation(e.target.value)}
+          onKeyDown={handleFieldEnter}
           placeholder="Location"
           aria-label="Location"
         />
@@ -621,6 +687,7 @@ export function TaskFieldsForm({
             step={1}
             value={hours}
             onChange={(e) => handleHoursChange(e.target.value)}
+            onFocus={focusDurationField}
             onBlur={commitDurationBlur}
             onPointerDown={beginHoursScrub}
             onKeyDown={(e) => {
@@ -634,10 +701,7 @@ export function TaskFieldsForm({
                 nudgeHours('down')
                 return
               }
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                e.currentTarget.form?.requestSubmit()
-              }
+              handleFieldEnter(e)
             }}
             aria-label="Duration hours"
           />
@@ -651,6 +715,7 @@ export function TaskFieldsForm({
             className="task-form-duration-mins"
             value={minutes}
             onChange={(e) => handleMinutesChange(e.target.value)}
+            onFocus={focusDurationField}
             onBlur={commitDurationBlur}
             onPointerDown={beginMinutesScrub}
             onKeyDown={(e) => {
@@ -664,10 +729,7 @@ export function TaskFieldsForm({
                 nudgeTotalDuration('down')
                 return
               }
-              if (e.key === 'Enter') {
-                e.preventDefault()
-                e.currentTarget.form?.requestSubmit()
-              }
+              handleFieldEnter(e)
             }}
             aria-label="Duration minutes"
           />
@@ -948,20 +1010,32 @@ export function TaskFieldsForm({
             >
               {empty ? 'Convert to normal block' : 'Convert to empty block'}
             </button>
+            {onDelete && (
+              <>
+                <div className="calendar-menu-sep" role="separator" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="calendar-menu-item"
+                  onClick={() => {
+                    setMenuOpen(false)
+                    onDelete()
+                  }}
+                >
+                  Delete block
+                </button>
+              </>
+            )}
           </FixedMenuPortal>
           <button
             type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={onCancel}
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
             className="btn btn-primary btn-sm"
-            disabled={busy}
+            onClick={() => {
+              flushDraft()
+              onClose()
+            }}
           >
-            {submitLabel}
+            Done
           </button>
         </div>
       </div>

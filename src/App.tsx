@@ -419,6 +419,99 @@ export default function App() {
     })
   }, [])
 
+  /**
+   * Snapshot of the open inline-edit session, captured when the editor
+   * opens. `task`/`tasks` stay null while pending — resolved once the block
+   * lands in `plan` (a fresh Custom insert can set editingId in the same
+   * commit it arrives in). Evaluation runs in an effect so closes see the
+   * plan *after* any same-commit applies (e.g. an un-blurred duration
+   * flushed by Escape). On close: a still-blank block is discarded; a
+   * changed block earns an undo toast restoring the pre-edit task list.
+   */
+  const taskEditSnapshotRef = useRef<{
+    taskId: string
+    groupId: string | null
+    task: Task | null
+    tasks: Task[] | null
+  } | null>(null)
+  const editingIdPrevRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    const prev = editingIdPrevRef.current
+    editingIdPrevRef.current = editingTaskId
+    if (prev === editingTaskId) {
+      const snap = taskEditSnapshotRef.current
+      if (!snap || snap.task != null) return
+      const group = plan.plan.groups.find((g) =>
+        g.tasks.some((t) => t.id === snap.taskId),
+      )
+      const task = group?.tasks.find((t) => t.id === snap.taskId)
+      if (group && task) {
+        taskEditSnapshotRef.current = {
+          ...snap,
+          groupId: group.id,
+          task,
+          tasks: task.title.trim()
+            ? group.tasks
+            : group.tasks.filter((t) => t.id !== snap.taskId),
+        }
+      }
+      return
+    }
+    const snap = taskEditSnapshotRef.current
+    taskEditSnapshotRef.current = null
+    if (snap && snap.taskId === prev) {
+      const group = plan.plan.groups.find((g) =>
+        snap.groupId == null
+          ? g.tasks.some((t) => t.id === snap.taskId)
+          : g.id === snap.groupId,
+      )
+      const task = group?.tasks.find((t) => t.id === snap.taskId)
+      if (task && !task.title.trim()) {
+        plan.removeTask(group!.id, task.id)
+      } else if (
+        task &&
+        snap.task != null &&
+        JSON.stringify(task) !== JSON.stringify(snap.task)
+      ) {
+        const previousTasks = snap.tasks!
+        show(
+          'info',
+          snap.task.title.trim() ? 'Block updated.' : 'Block added.',
+          {
+            ...undoNoticeOptions(userData.settings.quickUndoSeconds, () => {
+              plan.replaceTasks(group!.id, previousTasks)
+              clear()
+            }),
+          },
+        )
+      }
+    }
+    if (editingTaskId != null) {
+      const group = plan.plan.groups.find((g) =>
+        g.tasks.some((t) => t.id === editingTaskId),
+      )
+      const task = group?.tasks.find((t) => t.id === editingTaskId)
+      // A blank-titled block is a fresh Custom placeholder: its undo-restore
+      // list must exclude it so "Block added" → Undo removes it entirely.
+      const isBlankPlaceholder = task != null && !task.title.trim()
+      taskEditSnapshotRef.current = {
+        taskId: editingTaskId,
+        groupId: group?.id ?? null,
+        task: task ?? null,
+        tasks:
+          group == null
+            ? null
+            : isBlankPlaceholder
+              ? group.tasks.filter((t) => t.id !== editingTaskId)
+              : group.tasks,
+      }
+    }
+    // plan/show/clear/userData closures are fresh each render; the
+    // transition guard early-returns when editingTaskId didn't change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editingTaskId, plan.plan])
+
   function handleEditingIdChange(id: string | null) {
     setEditingTaskId(id)
     if (id == null) setTaskEditPreview(null)
@@ -486,13 +579,8 @@ export default function App() {
     clear()
   }
 
-  function handleAddTask(
-    groupId: string,
-    input: Omit<Task, 'id'>,
-    index?: number,
-  ) {
-    if (index == null) plan.addTask(groupId, input)
-    else plan.insertTasksAt(groupId, [input], index)
+  function handleInsertTask(groupId: string, task: Task, index: number) {
+    plan.insertTaskAt(groupId, task, index)
     clear()
   }
 
@@ -568,7 +656,11 @@ export default function App() {
 
     plan.updateTask(groupId, task)
 
-    if (delayDurationChanged && previousTasks) {
+    if (
+      delayDurationChanged &&
+      previousTasks &&
+      editingTaskId !== task.id
+    ) {
       show('info', 'Delay updated.', {
         ...undoNoticeOptions(userData.settings.quickUndoSeconds, () => {
           plan.replaceTasks(groupId, previousTasks)
@@ -716,6 +808,9 @@ export default function App() {
     plan.removeTask(groupId, taskId)
     if (editingTaskId === taskId) handleEditingIdChange(null)
 
+    // A blank-titled block is a never-named Custom placeholder — deleting
+    // it is the same discard as closing its editor, so it stays silent.
+    if (!task.title.trim()) return
     show('info', `"${task.title}" deleted`, {
       ...undoNoticeOptions(userData.settings.quickUndoSeconds, () => {
         plan.insertTaskAt(groupId, task, index)
@@ -1287,7 +1382,7 @@ export default function App() {
             groups={previewGroups}
             canDeleteGroup={plan.plan.groups.length > 1}
             writableCalendars={listedWritableCalendars}
-            onAdd={handleAddTask}
+            onInsertTask={handleInsertTask}
             onAddBlocks={handleAddBlocks}
             onUpdate={handleUpdateTask}
             onRemove={handleRemoveTask}
@@ -1444,7 +1539,7 @@ export default function App() {
             visibleCalendarIds={calendars.visibleIds}
             onToggleCalendar={calendars.toggleCalendar}
             writableCalendars={listedWritableCalendars}
-            onAdd={handleAddTask}
+            onInsertTask={handleInsertTask}
             onAddBlocks={handleAddBlocks}
             onUpdate={handleUpdateTask}
             onRemove={handleRemoveTask}

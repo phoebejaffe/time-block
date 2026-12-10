@@ -28,6 +28,12 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-10',
     kind: 'feature',
+    title: 'Edits apply instantly',
+    text: 'The block editor lost its Save/Cancel buttons — every change lands as you make it, and Done (or Escape) closes it. Closing after a change offers an Undo toast instead. Duration fields select their text on focus and commit on blur, and adding a Custom block drops it in the list immediately — close it unnamed and it disappears. The editor’s ··· menu can now delete the block outright.',
+  },
+  {
+    date: '2026-12-10',
+    kind: 'feature',
     title: 'Clock format',
     text: 'Settings › Interface: show times as 12-hour, 24-hour, or compact "9p / 9:05a" — on blocks, the calendar, and alarm lists. Syncs across devices; until you pick one it follows your device.',
   },

@@ -158,6 +158,88 @@ export function BlockLibraryModal({
     return () => window.clearTimeout(timeout)
   }, [focusBlockId])
 
+  /**
+   * Snapshot of the open block edit session, captured when the editor opens.
+   * Evaluation runs in an effect so closes see the library *after* any
+   * same-commit applies have landed. On close: a still-blank block is
+   * discarded; a changed block earns an undo toast restoring the pre-edit
+   * categories.
+   */
+  const blockEditSnapshotRef = useRef<{
+    key: string
+    categories: BlockLibraryCategory[]
+    block: SavedBlock | null
+  } | null>(null)
+  const editingKeyPrevRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    const prev = editingKeyPrevRef.current
+    editingKeyPrevRef.current = editingKey
+    if (prev === editingKey) {
+      const snap = blockEditSnapshotRef.current
+      if (!snap || snap.block != null) return
+      const block = findLibraryBlock(snap.key)
+      if (block) {
+        blockEditSnapshotRef.current = { ...snap, block }
+      }
+      return
+    }
+    const snap = blockEditSnapshotRef.current
+    blockEditSnapshotRef.current = null
+    if (snap && snap.key === prev) {
+      const block = findLibraryBlock(snap.key)
+      if (block && !block.title.trim()) {
+        discardBlock(snap.key.split(':')[0], block.id)
+      } else if (
+        block &&
+        snap.block != null &&
+        JSON.stringify(block) !== JSON.stringify(snap.block)
+      ) {
+        const previousCategories = snap.categories
+        onShowNotice?.(
+          snap.block.title.trim() ? 'Block updated.' : 'Block added.',
+          {
+            ...undoNoticeOptions(quickUndoSeconds, () => {
+              commitCategories(previousCategories)
+              onClearNotice?.()
+            }),
+          },
+        )
+      }
+    }
+    if (editingKey != null) {
+      const block = findLibraryBlock(editingKey) ?? null
+      // A blank-titled block is a fresh "New block +" placeholder: its
+      // undo-restore categories must exclude it so Undo removes it entirely.
+      const categories = libraryRef.current.categories
+      blockEditSnapshotRef.current = {
+        key: editingKey,
+        categories:
+          block != null && !block.title.trim()
+            ? categories.map((c) =>
+                c.id === editingKey.split(':')[0]
+                  ? {
+                      ...c,
+                      blocks: c.blocks.filter((b) => b.id !== block.id),
+                    }
+                  : c,
+              )
+            : categories,
+        block,
+      }
+    }
+    // Local fn/prop closures re-run the effect harmlessly — the transition
+    // guard early-returns when nothing changed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editingKey, library])
+
+  function findLibraryBlock(key: string): SavedBlock | undefined {
+    const [categoryId, blockId] = key.split(':')
+    return libraryRef.current.categories
+      .find((c) => c.id === categoryId)
+      ?.blocks.find((b) => b.id === blockId)
+  }
+
   function handleEditingKeyChange(key: string | null) {
     if (key != null && consumeReorderClickSuppression(suppressClickRef)) return
     setEditingKey(key)
@@ -380,6 +462,7 @@ export function BlockLibraryModal({
               note: next.note,
               alarms: next.alarms,
               location: next.location,
+              color: next.color,
             })
           : b,
       ),
@@ -499,8 +582,16 @@ export function BlockLibraryModal({
                 onUpdateBlock={(blockId, next) =>
                   updateBlock(category.id, blockId, next)
                 }
-                onRemoveBlock={(blockId) => removeBlock(category.id, blockId)}
-                onDiscardBlock={(blockId) => discardBlock(category.id, blockId)}
+                onRemoveBlock={(blockId) => {
+                  const block = category.blocks.find((b) => b.id === blockId)
+                  // A never-named draft block discards silently (same as
+                  // closing its editor blank) instead of toasting.
+                  if (block && !block.title.trim()) {
+                    discardBlock(category.id, blockId)
+                  } else {
+                    removeBlock(category.id, blockId)
+                  }
+                }}
                 onDuplicateBlock={(blockId) => openDuplicate(category.id, blockId)}
                 onTouchDragStart={beginTouchBlockDrag}
                 draggingBlockId={draggingBlockId}
@@ -661,7 +752,6 @@ function CategorySection({
   onAddBlock,
   onUpdateBlock,
   onRemoveBlock,
-  onDiscardBlock,
   onDuplicateBlock,
   onTouchDragStart,
   draggingBlockId,
@@ -682,7 +772,6 @@ function CategorySection({
   onAddBlock: () => void
   onUpdateBlock: (blockId: string, next: Omit<SavedBlock, 'id'>) => void
   onRemoveBlock: (blockId: string) => void
-  onDiscardBlock: (blockId: string) => void
   onDuplicateBlock: (blockId: string) => void
   onTouchDragStart: (
     event: React.PointerEvent<HTMLElement>,
@@ -820,14 +909,8 @@ function CategorySection({
             index={index}
             editing={editingKey === blockKey(block.id)}
             onEdit={() => onEditingKeyChange(blockKey(block.id))}
-            onUpdate={(next) => {
-              onUpdateBlock(block.id, next)
-              onEditingKeyChange(null)
-            }}
-            onCancel={() => {
-              if (!block.title.trim()) onDiscardBlock(block.id)
-              else onEditingKeyChange(null)
-            }}
+            onUpdate={(next) => onUpdateBlock(block.id, next)}
+            onCancel={() => onEditingKeyChange(null)}
             onRemove={() => onRemoveBlock(block.id)}
             onDuplicate={() => onDuplicateBlock(block.id)}
             onTouchDragStart={onTouchDragStart}
@@ -980,9 +1063,9 @@ function LibraryBlockRow({
           initialColor={block.color}
           colorResetColor={groupEventColors(undefined).backgroundColor}
           colorResetLabel="Inherit plan color"
-          submitLabel="Save"
-          onCancel={onCancel}
-          onSubmit={onUpdate}
+          onClose={onCancel}
+          onApply={onUpdate}
+          onDelete={onRemove}
         />
       ) : (
         <>

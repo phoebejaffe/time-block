@@ -276,7 +276,7 @@ type ExecutionModalProps = {
   visibleCalendarIds: Set<string>
   onToggleCalendar: (calendarId: string) => void
   writableCalendars: GoogleCalendar[]
-  onAdd: (groupId: string, task: Omit<Task, 'id'>) => void
+  onInsertTask: (groupId: string, task: Task, index: number) => void
   onAddBlocks: (groupId: string, tasks: Omit<Task, 'id'>[]) => void
   onUpdate: (groupId: string, task: Task) => void
   onRemove: (groupId: string, id: string) => void
@@ -350,7 +350,7 @@ export function ExecutionModal({
   visibleCalendarIds,
   onToggleCalendar,
   writableCalendars,
-  onAdd,
+  onInsertTask,
   onAddBlocks,
   onUpdate,
   onRemove,
@@ -451,7 +451,7 @@ export function ExecutionModal({
           groups={groupsForSidebar}
           canDeleteGroup={false}
           writableCalendars={writableCalendars}
-          onAdd={onAdd}
+          onInsertTask={onInsertTask}
           onAddBlocks={onAddBlocks}
           onUpdate={onUpdate}
           onRemove={onRemove}

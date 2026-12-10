@@ -127,7 +127,7 @@ function OvernightRunHarness() {
           visibleCalendarIds={new Set([OVERNIGHT_CALENDAR.id])}
           onToggleCalendar={noop}
           writableCalendars={[OVERNIGHT_CALENDAR]}
-          onAdd={plan.addTask}
+          onInsertTask={plan.insertTaskAt}
           onAddBlocks={plan.addTasks}
           onUpdate={plan.updateTask}
           onRemove={plan.removeTask}
@@ -226,22 +226,14 @@ function ToggleDayHarness() {
     pushedEvents,
     pushSnapshots: [],
     editingId: null,
-    adding: false,
     onEditingIdChange: noop,
-    onStartAdd: noop,
-    onCancelAdd: noop,
-    onAdd: (task, index) =>
-      setGroup((current) => ({
-        ...current,
-        tasks:
-          index == null
-            ? [...current.tasks, createTask(task)]
-            : [
-                ...current.tasks.slice(0, index),
-                createTask(task),
-                ...current.tasks.slice(index),
-              ],
-      })),
+    onInsertTask: (task, index) =>
+      setGroup((current) => {
+        const at = Math.max(0, Math.min(index, current.tasks.length))
+        const tasks = [...current.tasks]
+        tasks.splice(at, 0, task)
+        return { ...current, tasks }
+      }),
     onUpdate: (task) =>
       setGroup((current) => ({
         ...current,
@@ -414,17 +406,14 @@ function PanelHarness() {
     pushedEvents: [],
     pushSnapshots: [],
     editingId,
-    adding: false,
     onEditingIdChange: setEditingId,
-    onStartAdd: noop,
-    onCancelAdd: noop,
-    onAdd: (task, index) =>
-      setGroup((current) => ({
-        ...current,
-        tasks: index == null
-          ? [...current.tasks, createTask(task)]
-          : [...current.tasks.slice(0, index), createTask(task), ...current.tasks.slice(index)],
-      })),
+    onInsertTask: (task, index) =>
+      setGroup((current) => {
+        const at = Math.max(0, Math.min(index, current.tasks.length))
+        const tasks = [...current.tasks]
+        tasks.splice(at, 0, task)
+        return { ...current, tasks }
+      }),
     onUpdate: (task) =>
       setGroup((current) => ({
         ...current,

@@ -81,7 +81,6 @@ function LabSection({
 export function PrototypeLab() {
   const plan = usePlan()
   const group = plan.plan.groups[0]
-  const [adding, setAdding] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [pasteSeed, setPasteSeed] = useState<{
     text: string
@@ -145,7 +144,7 @@ export function PrototypeLab() {
       <LabSection
         tag="A1 + D3"
         title="Real plan panel — chained add + paste-intercept"
-        hint="This is the real sidebar component. A1: the Custom editor stays open after each Add (fields reset, title refocused). D3: paste multi-line text into the Custom title field — it opens the text-entry card with your paste."
+        hint="This is the real sidebar component. A1: Custom inserts a block immediately and edits apply live (a blank title is discarded by the app shell on close — the lab keeps it). D3: paste multi-line text into a blank block's title field — it opens the text-entry card with your paste."
       >
         <BlockGroupPanel
           group={group}
@@ -158,12 +157,9 @@ export function PrototypeLab() {
           pushedEvents={[]}
           pushSnapshots={[]}
           editingId={editingId}
-          adding={adding}
           onEditingIdChange={setEditingId}
-          onStartAdd={() => setAdding(true)}
-          onCancelAdd={() => setAdding(false)}
-          onAdd={(task, index) =>
-            plan.insertTasksAt(group.id, [task], index ?? group.tasks.length)
+          onInsertTask={(task, index) =>
+            plan.insertTaskAt(group.id, task, index)
           }
           onUpdate={(task) => plan.updateTask(group.id, task)}
           onRemove={(id) => plan.removeTask(group.id, id)}
@@ -196,9 +192,13 @@ export function PrototypeLab() {
           onAddToLibrary={noop}
           timeStepMinutes={5}
           defaultBlockMinutes={DEFAULT_MINUTES}
-          customAddChained
           onCustomAddPasteMultiline={(text, insertIndex) => {
-            setAdding(false)
+            setEditingId(null)
+            const placeholder =
+              insertIndex != null ? group.tasks[insertIndex] : undefined
+            if (placeholder && !placeholder.title.trim()) {
+              plan.removeTask(group.id, placeholder.id)
+            }
             setPasteSeed({ text, index: insertIndex })
           }}
         />
