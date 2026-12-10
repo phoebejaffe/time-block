@@ -257,6 +257,8 @@ type TaskSidebarProps = {
     groupId: string,
     insertIndex: number | null,
   ) => void
+  /** Unread-dot state for the menu's What's new item. */
+  changelogUnread?: boolean
 }
 
 export function TaskSidebar({
@@ -321,6 +323,7 @@ export function TaskSidebar({
   onReplacePlan,
   customAddChained = false,
   onCustomAddPasteMultiline,
+  changelogUnread = false,
 }: TaskSidebarProps) {
   const [groupNameInput, setGroupNameInput] = useState('')
   const [modal, setModal] = useState<ModalKind | null>(null)
@@ -524,6 +527,7 @@ export function TaskSidebar({
               onTargetCalendarChange={onTargetCalendarChange}
               calendars={allCalendars}
               writableCalendars={writableCalendars}
+              changelogUnread={changelogUnread}
             />
           </div>
         </div>

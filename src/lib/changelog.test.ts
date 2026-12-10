@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   CHANGELOG_DAY_SPLIT_THRESHOLD,
+  changelogFingerprint,
   closeChangelog,
   groupChangelogEntries,
   isChangelogOpen,
+  isChangelogUnread,
   openChangelog,
   subscribeChangelog,
   type ChangelogEntry,
@@ -92,6 +94,15 @@ describe('groupChangelogEntries', () => {
       NOW,
     )
     expect(sections[0]!.features).toHaveLength(1)
+  })
+})
+
+describe('unread marker', () => {
+  it('is unread for any stored fingerprint that is not the current one', () => {
+    expect(isChangelogUnread(undefined)).toBe(true)
+    expect(isChangelogUnread('')).toBe(true)
+    expect(isChangelogUnread('stale-fingerprint')).toBe(true)
+    expect(isChangelogUnread(changelogFingerprint())).toBe(false)
   })
 })
 

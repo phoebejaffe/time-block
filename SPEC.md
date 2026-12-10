@@ -1118,7 +1118,11 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
   single smaller-text lines under a **Fixed** heading. Opened from the app menu or the "App updated" toast's action
   button; both route through a module-level open flag
   (`openChangelog`/`subscribeChangelog`) so a single host in `App.tsx`
-  renders it regardless of which menu instance asked.
+  renders it regardless of which menu instance asked. The menu item shows
+  a blue unread dot while the entries' fingerprint
+  (`changelogFingerprint`) differs from the synced `changelogSeen` field
+  on the user doc; opening the modal stamps the fingerprint, clearing the
+  dot on every device.
 
 ### 7.5 App menu (sidebar header)
 

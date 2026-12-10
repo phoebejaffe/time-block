@@ -39,6 +39,7 @@ import { undoNoticeOptions, UNDO_MS_LONG } from './lib/notice'
 import {
   closeChangelog,
   isChangelogOpen,
+  isChangelogUnread,
   openChangelog,
   subscribeChangelog,
 } from './lib/changelog'
@@ -135,6 +136,13 @@ export default function App() {
   // when it flips.
   const theme = useSyncExternalStore(subscribeTheme, getThemePreference)
   const changelogOpen = useSyncExternalStore(subscribeChangelog, isChangelogOpen)
+  const changelogUnread = isChangelogUnread(userData.changelogSeen)
+  // Opening What's new — from the menu or the App-updated toast — stamps
+  // the synced seen-fingerprint so the menu dot clears on every device.
+  const { markChangelogSeen } = userData
+  useEffect(() => {
+    if (changelogOpen) markChangelogSeen()
+  }, [changelogOpen, markChangelogSeen])
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)')
     const apply = () => applyThemePreference(theme)
@@ -1199,6 +1207,7 @@ export default function App() {
               onTargetCalendarChange={userData.setTargetCalendarId}
               calendars={calendars.calendars}
               writableCalendars={calendars.writableCalendars}
+              changelogUnread={changelogUnread}
             />
           </div>
           <div className="empty-state">
@@ -1344,6 +1353,7 @@ export default function App() {
             allCalendars={calendars.calendars}
             plan={plan.plan}
             onReplacePlan={plan.replacePlan}
+            changelogUnread={changelogUnread}
           />
 
           <SidebarResizeHandle

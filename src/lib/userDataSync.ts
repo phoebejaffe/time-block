@@ -121,6 +121,8 @@ export type SyncPayload = {
   billing: BillingEntitlement
   /** User-uploaded alarm sounds (registry; audio lives in Firebase Storage). */
   customSounds: CustomSoundMap
+  /** Fingerprint of CHANGELOG_ENTRIES when What's new was last opened. */
+  changelogSeen?: string
 }
 
 export type UserStateSnapshot = SyncPayload & {
@@ -191,6 +193,8 @@ export function subscribeUserState(
         usage: normalizeUsage(data.usage),
         billing: normalizeBilling(data.billing),
         customSounds: normalizeCustomSounds(data.customSounds),
+        changelogSeen:
+          typeof data.changelogSeen === 'string' ? data.changelogSeen : '',
         legacyPlanArchive: data.planArchive,
       })
     },

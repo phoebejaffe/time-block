@@ -62,6 +62,7 @@ import {
   setCustomSoundRegistry,
   type CustomSoundMap,
 } from '../lib/customSounds'
+import { changelogFingerprint } from '../lib/changelog'
 
 /** Wait for a pause in edits before pushing — most edits arrive in bursts. */
 const PUSH_DEBOUNCE_MS = 2_000
@@ -115,6 +116,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
   const [usage, setUsage] = useState<UsageMeter>(() => emptyUsage(new Date()))
   const [billing, setBilling] = useState<BillingEntitlement>({})
   const [customSounds, setCustomSoundsState] = useState<CustomSoundMap>({})
+  const [changelogSeen, setChangelogSeenState] = useState('')
   const [loading, setLoading] = useState(false)
   const [status, setStatus] = useState<SyncStatus>('idle')
   const [syncError, setSyncError] = useState<string | null>(null)
@@ -156,6 +158,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     usage,
     billing,
     customSounds,
+    changelogSeen,
   })
   stateRef.current = {
     plan,
@@ -171,6 +174,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     usage,
     billing,
     customSounds,
+    changelogSeen,
   }
 
   const onRemotePlanRef = useRef(onRemotePlan)
@@ -259,6 +263,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       usage?: unknown
       billing?: unknown
       customSounds?: unknown
+      changelogSeen?: unknown
     }) => {
       skipNextPushRef.current = true
       const migrated = migratePlan(remote.plan)
@@ -314,6 +319,9 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       setUsage(normalizeUsage(remote.usage))
       setBilling(normalizeBilling(remote.billing))
       setCustomSoundsState(normalizeCustomSounds(remote.customSounds))
+      setChangelogSeenState(
+        typeof remote.changelogSeen === 'string' ? remote.changelogSeen : '',
+      )
       if (legacyEvents.length > 0 || legacySnapshots.length > 0) {
         skipNextPushRef.current = false
       }
@@ -339,6 +347,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       usage: us,
       billing: bi,
       customSounds: cs,
+      changelogSeen: cl,
     } = stateRef.current
     const updatedAt = new Date().toISOString()
     await saveUserState(uid, {
@@ -355,6 +364,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       usage: us,
       billing: bi,
       customSounds: cs,
+      changelogSeen: cl,
     })
     lastSyncedAtRef.current = updatedAt
   }, [])
@@ -559,7 +569,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     return () => {
       if (pushTimerRef.current) clearTimeout(pushTimerRef.current)
     }
-  }, [plan, blockLibrary, targetCalendarId, pushedEvents, pushSnapshots, executingGroupId, executionOwner, savedCalendarUsers, settings, usage, billing, customSounds, signedIn, firebaseUser, loading, pushNow])
+  }, [plan, blockLibrary, targetCalendarId, pushedEvents, pushSnapshots, executingGroupId, executionOwner, savedCalendarUsers, settings, usage, billing, customSounds, changelogSeen, signedIn, firebaseUser, loading, pushNow])
 
   // Mirror the synced registry into the module store customSounds.ts uses.
   useEffect(() => {
@@ -681,6 +691,11 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     setSettings(normalizeUserSettings(next))
   }, [])
 
+  /** Stamp the current changelog fingerprint — clears the What's-new dot on every device. */
+  const markChangelogSeen = useCallback(() => {
+    setChangelogSeenState(changelogFingerprint())
+  }, [])
+
   const patchSettings = useCallback((patch: Partial<UserSettings>) => {
     setSettings((prev) => normalizeUserSettings({ ...prev, ...patch }))
   }, [])
@@ -774,6 +789,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     setBilling({})
     stateRef.current.customSounds = {}
     setCustomSoundsState({})
+    setChangelogSeenState('')
     setStatus('idle')
     setSyncError(null)
     setFirebaseLinkFailed(false)
@@ -797,6 +813,8 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     billing,
     customSounds,
     setCustomSounds,
+    changelogSeen,
+    markChangelogSeen,
     recordRun,
     firebaseUser,
     loading:

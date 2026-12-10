@@ -3698,6 +3698,16 @@ body.is-task-reordering .settings-modal-body {
   font-weight: 600;
 }
 
+.menu-dot {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.45rem;
+  border-radius: 50%;
+  background: #0a84ff;
+  vertical-align: 0.08em;
+}
+
 .calendar-menu-color {
   padding: 0.35rem 0.65rem 0.55rem;
 }

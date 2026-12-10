@@ -47,6 +47,8 @@ type SettingsMenuProps = {
   onTargetCalendarChange: (id: string) => void
   calendars: GoogleCalendar[]
   writableCalendars: GoogleCalendar[]
+  /** Show the unread dot on "What's new". */
+  changelogUnread?: boolean
 }
 
 const SHARE_APP_URL = 'https://timeblock.day/'
@@ -88,6 +90,7 @@ export function SettingsMenu({
   onTargetCalendarChange,
   calendars,
   writableCalendars,
+  changelogUnread = false,
 }: SettingsMenuProps) {
   const [open, setOpen] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
@@ -187,6 +190,7 @@ export function SettingsMenu({
             openChangelog()
           }}
         >
+          {changelogUnread && <span className="menu-dot" aria-hidden="true" />}
           What&apos;s new
         </button>
         <button

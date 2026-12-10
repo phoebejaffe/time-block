@@ -29,7 +29,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: '2026-12-10',
     kind: 'feature',
     title: 'What’s new',
-    text: 'This running change log — from the app menu or the App updated toast.',
+    text: 'This running change log — from the app menu or the App updated toast. A blue dot marks it when there’s something new to read; open it once and the dot clears on all your devices.',
   },
   {
     date: '2026-12-10',
@@ -295,4 +295,19 @@ export function subscribeChangelog(listener: () => void): () => void {
 
 export function isChangelogOpen(): boolean {
   return changelogOpen
+}
+
+/* --- Unread marker ------------------------------------------------------
+ * The app menu shows an unread dot on "What's new" when the entries have
+ * changed since the user last opened the modal. "Seen" is a fingerprint
+ * of the entries stored on the synced user doc (clears on every device).
+ */
+export function changelogFingerprint(): string {
+  return CHANGELOG_ENTRIES.map(
+    (e) => `${e.date}|${e.kind}|${e.title ?? ''}|${e.text}`,
+  ).join('\n')
+}
+
+export function isChangelogUnread(seen: string | undefined | null): boolean {
+  return seen !== changelogFingerprint()
 }
