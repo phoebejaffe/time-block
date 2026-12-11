@@ -58,8 +58,10 @@ import {
   calendarCommitLabel,
   hasPushedGroupOnDay,
   hasPushedTaskOnDay,
+  isPushUnchanged,
   isTaskPushUnchanged,
   pushedCalendarIdsForGroupDay,
+  stackPushFingerprint,
   type PushedEvent,
   type PushSnapshot,
 } from '../lib/pushedEvents'
@@ -1501,10 +1503,39 @@ export function BlockGroupPanel({
   const dayKey = stackDayKey(tasks, anchor)
   const onCalendar = hasPushedGroupOnDay(pushedEvents, group.id, dayKey)
   const isUpdate = onCalendar
-  const commitLabel = calendarCommitLabel(
-    isUpdate,
-    pushedCalendarIdsForGroupDay(pushedEvents, group.id, dayKey).length,
+  const pushedCalendarIds = pushedCalendarIdsForGroupDay(
+    pushedEvents,
+    group.id,
+    dayKey,
   )
+  const commitLabel = calendarCommitLabel(isUpdate, pushedCalendarIds.length)
+  const pushFingerprint = useMemo(
+    () => stackPushFingerprint(anchor, resolved),
+    [anchor, resolved],
+  )
+  const pushUnchanged =
+    isUpdate &&
+    pushedCalendarIds.every((calendarId) =>
+      isPushUnchanged(
+        pushSnapshots,
+        calendarId,
+        group.id,
+        dayKey,
+        pushFingerprint,
+      ),
+    )
+  const commitButtonClass = [
+    'btn btn-sm task-new-commit',
+    isUpdate && !pushUnchanged ? 'btn-primary' : 'btn-ghost',
+    pushUnchanged ? 'is-appearance-disabled' : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
+  const commitButtonTitle = pushUnchanged
+    ? 'Already up to date — open to change calendars'
+    : isUpdate
+      ? 'Push these changes to Google Calendar'
+      : undefined
   const endStatus =
     mode === 'execution' ? getStackEndStatus(group) : null
   const stackEndMs =
@@ -2320,9 +2351,10 @@ export function BlockGroupPanel({
             </button>
             <button
               type="button"
-              className="btn btn-ghost btn-sm task-new-commit"
+              className={commitButtonClass}
               onClick={onOpenCommit}
               disabled={busy || (!isUpdate && tasks.length === 0)}
+              title={commitButtonTitle}
             >
               {commitLabel}
               <CalendarIcon />
@@ -2837,9 +2869,10 @@ export function BlockGroupPanel({
             )}
             <button
               type="button"
-              className="btn btn-ghost btn-sm task-new-commit"
+              className={commitButtonClass}
               onClick={onOpenCommit}
               disabled={busy || (!isUpdate && tasks.length === 0)}
+              title={commitButtonTitle}
             >
               {commitLabel}
               <CalendarIcon />

@@ -991,10 +991,14 @@ Top to bottom:
        has been pushed for this group on the stack's day — the local date
        its first block starts on; plural when that
        group+day was pushed to more than one calendar; disabled while
-       nothing has ever been pushed and the group has zero tasks; visually
-       "soft-disabled" — clickable but styled inert — when the stack
-       already exactly matches the last successful push) that opens the
-       commit modal (§7.4). In execution mode the same commit button sits
+       nothing has ever been pushed and the group has zero tasks) that
+       opens the commit modal (§7.4). Once pushed, the button mirrors
+       sync state: it takes the primary accent color whenever the live
+       stack differs from the last successful push on any of its
+       calendars — a "re-push me" cue for renamed/retimed/reordered
+       blocks — and renders as a dimmed, "soft-disabled" ghost
+       (clickable but styled inert) while the stack exactly matches
+       every pushed calendar's fingerprint. In execution mode the same commit button sits
        beside **I’m delayed** under the Start / Intended End controls
        instead, and the group footer is omitted.
 3. **"New plan +"** and **"Archived plans"** at the bottom of the group

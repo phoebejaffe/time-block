@@ -26,6 +26,12 @@ export type ChangelogEntry = {
 /** Newest first. */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: '2026-12-11',
+    kind: 'feature',
+    title: 'Update lights up',
+    text: 'After a plan is on your calendar, renaming a block or changing its times turns the plan’s Update calendar button the accent color — a nudge that Google is out of date. It dims back down once everything matches again.',
+  },
+  {
     date: '2026-12-10',
     kind: 'feature',
     title: 'Edits apply instantly',
