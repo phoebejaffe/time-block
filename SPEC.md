@@ -2051,7 +2051,10 @@ two systems cannot cancel or duplicate each other (§12.7).
   debounce, but run start/end edges, push-token events, and app resume
   bypass it, so the backend is armed within a couple of seconds of
   pressing Start; a failed publish retries on a 10s timer while the app is
-  alive. While any LA-affecting change is in flight — unpublished content,
+  alive. Resume asks the plugin to re-emit current tokens instead of
+  forcing a republish — a token rotated while suspended comes back
+  different and republishes via `laPushToken`, while an unchanged token
+  dedupes, so an ordinary resume posts nothing and never spins. While any LA-affecting change is in flight — unpublished content,
   an outstanding POST, or a wait for the activity's fresh push token — the
   execution chrome (top banner and modal toolbar) shows a spinner. The final boundary — or any publish where no seams
   remain — sends `event: end` with a 10-minute `dismissal-date`, so the

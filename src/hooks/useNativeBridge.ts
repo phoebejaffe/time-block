@@ -15,6 +15,7 @@ import {
 } from '../lib/iosNotifications'
 import { buildWidgetSnapshot } from '../lib/widgetSnapshot'
 import { getDeviceIdentity } from '../lib/deviceIdentity'
+import { logDiagnostic } from '../lib/appDiagnostics'
 import {
   publishLiveActivityPush,
   endLiveActivityPush,
@@ -136,12 +137,15 @@ export function useNativeBridge({
     void TimeBlockBridge.addListener('laPushToken', (e) => {
       // Identical re-emits carry nothing new — the plugin emits the same
       // token from several paths, and each republish costs a POST.
-      if (
+      const dup =
         laPushRegistration.current?.activityId === e.activityId &&
         laPushRegistration.current.token === e.token
-      ) {
-        return
-      }
+      logDiagnostic('la', 'token-js', {
+        id: e.activityId.slice(0, 8),
+        dup,
+        env: e.env,
+      })
+      if (dup) return
       laPushRegistration.current = {
         activityId: e.activityId,
         token: e.token,
@@ -183,10 +187,12 @@ export function useNativeBridge({
         // natively may have been lost with a suspended process, and this
         // re-issues it when the app comes forward again.
         laRetries.current = 0
-        // Force a republish too — a push token rotated while the app was
-        // suspended never reaches the backend (pushTokenUpdates is
-        // unreliable off-foreground), leaving pushes aimed at a dead token.
-        laPublishedGroup.current = null
+        // Ask the plugin to re-emit current tokens rather than forcing a
+        // republish: a token rotated while suspended comes back different
+        // and republishes via laPushToken (pushTokenUpdates is unreliable
+        // off-foreground), while an unchanged token dedupes away — an
+        // ordinary resume posts nothing and never spins.
+        void TimeBlockBridge.syncLiveActivityTokens().catch(() => {})
         laImmediate.current = true
         setLaRetryTick((t) => t + 1)
       }
@@ -411,8 +417,10 @@ export function useNativeBridge({
             pushToStartToken: pushToStartToken.current ?? undefined,
           })
           trackPost(post.catch(() => {}))
+          logDiagnostic('la', 'publish-begin', { id: reg.activityId.slice(0, 8) })
           void post
             .then(() => {
+              logDiagnostic('la', 'publish-ok', { id: reg.activityId.slice(0, 8) })
               // Mark only on success — a failed publish retries on the next
               // repush tick rather than silently skipping the whole run.
               laPublishedGroup.current = groupJson
@@ -423,6 +431,10 @@ export function useNativeBridge({
             })
             .catch((e) => {
               warn('laPublish')(e)
+              logDiagnostic('la', 'publish-fail', {
+                id: reg.activityId.slice(0, 8),
+                err: String(e),
+              })
               // A lost publish (suspended mid-flight, server hiccup) leaves
               // the run's seam pushes unarmed — retry shortly while the app
               // is alive instead of waiting for a foreground or an edit.
@@ -433,6 +445,11 @@ export function useNativeBridge({
                 }, 10_000)
               }
             })
+        } else if (
+          !laPushRegistration.current &&
+          groupJson !== laPublishedGroup.current
+        ) {
+          logDiagnostic('la', 'publish-deferred', { reason: 'no-registration' })
         }
       } else if (liveActivityGroupId.current) {
         liveActivityGroupId.current = null

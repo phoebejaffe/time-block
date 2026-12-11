@@ -1,4 +1,5 @@
 import { getFirebaseAuth, isFirebaseConfigured } from './firebase'
+import { logDiagnostic } from './appDiagnostics'
 
 /**
  * Client for the `la` backend function (server/) — the APNs seam-push
@@ -23,14 +24,29 @@ async function postLa(body: Record<string, unknown>): Promise<void> {
   const endpoint = import.meta.env.VITE_LA_ENDPOINT as string | undefined
   if (!endpoint || !isFirebaseConfigured()) {
     console.warn('[laPush] skipped — VITE_LA_ENDPOINT or Firebase config missing')
+    logDiagnostic('la', 'post-skip', {
+      reason: !endpoint ? 'no-endpoint' : 'no-firebase',
+    })
     return
   }
-  const idToken = await getFirebaseAuth().currentUser?.getIdToken()
-  if (!idToken) return
+  // Both the id-token fetch and the POST get timeouts — a suspended
+  // mid-flight request can otherwise pend forever (no rejection → no
+  // retry → the sync spinner never clears).
+  const idToken = await Promise.race([
+    getFirebaseAuth().currentUser?.getIdToken() ?? Promise.resolve(undefined),
+    new Promise<undefined>((_resolve, reject) =>
+      setTimeout(() => reject(new Error('idToken timeout')), 10_000),
+    ),
+  ])
+  if (!idToken) {
+    logDiagnostic('la', 'post-skip', { reason: 'no-idtoken' })
+    return
+  }
   const resp = await fetch(`${endpoint}/schedule`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ ...body, idToken }),
+    signal: AbortSignal.timeout(12_000),
   })
   if (!resp.ok) throw new Error(`la schedule → ${resp.status}`)
 }

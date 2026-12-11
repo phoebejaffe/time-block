@@ -788,6 +788,10 @@ export default function App() {
             upcomingCount: runAlarms.upcomingAlarms.length,
           })
     if (alarmNotice && !window.confirm(alarmNotice)) return
+    logDiagnostic('alarm', 'run-ended', {
+      groupId: executingGroupId,
+      via: options.confirmAlarms === false ? 'auto-end' : 'button',
+    })
     runAlarms.cancelNow()
     if (executingGroupId) {
       plan.clearIntendedEndAt(executingGroupId)
