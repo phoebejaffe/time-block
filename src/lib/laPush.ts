@@ -20,14 +20,16 @@ export type LaPushRegistration = {
   env: 'sandbox' | 'production'
 }
 
-async function postLa(body: Record<string, unknown>): Promise<void> {
+async function postLa(
+  body: Record<string, unknown>,
+): Promise<Record<string, unknown> | undefined> {
   const endpoint = import.meta.env.VITE_LA_ENDPOINT as string | undefined
   if (!endpoint || !isFirebaseConfigured()) {
     console.warn('[laPush] skipped — VITE_LA_ENDPOINT or Firebase config missing')
     logDiagnostic('la', 'post-skip', {
       reason: !endpoint ? 'no-endpoint' : 'no-firebase',
     })
-    return
+    return undefined
   }
   // Both the id-token fetch and the POST get timeouts — a suspended
   // mid-flight request can otherwise pend forever (no rejection → no
@@ -39,8 +41,10 @@ async function postLa(body: Record<string, unknown>): Promise<void> {
     ),
   ])
   if (!idToken) {
+    // A missing id token means auth hasn't restored yet — that's a
+    // retryable failure, not a successful publish.
     logDiagnostic('la', 'post-skip', { reason: 'no-idtoken' })
-    return
+    throw new Error('la publish skipped: no id token')
   }
   const resp = await fetch(`${endpoint}/schedule`, {
     method: 'POST',
@@ -49,6 +53,9 @@ async function postLa(body: Record<string, unknown>): Promise<void> {
     signal: AbortSignal.timeout(12_000),
   })
   if (!resp.ok) throw new Error(`la schedule → ${resp.status}`)
+  return (await resp.json().catch(() => undefined)) as
+    | Record<string, unknown>
+    | undefined
 }
 
 /**
@@ -61,22 +68,28 @@ export type LaPushExtras = {
   pushToStartToken?: string
 }
 
-/** Register (or refresh) the activity's push token + latest state. */
-export function publishLiveActivityPush(
+/**
+ * Register (or refresh) the activity's push token + latest state.
+ * `deadToken` is set when the server's immediate push already 410'd —
+ * the posted credential is revoked (the activity hit the ~8h wall), so
+ * the caller should stop aiming publishes at it.
+ */
+export async function publishLiveActivityPush(
   registration: LaPushRegistration,
   state: string,
   extras: LaPushExtras = {},
-): Promise<void> {
-  return postLa({
+): Promise<{ deadToken: boolean }> {
+  const body = await postLa({
     activityId: registration.activityId,
     token: registration.token,
     env: registration.env,
     state,
     ...extras,
   })
+  return { deadToken: body?.deadToken === true }
 }
 
 /** Mark the activity ended — future seam tasks no-op + an `end` push clears the card. */
-export function endLiveActivityPush(activityId: string): Promise<void> {
-  return postLa({ activityId, ended: true })
+export async function endLiveActivityPush(activityId: string): Promise<void> {
+  await postLa({ activityId, ended: true })
 }

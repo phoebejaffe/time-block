@@ -2054,7 +2054,13 @@ two systems cannot cancel or duplicate each other (§12.7).
   alive. Resume asks the plugin to re-emit current tokens instead of
   forcing a republish — a token rotated while suspended comes back
   different and republishes via `laPushToken`, while an unchanged token
-  dedupes, so an ordinary resume posts nothing and never spins. While any LA-affecting change is in flight — unpublished content,
+  dedupes, so an ordinary resume posts nothing and never spins. Stray
+  activities — leftovers from an earlier run instance, a different plan's
+  attributes, or an id the backend's immediate push already 410'd
+  (revoked token, typically the ~8h expiry) — are ended natively on the
+  next update instead of lingering as frozen cards, and a 410'd
+  credential is remembered for the session so its re-emits stop being
+  republished; a rotated token for the same activity revives it. While any LA-affecting change is in flight — unpublished content,
   an outstanding POST, or a wait for the activity's fresh push token — the
   execution chrome (top banner and modal toolbar) shows a spinner. The final boundary — or any publish where no seams
   remain — sends `event: end` with a 10-minute `dismissal-date`, so the

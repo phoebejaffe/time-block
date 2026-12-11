@@ -1236,18 +1236,44 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
                 call.resolve(["count": -1])
                 return
             }
-            // Report how many activities took the update — 0 tells JS the
-            // activity is gone (dismissed/expired) and it should restart.
+            // Stray retire: an activity that renders another plan, holds a
+            // token the backend already 410'd, or isn't the registered one
+            // can only linger as a frozen card — end it instead of
+            // updating. Unprimed activities get a grace pass: a request
+            // that hasn't primed yet isn't the stray. `count` reports only
+            // activities that took the update — 0 tells JS the activity is
+            // gone (dismissed/expired) and it should restart.
+            let keepId = call.getString("keepActivityId")
+            let deadIds = Set(call.getArray("deadActivityIds") as? [String] ?? [])
             let live = activities
             NSLog("[TimeBlock] updateLiveActivity: %d activities", live.count)
             Task { @MainActor in
                 let appActive = UIApplication.shared.applicationState == .active
+                var updated = 0
                 for activity in live {
+                    let unprimed = unprimedActivityIds.contains(activity.id)
+                    let isStray =
+                        deadIds.contains(activity.id)
+                        || (!unprimed && (
+                            activity.attributes.groupName != state.group.name
+                            || activity.attributes.groupColor != state.group.color
+                            || (keepId != nil && activity.id != keepId)))
+                    if isStray {
+                        WidgetSnapshotStore.diag("retire stray activity \(activity.id)")
+                        Task {
+                            await activity.end(nil, dismissalPolicy: .immediate)
+                        }
+                        continue
+                    }
+                    // Kept activities count as live even when this update
+                    // is suppressed — counting only updated ones would
+                    // read 0 mid-prime and trigger a spurious restart.
+                    updated += 1
                     // An update landing on an un-primed activity while the
                     // app isn't .active could become its bricking "first
                     // update" — drop it; the deferred prime is the safe
                     // first touch.
-                    if !appActive && unprimedActivityIds.contains(activity.id) {
+                    if !appActive && unprimed {
                         WidgetSnapshotStore.diag(
                             "update suppressed (unprimed) \(activity.id)")
                         continue
@@ -1260,7 +1286,7 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
                                 state: state, staleDate: nil, relevanceScore: 100))
                     }
                 }
-                call.resolve(["count": live.count])
+                call.resolve(["count": updated])
             }
             return
         }

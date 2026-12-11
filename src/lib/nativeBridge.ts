@@ -91,8 +91,18 @@ export interface TimeBlockBridgePlugin {
   /** Deep-link to this app's page in iOS Settings (alarm/notification permission recovery). */
   openSettings(): Promise<void>
   startLiveActivity(options: { activity: string }): Promise<void>
-  /** count = activities updated; 0 means none alive (restart), -1 N/A. */
-  updateLiveActivity(options: { activity: string }): Promise<{ count: number }>
+  /**
+   * count = activities updated; 0 means none alive (restart), -1 N/A.
+   * `keepActivityId` names the activity the backend is aimed at — the
+   * plugin ends any other listed activity (plus anything in
+   * `deadActivityIds`, tokens the server has 410'd) instead of updating
+   * it, so stale presentations can't linger as frozen cards.
+   */
+  updateLiveActivity(options: {
+    activity: string
+    keepActivityId?: string
+    deadActivityIds?: string[]
+  }): Promise<{ count: number }>
   endLiveActivity(): Promise<void>
   /** Latest push-to-start token (iOS 17.2+); token is null when unsupported. */
   getPushToStartToken(): Promise<LaPushToStartToken>

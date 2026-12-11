@@ -70,6 +70,11 @@ export function useNativeBridge({
   const installationId = useRef<string | null>(null)
   const laLastActivityId = useRef<string | null>(null)
   const laPublishedGroup = useRef<string | null>(null)
+  // (activityId, token) pairs the backend's immediate push already 410'd —
+  // APNs revoked them for good. Re-emits of the same credential are
+  // ignored; a rotated token for the same id revives it.
+  const laDeadActivityIds = useRef(new Set<string>())
+  const laSeenTokens = useRef(new Map<string, string>())
   const laEndedForDisabledSetting = useRef(false)
   const boundaryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const publishRetryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -135,6 +140,18 @@ export function useNativeBridge({
     // and every rotation — force a republish so the scheduler always aims
     // at the live token.
     void TimeBlockBridge.addListener('laPushToken', (e) => {
+      const prevToken = laSeenTokens.current.get(e.activityId)
+      laSeenTokens.current.set(e.activityId, e.token)
+      // A credential the server already 410'd stays dead — same token,
+      // same result. A rotated token is a fresh credential: revive the id.
+      let dead = false
+      if (laDeadActivityIds.current.has(e.activityId)) {
+        if (prevToken === e.token) {
+          dead = true
+        } else {
+          laDeadActivityIds.current.delete(e.activityId)
+        }
+      }
       // Identical re-emits carry nothing new — the plugin emits the same
       // token from several paths, and each republish costs a POST.
       const dup =
@@ -143,9 +160,10 @@ export function useNativeBridge({
       logDiagnostic('la', 'token-js', {
         id: e.activityId.slice(0, 8),
         dup,
+        dead,
         env: e.env,
       })
-      if (dup) return
+      if (dup || dead) return
       laPushRegistration.current = {
         activityId: e.activityId,
         token: e.token,
@@ -370,7 +388,16 @@ export function useNativeBridge({
           (signature === laSignature.current || seamPush)
         ) {
           laSignature.current = signature
-          void TimeBlockBridge.updateLiveActivity({ activity })
+          void TimeBlockBridge.updateLiveActivity({
+            activity,
+            keepActivityId:
+              laPushRegistration.current?.activityId ??
+              laLastActivityId.current ??
+              undefined,
+            deadActivityIds: laDeadActivityIds.current.size
+              ? [...laDeadActivityIds.current]
+              : undefined,
+          })
             .then(({ count }) => {
               console.log(`[TimeBlock] updateLiveActivity count=${count}`)
               // 0 = the activity is gone (dismissed/expired) — restart it.
@@ -419,7 +446,29 @@ export function useNativeBridge({
           trackPost(post.catch(() => {}))
           logDiagnostic('la', 'publish-begin', { id: reg.activityId.slice(0, 8) })
           void post
-            .then(() => {
+            .then((r) => {
+              if (r.deadToken) {
+                // APNs revoked the posted credential (~8h wall or a
+                // replaced activity): stop aiming publishes at it, mark it
+                // dead so its token re-emits are ignored, and re-sync —
+                // the activity that's actually live re-registers while the
+                // dead one gets retired on the next update.
+                laDeadActivityIds.current.add(reg.activityId)
+                if (
+                  laPushRegistration.current?.activityId === reg.activityId &&
+                  laPushRegistration.current.token === reg.token
+                ) {
+                  laPushRegistration.current = null
+                }
+                if (laLastActivityId.current === reg.activityId) {
+                  laLastActivityId.current = null
+                }
+                logDiagnostic('la', 'publish-deadtoken', {
+                  id: reg.activityId.slice(0, 8),
+                })
+                void TimeBlockBridge.syncLiveActivityTokens().catch(() => {})
+                return
+              }
               logDiagnostic('la', 'publish-ok', { id: reg.activityId.slice(0, 8) })
               // Mark only on success — a failed publish retries on the next
               // repush tick rather than silently skipping the whole run.
