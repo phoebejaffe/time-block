@@ -743,7 +743,7 @@ describe('formatAlarmTimeList', () => {
       `${dayFmt.format(new Date(2026, 11, 11))}, 10:00, 10:10`,
     )
     expect(formatAlarmTimeList([t(11, 10), t(11, 10, 10)], 'compact')).toBe(
-      `${dayFmt.format(new Date(2026, 11, 11))}, 10a, 10:10a`,
+      `${dayFmt.format(new Date(2026, 11, 11))}, 10:00a, 10:10a`,
     )
   })
 })

@@ -51,9 +51,13 @@ import {
 } from '../lib/theme'
 import {
   CLOCK_FORMAT_OPTIONS,
+  formatClockTime,
   resolveClockFormat,
   type ClockFormat,
 } from '../lib/clockFormat'
+
+/** Sample time rendered under each clock-format option ("9:30 PM" / "21:30" / "9:30p"). */
+const CLOCK_FORMAT_SAMPLE = new Date(2020, 0, 1, 21, 30)
 import { TimeScrubInput } from './TimeScrubInput'
 import { SoundPreviewButton } from './SoundPreviewButton'
 import {
@@ -830,6 +834,9 @@ export function SettingsModal({
                           : option === '24h'
                             ? '24-hour'
                             : 'Compact'}
+                        <span className="segmented-example">
+                          {formatClockTime(CLOCK_FORMAT_SAMPLE, option)}
+                        </span>
                       </button>
                     ))}
                   </div>

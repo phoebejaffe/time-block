@@ -22,12 +22,12 @@ describe('formatClockTime', () => {
     expect(formatClockTime(at(0, 30), '24h')).toBe('00:30')
   })
 
-  it('renders compact times, dropping :00 minutes', () => {
-    expect(formatClockTime(at(9), 'compact')).toBe('9a')
+  it('renders compact times with a/p suffix', () => {
+    expect(formatClockTime(at(9), 'compact')).toBe('9:00a')
     expect(formatClockTime(at(9, 5), 'compact')).toBe('9:05a')
     expect(formatClockTime(at(21, 30), 'compact')).toBe('9:30p')
-    expect(formatClockTime(at(12), 'compact')).toBe('12p')
-    expect(formatClockTime(at(0), 'compact')).toBe('12a')
+    expect(formatClockTime(at(12), 'compact')).toBe('12:00p')
+    expect(formatClockTime(at(0), 'compact')).toBe('12:00a')
   })
 
   it('tightens 12-hour labels for cramped spaces', () => {

@@ -196,7 +196,9 @@ function fullCalendarTimeFormat(clockFormat: ClockFormat) {
   return {
     hour: 'numeric' as const,
     minute: '2-digit' as const,
-    omitZeroMinute: true,
+    // Compact keeps ":00" (formatClockTime renders "9:00a"); 12h still
+    // drops it for FC-rendered labels.
+    ...(clockFormat === 'compact' ? {} : { omitZeroMinute: true }),
     meridiem: (clockFormat === 'compact' ? 'narrow' : 'short') as
       | 'narrow'
       | 'short',
@@ -988,14 +990,17 @@ export function CalendarView({
   function handleSlotLabelContent(arg: SlotLabelContentArg) {
     const baseDay = logicalViewDay()
     const offset = localDayOffset(arg.date, baseDay)
-    if (offset !== -1 && offset !== 1) return arg.text
+    // Render through the app's clock formatter so the gutter matches every
+    // other time the app displays (e.g. "9:00 AM" in 12h, not FC's "9 AM").
+    const label = formatClockTime(arg.date, clockFmt)
+    if (offset !== -1 && offset !== 1) return label
 
     return (
       <span
         className="calendar-adjacent-slot-label"
         title={offset < 0 ? 'Previous day' : 'Next day'}
       >
-        <span>{arg.text}</span>
+        <span>{label}</span>
         <span className="calendar-adjacent-slot-icon" aria-hidden>
           {offset < 0 ? '↙' : '↗'}
         </span>

@@ -34,8 +34,8 @@ export function resolveClockFormat(stored?: ClockFormat): ClockFormat {
 
 /**
  * Render a clock time. `tight` drops the meridiem space and case for
- * cramped labels ("9:05pm"). `compact` is always tight and omits ":00"
- * ("9a", "9:05p"). iOS Live Activity/widget surfaces render natively and
+ * cramped labels ("9:05pm"). `compact` is always tight and uses a/p
+ * ("9:00a", "9:05p"). iOS Live Activity/widget surfaces render natively and
  * do not honor this setting.
  */
 export function formatClockTime(
@@ -48,9 +48,7 @@ export function formatClockTime(
     const minutes = date.getMinutes()
     const suffix = hour24 < 12 ? 'a' : 'p'
     const hour12 = hour24 % 12 || 12
-    return minutes === 0
-      ? `${hour12}${suffix}`
-      : `${hour12}:${String(minutes).padStart(2, '0')}${suffix}`
+    return `${hour12}:${String(minutes).padStart(2, '0')}${suffix}`
   }
   const text = (format === '24h' ? clock24 : clock12).format(date)
   return options?.tight ? text.replace(/\s/g, '').toLowerCase() : text

@@ -1841,6 +1841,13 @@ body.is-datetime-scrubbing .task-form-duration input {
   grid-template-columns: repeat(3, 1fr);
 }
 
+.segmented .segmented-example {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.7rem;
+  color: var(--ink-muted);
+}
+
 .btn {
   border: 1px solid transparent;
   border-radius: 999px;

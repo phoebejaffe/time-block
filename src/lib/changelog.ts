@@ -35,7 +35,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: '2026-12-10',
     kind: 'feature',
     title: 'Clock format',
-    text: 'Settings › Interface: show times as 12-hour, 24-hour, or compact "9p / 9:05a" — on blocks, the calendar, and alarm lists. Syncs across devices; until you pick one it follows your device.',
+    text: 'Settings › Interface: show times as 12-hour, 24-hour, or compact "9:00p / 9:05a" — each option shows a sample — on blocks, the calendar, and alarm lists. Syncs across devices; until you pick one it follows your device.',
   },
   {
     date: '2026-12-10',

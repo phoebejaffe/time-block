@@ -176,10 +176,11 @@ export function SettingsMenu({
           className="calendar-menu-item"
           onClick={() => {
             setOpen(false)
-            setHelpOpen(true)
+            openChangelog()
           }}
         >
-          How Time Block works
+          {changelogUnread && <span className="menu-dot" aria-hidden="true" />}
+          What&apos;s new
         </button>
         <button
           type="button"
@@ -187,11 +188,10 @@ export function SettingsMenu({
           className="calendar-menu-item"
           onClick={() => {
             setOpen(false)
-            openChangelog()
+            setHelpOpen(true)
           }}
         >
-          {changelogUnread && <span className="menu-dot" aria-hidden="true" />}
-          What&apos;s new
+          How Time Block works
         </button>
         <button
           type="button"
