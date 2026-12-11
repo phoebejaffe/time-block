@@ -672,13 +672,44 @@ export default function App() {
 
   async function handleBeginExecution(groupId: string) {
     const group = plan.plan.groups.find((g) => g.id === groupId)
-    if (group && !isGroupEnabled(group)) {
-      plan.setGroupEnabled(groupId, true)
-    }
     if (executingGroupId === groupId) {
+      if (group && !isGroupEnabled(group)) {
+        plan.setGroupEnabled(groupId, true)
+      }
       setExecutionModalOpen(true)
       clear()
       return
+    }
+
+    if (executingGroupId) {
+      const runningGroup = plan.plan.groups.find(
+        (g) => g.id === executingGroupId,
+      )
+      const runningLabel = runningGroup?.name?.trim() || 'Untitled plan'
+      const alarmNote = endRunAlarmNotice({
+        isOwner: runAlarms.isOwner,
+        ownerPlatform: userData.executionOwner?.platform,
+        ownerLabel: userData.executionOwner?.label,
+        enabledUpcomingCount: runAlarms.enabledUpcomingAlarms.length,
+        upcomingCount: runAlarms.upcomingAlarms.length,
+      })
+      const alarmSuffix = alarmNote
+        ? ` ${alarmNote.replace(/^End this run\?\s*/, '')}`
+        : ''
+      if (
+        !window.confirm(
+          `The “${runningLabel}” run is currently running. End it and start this plan instead?${alarmSuffix}`,
+        )
+      ) {
+        return
+      }
+      runAlarms.cancelNow()
+      plan.clearIntendedEndAt(executingGroupId)
+      clearExecution()
+    }
+
+    if (group && !isGroupEnabled(group)) {
+      plan.setGroupEnabled(groupId, true)
     }
 
     const now = new Date()
@@ -1215,6 +1246,37 @@ export default function App() {
   const showLoadingGate =
     (session.signedIn && (!session.ready || userData.loading)) ||
     sessionRestoring
+
+  // Land in run mode when the app opens to an active run — once per run, so
+  // closing the modal doesn't reopen it and the banner can take over.
+  const autoOpenedRunKeyRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (showLoadingGate || !executingGroup || !executingGroupId) return
+    const runKey = `${executingGroupId}:${userData.executionOwner?.startedAt ?? ''}`
+    if (autoOpenedRunKeyRef.current === runKey) return
+    autoOpenedRunKeyRef.current = runKey
+    // A run already past its auto-end window is left for the auto-end effect.
+    if (
+      shouldAutoEndExecution(
+        executingGroup,
+        new Date(),
+        executionAutoEndAfterMs(userData.settings),
+      )
+    ) {
+      return
+    }
+    if (!isGroupEnabled(executingGroup)) {
+      plan.setGroupEnabled(executingGroup.id, true)
+    }
+    setExecutionModalOpen(true)
+  }, [
+    showLoadingGate,
+    executingGroup,
+    executingGroupId,
+    userData.executionOwner?.startedAt,
+    userData.settings,
+    plan,
+  ])
 
   // After OAuth → app-body mounts; give flex layout a moment then the calendar
   // measures itself via ResizeObserver (pixel height, not percentage).

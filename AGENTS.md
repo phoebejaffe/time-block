@@ -170,7 +170,10 @@ testing.
   eligibility and auto-end agree. A run auto-ends
   N hours after the last non-disabled block (N from Settings, default 2).
   Opening or reopening a run expands the group; the execution sidebar never
-  renders it collapsed.
+  renders it collapsed. Loading into an already-active run opens the
+  execution modal automatically (once per run), and Start plan on a
+  different eligible group offers to replace the running one after a
+  confirm.
 - **Block alarms are synced planning data; run alarms are owner-device
   state.** `Task.alarms` travels with checkpoints/library/archive, but only
   the iOS device that starts a new run schedules them. Web-started runs do

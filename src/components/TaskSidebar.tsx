@@ -566,8 +566,7 @@ export function TaskSidebar({
             }
             canExecutePlan={
               mode === 'planning' &&
-              (executingGroupId === group.id ||
-                (!executingGroupId && isGroupExecutableNow(group)))
+              (executingGroupId === group.id || isGroupExecutableNow(group))
             }
             isExecutingPlan={executingGroupId === group.id}
             onIntendedEndChange={

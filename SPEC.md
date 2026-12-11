@@ -1065,7 +1065,8 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
     the resolved value lands on `<html data-theme>`, pre-applied before
     React mounts, and the dark palette is a set of CSS-variable overrides
     under `:root[data-theme='dark']`);
-    a synced **Clock format** (12-hour / 24-hour / Compact "9p, 9:05a";
+    a synced **Clock format** (12-hour / 24-hour / Compact "9:00p, 9:05a" — each
+    option shows a rendered example beneath its label in the picker;
     unset follows the device locale — it drives block start/end times,
     calendar axis and event time labels, collapsed alarm summaries, and
     the run-alarm toast; native Live Activity/widget times render per
@@ -1161,8 +1162,9 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
 An icon-button dropdown (hamburger, labeled "Menu") containing, top to
 bottom: "Block library" (opens that modal), "Archived plans" (opens the
 archive modal), "Settings" (opens the Settings modal, §7.4), — separator — /
-"How Time Block works" (opens the help modal), "What's new" (opens the
-changelog modal), "Share app" (copies
+"What's new" (opens the
+changelog modal, with an unread dot when there are new entries),
+"How Time Block works" (opens the help modal), "Share app" (copies
 `https://timeblock.day/` to the clipboard and toasts
 "Link copied."), "Reload app" (clears
 Cache Storage / service workers if any, then navigates to the same URL with
@@ -1271,9 +1273,15 @@ for running one group against the clock:
 1. **"Start plan"** (planning sidebar, to the right of the group's title
    when expanded) appears on an enabled group when wall-clock now is within one
    hour of that group's stack on today (from an hour before start through an
-   hour after end), and no other group is already executing. While **this**
+   hour after end). While **this**
    group is executing, the same button stays available (labeled **Running**)
    even if the group is collapsed, to expand it and reopen the run modal.
+   While a **different** group is executing, eligible groups keep their
+   **Start plan** button; clicking it first confirms that the current run
+   should end ("The "…" run is currently running. End it and start this
+   plan instead?", appending the same alarms-turning-off note **End run** uses
+   when upcoming alarms may still fire), then ends that run (§7.9.8) and
+   starts this one.
 2. Entering execution: persist `executingGroupId` plus `executionOwner` on
    the user sync document as one atomic pair (§8.4); pin the occurrence
    `now` belongs to — the stored one when `now` is within an hour of its
@@ -1389,7 +1397,10 @@ for running one group against the clock:
    scheduled on {device}."). Web-owned runs and runs with no upcoming
    alarms end without a prompt. After ending execution,
    the user may flip the group back to Ends in planning if they want. Only
-   one group may execute at a time. Collapsing the executing group in the
+   one group may execute at a time. When the app loads (or sync delivers) an
+   already-active run, the execution modal opens automatically once per run
+   instead of only showing the banner — a run already past its auto-end
+   window (§7.9.9) ends instead of opening. Collapsing the executing group in the
    planning sidebar still leaves the run active: the collapsed
    row is highlighted and its **Running** button expands the group and
    reopens the modal. Execution mode itself never shows a collapsed group.
