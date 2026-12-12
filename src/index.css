@@ -182,6 +182,7 @@ body.is-calendar-dragging {
 
 .app-body {
   --sidebar-width: 380px;
+  position: relative;
   display: grid;
   grid-template-columns: var(--sidebar-width) 8px 1fr;
   gap: 0;
@@ -189,6 +190,38 @@ body.is-calendar-dragging {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+}
+
+/* Calendar hidden — the plan takes the whole grid. */
+.app-body.app-body-calclosed {
+  grid-template-columns: 1fr;
+}
+
+/* Calendar visibility tab on the right edge, vertically centered. */
+.cal-edge-toggle {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 50;
+  writing-mode: vertical-rl;
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  padding: 0.6rem 0.32rem;
+  border: 1px solid var(--line);
+  border-right: none;
+  border-radius: 8px 0 0 8px;
+  background: var(--panel);
+  color: var(--ink-2, var(--ink));
+  box-shadow: var(--shadow);
+  cursor: pointer;
+}
+
+.cal-edge-toggle:hover {
+  border-color: var(--accent);
+  color: var(--ink);
 }
 
 /* Run tray dock — bottom-center floating container while a plan runs. */
@@ -4555,6 +4588,10 @@ body.is-task-reordering .settings-modal-body {
     --mobile-sidebar-size: 42%;
     grid-template-columns: 1fr;
     grid-template-rows: var(--mobile-sidebar-size) 12px minmax(0, 1fr);
+  }
+
+  .app-body.app-body-calclosed {
+    grid-template-rows: 1fr;
   }
 
   .sidebar-resize {

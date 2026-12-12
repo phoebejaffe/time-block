@@ -713,9 +713,15 @@ Three states, chosen by session/auth status:
    which ones and to restart the dev server.)
 3. **Main app body** — a two-pane layout:
    - **Sidebar** (the "Plan"/task list) on one side.
-   - **Calendar** (FullCalendar time grid + its own toolbar) filling the
-     rest.
+   - **Calendar** (FullCalendar time grid + its own toolbar, inside a
+     rounded card shell) filling the rest.
    - A **draggable resize handle** between them.
+
+   The calendar can be tucked away entirely: a slim vertical **◷ Calendar**
+   edge tab sits on the right edge of the app body, vertically centered.
+   Tapping it toggles the calendar pane (and the resize handle) off or back
+   on; while off, the sidebar takes the full body width/height. The state
+   persists per device in `localStorage` (`time-block:calendar-open`).
 
 A slim error banner can appear above everything (session errors, sync
 errors, or missing-config warnings) and a toast/notice can appear

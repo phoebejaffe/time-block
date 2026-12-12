@@ -172,6 +172,11 @@ export default function App() {
   /** Day the calendar was asked to show; biases viewDate while in range. */
   const [focusDay, setFocusDay] = useState<{ day: Date } | null>(null)
   const [runSheetOpen, setRunSheetOpen] = useState(false)
+  // Calendar visibility: the plan is the primary surface; the calendar is a
+  // summoned container, persisted per device.
+  const [calOpen, setCalOpen] = useState(
+    () => localStorage.getItem('time-block:calendar-open') !== '0',
+  )
   const [stackDragPreview, setStackDragPreview] = useState<{
     groupId: string
     deltaMs: number
@@ -230,6 +235,12 @@ export default function App() {
     if (!executingGroup) return undefined
     return applyTaskEditPreview([executingGroup], taskEditPreview)[0]
   }, [executingGroup, taskEditPreview])
+  const toggleCalendarOpen = () => {
+    setCalOpen((open) => {
+      localStorage.setItem('time-block:calendar-open', open ? '0' : '1')
+      return !open
+    })
+  }
 
   const runAlarms = useRunAlarms({
     group: executingGroup,
@@ -1485,7 +1496,20 @@ export default function App() {
           />
         )
       ) : (
-        <div className="app-body" ref={appBodyRef} style={bodyStyle}>
+        <div
+          className={calOpen ? 'app-body' : 'app-body app-body-calclosed'}
+          ref={appBodyRef}
+          style={bodyStyle}
+        >
+          <button
+            type="button"
+            className="cal-edge-toggle"
+            aria-pressed={calOpen}
+            title={calOpen ? 'Hide calendar' : 'Show calendar'}
+            onClick={toggleCalendarOpen}
+          >
+            ◷ Calendar
+          </button>
           <TaskSidebar
             groups={previewGroups}
             canDeleteGroup={plan.plan.groups.length > 1}
@@ -1561,16 +1585,21 @@ export default function App() {
             changelogUnread={changelogUnread}
           />
 
-          <SidebarResizeHandle
-            bodyRef={appBodyRef}
-            onWidthChange={setSidebarWidth}
-          />
+          {calOpen && (
+            <SidebarResizeHandle
+              bodyRef={appBodyRef}
+              onWidthChange={setSidebarWidth}
+            />
+          )}
 
-          <MobileSplitHandle
-            bodyRef={appBodyRef}
-            onSplitChange={setSplitPercent}
-          />
+          {calOpen && (
+            <MobileSplitHandle
+              bodyRef={appBodyRef}
+              onSplitChange={setSplitPercent}
+            />
+          )}
 
+          {calOpen && (
           <main className="main-panel">
             <CalendarView
               googleEvents={calendars.googleEvents}
@@ -1595,6 +1624,7 @@ export default function App() {
               executionAlarmState={calendarExecutionAlarmState}
             />
           </main>
+          )}
         </div>
       )}
 
