@@ -216,6 +216,9 @@ export class RunAlarmScheduler {
       this.inputSignature = nextSignature
       this.operationGeneration += 1
       this.clearSyncRetryTimer()
+      // A changed input is a new scheduling intent — a spent retry budget
+      // must not leave alarms unretried for the rest of the run.
+      this.syncRetryAttempts = 0
       this.reconcileOwnership()
     }
     this.emit()

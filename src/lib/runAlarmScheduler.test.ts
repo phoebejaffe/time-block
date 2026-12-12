@@ -457,6 +457,52 @@ describe('RunAlarmScheduler', () => {
     scheduler.destroy()
   })
 
+  it('restores the retry budget when the input changes', async () => {
+    bridge.syncAlarms.mockRejectedValue(new Error('down'))
+    const scheduler = new RunAlarmScheduler(true)
+    const localOwner = owner('native-device')
+    const group = groupWithFutureAlarm()
+    const inputFor = (
+      defaultSoundId: string,
+    ): Parameters<RunAlarmScheduler['setInput']>[0] => ({
+      group,
+      executingGroupId: group.id,
+      executionOwner: localOwner,
+      signedIn: true,
+      syncLoading: false,
+      ownershipReady: true,
+      defaultSoundId,
+    })
+    scheduler.armRun(group.id, localOwner)
+    scheduler.setInput(inputFor('chime'))
+
+    await vi.advanceTimersByTimeAsync(350)
+    await flushOperations()
+    await vi.advanceTimersByTimeAsync(5_000)
+    await flushOperations()
+    await vi.advanceTimersByTimeAsync(15_000)
+    await flushOperations()
+    await vi.advanceTimersByTimeAsync(60_000)
+    await flushOperations()
+    expect(bridge.syncAlarms).toHaveBeenCalledTimes(4)
+
+    // A mid-run change is a new scheduling intent — it must retry the
+    // reconcile rather than staying exhausted.
+    scheduler.setInput(inputFor('temple'))
+    await vi.advanceTimersByTimeAsync(350)
+    await flushOperations()
+    expect(bridge.syncAlarms).toHaveBeenCalledTimes(5)
+
+    await vi.advanceTimersByTimeAsync(5_000)
+    await flushOperations()
+    await vi.advanceTimersByTimeAsync(15_000)
+    await flushOperations()
+    await vi.advanceTimersByTimeAsync(60_000)
+    await flushOperations()
+    expect(bridge.syncAlarms).toHaveBeenCalledTimes(8)
+    scheduler.destroy()
+  })
+
   it.each([
     { scheduled: 0, expectedDelivery: 'unavailable' as const },
     { scheduled: 1, expectedDelivery: 'partial' as const },
