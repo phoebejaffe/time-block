@@ -1135,22 +1135,6 @@ function RingTrayDemo({ compact }: { compact?: boolean }) {
                   >
                     ⏱ Late
                   </button>
-                  <button
-                    type="button"
-                    className="r2d-chipbtn"
-                    title="Insert a 5-minute delay block"
-                    onClick={() => demo.insertDelay(5)}
-                  >
-                    +5
-                  </button>
-                  <button
-                    type="button"
-                    className="r2d-chipbtn"
-                    title="Insert a 15-minute delay block"
-                    onClick={() => demo.insertDelay(15)}
-                  >
-                    +15
-                  </button>
                 </span>
               </span>
             </span>
@@ -1581,7 +1565,7 @@ export function ShellD() {
       <LabSection
         tag="D1"
         title="Tray + ring — the bottom tray, glanceable like the lock screen"
-        hint="Hit “Start plan” on Morning push. The C1 tray docks at the bottom: text flows left→right into the Live Activity ring on the right — it sweeps clockwise from 12 o'clock through the current block only (not the whole run), countdown centered; between blocks it sits empty counting down to the next start. Red ticks mark alarms both on the ring and inside each bar segment (“Deep work” has two seeded). The running group wears the app's real .block-group-running treatment in the list. Tap the tray for the edit half-sheet; ⏱ Late / +5 / +15 sit as quiet chips under the bar."
+        hint="Hit “Start plan” on Morning push. The C1 tray docks at the bottom: text flows left→right into the Live Activity ring on the right — it sweeps clockwise from 12 o'clock through the current block only (not the whole run), countdown centered; between blocks it sits empty counting down to the next start. Red ticks mark alarms both on the ring and inside each bar segment (“Deep work” has two seeded). The running group wears the app's real .block-group-running treatment in the list. Tap the tray for the edit half-sheet; ⏱ Late sits as a quiet chip under the bar."
       >
         <div className="r2d-frames">
           <DesktopFrame>
