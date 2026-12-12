@@ -244,6 +244,29 @@ export function TaskFieldsForm({
   const [title, setTitle] = useState(initialTitle)
   const [hours, setHours] = useState<number | ''>(initialSplit.hours)
   const [minutes, setMinutes] = useState<number | ''>(initialSplit.minutes)
+  // Per-field last-valid duration: a cleared or invalid field resolves as
+  // its previous value rather than collapsing to 0 (and the 1-minute floor).
+  const lastValidDurationRef = useRef({
+    hours: initialSplit.hours,
+    minutes: initialSplit.minutes,
+  })
+  function setHoursField(v: number | '') {
+    setHours(v)
+    if (v !== '') lastValidDurationRef.current.hours = v
+  }
+  function setMinutesField(v: number | '') {
+    setMinutes(v)
+    if (v !== '') lastValidDurationRef.current.minutes = v
+  }
+
+  const resolveTotalMinutes = useCallback(
+    (h: number | '', m: number | ''): number =>
+      combineDurationMinutes(
+        h === '' ? lastValidDurationRef.current.hours : h,
+        m === '' ? lastValidDurationRef.current.minutes : m,
+      ),
+    [],
+  )
   const [empty, setEmpty] = useState(initialEmpty)
   const [color, setColor] = useState(initialColor)
   const [note, setNote] = useState(initialNote)
@@ -259,10 +282,7 @@ export function TaskFieldsForm({
   const [alarmsCollapsed, setAlarmsCollapsed] = useState(
     () => (initialAlarms?.length ?? 0) >= 2,
   )
-  const draftDuration = (() => {
-    const normalized = normalizeDurationFields(hours, minutes)
-    return combineDurationMinutes(normalized.hours, normalized.minutes)
-  })()
+  const draftDuration = resolveTotalMinutes(hours, minutes)
   const collidingAlarmMap = useMemo(() => {
     if (alarmCollisions) {
       return alarmCollisions({ durationMinutes: draftDuration, alarms })
@@ -336,14 +356,6 @@ export function TaskFieldsForm({
   const noteRef = useRef<HTMLTextAreaElement>(null)
   const locationRef = useRef<HTMLInputElement>(null)
   const minutesRef = useRef<HTMLInputElement>(null)
-
-  const resolveTotalMinutes = useCallback(
-    (h: number | '', m: number | ''): number => {
-      if (h === '' && m === '') return initialDuration
-      return combineDurationMinutes(h === '' ? 0 : h, m === '' ? 0 : m)
-    },
-    [initialDuration],
-  )
 
   useEffect(() => {
     if (!onTaskEditPreview || !previewGroupId || !previewTaskId) return
@@ -488,19 +500,18 @@ export function TaskFieldsForm({
 
   function setTotalDuration(total: number) {
     const split = splitDurationMinutes(total)
-    setHours(split.hours)
-    setMinutes(split.minutes)
+    setHoursField(split.hours)
+    setMinutesField(split.minutes)
   }
 
   function commitDurationBlur() {
     setDurationDirty(false)
-    if (hours === '' && minutes === '') {
-      setTotalDuration(initialDuration)
-      return
-    }
-    const normalized = normalizeDurationFields(hours, minutes)
-    setHours(normalized.hours)
-    setMinutes(normalized.minutes)
+    const normalized = normalizeDurationFields(
+      hours === '' ? lastValidDurationRef.current.hours : hours,
+      minutes === '' ? lastValidDurationRef.current.minutes : minutes,
+    )
+    setHoursField(normalized.hours)
+    setMinutesField(normalized.minutes)
   }
 
   function focusDurationField(e: React.FocusEvent<HTMLInputElement>) {
@@ -515,13 +526,14 @@ export function TaskFieldsForm({
     }
     const next = Number(raw)
     if (!Number.isFinite(next)) return
-    const prev = typeof hours === 'number' ? hours : 0
+    const prev =
+      typeof hours === 'number' ? hours : lastValidDurationRef.current.hours
     const delta = next - prev
     if (Math.abs(delta) === 1) {
-      setHours(Math.max(0, prev + delta))
+      setHoursField(Math.max(0, prev + delta))
       return
     }
-    setHours(Math.max(0, Math.round(next)))
+    setHoursField(Math.max(0, Math.round(next)))
   }
 
   function handleMinutesChange(raw: string) {
@@ -533,12 +545,16 @@ export function TaskFieldsForm({
     if (!Number.isFinite(next)) return
     // Native spinner ticks already land on the step grid; anything else is a
     // typed value and must be kept verbatim.
-    setMinutes(Math.max(0, Math.round(next)))
+    setMinutesField(Math.max(0, Math.round(next)))
   }
 
   function beginHoursScrub(e: React.PointerEvent<HTMLInputElement>) {
-    const originHours = typeof hours === 'number' ? hours : 0
-    const originMinutes = typeof minutes === 'number' ? minutes : 0
+    const originHours =
+      typeof hours === 'number' ? hours : lastValidDurationRef.current.hours
+    const originMinutes =
+      typeof minutes === 'number'
+        ? minutes
+        : lastValidDurationRef.current.minutes
     beginVerticalScrub(e, (tick) => {
       setTotalDuration(
         combineDurationMinutes(Math.max(0, originHours + tick), originMinutes),
@@ -570,12 +586,13 @@ export function TaskFieldsForm({
   }
 
   function nudgeHours(direction: 'up' | 'down') {
-    const current = typeof hours === 'number' ? hours : 0
+    const current =
+      typeof hours === 'number' ? hours : lastValidDurationRef.current.hours
     if (direction === 'up') {
-      setHours(current + 1)
+      setHoursField(current + 1)
       return
     }
-    setHours(Math.max(0, current - 1))
+    setHoursField(Math.max(0, current - 1))
   }
 
   function updateAlarm(id: string, patch: Partial<Omit<BlockAlarm, 'id'>>) {

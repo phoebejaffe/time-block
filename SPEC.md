@@ -949,8 +949,9 @@ Top to bottom:
        another block, switching to another field, or scrubbing (which
        blurs the field first, so scrub ticks still apply live). A blank
        title never applies (the block keeps its last non-blank title), and
-       clearing both duration fields restores the duration the editor
-       opened with. **Done**, **Escape**, or **Enter** in a text/duration
+       a cleared duration field resolves as its own last valid value —
+       blanking one or both fields restores that field's previous number
+       rather than collapsing the duration toward 1 minute. **Done**, **Escape**, or **Enter** in a text/duration
        field closes the editor, flushing any not-yet-blurred duration
        first; unmounting without a close path (the block was deleted on
        another device, the group switched) flushes the same draft so a
