@@ -1206,12 +1206,17 @@ export function shouldAutoEndExecution(
  * may — a second device or stale tab must not kill someone else's run.
  * Missing ownership (legacy docs) stays permissive so an orphaned run
  * still dies; an unloaded local identity is fail-closed.
+ *
+ * `localDeviceIds` carries every id this device may have written —
+ * the resolved identity plus the localStorage fallback — because an
+ * owner record armed while the native bridge was unreachable (or on an
+ * older build) holds the fallback id.
  */
 export function executionOwnerAllowsAutoEnd(
   ownerDeviceId: string | null | undefined,
-  localDeviceId: string | null,
+  localDeviceIds: readonly (string | null)[],
 ): boolean {
-  return !ownerDeviceId || localDeviceId === ownerDeviceId
+  return !ownerDeviceId || localDeviceIds.includes(ownerDeviceId)
 }
 
 /**

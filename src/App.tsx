@@ -23,6 +23,7 @@ import { useRunAlarms } from './hooks/useRunAlarms'
 import { calendarNamesForPushedGroupDay, deleteGroupFromCalendar, syncGroupToCalendars, type SyncProgress } from './lib/calendarApi'
 import {
   getDeviceIdentity,
+  getLocalDeviceIdentity,
   type DeviceIdentity,
 } from './lib/deviceIdentity'
 import {
@@ -843,16 +844,21 @@ export default function App() {
   const finishExecutionRef = useRef(finishExecution)
   finishExecutionRef.current = finishExecution
 
-  // Local deviceId via the same getDeviceIdentity() that wrote
-  // executionOwner, so auto-end can be gated to the owning device.
-  const [localDeviceId, setLocalDeviceId] = useState<string | null>(null)
+  // Local deviceIds via the same getDeviceIdentity() that wrote
+  // executionOwner, so auto-end can be gated to the owning device. The
+  // localStorage fallback id is included because an owner record armed
+  // while the native bridge was unreachable carries it.
+  const [localDeviceIds, setLocalDeviceIds] = useState<string[]>([])
   useEffect(() => {
+    const fallbackId = getLocalDeviceIdentity().deviceId
     let alive = true
     void getDeviceIdentity()
       .then((identity) => {
-        if (alive) setLocalDeviceId(identity.deviceId)
+        if (alive) setLocalDeviceIds([identity.deviceId, fallbackId])
       })
-      .catch(() => {})
+      .catch(() => {
+        if (alive) setLocalDeviceIds([fallbackId])
+      })
     return () => {
       alive = false
     }
@@ -865,7 +871,7 @@ export default function App() {
     if (
       !executionOwnerAllowsAutoEnd(
         userData.executionOwner?.deviceId,
-        localDeviceId,
+        localDeviceIds,
       )
     ) {
       return
@@ -892,7 +898,7 @@ export default function App() {
       document.removeEventListener('visibilitychange', onResume)
       window.removeEventListener('focus', onResume)
     }
-  }, [executingGroup, userData.settings, userData.executionOwner, localDeviceId])
+  }, [executingGroup, userData.settings, userData.executionOwner, localDeviceIds])
 
   function handleRemoveTask(groupId: string, taskId: string) {
     const group = plan.plan.groups.find((g) => g.id === groupId)
