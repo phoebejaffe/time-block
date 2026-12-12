@@ -23,6 +23,7 @@
   --danger-wash: #f8e4e1;
   --danger-line: rgba(139, 46, 46, 0.2);
   --danger-ink: #b42318;
+  --info: #0a84ff;
   --warn-wash: #f3eee1;
   --warn-line: rgba(110, 90, 30, 0.25);
   --warn-ink: #b46318;
@@ -1367,7 +1368,7 @@ body.is-datetime-scrubbing .task-form-duration input {
 
 .settings-icon-option svg {
   display: block;
-  box-shadow: 0 5px 14px rgba(11, 83, 65, 0.22);
+  box-shadow: 0 5px 14px color-mix(in srgb, var(--accent) 22%, transparent);
 }
 
 .settings-icon-option span {
@@ -3689,7 +3690,7 @@ body.is-task-reordering .settings-modal-body {
   height: 0.5rem;
   margin-right: 0.45rem;
   border-radius: 50%;
-  background: #0a84ff;
+  background: var(--info);
   vertical-align: 0.08em;
 }
 
@@ -5236,8 +5237,8 @@ body.is-task-reordering .settings-modal-body {
   gap: 0.05rem;
   border-radius: 3px;
   padding: 0.2rem 0.4rem;
-  background: rgba(15, 110, 86, 0.8);
-  border: 1px dashed #0b5341;
+  background: color-mix(in srgb, var(--accent) 80%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--accent) 55%, transparent);
   color: var(--accent-ink);
   font-size: 0.66rem;
   line-height: 1.2;
@@ -5257,9 +5258,9 @@ body.is-task-reordering .settings-modal-body {
 }
 
 .landing-mock-block.is-delay {
-  background: rgba(15, 110, 86, 0.12);
-  border-color: rgba(11, 83, 65, 0.55);
-  color: #0b5341;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  color: var(--accent);
 }
 
 .landing-mock-block.is-event {
@@ -5765,7 +5766,7 @@ body.is-task-reordering .settings-modal-body {
   align-items: center;
   justify-content: flex-end;
   height: 2px;
-  color: #ff3b30;
+  color: var(--danger-ink);
   opacity: 0.8;
   pointer-events: none;
 }
