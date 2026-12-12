@@ -331,9 +331,17 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
             var name: String
             var url: String
         }
-        let raw = call.getString("sounds") ?? "[]"
-        let desired = ((try? JSONDecoder().decode(
-            [DesiredSound].self, from: Data(raw.utf8))) ?? [])
+        // A missing/malformed payload must not decode to an empty desired
+        // set — the prune pass below would delete every installed
+        // custom-* sound. Only an explicit well-formed list may reconcile.
+        guard let raw = call.getString("sounds"),
+              let decoded = try? JSONDecoder().decode(
+                  [DesiredSound].self, from: Data(raw.utf8))
+        else {
+            call.reject("Invalid sounds payload")
+            return
+        }
+        let desired = decoded
             .filter {
                 !$0.name.isEmpty
                     && $0.name == ($0.name as NSString).lastPathComponent
