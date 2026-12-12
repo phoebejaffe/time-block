@@ -297,98 +297,6 @@ body.is-sidebar-resizing .main-panel {
 }
 
 /* Execution pane: full-height group surface, not a nested card. */
-.task-sidebar-execution {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  padding: 0;
-  overflow: hidden;
-}
-
-.task-sidebar-execution .block-groups {
-  display: flex;
-  flex: 1;
-  min-height: 0;
-  gap: 0;
-}
-
-.task-sidebar-execution .block-group {
-  flex: 1;
-  min-height: 0;
-  max-height: none;
-  width: 100%;
-  margin: 0;
-  padding: 0.4rem 0.9rem 1rem;
-  border: none;
-  border-radius: 0;
-  background: transparent;
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-
-.task-sidebar-execution .block-group .stack-anchor {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  margin: -0.4rem -0.9rem 0;
-  padding: 0.4rem 0.9rem 0.4rem;
-  background: var(--panel);
-  gap: 0.28rem;
-}
-
-.task-sidebar-execution .block-group .stack-anchor-row {
-  position: relative;
-  padding-right: 1.65rem;
-}
-
-.task-sidebar-execution .block-group .stack-anchor-row > .task-new-menu {
-  position: absolute;
-  right: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 3;
-}
-
-.task-sidebar-execution .block-group .stack-anchor-times {
-  min-width: 0;
-}
-
-.task-sidebar-execution .block-group .stack-anchor-time input {
-  min-width: 3.92rem;
-  width: 4.78rem;
-  max-width: 4.78rem;
-}
-
-.task-sidebar-execution .block-group .execution-end-row {
-  margin-top: 0;
-}
-
-.task-sidebar-execution .block-group .execution-end-row-late,
-.task-sidebar-execution .block-group .execution-end-row-ok {
-  margin-top: 0;
-  padding: 0.3rem 0.55rem;
-}
-
-.task-sidebar-execution .block-group .execution-action-row {
-  margin-top: 0.15rem;
-}
-
-.task-sidebar-execution .block-group .execution-delayed-btn {
-  margin-top: 0;
-}
-
-.task-sidebar-execution .block-group .task-list {
-  background: var(--card);
-}
-
-.task-sidebar-execution .block-group .task-card {
-  background: var(--card);
-  /* Planning cards use +4px; tighten a few px now that the done control is present. */
-  padding-top: calc(0.35rem + 1px);
-  padding-bottom: calc(0.35rem + 1px);
-}
-
-.task-sidebar-execution .block-group .task-card.task-card-current,
 .block-group-running .task-card.task-card-current {
   border-left: 2px solid var(--danger);
   padding-left: calc(0.5rem - 2px);
@@ -406,13 +314,6 @@ body.is-sidebar-resizing .main-panel {
 
 .block-group .task-card.task-card-current .task-title-text {
   font-weight: 700;
-}
-
-.task-sidebar-execution .block-group .stack-anchor input,
-.task-sidebar-execution .block-group .task-form input,
-.task-sidebar-execution .block-group .task-form select,
-.task-sidebar-execution .block-group .task-form textarea {
-  background: var(--card);
 }
 
 .muted,
@@ -3026,7 +2927,7 @@ body.is-datetime-scrubbing .task-form-duration input {
   padding: 0.45rem 0.65rem;
 }
 
-.task-sidebar:not(.task-sidebar-execution) .block-group-running {
+.task-sidebar .block-group-running {
   background: color-mix(in srgb, var(--group-accent, var(--accent)) 16%, var(--group));
   border-color: color-mix(in srgb, var(--group-accent, var(--accent)) 40%, var(--line));
   border-left-color: var(--group-accent, var(--accent));
@@ -4679,40 +4580,7 @@ body.is-task-reordering .settings-modal-body {
 }
 
 /* —— Execution mode —— */
-.execution-chrome-action {
-  appearance: none;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 0.8rem;
-  font-weight: 500;
-  line-height: 1.2;
-  cursor: pointer;
-  padding: 0;
-  margin: 0;
-  white-space: nowrap;
-  flex-shrink: 0;
-  opacity: 0.85;
-}
-
-.execution-chrome-action:hover {
-  text-decoration: underline;
-  opacity: 1;
-}
-
 /* Live Activity publish in flight — cue to keep the app open a moment. */
-.execution-la-sync {
-  display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
-  margin-inline-end: 0.4rem;
-}
-
-.execution-la-sync .spinner-inline {
-  margin-right: 0;
-}
-
 .execution-end-row {
   margin-top: 0.35rem;
   flex-wrap: wrap;
@@ -4803,171 +4671,10 @@ body.is-task-reordering .settings-modal-body {
   padding: 0.3rem 0.55rem;
 }
 
-.execution-alarms {
-  display: flex;
-  flex: 0 0 auto;
-  flex-direction: column;
-  max-height: calc(22vh + env(safe-area-inset-bottom, 0px));
-  overflow: hidden;
-  border-top: 1px solid var(--line);
-  border-radius: var(--radius) var(--radius) 0 0;
-  background: var(--group);
-  padding: 0.45rem 0.9rem calc(0.55rem + env(safe-area-inset-bottom, 0px));
-  /* Counteract .run-sheet's bottom safe-area padding so the panel
-     surface reaches the physical screen edge / rounded corners while its
-     content stays clear of the home indicator. */
-  margin-bottom: calc(-1 * env(safe-area-inset-bottom, 0px));
-}
-
-.execution-alarms.is-empty > summary {
-  color: var(--ink-muted);
-  font-weight: 500;
-}
-
 /* Hidden rather than unmounted so the collapsed/open state survives a
    keyboard appearance. */
-.execution-alarms.is-keyboard-open {
-  display: none;
-}
-
-.execution-alarms > summary {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 0.4rem;
-  cursor: pointer;
-  font-size: 0.78rem;
-  font-weight: 650;
-  letter-spacing: 0.01em;
-  list-style: none;
-  user-select: none;
-}
-
-.execution-alarms > summary::-webkit-details-marker {
-  display: none;
-}
-
-.execution-alarms > summary::before {
-  content: '▸';
-  color: var(--ink-muted);
-  font-size: 0.72rem;
-}
-
-.execution-alarms[open] > summary::before {
-  content: '▾';
-}
-
-.execution-alarms-count {
-  min-width: 1.2rem;
-  padding: 0.05rem 0.32rem;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--danger) 14%, transparent);
-  color: var(--danger-ink);
-  font-size: 0.68rem;
-  text-align: center;
-}
-
 /* One-line "N will fire: …" preview kept to the collapsed bar only; the
    expanded body lists the same alarms with times. */
-.execution-alarms-summary {
-  margin-left: auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--ink-muted);
-  font-size: 0.72rem;
-  font-weight: 500;
-}
-
-.execution-alarms[open] .execution-alarms-summary {
-  display: none;
-}
-
-.execution-alarms-body {
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-  min-height: 0;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-  padding-top: 0.45rem;
-}
-
-.execution-alarms-copy,
-.execution-alarms-footnote,
-.execution-alarms-empty {
-  margin: 0;
-  color: var(--ink-muted);
-  font-size: 0.73rem;
-  line-height: 1.35;
-}
-
-.execution-alarms-warning {
-  margin: 0;
-  color: var(--danger);
-  font-size: 0.73rem;
-  line-height: 1.35;
-}
-
-.execution-alarms-actions {
-  margin: 0;
-}
-
-.execution-alarms-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.execution-alarm-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.45rem;
-  min-width: 0;
-  font-size: 0.76rem;
-}
-
-.execution-alarms-mute-all {
-  padding-bottom: 0.4rem;
-  border-bottom: 1px solid color-mix(in srgb, var(--ink) 14%, transparent);
-}
-
-.execution-alarm-disable {
-  width: 1.35rem;
-  height: 1.35rem;
-  margin-top: -0.08rem;
-}
-
-.execution-alarm-disable.is-active {
-  color: var(--danger);
-}
-
-.execution-alarm-text {
-  display: flex;
-  flex-direction: column;
-  gap: 0.05rem;
-  min-width: 0;
-}
-
-.execution-alarm-title {
-  font-weight: 600;
-  line-height: 1.25;
-}
-
-.execution-alarm-title.is-disabled {
-  opacity: 0.52;
-}
-
-.execution-alarm-meta {
-  color: var(--ink-muted);
-  font-size: 0.68rem;
-  line-height: 1.25;
-}
-
 /* ----- Landing page (signed-out web home) ----- */
 
 .landing {

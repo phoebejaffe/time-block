@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { BlockLibraryModal } from './components/BlockLibraryModal'
 import { CalendarView } from './components/CalendarView'
-import { RunSheet } from './components/RunSheet'
+import { BlockGroupPanel, type BlockGroupPanelProps } from './components/TaskSidebar'
 import { SettingsModal } from './components/SettingsModal'
 import { defaultPlanArchive } from './lib/planArchive'
 import {
@@ -12,7 +12,6 @@ import {
   defaultUserSettings,
   type UserSettings,
 } from './lib/userSettings'
-import { BlockGroupPanel, type BlockGroupPanelProps } from './components/TaskSidebar'
 import type { GoogleCalendar } from './lib/calendarApi'
 import type { PushedEvent } from './lib/pushedEvents'
 import { usePlan } from './hooks/usePlan'
@@ -118,44 +117,54 @@ function OvernightRunHarness() {
         </button>
       </div>
       {runOpen && group && (
-        <RunSheet
-          group={group}
-          groupsForSidebar={[group]}
-          writableCalendars={[OVERNIGHT_CALENDAR]}
-          onInsertTask={plan.insertTaskAt}
-          onAddBlocks={plan.addTasks}
-          onUpdate={plan.updateTask}
-          onRemove={plan.removeTask}
-          onReorder={plan.reorderTasks}
-          onAnchorChange={plan.setAnchor}
-          onGotDelayed={(groupId) =>
-            plan.insertGotDelayed(groupId, new Date(), true)
-          }
-          onIntendedEndChange={plan.setIntendedEndAt}
-          onSaveCheckpoint={plan.saveCheckpoint}
-          onRevertToCheckpoint={plan.revertToCheckpoint}
-          onSetGroupName={plan.setGroupName}
-          onSetGroupColor={plan.setGroupColor}
-          onSetGroupEnabled={plan.setGroupEnabled}
-          onCommit={async () => true}
-          onDeleteFromCalendar={async () => {}}
-          onTaskEditPreview={noop}
-          editingId={null}
-          onEditingIdChange={noop}
-          targetCalendarId={OVERNIGHT_CALENDAR.id}
-          onTargetCalendarChange={noop}
-          pushedEvents={pushedEvents}
-          pushSnapshots={[]}
-          blockLibrary={{ updatedAt: '', categories: [] }}
-          onReplaceBlockLibrary={noop}
-          planArchive={{ folders: [], updatedAt: '' }}
-          onReplacePlanArchive={noop}
-          onAddArchivedToHome={() => ''}
-          savedCalendarUsers={[]}
-          onReplaceSavedCalendarUsers={noop}
-          onClose={() => setRunOpen(false)}
-          onEndExecution={() => setRunOpen(false)}
-        />
+        <div className="e2e-harness-panel">
+          <BlockGroupPanel
+            group={group}
+            collapsedLabel="Overnight plan"
+            canDeleteGroup={false}
+            canMoveGroupUp={false}
+            canMoveGroupDown={false}
+            isExecutingPlan
+            onEndExecution={() => setRunOpen(false)}
+            pushedEvents={pushedEvents}
+            pushSnapshots={[]}
+            editingId={null}
+            onEditingIdChange={noop}
+            onInsertTask={(task, index) =>
+              plan.insertTaskAt(group.id, task, index)
+            }
+            onUpdate={(task) => plan.updateTask(group.id, task)}
+            onRemove={(id) => plan.removeTask(group.id, id)}
+            onReorder={(from, to) => plan.reorderTasks(group.id, from, to)}
+            onAnchorChange={(anchor) => plan.setAnchor(group.id, anchor)}
+            onDeleteGroup={noop}
+            onDuplicateGroup={noop}
+            onArchiveGroup={noop}
+            onMoveGroupUp={noop}
+            onMoveGroupDown={noop}
+            onSaveCheckpoint={noop}
+            onRevertToCheckpoint={noop}
+            onGotDelayed={() =>
+              plan.insertGotDelayed(group.id, new Date(), true)
+            }
+            onIntendedEndChange={(end) =>
+              plan.setIntendedEndAt(group.id, end)
+            }
+            onSetGroupEnabled={(enabled) =>
+              plan.setGroupEnabled(group.id, enabled)
+            }
+            onOpenCommit={noop}
+            onDeleteFromCalendar={noop}
+            onTaskEditPreview={noop}
+            onOpenName={noop}
+            onSetGroupColor={noop}
+            blockLibrary={{ updatedAt: '', categories: [] }}
+            onAddFromLibrary={noop}
+            onAddToLibrary={noop}
+            timeStepMinutes={5}
+            defaultBlockMinutes={30}
+          />
+        </div>
       )}
     </div>
   )
@@ -215,7 +224,6 @@ function ToggleDayHarness() {
     canDeleteGroup: false,
     canMoveGroupUp: false,
     canMoveGroupDown: false,
-    mode: 'planning',
     pushedEvents,
     pushSnapshots: [],
     editingId: null,
@@ -385,7 +393,7 @@ function PanelHarness() {
   )
   const [library, setLibrary] = useState(makeLibrary)
   const [libraryOpen, setLibraryOpen] = useState(false)
-  const [mode, setMode] = useState<'planning' | 'execution'>('planning')
+  const [running, setRunning] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [moveDownCount, setMoveDownCount] = useState(0)
 
@@ -395,7 +403,8 @@ function PanelHarness() {
     canDeleteGroup: false,
     canMoveGroupUp: false,
     canMoveGroupDown: menuClickThrough,
-    mode,
+    isExecutingPlan: running,
+    onEndExecution: () => setRunning(false),
     pushedEvents: [],
     pushSnapshots: [],
     editingId,
@@ -456,11 +465,11 @@ function PanelHarness() {
         <button type="button" onClick={() => setLibraryOpen(true)}>
           Open block library
         </button>
-        <button type="button" onClick={() => setMode('planning')}>
-          Planning mode
-        </button>
-        <button type="button" onClick={() => setMode('execution')}>
-          Execution mode
+        <button
+          type="button"
+          onClick={() => setRunning((current) => !current)}
+        >
+          {running ? 'End run' : 'Start run'}
         </button>
       </div>
       <div className="e2e-harness-panel">

@@ -20,7 +20,6 @@ import {
 } from '../lib/clockFormat'
 import type { BlockGroup, StackAnchor } from '../lib/tasks'
 import {
-  canNavigateCalendarRange,
   isTodayOrTomorrow,
   isGroupEnabled,
   isTaskDisabled,
@@ -90,17 +89,6 @@ type CalendarViewProps = {
   calendarsLoading?: boolean
   /** Synced clock render style; falls back to the device locale. */
   clockFormat?: ClockFormat
-  /** When false, task stack drag on the calendar is disabled (execution mode). */
-  stackDragEnabled?: boolean
-  /**
-   * When set (execution mode), ‹ › are disabled if the next step would leave
-   * these inclusive local days occupied by the executing stack.
-   */
-  navDayBounds?: { first: Date; last: Date } | null
-  /** Scroll the time grid so the group's blocks are in view (execution open). */
-  scrollTasksIntoViewOnMount?: boolean
-  /** Initial local day for an execution occurrence. */
-  initialDate?: Date
   /**
    * Move the grid to this local day (e.g. a Starts/Ends toggle that lands the
    * anchor on another day). New object identity re-triggers the navigation.
@@ -378,10 +366,6 @@ export function CalendarView({
   busy,
   calendarsLoading = false,
   clockFormat,
-  stackDragEnabled = true,
-  navDayBounds = null,
-  scrollTasksIntoViewOnMount = false,
-  initialDate,
   focusDay = null,
   executionAlarmState,
 }: CalendarViewProps) {
@@ -505,23 +489,6 @@ export function CalendarView({
   }, [])
   const [isOnToday, setIsOnToday] = useState(true)
   const [farFromTodayOrTomorrow, setFarFromTodayOrTomorrow] = useState(false)
-  const [prevDisabled, setPrevDisabled] = useState(false)
-  const [nextDisabled, setNextDisabled] = useState(false)
-
-  function syncNavDisabled(rangeStart: Date, rangeEnd: Date) {
-    if (!navDayBounds) {
-      setPrevDisabled(false)
-      setNextDisabled(false)
-      return
-    }
-    setPrevDisabled(
-      !canNavigateCalendarRange(rangeStart, rangeEnd, navDayBounds, 'prev'),
-    )
-    setNextDisabled(
-      !canNavigateCalendarRange(rangeStart, rangeEnd, navDayBounds, 'next'),
-    )
-  }
-
   const { handleEventDragStart, handleEventDragStop, cancelStackDrag, syncStackDragTransforms } =
     useTaskStackDrag({
       shellRef,
@@ -559,7 +526,7 @@ export function CalendarView({
     setZoomUnanchored,
     pinchingRef,
     calendarHeight,
-    fitOnMount: scrollTasksIntoViewOnMount,
+    fitOnMount: false,
     includeNow: isOnToday,
   })
 
@@ -687,7 +654,6 @@ export function CalendarView({
   }
 
   function handleEventAllow(span: DateSpanApi, movingEvent: EventApi | null) {
-    if (!stackDragEnabled) return false
     if (pinchingRef.current || discardDragRef.current) return false
     if (movingEvent?.extendedProps.source !== 'task') return true
     const originMs = dragOriginStartRef.current
@@ -837,7 +803,7 @@ export function CalendarView({
   // First layout: center the now-indicator instead of keeping the fixed
   // scrollTime. Execution's mount-fit owns its own initial scroll.
   useLayoutEffect(() => {
-    if (scrollTasksIntoViewOnMount || centeredNowRef.current) return
+    if (centeredNowRef.current) return
     if (calendarHeight < 2) return
     const range = viewRangeRef.current
     const now = new Date()
@@ -875,7 +841,6 @@ export function CalendarView({
     calendarHeight,
     slotRange.minMinutes,
     slotRange.maxMinutes,
-    scrollTasksIntoViewOnMount,
   ])
 
   useLayoutEffect(() => {
@@ -1053,7 +1018,7 @@ export function CalendarView({
         borderColor: colors.borderColor,
         // Move only — `editable: true` would re-enable duration resize.
         // Per-event startEditable overrides calendar eventStartEditable.
-        startEditable: stackDragEnabled,
+        startEditable: true,
         durationEditable: false,
         order: 0,
         classNames: [
@@ -1070,7 +1035,7 @@ export function CalendarView({
     })
 
     return [...google, ...local]
-  }, [googleEvents, resolvedTaskEvents, showAllDay, stackDragEnabled])
+  }, [googleEvents, resolvedTaskEvents, showAllDay])
 
   function handleDatesSet(arg: DatesSetArg) {
     const type = arg.view.type
@@ -1095,27 +1060,9 @@ export function CalendarView({
         pickViewDate(rangeStart, rangeEnd, now, focusDay?.day),
       ),
     )
-    syncNavDisabled(rangeStart, rangeEnd)
     onDatesSet(rangeStart, rangeEnd)
     scheduleCalendarHeightSync()
   }
-
-  // Recompute ‹ › when the executing stack's day span changes.
-  useEffect(() => {
-    const range = viewRangeRef.current
-    if (!range) return
-    if (!navDayBounds) {
-      setPrevDisabled(false)
-      setNextDisabled(false)
-      return
-    }
-    setPrevDisabled(
-      !canNavigateCalendarRange(range.start, range.end, navDayBounds, 'prev'),
-    )
-    setNextDisabled(
-      !canNavigateCalendarRange(range.start, range.end, navDayBounds, 'next'),
-    )
-  }, [navDayBounds])
 
   // Follow requests to move the grid to a specific day (anchor-kind toggle).
   useEffect(() => {
@@ -1182,8 +1129,6 @@ export function CalendarView({
         calendarsLoading={calendarsLoading}
         onPrev={() => calendarRef.current?.getApi().prev()}
         onNext={() => calendarRef.current?.getApi().next()}
-        prevDisabled={prevDisabled}
-        nextDisabled={nextDisabled}
         onToday={() => calendarRef.current?.getApi().today()}
         onToggleMenu={() => {
           setCalendarsOpen(false)
@@ -1219,7 +1164,6 @@ export function CalendarView({
           ref={calendarRef}
           plugins={[timeGridPlugin, interactionPlugin]}
           initialView="timeGridDay"
-          {...(initialDate ? { initialDate } : {})}
           headerToolbar={false}
           views={{
             timeGridThreeDay: {
@@ -1231,9 +1175,9 @@ export function CalendarView({
           height={calendarHeight > 0 ? calendarHeight : '100%'}
           windowResize={syncCalendarHeight}
           nowIndicator
-          editable={stackDragEnabled}
+          editable
           selectable={false}
-          eventStartEditable={stackDragEnabled}
+          eventStartEditable
           eventDurationEditable={false}
           eventLongPressDelay={TASK_EVENT_LONG_PRESS_MS}
           events={events}
@@ -1253,9 +1197,9 @@ export function CalendarView({
           }}
           datesSet={handleDatesSet}
           eventAllow={handleEventAllow}
-          eventDragStart={stackDragEnabled ? handleDragStart : undefined}
-          eventDragStop={stackDragEnabled ? handleDragStop : undefined}
-          eventDrop={stackDragEnabled ? handleDrop : undefined}
+          eventDragStart={handleDragStart}
+          eventDragStop={handleDragStop}
+          eventDrop={handleDrop}
           eventResize={handleEventResize}
           eventClick={handleEventClick}
           eventContent={handleEventContent}

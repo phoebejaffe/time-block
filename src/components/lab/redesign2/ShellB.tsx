@@ -338,7 +338,6 @@ function RealGroupPanel({
       canMoveGroupUp={false}
       canMoveGroupDown={false}
       busy={false}
-      mode="planning"
       pushedEvents={[]}
       pushSnapshots={[]}
       editingId={editingId}

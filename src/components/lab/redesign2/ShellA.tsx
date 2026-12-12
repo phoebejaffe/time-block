@@ -538,7 +538,6 @@ function PlanListView({ shell }: { shell: Shell }) {
           canMoveGroupUp={i > 0}
           canMoveGroupDown={i < groups.length - 1}
           busy={false}
-          mode="planning"
           pushedEvents={[]}
           pushSnapshots={[]}
           editingId={shell.editingId}

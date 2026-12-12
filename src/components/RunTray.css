@@ -53,7 +53,7 @@
   gap: 0.15rem;
 }
 
-/* open-the-run hit target wrapping the title + progress lines */
+/* the headline row wrapper — the tray is ambient now, not clickable */
 .run-tray-hit {
   display: flex;
   flex-direction: column;
@@ -61,18 +61,10 @@
   gap: 0.3rem;
   font: inherit;
   text-align: left;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
   color: inherit;
-  cursor: pointer;
   padding: 0;
 }
 
-.run-tray-hit:focus-visible,
-.run-tray-barbtn:focus-visible,
-.run-tray-queue-row:focus-visible,
-.run-tray-ringbtn:focus-visible,
 .run-tray-chip:focus-visible {
   outline: 2px solid
     color-mix(in srgb, var(--run-tray-accent) 55%, #ffffff);
@@ -129,16 +121,11 @@
   align-items: baseline;
   gap: 0.5rem;
   min-width: 0;
-  font: inherit;
   font-size: 0.8rem;
   line-height: 1.35;
   text-align: left;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
   color: var(--run-tray-ink);
   padding: 0;
-  cursor: pointer;
 }
 
 .run-tray-queue-row.is-done {
@@ -154,20 +141,14 @@
   text-overflow: ellipsis;
 }
 
-/* the bar — own tabIndex=-1 button, a direct child of the column card
-   so it stretches edge-to-edge inside the padding; still opens the
-   run sheet like it did inside the old .run-tray-hit                  */
+/* the bar — a direct child of the column card so it stretches
+   edge-to-edge inside the padding                                       */
 
 .run-tray-barbtn {
   display: flex;
   width: 100%;
-  font: inherit;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
   color: inherit;
   padding: 0;
-  cursor: pointer;
 }
 
 .run-tray-barbtn > .run-tray-segbar {
@@ -311,13 +292,8 @@
 .run-tray-ringbtn {
   flex-shrink: 0;
   display: inline-flex;
-  font: inherit;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
   color: inherit;
   padding: 0;
-  cursor: pointer;
 }
 
 .run-tray-ring {

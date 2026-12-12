@@ -3,7 +3,6 @@ import { AuthButton } from './components/AuthButton'
 import { AuthSessionDiagnostics } from './components/AuthSessionDiagnostics'
 import { CalendarView } from './components/CalendarView'
 import { ChangelogModal } from './components/ChangelogModal'
-import { RunSheet } from './components/RunSheet'
 import { RunTray } from './components/RunTray'
 import { ForegroundAlarmAlert } from './components/ForegroundAlarmAlert'
 import { LandingPage } from './components/LandingPage'
@@ -171,7 +170,6 @@ export default function App() {
   const [viewDate, setViewDate] = useState(() => startOfLocalDay())
   /** Day the calendar was asked to show; biases viewDate while in range. */
   const [focusDay, setFocusDay] = useState<{ day: Date } | null>(null)
-  const [runSheetOpen, setRunSheetOpen] = useState(false)
   // Calendar visibility: the plan is the primary surface; the calendar is a
   // summoned container, persisted per device.
   const [calOpen, setCalOpen] = useState(
@@ -231,10 +229,6 @@ export default function App() {
         : undefined,
     [plan.plan.groups, executingGroupId],
   )
-  const executingPreviewGroup = useMemo(() => {
-    if (!executingGroup) return undefined
-    return applyTaskEditPreview([executingGroup], taskEditPreview)[0]
-  }, [executingGroup, taskEditPreview])
   const toggleCalendarOpen = () => {
     setCalOpen((open) => {
       localStorage.setItem('time-block:calendar-open', open ? '0' : '1')
@@ -378,7 +372,7 @@ export default function App() {
 
   // Native bridge: widget snapshot, block notifications, Live Activity, and
   // actions queued by native surfaces. No-op off iOS.
-  const { laSyncing } = useNativeBridge({
+  useNativeBridge({
     groups: plan.plan.groups,
     executingGroupId,
     signedIn: session.signedIn,
@@ -411,10 +405,6 @@ export default function App() {
         )
       } else if (action.type === 'delay') {
         handleGotDelayed(group.id)
-        // LA/notification delay taps should land in run mode.
-        if (executingGroupId === group.id) {
-          setRunSheetOpen(true)
-        }
       } else if (task) {
         if (action.type === 'done' && !task.done) {
           plan.updateTask(group.id, { ...task, done: true })
@@ -429,7 +419,6 @@ export default function App() {
   useEffect(() => {
     if (executingGroupId && !executingGroup) {
       clearExecution()
-      setRunSheetOpen(false)
     }
   }, [executingGroupId, executingGroup, clearExecution])
 
@@ -651,7 +640,6 @@ export default function App() {
       ...task,
       durationMinutes: previousDuration + 5,
     })
-    setRunSheetOpen(true)
     show('info', `Extended “${task.title}” by 5 minutes.`, {
       ...undoNoticeOptions(userData.settings.quickUndoSeconds, () => {
         plan.updateTask(groupId, { ...task, durationMinutes: previousDuration })
@@ -709,7 +697,6 @@ export default function App() {
       if (group && !isGroupEnabled(group)) {
         plan.setGroupEnabled(groupId, true)
       }
-      setRunSheetOpen(true)
       clear()
       return
     }
@@ -840,7 +827,6 @@ export default function App() {
       plan.clearIntendedEndAt(executingGroupId)
     }
     clearExecution()
-    setRunSheetOpen(false)
     clear()
   }
 
@@ -941,7 +927,6 @@ export default function App() {
     if (executingGroupId === groupId) {
       runAlarms.cancelNow()
       clearExecution()
-      setRunSheetOpen(false)
     }
     plan.removeGroup(groupId)
     handleEditingIdChange(null)
@@ -1325,8 +1310,8 @@ export default function App() {
     (session.signedIn && (!session.ready || userData.loading)) ||
     sessionRestoring
 
-  // Land in run mode when the app opens to an active run — once per run, so
-  // closing the modal doesn't reopen it and the banner can take over.
+  // Expand the running group once per run when the app opens to an active
+  // run — the run tray is the ambient surface from then on.
   const autoOpenedRunKeyRef = useRef<string | null>(null)
   useEffect(() => {
     if (showLoadingGate || !executingGroup || !executingGroupId) return
@@ -1671,68 +1656,10 @@ export default function App() {
         <div className="run-tray-dock">
           <RunTray
             group={executingGroup}
-            onOpen={() => setRunSheetOpen(true)}
             onGotDelayed={() => handleGotDelayed(executingGroup.id)}
           />
         </div>
       )}
-
-      {runSheetOpen &&
-        executingPreviewGroup &&
-        executingGroup && (
-          <RunSheet
-            group={executingGroup}
-            groupsForSidebar={[executingPreviewGroup]}
-            writableCalendars={listedWritableCalendars}
-            onInsertTask={handleInsertTask}
-            onAddBlocks={handleAddBlocks}
-            onUpdate={handleUpdateTask}
-            onRemove={handleRemoveTask}
-            onReorder={plan.reorderTasks}
-            onAnchorChange={(groupId, next) => {
-              setStackDragPreview(null)
-              plan.setAnchor(groupId, next)
-            }}
-            onGotDelayed={handleGotDelayed}
-            onIntendedEndChange={(groupId, intendedEndAt) => {
-              plan.setIntendedEndAt(groupId, intendedEndAt)
-            }}
-            onSaveCheckpoint={handleSaveCheckpoint}
-            onRevertToCheckpoint={handleRevertToCheckpoint}
-            onSetGroupName={plan.setGroupName}
-            onSetGroupColor={plan.setGroupColor}
-            onSetGroupEnabled={plan.setGroupEnabled}
-            onCommit={handleCommit}
-            onDeleteFromCalendar={handleDeleteFromCalendar}
-            onTaskEditPreview={handleTaskEditPreview}
-            editingId={editingTaskId}
-            onEditingIdChange={handleEditingIdChange}
-            focusedTaskId={focusedTaskId}
-            busy={busy}
-            commitProgress={commitProgress}
-            targetCalendarId={userData.targetCalendarId}
-            onTargetCalendarChange={userData.setTargetCalendarId}
-            pushedEvents={userData.pushedEvents}
-            pushSnapshots={userData.pushSnapshots}
-            blockLibrary={userData.blockLibrary}
-            onReplaceBlockLibrary={userData.replaceBlockLibrary}
-            planArchive={userData.planArchive}
-            planArchiveLoading={userData.planArchiveLoading}
-            onEnsurePlanArchiveLoaded={userData.ensurePlanArchiveLoaded}
-            onReplacePlanArchive={userData.replacePlanArchive}
-            onAddArchivedToHome={handleAddArchivedToHome}
-            onShowNotice={(text, options) => show('info', text, options)}
-            onClearNotice={clear}
-            savedCalendarUsers={userData.savedCalendarUsers}
-            onReplaceSavedCalendarUsers={userData.replaceSavedCalendarUsers}
-            onClose={() => setRunSheetOpen(false)}
-            onEndExecution={handleEndExecution}
-            settings={userData.settings}
-            executionOwner={userData.executionOwner}
-            runAlarms={runAlarms}
-            laSyncing={laSyncing}
-          />
-        )}
 
       {changelogOpen && <ChangelogModal onClose={closeChangelog} />}
 

@@ -10,12 +10,12 @@ test.describe('overnight run started just after midnight', () => {
     await page.goto('/?e2e=overnight-run')
 
     await page.getByRole('button', { name: 'Start overnight run' }).click()
-    const sheet = page.getByRole('dialog', { name: /Running/ })
-    await expect(sheet).toBeVisible()
+    const runningCard = page.locator('.block-group-running')
+    await expect(runningCard).toBeVisible()
 
     // The plan was already pushed under yesterday's day key, so the commit CTA
     // must offer to update those events — not add a duplicate set on today.
-    await expect(sheet.locator('.task-new-commit')).toHaveText(
+    await expect(runningCard.locator('.task-new-commit')).toHaveText(
       /Update calendar/,
     )
   })

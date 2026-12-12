@@ -1007,7 +1007,7 @@
 /* ================================================================== */
 /* D2 — runskin: the REAL plan card wearing run state                  */
 /* ================================================================== */
-/* The runskin wraps a genuine BlockGroupPanel (mode="execution"), so  */
+/* The runskin wraps a genuine BlockGroupPanel (isExecutingPlan), so   */
 /* the card keeps the app's own light accent-tinted grammar — we tint  */
 /* the frame, not the rows. Shared LA pieces inside pick up light      */
 /* values for --r2d-la-* so ghost/delay buttons still read correctly.  */

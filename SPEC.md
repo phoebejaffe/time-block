@@ -153,8 +153,8 @@ type Task = {
   style in the sidebar row — so the gap is visible, but it is always
   skipped/removed when syncing to Google Calendar (§4.8, §8.5).
 - A **delay** task (`delay: true`, always also `empty`) is created by
-  **I got delayed** in execution mode (§7.9). On a start-anchored stack
-  (execution locks Starts), inserting empty time pushes later blocks later.
+  **I'm delayed** while a run is active (§7.9). On a start-anchored stack
+  (running locks Starts), inserting empty time pushes later blocks later.
   Changing a delay's duration may show an "Undo" toast (§7.6) that restores
   the prior tasks. Delays are tracked by the `delay` flag, not by matching
   the title "Delay".
@@ -327,7 +327,7 @@ day but should be easy to reset).
   clock time (`HH:mm`). Changing Starts/Ends or the anchor time therefore
   shows Revert. Legacy checkpoints without `anchor` only compare tasks.
   While drifted, an inline **Revert** button (with its own icon) appears in
-  the group footer in **planning** (not in execution mode) — a one-click
+  the group footer — a one-click
   shortcut that replaces the group's tasks wholesale with fresh copies (new
   ids) rebuilt from the checkpoint and restores the saved anchor when
   present, without opening the menu.
@@ -774,15 +774,15 @@ Top to bottom:
      that group is in a run. If this group is currently executing (§7.9),
      the collapsed row is highlighted (light grey washed with a touch of the
      plan's color, plus a soft drop shadow; no grayscale) and keeps
-     a **Running** button; clicking it
-     expands the group (`enabled: true`) and reopens the run sheet.
+     an **End plan** button; tapping the name
+     expands the group (`enabled: true`).
    - **Expanded** group — if this group is currently executing (§7.9), its
      panel carries the same running highlight: the grey background washed
      with a touch of the plan's color and a soft drop shadow:
      - **Name row**: the group's name (or its synthesized "Unnamed N"
        label), always visible above the anchor controls — tapping the name
        collapses the group (hides it from the calendar); a **Start plan** /
-       **Running**
+       **End plan**
        button when eligible (§7.9); and a "···" overflow menu on the far
        right — using the shared document-body portal that flips above/below
        and clamps to the viewport (§7.5) — containing, when the group is
@@ -992,10 +992,10 @@ Top to bottom:
        with that boundary
        remembered. Confirmed library blocks are inserted there in selection
        order, and a Custom placeholder is created there. Releasing outside the task
-       list cancels the insertion. This interaction is available in planning
-       and execution mode.
+       list cancels the insertion. This interaction is available in planning,
+       including while a plan is running.
      - **Group footer** (below the task list, on the group's grey outer
-       surface, right-aligned; planning mode only): an inline **Revert**
+       surface, right-aligned): an inline **Revert**
        button whenever the group has drifted from its saved checkpoint
        (§4.6); then an **"Add to calendar"** / **"Update calendar"** /
        **"Update calendars"** button (label swaps to Update once anything
@@ -1009,9 +1009,8 @@ Top to bottom:
        calendars — a "re-push me" cue for renamed/retimed/reordered
        blocks — and renders as a dimmed, "soft-disabled" ghost
        (clickable but styled inert) while the stack exactly matches
-       every pushed calendar's fingerprint. In execution mode the same commit button sits
-       beside **I’m delayed** under the Start / Intended End controls
-       instead, and the group footer is omitted.
+       every pushed calendar's fingerprint. While a run is active, an
+       **I'm delayed** button also sits above the footer.
 3. **"New plan +"** and **"Archived plans"** at the bottom of the group
    list, side by side. New plan appends a fresh empty group (anchored to
    "ends at" the Settings default time by default). Archived plans opens the archive
@@ -1026,7 +1025,7 @@ capped at 90vh (some variants lower) inside a safe-area-inset backdrop, so
 the header — and its close button — always stays below the status bar /
 notch on iOS; the header is pinned and over-tall bodies scroll inside the
 dialog. Dialogs sit
-above page-level dropdowns and the run sheet; dropdowns opened from
+above page-level dropdowns; dropdowns opened from
 inside a dialog sit above that dialog; nested dialogs (rename-inside-
 library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
 
@@ -1288,10 +1287,12 @@ duration, not the trailing controls) reorders it within its list:
   original position) and suppresses the row's own click handler for that
   same release (so it doesn't also re-open the editor).
 
-### 7.9 Execution mode
+### 7.9 Running a plan
 
-Planning mode is for drafting multiple plans. **Execution mode** is
-for running one group against the clock:
+The Plan sidebar is for drafting multiple plans. A **run** puts one group
+against the clock — there is no separate run surface: the running group's
+own card in the sidebar carries the run controls, and the **run tray**
+docks at the bottom as the ambient readout:
 
 1. **"Start plan"** (planning sidebar, to the right of the group's title
    when expanded) appears on an enabled group when wall-clock now is within one
@@ -1316,8 +1317,9 @@ for running one group against the clock:
    that occurrence (including a previous-day start for an early Ends plan);
    set `intendedEndAt` from the resolved stack end if not already set for
    this run; turn the group on (`enabled: true`) if it was collapsed; dock
-   the **run tray** at the bottom of the screen and open the **run sheet**.
-   Reopening a run (tapping the tray) also expands the group.
+   the **run tray** at the bottom of the screen. There is no separate run
+   surface — the running group's own card in the Plan sidebar carries the
+   run controls below.
 3. **Run tray** is a floating card docked bottom-center while a run is
    active — the ambient "something is running" surface, styled after the
    iOS Live Activity (dark card tinted with the group accent in both
@@ -1336,113 +1338,52 @@ for running one group against the clock:
    non-disabled block filling with elapsed time in block/group accent,
    red ticks where run alarms fall inside a block, and Live-Activity
    compression: segments longer than 45 minutes are allotted a fixed
-   45-minute visual width and carry a zigzag compression mark.
-   Tapping the tray opens the **run sheet**: a bottom
-   sheet (scrim dismiss; `Running "…"` title, an LA-sync spinner, **End
-   run** and **×** on the right) hosting the running group's execution
-   sidebar panel plus the Alarms section docked to its bottom edge. The
-   calendar is not part of the sheet — it stays ambient behind it (and can
-   still be toggled via the edge tab). Starts is locked (no kind toggle) in
-   the execution panel.
-   Stack-drag on the calendar is disabled; event click/select still works.
-   Block durations, order, add/delete, empty spacers, checkpoints (Update
-   default), library add, and calendar commit still work; the inline
-   **Revert** button is hidden and the commit button sits beside
-   **I’m delayed** (group footer omitted). The group always renders
-   **expanded**
-   (never the collapsed row); the title row is hidden (no
-   collapsing), and the "···" overflow sits on the Start / Intended End
-   row instead. **Delete** is omitted from the menu.
-   Start / Intended End / the end-status strip stay pinned at the top of the
-   pane while the block list scrolls beneath. On open, the calendar opens on
-   the concrete execution occurrence and scrolls so all of the group's blocks
-   are in view, including adjacent-day spillover. Calendar ‹ › are disabled when
-   the next step would leave the local days occupied by the executing stack
-   (a stack may span midnight).
-   **"I’m delayed"** (with a clock icon) inserts an empty spacer titled
+   45-minute visual width and carry a zigzag compression mark. The tray is
+   ambient: only the **I'm delayed** chip is tappable — everything else is a
+   passive readout.
+   **"I’m delayed"** (the tray chip, and the same button on the running
+   group's card) inserts an empty spacer titled
    "Delay" with `delay: true`. When wall-clock now is inside a block, insert
    immediately before that block (or before the previous active block when
    still within 5 minutes of the current block's start), sized to the elapsed
    time from that block's start to now rounded to the nearest 5 minutes
    (minimum 5). When now is outside the stack, append at the end — after the
    stack ends, size from stack end to now (minimum 5); otherwise use 5
-   minutes. Always available in the execution view (not disabled by time).
-4. **Alarms**: when the running group has alarm rules, the execution view
-   includes a muted-grey **Alarms** section — starting collapsed — pinned to
-   the bottom of the
-   screen as a full-width footer below the sidebar/calendar split, styled
-   like a bottom sheet: rounded top corners, and its surface extends into
-   the bottom safe-area inset so it reaches the physical screen edge while
-   its contents stay clear of the home indicator. It is
-   capped at 22vh (plus that inset); when its contents exceed that height the summary
-   stays fixed and the body scrolls. While a software keyboard is up the
-   section hides entirely (detected via the visual viewport) so it can't
-   cover the input. On the iOS device that owns the run it lists upcoming alarms
-   chronologically with fire time, block
-   title, timing phrase, effective sound, and a per-run disable/enable icon.
-   An **All alarms** row above the list offers a run-only blanket mute with
-   an "N of M armed" count; muting covers alarms resolved later too, and
-   un-muting restores the individual switches exactly as they were.
-   Re-enabling a single alarm while muted keeps the rest muted. The summary
-   badge shows enabled/total whenever some upcoming alarms are muted. While
-   collapsed, the summary bar also carries a one-line right-aligned preview
-   — "N will fire: 9:00, 9:30, +2 more" from the enabled upcoming alarms,
-   with times sharing a day collapsed under one date label (days join with
-   ";", today unlabelled) (or
-   "All muted for this run", or "No alarms remaining" with the summary greyed
-   once nothing is left) — hidden once the section is expanded.
-   Those run-only
-   disables are stored locally on the owner device — they survive
-   reloading during the same run and reset for the next run because native
-   alarms can be managed only by the device that armed them — and the owner
-   mirrors them onto the synced `executionOwner` record
-   (`disabledAlarmKeys`, `muteAllForRun`) so other devices render the same
-   armed set in the read-only list, muted entries shown struck through.
-   Other devices
-   show read-only timing/status copy: an iOS owner is named when known;
-   `alarmDelivery` distinguishes system alarms, regular-notification
-   fallback, partially scheduled alarms, unavailable alarms, and unknown/
-   legacy state; and a web-owned run explains that runs started on the web do
-   not schedule alarms in v1. The owner device suppresses redundant positive
-   status copy (“alarms are active here”) and the “controls are available on
-   the device that started this run” footnote; actionable warnings remain.
-   Non-owners do see that footnote — naming the owning device — and it adds
-   that alarms muted there for this run show muted here. On iOS, an owner showing a
-   scheduling warning or `partial`/`unavailable` delivery also gets an
-   **Open Settings** button that deep-links to the app's page in iOS
-   Settings, since denied permissions cannot be re-prompted in-app.
+   minutes. Available for the whole run (not disabled by time).
+4. **Alarms**: alarm rules on the running group's blocks still schedule and
+   fire on the iOS device that owns the run (§12.7). There is no in-app
+   alarm list — the model state that fed it still exists: per-run disables
+   are stored locally on the owner device and mirrored onto the synced
+   `executionOwner` record (`disabledAlarmKeys`, `muteAllForRun`), and a
+   run-disabled alarm's tick is hidden from the calendar. The owner keeps a
+   `alarmDelivery` classification (system alarms, regular-notification
+   fallback, partially scheduled, unavailable, or unknown/legacy).
    Reopening or merely viewing a run never re-arms alarms
-   or changes ownership. While at least one future alarm remains enabled,
-   the owner sees a note that ending the run turns its alarms off; that note
-   is suppressed when no alarms are coming. Ending a run cancels alarms
+   or changes ownership. Ending a run cancels alarms
    immediately rather than waiting for the normal sync debounce.
 5. **Current block**: while wall-clock now falls inside a non-disabled
    block's resolved range (`start ≤ now < end`), that row shows a 2px red
    left border (padding reduced by the same amount so content does not
-   indent), and its title renders at full 700-weight bold. On Home, the
-   running plan's live block title carries the same bold styling (no red
-   border) while its run is active.
+   indent) over a soft accent wash, and its title renders at full
+   700-weight bold.
 6. **Finished toggle**: beside each non-delay block, a clickable pending icon
    (circle with three dots) or green check when `done`. Starts pending; click
    the icon to toggle `done`. Clicking the row title/main area opens the
-   inline editor (same as planning) so duration/title edits stay one tap away.
+   inline editor so duration/title edits stay one tap away.
    Delay spacers omit the control but keep matching empty space so rows
    align; clicking a delay row's title still opens the editor. Cleared with
    `intendedEndAt` when execution ends.
-7. **End time**: above the status block, show scrubbable **Start** and
-   **Intended End** time inputs. The status block shows green **Ending on
+7. **End time**: the anchor row shows a scrubbable **Intended End** time
+   input beside the anchor while this group is running, and the end-status
+   strip sits below the block list. The status block shows green **Ending on
    time at …**, green **✨ Ending early at … (Xm early)**, or red
    **Ending late at … (Xm late)** — switching **Ending** → **Ended** once
    wall-clock now is at or past the stack's actual end.
-8. **× / scrim dismiss** closes the run sheet while leaving
-   `executingGroupId` set — the **run tray** stays docked as the ambient
-   run surface (tap to reopen the sheet). The tray and sheet header show a
-   small spinner while a
-   Live Activity publish is still in flight to the backend — the cue to
-   keep the app foregrounded a moment so seam pushes get armed. **End run**
-   (sheet header) or the group's **End plan** button clears
+8. **End plan** (the running group's title-row button, expanded or
+   collapsed) clears
    `executingGroupId`/`executionOwner` and that group's
-   `intendedEndAt` and any task `done` flags. Ending first confirms via a
+   `intendedEndAt` and any task `done` flags; the **run tray** simply
+   undocks. Ending first confirms via a
    native dialog only when alarms could still be interrupted: the owner
    confirms while enabled future alarms remain ("End this run? Alarms for
    this run will turn off."), and any other device confirms when an iOS —
@@ -1451,12 +1392,11 @@ for running one group against the clock:
    alarms end without a prompt. After ending execution,
    the user may flip the group back to Ends in planning if they want. Only
    one group may execute at a time. When the app loads (or sync delivers) an
-   already-active run, the run sheet opens automatically once per run
+   already-active run, the group is expanded once per run
    alongside the tray — a run already past its auto-end
-   window (§7.9.9) ends instead of opening. Collapsing the executing group in the
+   window (§7.9.9) ends instead. Collapsing the executing group in the
    planning sidebar still leaves the run active: the collapsed
    row is highlighted and its **End plan** button still ends the run.
-   Execution mode itself never shows a collapsed group.
 9. **Auto-end**: a run ends on its own (same as **End run**) once wall-clock
    now is N hours or more after the last non-disabled block in the executing
    group (N from Settings, default 2), using the stored anchor times (not
@@ -1533,8 +1473,8 @@ whenever the calendar's visible date range changes.
   very short events (≤5 min, ≤10 min, <30 min) so labels still fit.
 - **In-app block events** (one FullCalendar event per task, across all
   *enabled* groups, positioned via §4.4's stack resolution against the day
-  currently in view in planning mode, or against the concrete execution
-  occurrence in execution mode — including `empty`/spacer tasks, which render with
+  currently in view, or against the concrete execution
+  occurrence for the running group — including `empty`/spacer tasks, which render with
   desaturated/muted colors instead of being omitted, and excluding
   `disabled` tasks entirely): each carries the
   block's `color` falling back to the group's color, saturated ~20% and
@@ -1566,8 +1506,8 @@ whenever the calendar's visible date range changes.
   never intercept pointer events. They come from the same `resolveStack`
   geometry as blocks, including exact midpoint pins, and are omitted for
   disabled blocks and individually disabled alarm rules. In planning/
-  non-execution views configured marks keep the normal red emphasis. In
-  execution, alarms already past when the run started — or that have
+  views configured marks keep the normal red emphasis. For the running
+  group, alarms already past when the run started — or that have
   since passed and are no longer armed — render faded at about 25%
   opacity; alarms disabled only for this run are hidden outright. The
   gutter is shared across columns in 3-day/week views, so markers are
@@ -1666,7 +1606,7 @@ whenever the calendar's visible date range changes.
 - One document per user at `users/{uid}` containing: `updatedAt` (ISO),
   `plan` (each group's checkpoint travels inline with it), `blockLibrary`,
   `targetCalendarId`, `pushedEvents`, `pushSnapshots`, `executingGroupId`
-  (string or null — which group is in execution mode, if any), optional
+  (string or null — which group is running, if any), optional
   `executionOwner` metadata for that run,
   `savedCalendarUsers` (address book of `{ id, name, email }` for calendar
   invites; unique by lowercased email),
@@ -2045,8 +1985,7 @@ enqueued while the app is already foreground produces no state change;
 `App.tsx` dispatches:
 
 - `done` → mark the block `done`
-- `delay` → same path as the in-app "I got delayed" (insert delay spacer);
-  when the group is executing it also opens the execution view
+- `delay` → same path as the in-app "I'm delayed" (insert delay spacer)
 - `skip` → mark the block `disabled`
 - `delay5` → extend the active or just-ended current block by 5 minutes and
   reconcile dependent run alarms (§12.7)

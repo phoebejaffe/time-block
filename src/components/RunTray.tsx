@@ -354,13 +354,10 @@ function RunTraySegments({
  */
 export function RunTray({
   group,
-  onOpen,
   onGotDelayed,
 }: {
   group: BlockGroup
-  /** Card click (anywhere except the chip) — opens the run sheet. */
-  onOpen: () => void
-  /** "⏱ Late" chip — inserts the elapsed-sized delay spacer. */
+  /** "I'm delayed" chip — inserts the elapsed-sized delay spacer. */
   onGotDelayed: () => void
 }) {
   const nowMs = useNowMs()
@@ -423,13 +420,7 @@ export function RunTray({
       <div className="run-tray-top">
         <div className="run-tray-mid">
           {prevBlock && (
-            <button
-              type="button"
-              className="run-tray-queue-row is-done"
-              tabIndex={-1}
-              onClick={onOpen}
-              aria-label="Open the running plan"
-            >
+            <span className="run-tray-queue-row is-done">
               <span className="run-tray-rowtime">
                 {fmtClock(prevBlock.start)}
               </span>
@@ -438,60 +429,40 @@ export function RunTray({
                   ? `${prevBlock.title} (${formatDurationMinutes(prevBlock.durationMinutes)})`
                   : prevBlock.title}
               </span>
-            </button>
+            </span>
           )}
-          <button
-            type="button"
-            className="run-tray-hit"
-            onClick={onOpen}
-            aria-label="Open the running plan"
-          >
+          <span className="run-tray-hit">
             <span className="run-tray-linerow">
               <span className="run-tray-rowtime">
                 {current ? fmtClock(current.start) : ''}
               </span>
               <b className="run-tray-title">{titleText}</b>
             </span>
-          </button>
+          </span>
           <span className="run-tray-queue">
             {nextRows.map((r) => (
-              <button
+              <span
                 key={r.key}
-                type="button"
                 className={`run-tray-queue-row${r.done ? ' is-done' : ''}`}
-                tabIndex={-1}
-                onClick={onOpen}
               >
                 <span className="run-tray-rowtime">
                   {fmtClock(r.start)}
                 </span>
                 <span className="run-tray-queue-label">{r.text}</span>
-              </button>
+              </span>
             ))}
           </span>
         </div>
         <span className="run-tray-side">
-          <button
-            type="button"
-            className="run-tray-ringbtn"
-            tabIndex={-1}
-            onClick={onOpen}
-            aria-label="Open the running plan"
-          >
+          <span className="run-tray-ringbtn">
             <RunTrayRing group={group} run={run} nowMs={nowMs} />
-          </button>
+          </span>
           {chips}
         </span>
       </div>
-      <button
-        type="button"
-        className="run-tray-barbtn"
-        tabIndex={-1}
-        onClick={onOpen}
-        aria-label="Open the running plan"
-      >
+      <div className="run-tray-barbtn">
         <RunTraySegments group={group} run={run} nowMs={nowMs} />
-      </button>
+      </div>
     </div>
   )
 }

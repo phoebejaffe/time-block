@@ -553,7 +553,6 @@ function GroupPanelCard({
       canMoveGroupUp={false}
       canMoveGroupDown={false}
       busy={false}
-      mode="planning"
       pushedEvents={[]}
       pushSnapshots={[]}
       editingId={editingId}
@@ -1239,7 +1238,6 @@ function RunCostumePanel({
       canMoveGroupUp={false}
       canMoveGroupDown={false}
       busy={false}
-      mode="execution"
       pushedEvents={[]}
       pushSnapshots={[]}
       editingId={editingId}
