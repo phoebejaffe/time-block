@@ -7,6 +7,7 @@ import { LayersLab } from './layout/LayersLab'
 import { ShellA } from './redesign2/ShellA'
 import { ShellB } from './redesign2/ShellB'
 import { ShellC } from './redesign2/ShellC'
+import { ShellD } from './redesign2/ShellD'
 import {
   createBlockGroup,
   createTask,
@@ -329,6 +330,7 @@ const LAB_GROUPS = [
       { id: 'r2a', label: 'A' },
       { id: 'r2b', label: 'B' },
       { id: 'r2c', label: 'C' },
+      { id: 'r2d', label: 'D' },
     ],
   },
   { id: 'blocks', label: 'Block entry', tabs: [] as const },
@@ -341,6 +343,7 @@ type LabLeafId =
   | 'r2a'
   | 'r2b'
   | 'r2c'
+  | 'r2d'
   | 'blocks'
 
 const LAB_LEAVES: { id: LabLeafId; label: string }[] = LAB_GROUPS.flatMap(
@@ -442,6 +445,7 @@ export function PrototypeLab() {
       {tab === 'r2a' && <ShellA />}
       {tab === 'r2b' && <ShellB />}
       {tab === 'r2c' && <ShellC />}
+      {tab === 'r2d' && <ShellD />}
       {tab === 'blocks' && <BlockEntryLab />}
     </div>
   )
