@@ -1671,7 +1671,6 @@ export default function App() {
         <div className="run-tray-dock">
           <RunTray
             group={executingGroup}
-            laSyncing={laSyncing}
             onOpen={() => setRunSheetOpen(true)}
             onGotDelayed={() => handleGotDelayed(executingGroup.id)}
           />

@@ -153,7 +153,7 @@ function RunTrayRing({
 
   const size = RING_SIZE
   const cx = size / 2
-  const stroke = Math.max(2.5, size / 15)
+  const stroke = Math.max(3.5, size / 10)
   const r = (size - stroke) / 2 - 0.5
   const frac = run.finished ? 1 : live ? run.progress : 0
 
@@ -354,13 +354,10 @@ function RunTraySegments({
  */
 export function RunTray({
   group,
-  laSyncing = false,
   onOpen,
   onGotDelayed,
 }: {
   group: BlockGroup
-  /** Show a small inline spinner while the Live Activity syncs. */
-  laSyncing?: boolean
   /** Card click (anywhere except the chip) — opens the run sheet. */
   onOpen: () => void
   /** "⏱ Late" chip — inserts the elapsed-sized delay spacer. */
@@ -454,14 +451,6 @@ export function RunTray({
                 {current ? fmtClock(current.start) : ''}
               </span>
               <b className="run-tray-title">{titleText}</b>
-              {laSyncing && (
-                <span
-                  className="run-tray-sync"
-                  title="Syncing the Live Activity — keep the app open a moment"
-                >
-                  <span className="spinner spinner-inline" aria-hidden />
-                </span>
-              )}
             </span>
           </button>
           <span className="run-tray-queue">

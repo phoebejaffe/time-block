@@ -79,8 +79,7 @@
   outline-offset: 2px;
 }
 
-/* line 1 — current/up-next title + optional LA sync cue + the block's
-   start–end range on the right                                          */
+/* line 1 — the current/up-next headline row                              */
 
 .run-tray-linerow {
   display: flex;
@@ -90,7 +89,7 @@
 
 .run-tray-title {
   min-width: 0;
-  font-family: var(--font-display);
+  font-family: var(--font-body);
   font-weight: 560;
   font-size: 1.15rem;
   line-height: 1.2;
@@ -98,23 +97,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-
-.run-tray-sync {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-}
-
-.run-tray-sync .spinner-inline {
-  margin-right: 0;
-}
-
-/* tint the shared spinner for the dark card */
-.run-tray .spinner-inline {
-  border-color: rgba(244, 241, 234, 0.22);
-  border-top-color: rgba(244, 241, 234, 0.75);
-}
-
 
 /* shared agenda column — every row (headline + queue) leads with the
    block's start time so titles line up down the column; kept quiet:
@@ -204,7 +186,7 @@
 .run-tray-segbar {
   display: flex;
   gap: 3px;
-  height: 10px;
+  height: 7px;
 }
 
 .run-tray-seg-cell {
@@ -386,7 +368,7 @@
   font-variant-numeric: tabular-nums;
   font-weight: 700;
   letter-spacing: -0.02em;
-  font-size: calc(var(--run-tray-ring-size) * 0.205);
+  font-size: calc(var(--run-tray-ring-size) * 0.23);
   color: var(--run-tray-ink);
   text-shadow: 0 0 5px rgba(0, 0, 0, 0.6);
   pointer-events: none;
