@@ -330,10 +330,12 @@ export function isChangelogOpen(): boolean {
  * The app menu shows an unread dot on "What's new" when the entries have
  * changed since the user last opened the modal. "Seen" is a fingerprint
  * of the entries stored on the synced user doc (clears on every device).
+ * The fingerprint covers entry identity (date|kind|title), not text:
+ * editing copy shouldn't re-dot every device for content they already saw.
  */
 export function changelogFingerprint(): string {
   return CHANGELOG_ENTRIES.map(
-    (e) => `${e.date}|${e.kind}|${e.title ?? ''}|${e.text}`,
+    (e) => `${e.date}|${e.kind}|${e.title ?? ''}`,
   ).join('\n')
 }
 

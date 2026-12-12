@@ -522,6 +522,9 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
             setPushSnapshots(legacySnapshots)
             stateRef.current.pushSnapshots = legacySnapshots
           }
+          // A brand-new doc starts "seen" — entries older than the account
+          // aren't news and shouldn't dot the menu on first sign-in.
+          setChangelogSeenState(changelogFingerprint())
           setStatus('syncing')
           setLoading(false)
         } else {

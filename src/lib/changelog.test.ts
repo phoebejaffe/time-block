@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   CHANGELOG_DAY_SPLIT_THRESHOLD,
+  CHANGELOG_ENTRIES,
   changelogFingerprint,
   closeChangelog,
   groupChangelogEntries,
@@ -103,6 +104,14 @@ describe('unread marker', () => {
     expect(isChangelogUnread('')).toBe(true)
     expect(isChangelogUnread('stale-fingerprint')).toBe(true)
     expect(isChangelogUnread(changelogFingerprint())).toBe(false)
+  })
+
+  it('fingerprints entry identity, not text, so copy edits do not re-dot', () => {
+    const fp = changelogFingerprint()
+    for (const entry of CHANGELOG_ENTRIES) {
+      expect(fp).not.toContain(entry.text)
+    }
+    expect(fp).toContain(CHANGELOG_ENTRIES[0]!.date)
   })
 })
 

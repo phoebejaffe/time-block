@@ -1165,9 +1165,11 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
   (`openChangelog`/`subscribeChangelog`) so a single host in `App.tsx`
   renders it regardless of which menu instance asked. The menu item shows
   a blue unread dot while the entries' fingerprint
-  (`changelogFingerprint`) differs from the synced `changelogSeen` field
+  (`changelogFingerprint` — entry `date|kind|title`s, so copy edits don't
+  re-light the dot) differs from the synced `changelogSeen` field
   on the user doc; opening the modal stamps the fingerprint, clearing the
-  dot on every device.
+  dot on every device. A brand-new user doc is seeded with the current
+  fingerprint — entries older than the account aren't news.
 
 ### 7.5 App menu (sidebar header)
 
