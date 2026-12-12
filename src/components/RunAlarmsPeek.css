@@ -22,7 +22,7 @@
   align-items: center;
   gap: 0.45rem;
   width: 100%;
-  padding: 0.18rem 0.8rem 0.2rem;
+  padding: 0.34rem 0.8rem 0.36rem;
   border: 1px solid var(--line, color-mix(in srgb, var(--ink) 18%, transparent));
   border-bottom: none;
   border-radius: calc(var(--radius) + 2px) calc(var(--radius) + 2px) 0 0;
@@ -54,7 +54,7 @@
 }
 
 .run-alarms-body {
-  padding: 0.55rem 0.8rem;
+  padding: 0.3rem 0.8rem;
   border: 1px solid var(--line, color-mix(in srgb, var(--ink) 18%, transparent));
   border-bottom: none;
   border-radius: calc(var(--radius) + 2px) calc(var(--radius) + 2px) 0 0;
