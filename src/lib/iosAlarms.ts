@@ -222,6 +222,10 @@ export function reconcileFallbackAlarmNotifications(
       const next = desiredById.get(n.id)
       const stale = !next || next.extra?.fingerprint !== n.extra?.fingerprint
       if (!stale) return false
+      // A changed alarm supersedes its pending twin even inside the grace
+      // window — keeping it would fire the old payload alongside the new
+      // schedule (the delay-5-at-fire-time reschedule hit exactly this).
+      if (next) return true
       const fireAt = n.extra?.fireAt
       // A reconcile can cross the fire instant while local-notification
       // delivery is slightly late. Don't rescind an alarm that is due now;

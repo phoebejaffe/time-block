@@ -142,6 +142,33 @@ describe('fallback alarm notification reconciliation', () => {
     ).toEqual([schema.id])
   })
 
+  it('cancels a replaced alarm even inside the grace window so it cannot double-fire', () => {
+    const fireAt = 100_000
+    const [schema] = fallbackAlarmNotificationSchemas([
+      runAlarm(fireAt + 60_000, { effectiveSoundId: 'temple' }),
+    ])
+    const pending = [
+      {
+        id: schema.id,
+        extra: {
+          alarmNamespace: RUN_ALARM_NOTIFICATION_NAMESPACE,
+          fingerprint: 'stale',
+          fireAt,
+        },
+      },
+    ]
+
+    // The alarm was rescheduled after its old fire time — the stale twin
+    // must not deliver alongside its replacement.
+    const now = fireAt + 30_000
+    expect(
+      reconcileFallbackAlarmNotifications(pending, [schema], now).cancel,
+    ).toEqual([schema.id])
+    expect(
+      reconcileFallbackAlarmNotifications(pending, [schema], now).schedule,
+    ).toEqual([schema])
+  })
+
   it('still cancels or replaces stale alarms before their fire time', () => {
     const fireAt = 100_000
     const [schema] = fallbackAlarmNotificationSchemas([runAlarm(fireAt)])

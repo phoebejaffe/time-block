@@ -2361,7 +2361,10 @@ how many alarms are already in the past and won't fire.
   automatic block-start notification implementation (§12.5). Like AlarmKit
   routine sync, it preserves a pending notification that just crossed its
   fire time (about two minutes) so reconciliation cannot rescind a due alarm
-  merely because system delivery is slightly late. iOS caps pending local
+  merely because system delivery is slightly late — unless the same id has a
+  replacement desired entry, in which case the changed payload supersedes
+  and the stale twin cancels (keeping it would fire the old alarm alongside
+  the new schedule). iOS caps pending local
   notifications at 64 per app (a budget block-start notifications share), so
   the fallback clamps the desired set to the budget left — keeping the
   soonest alarms — and reports `partial`/`unavailable` delivery plus a
