@@ -1297,7 +1297,9 @@ for running one group against the clock:
    should end ("The "…" run is currently running. End it and start this
    plan instead?", appending the same alarms-turning-off note **End run** uses
    when upcoming alarms may still fire), then ends that run (§7.9.8) and
-   starts this one.
+   starts this one. The replacement is fully prepared (device identity,
+   alarm resolution) before the old run is torn down, so a failure
+   mid-start leaves the running plan alive instead of dropping to no run.
 2. Entering execution: persist `executingGroupId` plus `executionOwner` on
    the user sync document as one atomic pair (§8.4); pin the occurrence
    `now` belongs to — the stored one when `now` is within an hour of its

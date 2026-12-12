@@ -21,7 +21,10 @@ import { useSidebarWidth } from './hooks/useSidebarWidth'
 import { useUserData } from './hooks/useUserData'
 import { useRunAlarms } from './hooks/useRunAlarms'
 import { calendarNamesForPushedGroupDay, deleteGroupFromCalendar, syncGroupToCalendars, type SyncProgress } from './lib/calendarApi'
-import { getDeviceIdentity } from './lib/deviceIdentity'
+import {
+  getDeviceIdentity,
+  type DeviceIdentity,
+} from './lib/deviceIdentity'
 import {
   DELAY5_GRACE_MS,
   RECENTLY_DUE_ALARM_GRACE_MS,
@@ -723,15 +726,10 @@ export default function App() {
       ) {
         return
       }
-      runAlarms.cancelNow()
-      plan.clearIntendedEndAt(executingGroupId)
-      clearExecution()
     }
 
-    if (group && !isGroupEnabled(group)) {
-      plan.setGroupEnabled(groupId, true)
-    }
-
+    // Everything fallible happens before the old run is torn down — if
+    // prep fails we return early and the running plan stays alive.
     const now = new Date()
     const resolvedRunAlarms = group
       ? resolveBlockAlarms(prepareGroupForExecution(group, now))
@@ -740,7 +738,13 @@ export default function App() {
       (alarm) => alarm.fireAt > now.getTime(),
     )
     const pastAlarmCount = resolvedRunAlarms.length - upcomingRunAlarms.length
-    const identity = await getDeviceIdentity()
+    let identity: DeviceIdentity
+    try {
+      identity = await getDeviceIdentity()
+    } catch {
+      show('error', 'Could not identify this device — the run was not started.')
+      return
+    }
     const owner = {
       deviceId: identity.deviceId,
       platform: identity.platform,
@@ -749,6 +753,16 @@ export default function App() {
       ...(identity.platform === 'ios'
         ? { alarmDelivery: 'unknown' as const }
         : {}),
+    }
+
+    if (executingGroupId) {
+      runAlarms.cancelNow()
+      plan.clearIntendedEndAt(executingGroupId)
+      clearExecution()
+    }
+
+    if (group && !isGroupEnabled(group)) {
+      plan.setGroupEnabled(groupId, true)
     }
 
     plan.beginExecution(groupId, now)
