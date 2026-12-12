@@ -237,6 +237,31 @@
   padding-bottom: 7rem;
 }
 
+/* In index.css, .block-group-running is scoped under .task-sidebar; the lab
+   mounts panels bare, so replicate the real running treatment here — accent
+   tint + accent border/left edge + running shadow, readable at a glance. */
+.r2d-app .block-group-running {
+  background: color-mix(
+    in srgb,
+    var(--group-accent, var(--accent)) 16%,
+    var(--group)
+  );
+  border-color: color-mix(
+    in srgb,
+    var(--group-accent, var(--accent)) 40%,
+    var(--line)
+  );
+  border-left-color: var(--group-accent, var(--accent));
+  box-shadow:
+    0 6px 14px rgba(0, 0, 0, 0.26),
+    0 0 0 1px
+      color-mix(
+        in srgb,
+        var(--group-accent, var(--accent)) 28%,
+        transparent
+      );
+}
+
 /* ---- summoned calendar (floating panel over the plan) ------------- */
 
 .r2d-calpop {
@@ -550,6 +575,21 @@
   );
 }
 
+/* alarm ticks inside a segment — same convention as the ring's radial ticks */
+.r2d-seg-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  transform: translateX(-50%);
+  border-radius: 1px;
+  background: #ff5d55;
+}
+
+.r2d-seg-tick.is-fired {
+  opacity: 0.5;
+}
+
 /* ---- loud delay + small action buttons ---------------------------- */
 
 .r2d-delay {
@@ -793,7 +833,7 @@
   bottom: 0.6rem;
   z-index: 20;
   display: flex;
-  align-items: stretch;
+  align-items: center;
   gap: 0.55rem;
   padding: 0.5rem 0.55rem 0.5rem 0.6rem;
   border-radius: 16px;
@@ -817,6 +857,15 @@
   color: inherit;
   cursor: pointer;
   padding: 0;
+}
+
+/* D1: the hit area stacks title + segbar vertically inside the mid column */
+.r2d-tray-hit-col {
+  flex: none;
+  width: 100%;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.3rem;
 }
 
 .r2d-tray-mid {
@@ -848,12 +897,56 @@
   color: rgba(244, 241, 234, 0.62);
 }
 
+/* footer row under the segbar — next-up text (also raises the sheet)
+   + quiet delay chips */
+.r2d-tray-foot {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
 .r2d-tray-next {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
   font-size: 0.66rem;
   color: rgba(244, 241, 234, 0.62);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+}
+
+.r2d-tray-chips {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+}
+
+/* small, quiet delay chips — not the hero button */
+.r2d-chipbtn {
+  font: inherit;
+  font-size: 0.6rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  padding: 0.14rem 0.42rem;
+  border-radius: 999px;
+  border: 1px solid
+    color-mix(in srgb, var(--r2d-accent) 35%, transparent);
+  background: color-mix(in srgb, var(--r2d-accent) 14%, transparent);
+  color: rgba(244, 241, 234, 0.78);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.r2d-chipbtn:hover {
+  background: color-mix(in srgb, var(--r2d-accent) 28%, transparent);
+  color: #f4f1ea;
 }
 
 /* half-sheet raised by tapping the tray (D1 only) */

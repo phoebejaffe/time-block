@@ -790,7 +790,12 @@ function BlockRing({
   )
 }
 
-/** Whole-run segmented progress bar — one segment per block. */
+/**
+ * Whole-run segmented progress bar — one segment per block, and like the
+ * Live Activity's PlanBar, small red tick marks inside each segment at
+ * the fractional position where that block's alarms fire (fired =
+ * ~50% opacity, pending = solid red — the ring's convention).
+ */
 function SegmentedBar({
   run,
   group,
@@ -804,6 +809,10 @@ function SegmentedBar({
     (s, t) =>
       s + Math.max(1, t.end.getTime() - t.start.getTime()) / 60_000,
     0,
+  )
+  const alarms = useMemo(
+    () => resolveBlockAlarms(group, { includePast: true }),
+    [group],
   )
   if (total <= 0) return null
   return (
@@ -820,13 +829,19 @@ function SegmentedBar({
           0.25,
           (t.end.getTime() - t.start.getTime()) / 60_000,
         )
+        const startMs = t.start.getTime()
+        const endMs = t.end.getTime()
+        const span = Math.max(1, endMs - startMs)
         const frac =
-          nowMs >= t.end.getTime()
+          nowMs >= endMs
             ? 1
-            : nowMs <= t.start.getTime()
+            : nowMs <= startMs
               ? 0
-              : (nowMs - t.start.getTime()) /
-                Math.max(1, t.end.getTime() - t.start.getTime())
+              : (nowMs - startMs) / span
+        const ticks = alarms.filter(
+          (a) =>
+            a.taskId === t.id && a.fireAt >= startMs && a.fireAt < endMs,
+        )
         return (
           <div
             key={t.id}
@@ -842,6 +857,17 @@ function SegmentedBar({
               className="r2d-seg-fill"
               style={{ transform: `scaleX(${frac})` }}
             />
+            {ticks.map((a) => (
+              <i
+                key={a.key}
+                className={`r2d-seg-tick${
+                  a.fireAt <= nowMs ? ' is-fired' : ''
+                }`}
+                style={{
+                  left: `${((a.fireAt - startMs) / span) * 100}%`,
+                }}
+              />
+            ))}
           </div>
         )
       })}
@@ -1060,21 +1086,15 @@ function RingTrayDemo({ compact }: { compact?: boolean }) {
 
       {runningGroup && run && (
         <>
-          {/* Mini-player tray — ring left, the rest of the hit area raises. */}
+          {/* Mini-player tray — text flows left→right into the ring. */}
           <div className="r2d-tray" style={accentStyle(runningGroup)}>
-            <button
-              type="button"
-              className="r2d-tray-hit"
-              onClick={() => setSheetOpen(true)}
-              aria-label="Open the run"
-            >
-              <BlockRing
-                group={runningGroup}
-                run={run}
-                nowMs={clock.now}
-                size={compact ? 42 : 48}
-              />
-              <span className="r2d-tray-mid">
+            <span className="r2d-tray-mid">
+              <button
+                type="button"
+                className="r2d-tray-hit r2d-tray-hit-col"
+                onClick={() => setSheetOpen(true)}
+                aria-label="Open the run"
+              >
                 <span className="r2d-tray-linerow">
                   <b className="r2d-tray-title">{runTitle(run)}</b>
                   <span className="r2d-tray-until">
@@ -1092,22 +1112,54 @@ function RingTrayDemo({ compact }: { compact?: boolean }) {
                   group={runningGroup}
                   nowMs={clock.now}
                 />
-                <span className="r2d-tray-next">
+              </button>
+              <span className="r2d-tray-foot">
+                <button
+                  type="button"
+                  className="r2d-tray-next"
+                  onClick={() => setSheetOpen(true)}
+                  aria-label="Open the run"
+                >
                   {run.finished
                     ? 'Tap to wrap up'
                     : run.next
                       ? `next: ${run.next.title} · ${formatDurationMinutes(run.next.durationMinutes)}`
                       : 'last block'}
+                </button>
+                <span className="r2d-tray-chips">
+                  <button
+                    type="button"
+                    className="r2d-chipbtn"
+                    title="Got delayed — insert a spacer sized to how long this block has already run"
+                    onClick={demo.gotDelayed}
+                  >
+                    ⏱ Late
+                  </button>
+                  <button
+                    type="button"
+                    className="r2d-chipbtn"
+                    title="Insert a 5-minute delay block"
+                    onClick={() => demo.insertDelay(5)}
+                  >
+                    +5
+                  </button>
+                  <button
+                    type="button"
+                    className="r2d-chipbtn"
+                    title="Insert a 15-minute delay block"
+                    onClick={() => demo.insertDelay(15)}
+                  >
+                    +15
+                  </button>
                 </span>
               </span>
-            </button>
-            <button
-              type="button"
-              className="r2d-delay-loud"
-              onClick={demo.gotDelayed}
-            >
-              ⏱ Late
-            </button>
+            </span>
+            <BlockRing
+              group={runningGroup}
+              run={run}
+              nowMs={clock.now}
+              size={compact ? 42 : 48}
+            />
           </div>
 
           {sheetOpen && (
@@ -1529,7 +1581,7 @@ export function ShellD() {
       <LabSection
         tag="D1"
         title="Tray + ring — the bottom tray, glanceable like the lock screen"
-        hint="Hit “Start plan” on Morning push. The C1 tray docks at the bottom, but its left edge is now the Live Activity's ring: it sweeps clockwise from 12 o'clock through the current block only (not the whole run), countdown centered; between blocks it sits empty counting down to the next start; red ticks mark alarms inside the current block (“Deep work” has two seeded). Tap the tray for the same edit half-sheet; ⏱ Late stays loud."
+        hint="Hit “Start plan” on Morning push. The C1 tray docks at the bottom: text flows left→right into the Live Activity ring on the right — it sweeps clockwise from 12 o'clock through the current block only (not the whole run), countdown centered; between blocks it sits empty counting down to the next start. Red ticks mark alarms both on the ring and inside each bar segment (“Deep work” has two seeded). The running group wears the app's real .block-group-running treatment in the list. Tap the tray for the edit half-sheet; ⏱ Late / +5 / +15 sit as quiet chips under the bar."
       >
         <div className="r2d-frames">
           <DesktopFrame>
