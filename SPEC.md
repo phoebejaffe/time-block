@@ -2082,8 +2082,14 @@ two systems cannot cancel or duplicate each other (§12.7).
   The app publishes the activity's push token + state to `/schedule`;
   a Cloud Tasks queue fires `/send` at each block boundary with the latest
   state, so seams roll on lock screen, drawer, and Dynamic Island even
-  with the app dead. State-change publishes (block done, edits, delays)
-  push immediately. The push pipeline coalesces content churn behind a ~2s
+  with the app dead. Tasks only queue for seams inside Cloud Tasks' ~30-day
+  scheduling window and a per-publish count cap — the doc keeps the full
+  seam list (the true last boundary marks completion), and farther seams
+  arm when a later republish brings them into range. Every push carries an
+  `apns-collapse-id` (per-activity, or per-installation for starts) so an
+  unreachable device's backlog coalesces to the latest frame, and an
+  `apns-expiration` matching the push's usefulness window. State-change
+  publishes (block done, edits, delays) push immediately. The push pipeline coalesces content churn behind a ~2s
   debounce, but run start/end edges, push-token events, and app resume
   bypass it, so the backend is armed within a couple of seconds of
   pressing Start; a failed publish retries on a 10s timer while the app is
@@ -2149,16 +2155,23 @@ two systems cannot cancel or duplicate each other (§12.7).
   and, at the last block seam before `bornAt + 7h45m`, rotates instead of
   updating: an `event: start` push on the device's push-to-start token
   (stored per-installation at `laStart/{installationId}` — the app
-  republishes it with every `/schedule`, like the other LA tokens) creates
-  the successor with the current state and `input-push-token: 1`, so iOS
-  wakes the app and the successor's own update token flows back as a
-  fresh `laPush` doc; then an `end` push on the old token removes its card
-  immediately. Runs with no seam before the deadline (e.g. one long
-  overnight block) get a standalone rotate task at the deadline instead.
-  The final seam never rotates — an ending plan needs no successor — and
-  when no live push-to-start token exists the seam falls back to a normal
-  push and the activity ages out as before. Start pushes carry a
-  mandatory alert (plan name + "Now: <block>").
+  republishes it with every `/schedule`, like the other LA tokens; the
+  doc carries a sliding 90-day TTL so vanished devices don't accumulate)
+  creates the successor with the current state and `input-push-token: 1`,
+  so iOS wakes the app and the successor's own update token flows back as
+  a fresh `laPush` doc; then an `end` push on the old token removes its
+  card immediately. Because the successor's publish can lag its birth by
+  hours when the app was dead, the rotation also writes a
+  `laRotate/{installationId}` handoff doc recording the true birth time —
+  the next `/schedule` from that installation adopts it as `bornAt` (when
+  the publish isn't the predecessor re-registering), so the successor's
+  ~8h clock starts when iOS started it, not when the app woke. Runs with
+  no seam before the deadline (e.g. one long overnight block) get a
+  standalone rotate task at the deadline instead. The final seam never
+  rotates — an ending plan needs no successor — and when no live
+  push-to-start token exists the seam falls back to a normal push and
+  the activity ages out as before. Start pushes carry a mandatory alert
+  (plan name + "Now: <block>").
   Ticks
   and compression marks are edge/center overlays inside each segment's
   own frame rather than geometry-positioned layers, because Live

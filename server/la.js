@@ -42,6 +42,17 @@ const END_CHECK_DELAY_S = 75 // seams=0 publishes get a deferred end-check task
 // push-started successor before the wall keeps long runs rendering.
 const ACTIVITY_TTL_S = 8 * 3600
 const ROTATE_MARGIN_S = 15 * 60
+// Cloud Tasks rejects scheduleTime more than 30 days out (INVALID_ARGUMENT,
+// which would 500 the whole publish) — only queue tasks inside the window.
+// Farther seams stay on the doc and arm via later republishes.
+const TASK_HORIZON_S = 30 * 24 * 3600 - 3600
+const MAX_SEAM_TASKS = 250 // per-publish task-creation bound (quota)
+const APNS_TIMEOUT_MS = 5_000 // a hung APNs socket must not stall the function
+const LA_START_TTL_S = 90 * 24 * 3600 // push-to-start tokens expire if a device vanishes
+// activityId → Cloud Task names + doc paths; installationId → doc paths.
+// Both are client-supplied — keep them to the safe charset (UUIDs fit).
+const ID_RE = /^[A-Za-z0-9_-]{1,200}$/
+const TOKEN_MAX_LEN = 1024 // APNs tokens are hex; bound length only
 
 admin.initializeApp({
   credential: admin.credential.applicationDefault(),
@@ -90,7 +101,7 @@ function makeApnsJwt() {
   return `${unsigned}.${sig}`
 }
 
-function postApns({ token, env, aps }) {
+function postApns({ token, env, aps, collapseId, expireAt }) {
   return new Promise((resolve, reject) => {
     const host = env === 'production' ? 'api.push.apple.com' : 'api.sandbox.push.apple.com'
     const client = http2.connect(`https://${host}`)
@@ -102,7 +113,23 @@ function postApns({ token, env, aps }) {
       'apns-topic': `${process.env.APNS_BUNDLE}.push-type.liveactivity`,
       'apns-push-type': 'liveactivity',
       'apns-priority': '10',
+      // APNs stores one push per collapse-id for an unreachable device —
+      // per-activity (or per-installation start) ids mean a backlog coalesces
+      // to the latest state instead of replaying stale frames.
+      ...(collapseId ? { 'apns-collapse-id': collapseId } : {}),
+      // Deliver-by bound: a seam update past its stale-date is worse than
+      // nothing (renders an old frame over a superseded one).
+      ...(expireAt != null
+        ? { 'apns-expiration': String(Math.floor(expireAt)) }
+        : {}),
       'content-type': 'application/json',
+    })
+    // No socket timeout meant a dead connection never resolved — the
+    // function then hit its own deadline and the push was lost anyway.
+    req.setTimeout(APNS_TIMEOUT_MS, () => {
+      req.close(http2.constants.NGHTTP2_CANCEL)
+      client.close()
+      reject(new Error('apns_timeout'))
     })
     let status
     let resp = ''
@@ -124,13 +151,14 @@ function postApns({ token, env, aps }) {
 // Debug builds hold sandbox tokens; store builds hold production ones. If
 // the reported env guesses wrong, the other host answers BadDeviceToken —
 // retry it once rather than trusting the flag.
-async function sendLaPush(doc, aps) {
-  let r = await postApns({ token: doc.token, env: doc.env, aps })
+async function sendLaPush(doc, aps, opts) {
+  let r = await postApns({ token: doc.token, env: doc.env, aps, ...opts })
   if (r.status === 400 && r.resp.includes('BadDeviceToken')) {
     r = await postApns({
       token: doc.token,
       env: doc.env === 'sandbox' ? 'production' : 'sandbox',
       aps,
+      ...opts,
     })
   }
   return r
@@ -190,8 +218,14 @@ async function scheduleSeamTasks(activityId, seams) {
   const queue = process.env.TASKS_QUEUE
   const base = process.env.LA_BASE_URL
   const sa = process.env.TASKS_SA
+  // The stored seam list keeps EVERY future boundary (the last one marks
+  // plan completion for /send), but tasks can only queue inside the 30d
+  // window and within the per-publish count cap.
+  const horizon = Math.floor(Date.now() / 1000) + TASK_HORIZON_S
   let created = 0
+  let scheduled = 0
   for (const seam of seams) {
+    if (seam > horizon || scheduled >= MAX_SEAM_TASKS) break
     try {
       await tasksClient.createTask({
         parent: queue,
@@ -212,6 +246,7 @@ async function scheduleSeamTasks(activityId, seams) {
       // ALREADY_EXISTS → a task for this seam is already queued; keep it.
       if (e.code !== 6) throw e
     }
+    scheduled++
   }
   return created
 }
@@ -287,16 +322,34 @@ async function tryRotate(activityId, d, wire, nowS, staleAtS) {
   const r = await sendLaPush(
     { token: p2s.token, env: p2s.env ?? d.env },
     aps,
+    { collapseId: `la-start-${d.installationId}`, expireAt: nowS + 3600 },
   )
   console.log(`rotate start ${activityId} → ${r.status} ${r.resp}`)
   if (r.status === 200) {
-    const e = await sendLaPush(d, {
-      timestamp: nowS,
-      event: 'end',
-      'dismissal-date': nowS,
-      'content-state': wire,
-    })
+    const e = await sendLaPush(
+      d,
+      {
+        timestamp: nowS,
+        event: 'end',
+        'dismissal-date': nowS,
+        'content-state': wire,
+      },
+      { collapseId: `la-${activityId}`, expireAt: nowS + 300 },
+    )
     console.log(`rotate end ${activityId} → ${e.status} ${e.resp}`)
+    // Record the successor's true birth: its /schedule can arrive much
+    // later (the app may be dead at rotate time), and without this the
+    // successor's ~8h clock would restart at publish time — pushing its
+    // own rotation past the wall iOS already enforced.
+    await db.doc(`laRotate/${d.installationId}`).set(
+      {
+        uid: d.uid,
+        predecessorId: activityId,
+        bornAt: nowS,
+        expiresAt: new Date((nowS + ACTIVITY_TTL_S) * 1000),
+      },
+      { merge: true },
+    )
     return 'rotated'
   }
   if (r.status === 410 || (r.status === 400 && r.resp.includes('BadDeviceToken'))) {
@@ -361,7 +414,11 @@ async function handleSchedule(req, res) {
     installationId,
     pushToStartToken,
   } = req.body ?? {}
-  if (typeof idToken !== 'string' || typeof activityId !== 'string' || !activityId) {
+  if (
+    typeof idToken !== 'string' ||
+    typeof activityId !== 'string' ||
+    !ID_RE.test(activityId)
+  ) {
     res.status(400).json({ error: 'bad_request' })
     return
   }
@@ -387,12 +444,16 @@ async function handleSchedule(req, res) {
       } catch { /* unparseable stored state — skip the push */ }
       if (wire) {
         const nowS = Math.floor(Date.now() / 1000)
-        const r = await sendLaPush(d, {
-          timestamp: nowS,
-          event: 'end',
-          'dismissal-date': nowS,
-          'content-state': wire,
-        })
+        const r = await sendLaPush(
+          d,
+          {
+            timestamp: nowS,
+            event: 'end',
+            'dismissal-date': nowS,
+            'content-state': wire,
+          },
+          { collapseId: `la-${activityId}`, expireAt: nowS + 300 },
+        )
         console.log(`end push ${activityId} → ${r.status} ${r.resp}`)
       }
       await ref.delete()
@@ -403,6 +464,8 @@ async function handleSchedule(req, res) {
 
   if (
     typeof token !== 'string' ||
+    token.length === 0 ||
+    token.length > TOKEN_MAX_LEN ||
     typeof state !== 'string' ||
     (env !== 'sandbox' && env !== 'production') ||
     state.length > 100_000
@@ -415,20 +478,28 @@ async function handleSchedule(req, res) {
     res.status(403).json({ error: 'forbidden' })
     return
   }
+  // Auxiliary ids are validated before touching doc paths — a malformed
+  // installationId degrades rotation rather than failing the publish.
+  const cleanInstallationId =
+    typeof installationId === 'string' && ID_RE.test(installationId)
+      ? installationId
+      : null
+  const cleanPushToStartToken =
+    typeof pushToStartToken === 'string' &&
+    pushToStartToken.length <= TOKEN_MAX_LEN
+      ? pushToStartToken
+      : null
   // The push-to-start token is per-(device, attributes-type) — it outlives
   // any one activity, so it lives in its own doc keyed by installation id
-  // (laPush docs self-delete at terminal pushes).
-  if (
-    typeof installationId === 'string' &&
-    installationId &&
-    typeof pushToStartToken === 'string' &&
-    pushToStartToken
-  ) {
-    await db.doc(`laStart/${installationId}`).set(
+  // (laPush docs self-delete at terminal pushes). TTL keeps vanished-device
+  // tokens from accumulating — refreshed on every publish.
+  if (cleanInstallationId && cleanPushToStartToken) {
+    await db.doc(`laStart/${cleanInstallationId}`).set(
       {
         uid,
-        token: pushToStartToken,
+        token: cleanPushToStartToken,
         env,
+        expiresAt: new Date(Date.now() + LA_START_TTL_S * 1000),
         updatedAt: admin.firestore.FieldValue.serverTimestamp(),
       },
       { merge: true },
@@ -441,9 +512,29 @@ async function handleSchedule(req, res) {
     res.status(400).json({ error: 'bad_state' })
     return
   }
-  const bornAtS = existing.exists
-    ? (existing.data().bornAt ?? Math.floor(Date.now() / 1000))
-    : Math.floor(Date.now() / 1000)
+  let bornAtS = Math.floor(Date.now() / 1000)
+  if (existing.exists) {
+    bornAtS = existing.data().bornAt ?? bornAtS
+  } else if (cleanInstallationId) {
+    // A successor the server push-started at rotate time publishes later —
+    // possibly hours later when the app was dead. The rotation's handoff
+    // doc carries its true birth so the ~8h clock doesn't restart at
+    // publish time and push the next rotation past the wall.
+    const chain = await db.doc(`laRotate/${cleanInstallationId}`).get()
+    const c = chain.exists ? chain.data() : null
+    if (
+      c &&
+      c.uid === uid &&
+      c.predecessorId !== activityId &&
+      typeof c.bornAt === 'number' &&
+      c.bornAt <= bornAtS &&
+      bornAtS - c.bornAt < ACTIVITY_TTL_S
+    ) {
+      bornAtS = c.bornAt
+      await db.doc(`laRotate/${cleanInstallationId}`).delete()
+    }
+  }
+  const nowSec = Math.floor(Date.now() / 1000)
   await ref.set(
     {
       uid,
@@ -453,13 +544,19 @@ async function handleSchedule(req, res) {
       seams,
       ended: false,
       bornAt: bornAtS,
-      ...(typeof installationId === 'string' && installationId
-        ? { installationId }
-        : {}),
+      ...(cleanInstallationId ? { installationId: cleanInstallationId } : {}),
       // Firestore TTL sweeps docs once expiresAt passes — the catch-all for
       // orphans whose tasks never got created (normal docs self-delete at
-      // their terminal push). Live docs always hold a future last seam.
-      expiresAt: new Date((seams[seams.length - 1] ?? 0) * 1000),
+      // their terminal push). The doc must outlive both its last seam push
+      // (plus the card's dismissal window) and any scheduled end-check —
+      // a seams=0 publish left this at epoch-0, so the sweep could reap it
+      // before its own deferred check ran.
+      expiresAt: new Date(
+        Math.max(
+          (seams[seams.length - 1] ?? 0) + DISMISS_AFTER_S,
+          nowSec + 2 * END_CHECK_DELAY_S,
+        ) * 1000,
+      ),
       updatedAt: admin.firestore.FieldValue.serverTimestamp(),
     },
     { merge: true },
@@ -470,7 +567,6 @@ async function handleSchedule(req, res) {
   // run with no seam before the deadline needs a standalone rotate task.
   const rotateAt = bornAtS + ACTIVITY_TTL_S - ROTATE_MARGIN_S
   const lastSeam = seams[seams.length - 1]
-  const nowSec = Math.floor(Date.now() / 1000)
   if (
     lastSeam != null &&
     lastSeam > rotateAt &&
@@ -493,14 +589,16 @@ async function handleSchedule(req, res) {
     const wire = toWireState(state)
     wire.startedAt = Date.now() / 1000 - REF_EPOCH_S
     const nowS = Math.floor(Date.now() / 1000)
+    const staleAt = (seams[0] ?? nowS) + STALE_GRACE_S
     const r = await sendLaPush(
       { token, env },
       {
         timestamp: nowS,
         event: 'update',
-        'stale-date': (seams[0] ?? nowS) + STALE_GRACE_S,
+        'stale-date': staleAt,
         'content-state': wire,
       },
+      { collapseId: `la-${activityId}`, expireAt: staleAt },
     )
     console.log(`immediate push ${activityId} → ${r.status} ${r.resp}`)
     if (r.status === 410 || (r.status === 400 && r.resp.includes('BadDeviceToken'))) {
@@ -581,12 +679,16 @@ async function handleSend(req, res) {
       if (wire) {
         wire.startedAt = Date.now() / 1000 - REF_EPOCH_S
         const nowS = Math.floor(Date.now() / 1000)
-        const r = await sendLaPush(d, {
-          timestamp: nowS,
-          event: 'end',
-          'dismissal-date': nowS + DISMISS_AFTER_S,
-          'content-state': wire,
-        })
+        const r = await sendLaPush(
+          d,
+          {
+            timestamp: nowS,
+            event: 'end',
+            'dismissal-date': nowS + DISMISS_AFTER_S,
+            'content-state': wire,
+          },
+          { collapseId: `la-${activityId}`, expireAt: nowS + DISMISS_AFTER_S },
+        )
         console.log(`endcheck push ${activityId} → ${r.status} ${r.resp}`)
       }
       await ref.delete()
@@ -660,6 +762,10 @@ async function handleSend(req, res) {
           'stale-date': (nextSeam ?? seam) + STALE_GRACE_S,
           'content-state': wire,
         },
+    {
+      collapseId: `la-${activityId}`,
+      expireAt: isLast ? seam + DISMISS_AFTER_S : (nextSeam ?? seam) + STALE_GRACE_S,
+    },
   )
   console.log(`seam push ${activityId}@${seam} → ${r.status} ${r.resp}`)
   if (r.status === 200) {
