@@ -24,7 +24,7 @@ import {
   groupHasAlarmRules,
   type RunAlarmsController,
 } from '../hooks/useRunAlarms'
-import { ExecutionAlarmsPanel } from './ExecutionModal'
+import { ExecutionAlarmsPanel } from './ExecutionAlarmsPanel'
 import { TaskSidebar } from './TaskSidebar'
 import './RunSheet.css'
 
@@ -91,13 +91,12 @@ export type RunSheetProps = {
 }
 
 /**
- * Bottom-sheet execution surface for a single running plan — the replacement
- * for the full-screen ExecutionModal. The calendar glance stays ambient
- * behind the scrim; editing the running stack is a tap on the run tray away
- * instead of a modal takeover.
+ * Bottom-sheet execution surface for a single running plan. The calendar
+ * glance stays ambient behind the scrim; editing the running stack is a tap
+ * on the run tray away instead of a modal takeover.
  *
- * Hosts the same execution-mode TaskSidebar wiring as ExecutionModal, with
- * the run-alarms panel docked to the sheet's bottom edge.
+ * Hosts the execution-mode TaskSidebar wiring with the run-alarms panel
+ * docked to the sheet's bottom edge.
  */
 export function RunSheet({
   group,

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { BlockLibraryModal } from './components/BlockLibraryModal'
 import { CalendarView } from './components/CalendarView'
-import { ExecutionModal } from './components/ExecutionModal'
+import { RunSheet } from './components/RunSheet'
 import { SettingsModal } from './components/SettingsModal'
 import { defaultPlanArchive } from './lib/planArchive'
 import {
@@ -118,14 +118,9 @@ function OvernightRunHarness() {
         </button>
       </div>
       {runOpen && group && (
-        <ExecutionModal
+        <RunSheet
           group={group}
           groupsForSidebar={[group]}
-          calendarGroups={[group]}
-          googleEvents={[]}
-          calendars={[OVERNIGHT_CALENDAR]}
-          visibleCalendarIds={new Set([OVERNIGHT_CALENDAR.id])}
-          onToggleCalendar={noop}
           writableCalendars={[OVERNIGHT_CALENDAR]}
           onInsertTask={plan.insertTaskAt}
           onAddBlocks={plan.addTasks}
@@ -147,8 +142,6 @@ function OvernightRunHarness() {
           onTaskEditPreview={noop}
           editingId={null}
           onEditingIdChange={noop}
-          onDatesSet={noop}
-          onTaskClick={noop}
           targetCalendarId={OVERNIGHT_CALENDAR.id}
           onTargetCalendarChange={noop}
           pushedEvents={pushedEvents}

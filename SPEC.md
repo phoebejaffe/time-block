@@ -775,7 +775,7 @@ Top to bottom:
      the collapsed row is highlighted (light grey washed with a touch of the
      plan's color, plus a soft drop shadow; no grayscale) and keeps
      a **Running** button; clicking it
-     expands the group (`enabled: true`) and reopens the run modal.
+     expands the group (`enabled: true`) and reopens the run sheet.
    - **Expanded** group — if this group is currently executing (§7.9), its
      panel carries the same running highlight: the grey background washed
      with a touch of the plan's color and a soft drop shadow:

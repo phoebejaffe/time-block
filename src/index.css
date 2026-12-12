@@ -4683,75 +4683,6 @@ body.is-task-reordering .settings-modal-body {
 }
 
 /* —— Execution mode —— */
-.banner-execution,
-.execution-modal-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding-block: 0.55rem;
-  padding-inline: 0.75rem;
-  font-size: 0.92rem;
-  min-width: 0;
-  overflow: hidden;
-}
-
-.banner-execution {
-  padding-inline: 1rem;
-  background: var(--surface-3);
-  color: var(--ink);
-  border-bottom: 1px solid var(--line);
-  position: sticky;
-  top: 0;
-  z-index: 40;
-}
-
-.execution-modal-toolbar {
-  background: var(--accent);
-  color: var(--accent-ink);
-  border-bottom: 1px solid color-mix(in srgb, var(--accent) 75%, #000);
-  flex-shrink: 0;
-}
-
-.execution-banner-open {
-  appearance: none;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-  padding: 0;
-  margin: 0;
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.execution-banner-open:hover {
-  text-decoration: underline;
-}
-
-.execution-modal-toolbar-title {
-  appearance: none;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-weight: 600;
-  text-align: center;
-  cursor: default;
-  padding: 0;
-  margin: 0;
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
 .execution-chrome-action {
   appearance: none;
   border: 0;
@@ -4784,56 +4715,6 @@ body.is-task-reordering .settings-modal-body {
 
 .execution-la-sync .spinner-inline {
   margin-right: 0;
-}
-
-/* The modal toolbar sits on the accent color — tint the ring off the
-   current text color instead of the muted page ink. */
-.execution-modal-toolbar .execution-la-sync .spinner-inline {
-  border-color: color-mix(in srgb, currentColor 35%, transparent);
-  border-top-color: currentColor;
-}
-
-.execution-modal {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-execution);
-  display: flex;
-  flex-direction: column;
-  padding-top: env(safe-area-inset-top, 0px);
-  padding-right: env(safe-area-inset-right, 0px);
-  padding-bottom: env(safe-area-inset-bottom, 0px);
-  padding-left: env(safe-area-inset-left, 0px);
-  background: var(--paper);
-}
-
-.execution-modal-toolbar-rail {
-  display: flex;
-  align-items: center;
-  flex: 1 1 0;
-  min-width: 0;
-}
-
-.execution-modal-toolbar-rail-start {
-  justify-content: flex-start;
-  min-width: min-content;
-}
-
-.execution-modal-toolbar-rail-end {
-  justify-content: flex-end;
-  min-width: min-content;
-}
-
-.execution-modal-toolbar-title .muted {
-  color: color-mix(in srgb, var(--accent-ink) 70%, transparent);
-}
-
-.execution-modal-body {
-  --sidebar-width: 380px;
-  display: grid;
-  grid-template-columns: var(--sidebar-width) 1fr;
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
 }
 
 .execution-end-row {
@@ -4926,26 +4807,6 @@ body.is-task-reordering .settings-modal-body {
   padding: 0.3rem 0.55rem;
 }
 
-@media (max-width: 719px) {
-  .execution-modal-body {
-    --mobile-sidebar-size: 42%;
-    grid-template-columns: 1fr;
-    grid-template-rows: var(--mobile-sidebar-size) 12px minmax(0, 1fr);
-  }
-
-  .execution-modal-body .task-sidebar {
-    border-bottom: 0;
-    max-height: none;
-    min-height: 0;
-    height: 100%;
-  }
-
-  .execution-modal-body .task-sidebar-execution .block-group {
-    padding-bottom: 0.75rem;
-  }
-}
-
-
 .execution-alarms {
   display: flex;
   flex: 0 0 auto;
@@ -4956,7 +4817,7 @@ body.is-task-reordering .settings-modal-body {
   border-radius: var(--radius) var(--radius) 0 0;
   background: var(--group);
   padding: 0.45rem 0.9rem calc(0.55rem + env(safe-area-inset-bottom, 0px));
-  /* Counteract .execution-modal's bottom safe-area padding so the panel
+  /* Counteract .run-sheet's bottom safe-area padding so the panel
      surface reaches the physical screen edge / rounded corners while its
      content stays clear of the home indicator. */
   margin-bottom: calc(-1 * env(safe-area-inset-bottom, 0px));
@@ -5722,8 +5583,6 @@ body.is-task-reordering .settings-modal-body {
   background-position: right 0.3rem center;
   background-size: 0.55rem;
 }
-
-
 
 .task-form-alarm-sound-btn {
   display: inline-flex;
