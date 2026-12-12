@@ -1691,9 +1691,18 @@ whenever the calendar's visible date range changes.
     change).
 - **On local edits** (to plan, block library, saved users, settings, target calendar, push
   history, or execution state), debounce ~2 seconds of inactivity, then
-  overwrite the
-  whole main document with a fresh `updatedAt` — last-write-wins at the
-  document level; no field-level merge/CRDT logic. Archived-plan edits debounce
+  merge-write only the top-level fields whose serialized value differs from
+  what the document currently holds, plus a fresh `updatedAt`. The hook
+  tracks a per-field baseline — seeded from each applied remote snapshot and
+  from its own successful writes — so an incidental write (a changelog-seen
+  marker, a run count, a settings tweak) can never overwrite a field it
+  didn't touch with a stale local copy. Fields that have left the local
+  payload entirely (currently `executionOwner` after a run ends, and the
+  legacy inline `planArchive` after migration) are removed via Firestore
+  `deleteField` sentinels rather than being nulled; unknown fields the app
+  doesn't own are never written or deleted. Conflict resolution remains
+  last-write-wins, now at the per-field level: whichever device writes a
+  field last wins that field. Archived-plan edits debounce
   separately to the fragment document once the archive has been loaded, and
   writes are serialized so an older in-flight archive snapshot cannot overwrite
   a newer folder change. Archive mutations (archive-from-Home, folder

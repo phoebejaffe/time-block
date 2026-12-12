@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { onAuthStateChanged, type User } from 'firebase/auth'
+import { deleteField } from 'firebase/firestore'
 import { getFirebaseAuth, isFirebaseConfigured } from '../lib/firebase'
 import { linkFirebaseFromGoogleSession } from '../lib/google'
 import {
@@ -67,6 +68,63 @@ import { changelogFingerprint } from '../lib/changelog'
 /** Wait for a pause in edits before pushing — most edits arrive in bursts. */
 const PUSH_DEBOUNCE_MS = 2_000
 
+/**
+ * Top-level user-doc fields the sync owns. `planArchive` is the legacy
+ * inline-archive key: never emitted by syncFieldMap, but tracked so the
+ * next write deletes it after migration, matching the old whole-doc wipe.
+ */
+const SYNC_DOC_KEYS = [
+  'plan',
+  'blockLibrary',
+  'targetCalendarId',
+  'pushedEvents',
+  'pushSnapshots',
+  'executingGroupId',
+  'executionOwner',
+  'savedCalendarUsers',
+  'settings',
+  'usage',
+  'billing',
+  'customSounds',
+  'changelogSeen',
+  'planArchive',
+] as const
+
+/** The field set a push writes — same shape as the old whole-doc payload. */
+function syncFieldMap(s: {
+  plan: Plan
+  blockLibrary: BlockLibrary
+  targetCalendarId: string
+  pushedEvents: PushedEvent[]
+  pushSnapshots: PushSnapshot[]
+  executingGroupId: string | null
+  executionOwner: ExecutionOwner | null
+  savedCalendarUsers: SavedCalendarUser[]
+  settings: UserSettings
+  usage: UsageMeter
+  billing: BillingEntitlement
+  customSounds: CustomSoundMap
+  changelogSeen: string
+}): Record<string, unknown> {
+  return {
+    plan: s.plan,
+    blockLibrary: s.blockLibrary,
+    targetCalendarId: s.targetCalendarId,
+    pushedEvents: s.pushedEvents,
+    pushSnapshots: s.pushSnapshots,
+    executingGroupId: s.executingGroupId,
+    ...(s.executingGroupId && s.executionOwner
+      ? { executionOwner: s.executionOwner }
+      : {}),
+    savedCalendarUsers: s.savedCalendarUsers,
+    settings: s.settings,
+    usage: s.usage,
+    billing: s.billing,
+    customSounds: s.customSounds,
+    changelogSeen: s.changelogSeen,
+  }
+}
+
 export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error'
 
 type UseUserDataOptions = {
@@ -130,6 +188,13 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
   const pushPendingRef = useRef(false)
   const pushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastSyncedAtRef = useRef<string | null>(null)
+  /**
+   * Serialized snapshot of what the user doc holds per top-level field —
+   * seeded from remote applies and our own successful writes. The push diffs
+   * against it to write only changed fields; unknown remote fields never
+   * enter the map so they're never touched.
+   */
+  const lastDocFieldsRef = useRef(new Map<string, string>())
   const seededRef = useRef(false)
 
   const planArchiveLoadedRef = useRef(false)
@@ -269,28 +334,31 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     }) => {
       skipNextPushRef.current = true
       const migrated = migratePlan(remote.plan)
-      onRemotePlanRef.current(migrated ?? defaultPlan())
-      setBlockLibrary(
+      const appliedPlan = migrated ?? defaultPlan()
+      onRemotePlanRef.current(appliedPlan)
+      const appliedBlockLibrary =
         remote.blockLibrary != null
           ? normalizeBlockLibrary(remote.blockLibrary)
-          : defaultBlockLibrary(),
-      )
+          : defaultBlockLibrary()
+      setBlockLibrary(appliedBlockLibrary)
       if (remote.legacyPlanArchive != null) {
         legacyPlanArchiveRef.current = remote.legacyPlanArchive
       }
-      setTargetCalendarIdState(
-        typeof remote.targetCalendarId === 'string' ? remote.targetCalendarId : '',
-      )
+      const appliedTargetCalendarId =
+        typeof remote.targetCalendarId === 'string' ? remote.targetCalendarId : ''
+      setTargetCalendarIdState(appliedTargetCalendarId)
       const remoteEvents = normalizePushedEvents(remote.pushedEvents)
       const legacyEvents =
         remoteEvents.length === 0 ? loadLegacyPushedEvents() : []
       const remoteSnapshots = normalizePushSnapshots(remote.pushSnapshots)
       const legacySnapshots =
         remoteSnapshots.length === 0 ? loadLegacyPushSnapshots() : []
-      setPushedEvents(remoteEvents.length > 0 ? remoteEvents : legacyEvents)
-      setPushSnapshots(
-        remoteSnapshots.length > 0 ? remoteSnapshots : legacySnapshots,
-      )
+      const appliedPushedEvents =
+        remoteEvents.length > 0 ? remoteEvents : legacyEvents
+      const appliedPushSnapshots =
+        remoteSnapshots.length > 0 ? remoteSnapshots : legacySnapshots
+      setPushedEvents(appliedPushedEvents)
+      setPushSnapshots(appliedPushSnapshots)
       const remoteExecuting =
         typeof remote.executingGroupId === 'string' && remote.executingGroupId
           ? remote.executingGroupId
@@ -310,20 +378,68 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       stateRef.current.executionOwner = nextExecutionOwner
       setExecutingGroupIdState(nextExecutingGroupId)
       setExecutionOwnerState(nextExecutionOwner)
-      setSavedCalendarUsers(
-        normalizeSavedCalendarUsers(remote.savedCalendarUsers),
+      const appliedSavedCalendarUsers = normalizeSavedCalendarUsers(
+        remote.savedCalendarUsers,
       )
-      setSettings(
+      setSavedCalendarUsers(appliedSavedCalendarUsers)
+      const appliedSettings =
         remote.settings != null
           ? normalizeUserSettings(remote.settings)
-          : defaultUserSettings(),
-      )
-      setUsage(normalizeUsage(remote.usage))
-      setBilling(normalizeBilling(remote.billing))
-      setCustomSoundsState(normalizeCustomSounds(remote.customSounds))
-      setChangelogSeenState(
-        typeof remote.changelogSeen === 'string' ? remote.changelogSeen : '',
-      )
+          : defaultUserSettings()
+      setSettings(appliedSettings)
+      const appliedUsage = normalizeUsage(remote.usage)
+      setUsage(appliedUsage)
+      const appliedBilling = normalizeBilling(remote.billing)
+      setBilling(appliedBilling)
+      const appliedCustomSounds = normalizeCustomSounds(remote.customSounds)
+      setCustomSoundsState(appliedCustomSounds)
+      const appliedChangelogSeen =
+        typeof remote.changelogSeen === 'string' ? remote.changelogSeen : ''
+      setChangelogSeenState(appliedChangelogSeen)
+
+      // Seed the doc baseline with the applied state so the next push writes
+      // only fields that diverge — not a whole-doc echo of remote content.
+      const appliedFields = syncFieldMap({
+        plan: appliedPlan,
+        blockLibrary: appliedBlockLibrary,
+        targetCalendarId: appliedTargetCalendarId,
+        pushedEvents: appliedPushedEvents,
+        pushSnapshots: appliedPushSnapshots,
+        executingGroupId: nextExecutingGroupId,
+        executionOwner: nextExecutionOwner,
+        savedCalendarUsers: appliedSavedCalendarUsers,
+        settings: appliedSettings,
+        usage: appliedUsage,
+        billing: appliedBilling,
+        customSounds: appliedCustomSounds,
+        changelogSeen: appliedChangelogSeen,
+      })
+      const baseline = lastDocFieldsRef.current
+      for (const key of SYNC_DOC_KEYS) {
+        // Legacy fill: the doc lacks the migrated values — leave the
+        // baseline stale so the next push actually writes them.
+        if (
+          (key === 'pushedEvents' && legacyEvents.length > 0) ||
+          (key === 'pushSnapshots' && legacySnapshots.length > 0)
+        ) {
+          baseline.delete(key)
+          continue
+        }
+        if (key === 'planArchive') {
+          // Legacy inline archive: track presence so the next push deletes
+          // it (matching the old whole-doc wipe), but only if it exists.
+          if (remote.legacyPlanArchive != null) baseline.set(key, 'remote')
+          else baseline.delete(key)
+          continue
+        }
+        // executionOwner is the only field the snapshot omits when absent —
+        // for it, missing-from-snapshot means missing-from-doc.
+        if (key === 'executionOwner' && !(key in remote)) {
+          baseline.delete(key)
+          continue
+        }
+        baseline.set(key, JSON.stringify(appliedFields[key] ?? null))
+      }
       if (legacyEvents.length > 0 || legacySnapshots.length > 0) {
         skipNextPushRef.current = false
       }
@@ -336,38 +452,36 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     if (archiveMigratePromiseRef.current) {
       await archiveMigratePromiseRef.current
     }
-    const {
-      plan: p,
-      blockLibrary: bl,
-      targetCalendarId: tc,
-      pushedEvents: pe,
-      pushSnapshots: ps,
-      executingGroupId: eg,
-      executionOwner: eo,
-      savedCalendarUsers: su,
-      settings: st,
-      usage: us,
-      billing: bi,
-      customSounds: cs,
-      changelogSeen: cl,
-    } = stateRef.current
+    // Field-scoped write: only top-level fields that actually changed are
+    // sent (merge), so an incidental write like changelogSeen can never
+    // clobber a plan edit another device made moments ago — under the old
+    // whole-doc write every pushed field rode along, including stale ones.
+    const fields = syncFieldMap(stateRef.current)
+    const baseline = lastDocFieldsRef.current
+    const changed: Record<string, unknown> = {}
+    const written: string[] = []
+    const deleted: string[] = []
+    for (const key of SYNC_DOC_KEYS) {
+      if (key in fields) {
+        const serialized = JSON.stringify(fields[key] ?? null)
+        if (baseline.get(key) !== serialized) {
+          changed[key] = fields[key]
+          written.push(key)
+        }
+      } else if (baseline.has(key)) {
+        // Baseline had the field, payload drops it — delete remotely too
+        // (executionOwner at run end, legacy planArchive post-migration).
+        changed[key] = deleteField()
+        deleted.push(key)
+      }
+    }
+    if (written.length === 0 && deleted.length === 0) return
     const updatedAt = new Date().toISOString()
-    await saveUserState(uid, {
-      updatedAt,
-      plan: p,
-      blockLibrary: bl,
-      targetCalendarId: tc,
-      pushedEvents: pe,
-      pushSnapshots: ps,
-      executingGroupId: eg,
-      ...(eg && eo ? { executionOwner: eo } : {}),
-      savedCalendarUsers: su,
-      settings: st,
-      usage: us,
-      billing: bi,
-      customSounds: cs,
-      changelogSeen: cl,
-    })
+    await saveUserState(uid, { updatedAt, ...changed })
+    for (const key of written) {
+      baseline.set(key, JSON.stringify(fields[key] ?? null))
+    }
+    for (const key of deleted) baseline.delete(key)
     lastSyncedAtRef.current = updatedAt
   }, [])
 
@@ -514,6 +628,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
           setLoading(false)
         } else if (!seededRef.current) {
           seededRef.current = true
+          lastDocFieldsRef.current.clear()
           const legacyEvents = loadLegacyPushedEvents()
           const legacySnapshots = loadLegacyPushSnapshots()
           if (legacyEvents.length > 0) {
@@ -773,6 +888,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     planArchiveLoadedRef.current = false
     lastSyncedAtRef.current = null
     lastArchiveSyncedAtRef.current = null
+    lastDocFieldsRef.current.clear()
     legacyPlanArchiveRef.current = null
     archiveMigrateStartedRef.current = false
     archiveMigratePromiseRef.current = null

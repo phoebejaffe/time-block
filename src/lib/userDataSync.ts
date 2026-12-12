@@ -202,13 +202,18 @@ export function subscribeUserState(
   )
 }
 
-/** Create or overwrite the user's synced state document. */
+/**
+ * Write the user's synced state document. Callers pass the full payload or
+ * only the fields that changed — the write merges, so untouched fields keep
+ * their remote values and FieldValue sentinels (e.g. deleteField) apply.
+ * A partial write can never clobber fields it doesn't name.
+ */
 export async function saveUserState(
   uid: string,
-  payload: SyncPayload,
+  payload: { updatedAt: string } & Record<string, unknown>,
 ): Promise<void> {
   try {
-    await setDoc(userDocRef(uid), payload)
+    await setDoc(userDocRef(uid), payload, { merge: true })
   } catch (err) {
     throw new UserDataSyncError(
       err instanceof Error ? err.message : 'Could not save to Firestore',

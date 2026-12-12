@@ -1,4 +1,4 @@
-import { act, createElement } from 'react'
+import { act, createElement, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -11,8 +11,8 @@ import {
   type ArchivedPlan,
   type PlanArchive,
 } from '../lib/planArchive'
-import { defaultPlan } from '../lib/tasks'
-import { savePlanArchive } from '../lib/userDataSync'
+import { createBlockGroup, defaultPlan, type Plan } from '../lib/tasks'
+import { savePlanArchive, saveUserState } from '../lib/userDataSync'
 import { useUserData } from './useUserData'
 
 ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
@@ -79,13 +79,14 @@ function pushedArchives(): PlanArchive[] {
   return vi.mocked(savePlanArchive).mock.calls.map((call) => call[1].planArchive)
 }
 
-function renderUserData() {
+function renderUserData(initialPlan: Plan = defaultPlan()) {
   let current!: ReturnType<typeof useUserData>
   function Harness() {
+    const [plan, setPlan] = useState(initialPlan)
     current = useUserData({
       signedIn: true,
-      plan: defaultPlan(),
-      onRemotePlan: () => {},
+      plan,
+      onRemotePlan: setPlan,
     })
     return null
   }
@@ -270,6 +271,86 @@ describe('archive load and remote apply', () => {
     })
 
     expect(archivedPlanCount(v.current.planArchive)).toBe(4)
+  })
+})
+
+describe('field-scoped writes', () => {
+  it('writes only changed fields, so an incidental write cannot clobber plan data', async () => {
+    vi.useFakeTimers()
+    const v = view()
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        plan: defaultPlan(),
+      })
+    })
+    await flushPush()
+    // Applying remote seeds the baseline — nothing changed, nothing writes.
+    expect(saveUserState).not.toHaveBeenCalled()
+
+    act(() => {
+      v.current.markChangelogSeen()
+    })
+    await flushPush()
+    let write = vi.mocked(saveUserState).mock.calls.at(-1)![1] as Record<
+      string,
+      unknown
+    >
+    expect(Object.keys(write).sort()).toEqual(['changelogSeen', 'updatedAt'])
+
+    // A no-op settings write is diffed out entirely — no push at all.
+    const calls = vi.mocked(saveUserState).mock.calls.length
+    act(() => {
+      v.current.patchSettings({})
+    })
+    await flushPush()
+    expect(vi.mocked(saveUserState).mock.calls).toHaveLength(calls)
+
+    // A settings change writes just the settings field.
+    act(() => {
+      v.current.patchSettings({ quickUndoSeconds: 3 })
+    })
+    await flushPush()
+    write = vi.mocked(saveUserState).mock.calls.at(-1)![1] as Record<
+      string,
+      unknown
+    >
+    expect(Object.keys(write).sort()).toEqual(['settings', 'updatedAt'])
+  })
+
+  it('deletes executionOwner with a sentinel when the run ends', async () => {
+    vi.useFakeTimers()
+    const v = view()
+    const owner = {
+      deviceId: 'device-1',
+      platform: 'ios',
+      label: 'This iPhone',
+      startedAt: '2026-10-01T00:00:00.000Z',
+    }
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        plan: { groups: [createBlockGroup({ id: 'g1' })] },
+        executingGroupId: 'g1',
+        executionOwner: owner,
+      })
+    })
+
+    act(() => {
+      v.current.clearExecution()
+    })
+    await flushPush()
+
+    const write = vi.mocked(saveUserState).mock.calls.at(-1)![1] as Record<
+      string,
+      unknown
+    >
+    expect(write.executingGroupId).toBeNull()
+    // FieldValue.delete() sentinel — the field is present but not a plain
+    // null, so the remote key is removed rather than nulled.
+    expect('executionOwner' in write).toBe(true)
+    expect(write.executionOwner).not.toBeNull()
+    expect(typeof write.executionOwner).toBe('object')
   })
 })
 
