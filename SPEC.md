@@ -2229,8 +2229,9 @@ mechanism. Reopening a run on any device leaves ownership untouched.
 - Starting a run writes synced `executionOwner` metadata beside
   `executingGroupId` (§8.4). iOS uses a stable installation-scoped id stored
   by the native bridge in UserDefaults and a user-facing device-name label;
-  web uses a local UUID plus “Web browser”. Older native builds may fall
-  back to the web-style local id.
+  web uses a local UUID plus “Web browser”. If localStorage is unavailable,
+  the fallback id remains stable for the current app session. Older native
+  builds may fall back to the web-style local id.
 - The owner keeps a small local record — group id, owner device id, run
   `startedAt`, whether permission was requested, run-disabled alarm keys,
   and a run-only blanket-mute flag — outside Firestore. Run-only off

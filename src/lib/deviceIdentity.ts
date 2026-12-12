@@ -8,6 +8,7 @@ export type DeviceIdentity = {
 }
 
 const DEVICE_ID_KEY = 'time-block:device-id:v1'
+let cachedLocalDeviceId: string | null = null
 
 function randomId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -17,14 +18,22 @@ function randomId(): string {
 }
 
 function readOrCreateLocalDeviceId(): string {
+  if (cachedLocalDeviceId) return cachedLocalDeviceId
   try {
     const existing = window.localStorage.getItem(DEVICE_ID_KEY)
-    if (existing) return existing
+    if (existing) {
+      cachedLocalDeviceId = existing
+      return existing
+    }
     const created = randomId()
+    cachedLocalDeviceId = created
     window.localStorage.setItem(DEVICE_ID_KEY, created)
     return created
   } catch {
-    return randomId()
+    // Keep an in-memory identity stable for this app session when storage
+    // is blocked, so separate ownership checks still recognize this device.
+    cachedLocalDeviceId ??= randomId()
+    return cachedLocalDeviceId
   }
 }
 
