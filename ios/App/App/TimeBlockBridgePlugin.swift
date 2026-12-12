@@ -116,6 +116,9 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
             self.notifyListeners("laPushToken", data: [
                 "activityId": activity.id, "token": hex, "env": apnsEnv,
             ])
+            // Publish natively too — on a background launch the webview
+            // may never attach a listener, leaving the token unhanded.
+            publishLaRegistration(for: activity, tokenHex: hex)
         }
         if let token = activity.pushToken { emit(token) }
         Task {
@@ -165,12 +168,101 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
                     self.notifyListeners("laPushToken", data: [
                         "activityId": activity.id, "token": hex, "env": apnsEnv,
                     ])
+                    publishLaRegistration(for: activity, tokenHex: hex)
                 }
             }
             observeActivityTokens()
         }
         #endif
         call.resolve()
+    }
+
+    /// The la backend URL — a Vite build-time env the plugin can't see, so
+    /// JS hands it down once; UserDefaults persists it so a cold background
+    /// launch (push-started activity on a locked phone) can still publish.
+    private var laEndpoint: String? {
+        let e = UserDefaults.standard.string(forKey: "timeblock.laEndpoint")
+        return e?.isEmpty == false ? e : nil
+    }
+
+    /// Tokens already published natively this process — emit() fires the
+    /// same token more than once (pushToken + first pushTokenUpdates yield).
+    private var nativePublishedTokens = [String: String]()
+
+    @objc func configureLaPublish(_ call: CAPPluginCall) {
+        if let endpoint = call.getString("endpoint"), !endpoint.isEmpty {
+            UserDefaults.standard.set(endpoint, forKey: "timeblock.laEndpoint")
+        }
+        call.resolve()
+    }
+
+    /// POST /schedule straight from the plugin — the token handoff must
+    /// not depend on the webview, which iOS may never boot on a locked-
+    /// phone background launch. Auth is the device credential (the
+    /// push-to-start token, verified against laStart/{installationId}).
+    /// `activity.content.state` re-encodes to exactly the wire format the
+    /// server pushes (ref-epoch Dates); the server canonicalizes before
+    /// diffing so JS and native publishes don't ping-pong stateChanged.
+    @available(iOS 17.2, *)
+    private func publishLaRegistration(
+        for activity: Activity<TimeBlockActivityAttributes>, tokenHex: String
+    ) {
+        guard nativePublishedTokens[activity.id] != tokenHex else { return }
+        guard let endpoint = laEndpoint,
+              let pushToStart = pushToStartTokenHex, !pushToStart.isEmpty,
+              let url = URL(string: endpoint + "/schedule"),
+              let stateData = try? JSONEncoder().encode(activity.content.state),
+              let state = String(data: stateData, encoding: .utf8)
+        else {
+            WidgetSnapshotStore.diag("LA \(activity.id) native publish skipped")
+            return
+        }
+        nativePublishedTokens[activity.id] = tokenHex
+        let body: [String: Any] = [
+            "activityId": activity.id,
+            "token": tokenHex,
+            "env": apnsEnv,
+            "state": state,
+            "installationId": installationDeviceId(),
+            "pushToStartToken": pushToStart,
+        ]
+        guard let bodyData = try? JSONSerialization.data(withJSONObject: body)
+        else { return }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = bodyData
+        request.timeoutInterval = 15
+        Task {
+            // A locked-phone background launch gets limited run time —
+            // a background task keeps the POST alive past the wake window.
+            let taskId = await MainActor.run { () -> UIBackgroundTaskIdentifier in
+                var id: UIBackgroundTaskIdentifier = .invalid
+                id = UIApplication.shared.beginBackgroundTask {
+                    UIApplication.shared.endBackgroundTask(id)
+                }
+                return id
+            }
+            defer {
+                if taskId != .invalid {
+                    Task { @MainActor in
+                        UIApplication.shared.endBackgroundTask(taskId)
+                    }
+                }
+            }
+            do {
+                let (_, response) = try await URLSession.shared.data(for: request)
+                let status = (response as? HTTPURLResponse)?.statusCode ?? -1
+                WidgetSnapshotStore.diag(
+                    "LA \(activity.id) native publish → \(status)")
+            } catch {
+                if self.nativePublishedTokens[activity.id] == tokenHex {
+                    self.nativePublishedTokens.removeValue(forKey: activity.id)
+                }
+                WidgetSnapshotStore.diag(
+                    "LA \(activity.id) native publish failed \(error.localizedDescription)")
+            }
+        }
     }
 
     /// ~/Library/Sounds — where the system resolves `UNNotificationSound`/
@@ -512,16 +604,21 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
 
     // MARK: - Device identity + alarms
 
-    @objc func getDeviceIdentity(_ call: CAPPluginCall) {
+    /// Persisted per-install UUID — the same id JS publishes as
+    /// `installationId` and the backend keys push-to-start tokens under.
+    private func installationDeviceId() -> String {
         let defaults = UserDefaults.standard
         let key = "timeblock.installationDeviceId"
-        let deviceId: String
         if let existing = defaults.string(forKey: key), !existing.isEmpty {
-            deviceId = existing
-        } else {
-            deviceId = UUID().uuidString
-            defaults.set(deviceId, forKey: key)
+            return existing
         }
+        let id = UUID().uuidString
+        defaults.set(id, forKey: key)
+        return id
+    }
+
+    @objc func getDeviceIdentity(_ call: CAPPluginCall) {
+        let deviceId = installationDeviceId()
         let deviceName = UIDevice.current.name.trimmingCharacters(in: .whitespacesAndNewlines)
         call.resolve([
             "deviceId": deviceId,

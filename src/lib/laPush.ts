@@ -20,10 +20,15 @@ export type LaPushRegistration = {
   env: 'sandbox' | 'production'
 }
 
+/** The la backend base URL — also handed to the plugin so it can publish natively. */
+export const LA_ENDPOINT = import.meta.env.VITE_LA_ENDPOINT as
+  | string
+  | undefined
+
 async function postLa(
   body: Record<string, unknown>,
 ): Promise<Record<string, unknown> | undefined> {
-  const endpoint = import.meta.env.VITE_LA_ENDPOINT as string | undefined
+  const endpoint = LA_ENDPOINT
   if (!endpoint || !isFirebaseConfigured()) {
     console.warn('[laPush] skipped — VITE_LA_ENDPOINT or Firebase config missing')
     logDiagnostic('la', 'post-skip', {

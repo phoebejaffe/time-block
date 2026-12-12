@@ -19,6 +19,7 @@ import { logDiagnostic } from '../lib/appDiagnostics'
 import {
   publishLiveActivityPush,
   endLiveActivityPush,
+  LA_ENDPOINT,
   type LaPushRegistration,
 } from '../lib/laPush'
 import type { BlockGroup } from '../lib/tasks'
@@ -189,9 +190,19 @@ export function useNativeBridge({
       laImmediate.current = true
       setLaRetryTick((t) => t + 1)
     }).then((h) => cleanups.push(() => void h.remove()))
-    // Re-emit per-activity tokens — covers a push-started successor whose
-    // token arrived while the webview was still coming up.
-    void TimeBlockBridge.syncLiveActivityTokens().catch(() => {})
+    // Hand the plugin the backend URL once — it publishes tokens natively
+    // when the webview isn't running (locked-phone background launch).
+    // The token re-sync is chained after it so the endpoint is persisted
+    // before the plugin's native publishes can fire on a first launch.
+    void TimeBlockBridge.configureLaPublish({
+      endpoint: LA_ENDPOINT ?? null,
+    })
+      .catch(() => {})
+      .finally(() => {
+        // Re-emit per-activity tokens — covers a push-started successor
+        // whose token arrived while the webview was still coming up.
+        void TimeBlockBridge.syncLiveActivityTokens().catch(() => {})
+      })
     // The backend stores push-to-start tokens under the installation id.
     void getDeviceIdentity()
       .then((id) => {

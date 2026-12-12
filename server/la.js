@@ -196,6 +196,28 @@ function toWireState(stateStr) {
   }
 }
 
+// Publishes come from two producers whose serializations differ — the JS
+// client (ISO-8601 strings) and the native plugin (ref-epoch numbers,
+// Swift key order). Compare normalized forms or alternating producers
+// flip-flop `stateChanged` and force an immediate push on every publish.
+function sortKeysDeep(v) {
+  if (Array.isArray(v)) return v.map(sortKeysDeep)
+  if (v && typeof v === 'object') {
+    const out = {}
+    for (const k of Object.keys(v).sort()) out[k] = sortKeysDeep(v[k])
+    return out
+  }
+  return v
+}
+
+const canonicalState = (stateStr) => {
+  try {
+    return JSON.stringify(sortKeysDeep(toWireState(stateStr)))
+  } catch {
+    return null
+  }
+}
+
 // Every future non-done block boundary — matches the LA view's
 // currentBlock/nextBlock derivation (startAt <= now < endAt, !done).
 function seamTimes(stateStr) {
@@ -414,18 +436,46 @@ async function handleSchedule(req, res) {
     installationId,
     pushToStartToken,
   } = req.body ?? {}
-  if (
-    typeof idToken !== 'string' ||
-    typeof activityId !== 'string' ||
-    !ID_RE.test(activityId)
-  ) {
+  if (typeof activityId !== 'string' || !ID_RE.test(activityId)) {
     res.status(400).json({ error: 'bad_request' })
     return
   }
+  // Two credentials can authorize a publish: the signed-in user's Firebase
+  // id token (the JS client), or the device's push-to-start token
+  // (installationId + pushToStartToken matching the stored laStart doc —
+  // a bearer secret only that device holds). The device path lets the
+  // plugin publish a push-started successor's token when iOS launched
+  // the app natively but the webview never ran (locked-phone wake).
   let uid
-  try {
-    uid = (await admin.auth().verifyIdToken(idToken)).uid
-  } catch {
+  let auth
+  if (typeof idToken === 'string' && idToken.length > 0) {
+    try {
+      uid = (await admin.auth().verifyIdToken(idToken)).uid
+      auth = 'firebase'
+    } catch {
+      res.status(401).json({ error: 'bad_token' })
+      return
+    }
+  } else if (
+    typeof installationId === 'string' &&
+    ID_RE.test(installationId) &&
+    typeof pushToStartToken === 'string' &&
+    pushToStartToken.length > 0 &&
+    pushToStartToken.length <= TOKEN_MAX_LEN
+  ) {
+    const startSnap = await db.doc(`laStart/${installationId}`).get()
+    const startDoc = startSnap.exists ? startSnap.data() : null
+    if (
+      !startDoc ||
+      startDoc.token !== pushToStartToken ||
+      startDoc.env !== env
+    ) {
+      res.status(401).json({ error: 'bad_device_token' })
+      return
+    }
+    uid = startDoc.uid
+    auth = 'device'
+  } else {
     res.status(401).json({ error: 'bad_token' })
     return
   }
@@ -576,7 +626,7 @@ async function handleSchedule(req, res) {
     await scheduleRotateTask(activityId, bornAtS, rotateAt)
   }
   console.log(
-    `schedule ${activityId} uid=${uid} env=${env} seams=${seams.length} created=${created} bornAt=${bornAtS}`,
+    `schedule ${activityId} uid=${uid} auth=${auth} env=${env} seams=${seams.length} created=${created} bornAt=${bornAtS}`,
   )
 
   // State changes (block marked done, plan edited, delays) must render
@@ -584,7 +634,9 @@ async function handleSchedule(req, res) {
   // send `update`, never `end`: seams=0 can be transient (mid-edit gap,
   // all-done-then-undone, plan started after its times) and an ended
   // activity can't be revived — it would freeze on its last frame.
-  const stateChanged = !existing.exists || existing.data().state !== state
+  const stateChanged =
+    !existing.exists ||
+    canonicalState(existing.data().state) !== canonicalState(state)
   if (stateChanged) {
     const wire = toWireState(state)
     wire.startedAt = Date.now() / 1000 - REF_EPOCH_S

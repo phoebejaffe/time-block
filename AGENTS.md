@@ -356,12 +356,17 @@ Prefer this targeted lookup over sweeping commands like
 `firebase auth:export`, which dump every user's account data to disk —
 don't export hundreds of users' data just to identify one.
 
-**Known platform limit (measured 2026-12-10):** iOS ends a Live Activity
-~8h after creation and its push token dies with it. An overnight run's
-first seam past the 8h mark shows `seam push … → 410 ExpiredToken`; the
-doc then self-deletes and remaining seam tasks no-op. Not a Cloud Tasks
-issue (its schedule horizon is 30 days) — a suspended app can't republish
-a fresh token, and only a new `Activity.request` gets one.
+**~8h activity expiry + rotation:** iOS ends a Live Activity ~8h after
+creation and its update push token dies with it. The backend rotates at
+the last seam before `bornAt + 7h45m` (`rotate start`/`rotate end` log
+lines — the `start` push uses the `laStart/{installationId}` push-to-start
+token to spawn a successor). The successor's token reaches the backend
+two ways: the JS listener path (app foreground) and the plugin's own
+`/schedule` POST (device credential — `installationId` +
+`pushToStartToken` verified against the `laStart` doc — used when iOS
+woke the app backgrounded on a locked phone and the webview never ran;
+server log shows `auth=device` vs `auth=firebase`). Device diagnostics
+show `LA <id> native publish → <status>` for the native path.
 
 ## Supporter prompt scaffolding (disabled)
 

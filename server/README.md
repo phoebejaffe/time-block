@@ -89,8 +89,13 @@ gcloud functions deploy la \
 ```
 
 `--allow-unauthenticated` is fine because both routes self-authenticate:
-`/schedule` verifies a Firebase ID token, `/send` verifies the OIDC token
-Cloud Tasks attaches. App-side, set `VITE_LA_ENDPOINT` to the function URL.
+`/send` verifies the OIDC token Cloud Tasks attaches, and `/schedule`
+accepts either a Firebase ID token (the JS client) or the device
+credential — `installationId` + `pushToStartToken` matching the stored
+`laStart/{installationId}` doc, a bearer secret only that device holds.
+The device path exists so the plugin can publish natively when iOS
+launched the app for a push-started activity but the webview never ran
+(locked-phone wake). App-side, set `VITE_LA_ENDPOINT` to the function URL.
 
 `/schedule` with `ended: true` sends an `event: end` push (clears zombie
 presentations) and deletes the doc; `/send` no-ops on unknown/stale seams
@@ -102,6 +107,7 @@ with it. The app also publishes its device-level push-to-start token
 `/send` rotates at the last block seam before `bornAt + 7h45m`: an
 `event: start` push on the push-to-start token (`attributes-type`,
 `attributes`, `alert`, and `input-push-token: 1` are required) creates the
-successor and wakes the app, which re-publishes the successor's token as a
-new `laPush` doc; then an `end` push removes the old card. A run with no
+successor and wakes the app — the plugin publishes the successor's token
+natively (device credential, no webview needed) as a new `laPush` doc;
+then an `end` push removes the old card. A run with no
 seam before the deadline gets a standalone rotate task at the deadline.

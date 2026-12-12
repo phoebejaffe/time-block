@@ -2091,7 +2091,17 @@ two systems cannot cancel or duplicate each other (§12.7).
   The app publishes the activity's push token + state to `/schedule`;
   a Cloud Tasks queue fires `/send` at each block boundary with the latest
   state, so seams roll on lock screen, drawer, and Dynamic Island even
-  with the app dead. Tasks only queue for seams inside Cloud Tasks' ~30-day
+  with the app dead. The plugin also publishes natively on every token
+  emit — iOS can launch the app to deliver a push-started successor's
+  token without ever booting the webview (locked-phone wake), so the
+  token handoff can't depend on JS running. The native publish
+  authenticates with the device credential (installationId +
+  push-to-start token verified against `laStart/{installationId}`)
+  instead of a Firebase id token, re-encodes `activity.content.state` to
+  the same wire format, and is deduped per token; the server
+  canonicalizes state before diffing so JS (ISO strings) and native
+  (ref-epoch numbers) serializations don't ping-pong `stateChanged` into
+  extra pushes. Tasks only queue for seams inside Cloud Tasks' ~30-day
   scheduling window and a per-publish count cap — the doc keeps the full
   seam list (the true last boundary marks completion), and farther seams
   arm when a later republish brings them into range. Every push carries an
@@ -2167,8 +2177,9 @@ two systems cannot cancel or duplicate each other (§12.7).
   republishes it with every `/schedule`, like the other LA tokens; the
   doc carries a sliding 90-day TTL so vanished devices don't accumulate)
   creates the successor with the current state and `input-push-token: 1`,
-  so iOS wakes the app and the successor's own update token flows back as
-  a fresh `laPush` doc; then an `end` push on the old token removes its
+  so iOS wakes the app and the plugin publishes the successor's own
+  update token natively as a fresh `laPush` doc (the webview needn't
+  boot); then an `end` push on the old token removes its
   card immediately. Because the successor's publish can lag its birth by
   hours when the app was dead, the rotation also writes a
   `laRotate/{installationId}` handoff doc recording the true birth time —
