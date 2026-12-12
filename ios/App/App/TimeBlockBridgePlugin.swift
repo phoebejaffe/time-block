@@ -350,11 +350,18 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         // `keep` whitelists every registered sound so an installed file
         // that no current alarm references isn't pruned and re-downloaded
         // on each reconcile. Older payloads omit it — fall back to the
-        // desired install set (same names this method used before).
+        // desired install set (same names this method used before). A
+        // present but malformed value must reject rather than silently
+        // taking that narrower prune set.
         let keepNames: Set<String>
-        if let rawKeep = call.getString("keep"),
-           let decodedKeep = try? JSONDecoder().decode(
-               [String].self, from: Data(rawKeep.utf8)) {
+        if call.getValue("keep") != nil {
+            guard let rawKeep = call.getString("keep"),
+                  let decodedKeep = try? JSONDecoder().decode(
+                      [String].self, from: Data(rawKeep.utf8))
+            else {
+                call.reject("Invalid keep payload")
+                return
+            }
             keepNames = Set(decodedKeep.filter {
                 !$0.isEmpty
                     && $0 == ($0 as NSString).lastPathComponent

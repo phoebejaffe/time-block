@@ -2496,7 +2496,9 @@ bridge — downloading any missing `custom-*.wav` files into
 `~/Library/Sounds` and pruning ones no longer **registered** (the keep
 set is the whole registry, not just the run's referenced sounds, so an
 installed file isn't churned out and re-downloaded when no current alarm
-uses it) — before
+uses it); older bridge payloads without a keep list use the referenced
+sounds as the prune set, while a malformed provided keep list is rejected
+without pruning — before
 scheduling with AlarmKit or local notifications; both surfaces resolve
 runtime-installed files from `~/Library/Sounds` (verified on-device, iOS
 27.2.1 — see `spike/library-sounds-alarm`). iOS previews install the file
