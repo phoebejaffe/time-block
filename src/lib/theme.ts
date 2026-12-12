@@ -48,3 +48,28 @@ export function applyThemePreference(pref: ThemePreference): void {
 export function seedTheme(): void {
   applyThemePreference(getThemePreference())
 }
+
+/**
+ * Last-applied text scale, cached per-device so the synced `fontScale`
+ * doesn't pop seconds after boot when Firestore lands. The root font size
+ * drives every rem in the app; 1 restores the UA default.
+ */
+export const FONT_SCALE_STORAGE_KEY = 'time-block:font-scale'
+
+export function applyFontScale(scale: number): void {
+  document.documentElement.style.fontSize = scale === 1 ? '' : `${scale}em`
+  localStorage.setItem(FONT_SCALE_STORAGE_KEY, String(scale))
+}
+
+/**
+ * Applies the cached text scale before React mounts, paired with the
+ * inline seed script in `index.html` (which covers the pre-module window
+ * on cold start). Any plausible positive scale applies — a stale value is
+ * corrected as soon as settings sync lands.
+ */
+export function seedFontScale(): void {
+  const scale = Number(localStorage.getItem(FONT_SCALE_STORAGE_KEY))
+  if (scale > 0 && scale !== 1 && scale < 3) {
+    document.documentElement.style.fontSize = `${scale}em`
+  }
+}

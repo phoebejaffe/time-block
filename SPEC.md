@@ -1070,8 +1070,9 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
   - **Interface**: **Appearance** (System / Light / Dark — a **per-device**
     pref in `time-block:theme` localStorage, not synced; System resolves
     against the OS `prefers-color-scheme` and re-applies live when it flips;
-    the resolved value lands on `<html data-theme>`, pre-applied before
-    React mounts, and the dark palette is a set of CSS-variable overrides
+    the resolved value lands on `<html data-theme>`, seeded by an inline
+    script in `index.html` before first paint (no light flash on cold
+    start), and the dark palette is a set of CSS-variable overrides
     under `:root[data-theme='dark']`);
     a synced **Clock format** (12-hour / 24-hour / Compact "9:00p, 9:05a" — each
     option shows a rendered example beneath its label in the picker;
@@ -1081,7 +1082,10 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
     iOS); time & duration step (1, 2, 5, or 15 minutes for scrubbing /
     inputs); a **Text size** slider (five stops — 85%, 92%, 100%, 108%,
     115% — default 100% in the middle) that scales text across the app by
-    setting the root font size; **Quick undo** and **Major undo** windows in
+    setting the root font size (the last applied value is cached per-device
+    in `time-block:font-scale` and seeded pre-paint with `data-theme`, so
+    the synced value doesn't pop when Firestore lands); **Quick undo** and
+    **Major undo** windows in
     seconds (`0s` disables undo).
   - **Running Plans**: **Alarms** — one reorderable list of every alarm
     sound, bundled and custom intermingled (drag to reorder; the order

@@ -25,6 +25,25 @@
       rel="stylesheet"
     />
     <title>Time Block</title>
+    <script>
+      // Pre-paint appearance seed: module scripts (and the dark palette)
+      // arrive later, so theme + text scale are applied inline to avoid a
+      // light flash / font-size pop on cold start. Keep keys in sync with
+      // THEME_STORAGE_KEY / FONT_SCALE_STORAGE_KEY in src/lib/theme.ts.
+      try {
+        var theme = localStorage.getItem('time-block:theme')
+        document.documentElement.dataset.theme =
+          theme === 'light' || theme === 'dark'
+            ? theme
+            : matchMedia('(prefers-color-scheme: dark)').matches
+              ? 'dark'
+              : 'light'
+        var fontScale = Number(localStorage.getItem('time-block:font-scale'))
+        if (fontScale > 0 && fontScale !== 1 && fontScale < 3) {
+          document.documentElement.style.fontSize = fontScale + 'em'
+        }
+      } catch (_) {}
+    </script>
   </head>
   <body>
     <div id="root">

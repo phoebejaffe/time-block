@@ -51,6 +51,7 @@ import { ensureWriteScope } from './lib/google'
 import { isIOS } from './lib/platform'
 import { hasPushedGroupOnDay } from './lib/pushedEvents'
 import {
+  applyFontScale,
   applyThemePreference,
   getThemePreference,
   subscribeTheme,
@@ -131,9 +132,9 @@ export default function App() {
   )
 
   // Root font-size drives every rem in the app; 1 restores the UA default.
+  // applyFontScale also caches the value per-device for the pre-paint seed.
   useEffect(() => {
-    const scale = userData.settings.fontScale
-    document.documentElement.style.fontSize = scale === 1 ? '' : `${scale}em`
+    applyFontScale(userData.settings.fontScale)
   }, [userData.settings.fontScale])
 
   // Appearance is a per-device pref; `system` follows the OS and re-applies
