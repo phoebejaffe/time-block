@@ -5904,11 +5904,44 @@ body.is-task-reordering .settings-modal-body {
   gap: 1.25rem;
 }
 
+.lab-page--wide {
+  max-width: 96rem;
+}
+
 .lab-header h1 {
   font-family: var(--font-display);
   font-weight: 560;
   font-size: 1.7rem;
   margin: 0 0 0.5rem;
+}
+
+.lab-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.75rem;
+}
+
+.lab-tab {
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 550;
+  padding: 0.35rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink-2, var(--ink));
+  cursor: pointer;
+}
+
+.lab-tab:hover {
+  border-color: var(--accent);
+}
+
+.lab-tab.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
 }
 
 .lab-header p {
