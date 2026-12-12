@@ -74,6 +74,7 @@ import {
   applyTaskEditPreview,
   endRunAlarmNotice,
   executionAutoEndAt,
+  executionOwnerAllowsAutoEnd,
   isGroupEnabled,
   isTaskDelay,
   localDateKey,
@@ -827,8 +828,33 @@ export default function App() {
   const finishExecutionRef = useRef(finishExecution)
   finishExecutionRef.current = finishExecution
 
+  // Local deviceId via the same getDeviceIdentity() that wrote
+  // executionOwner, so auto-end can be gated to the owning device.
+  const [localDeviceId, setLocalDeviceId] = useState<string | null>(null)
+  useEffect(() => {
+    let alive = true
+    void getDeviceIdentity()
+      .then((identity) => {
+        if (alive) setLocalDeviceId(identity.deviceId)
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [])
+
   useEffect(() => {
     if (!executingGroup) return
+    // Only the device that owns the run may auto-end it — a second device
+    // or a stale tab must not kill someone else's run.
+    if (
+      !executionOwnerAllowsAutoEnd(
+        userData.executionOwner?.deviceId,
+        localDeviceId,
+      )
+    ) {
+      return
+    }
 
     const afterMs = executionAutoEndAfterMs(userData.settings)
     const endIfStale = () => {
@@ -851,7 +877,7 @@ export default function App() {
       document.removeEventListener('visibilitychange', onResume)
       window.removeEventListener('focus', onResume)
     }
-  }, [executingGroup, userData.settings])
+  }, [executingGroup, userData.settings, userData.executionOwner, localDeviceId])
 
   function handleRemoveTask(groupId: string, taskId: string) {
     const group = plan.plan.groups.find((g) => g.id === groupId)

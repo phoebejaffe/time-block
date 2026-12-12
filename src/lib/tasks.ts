@@ -1202,6 +1202,19 @@ export function shouldAutoEndExecution(
 }
 
 /**
+ * Whether this device may auto-end the run. Only the device that owns it
+ * may — a second device or stale tab must not kill someone else's run.
+ * Missing ownership (legacy docs) stays permissive so an orphaned run
+ * still dies; an unloaded local identity is fail-closed.
+ */
+export function executionOwnerAllowsAutoEnd(
+  ownerDeviceId: string | null | undefined,
+  localDeviceId: string | null,
+): boolean {
+  return !ownerDeviceId || localDeviceId === ownerDeviceId
+}
+
+/**
  * The confirmation message for ending a run, or null when ending cannot
  * interrupt alarms. The owner warns only while enabled alarms still lie
  * ahead; any other device warns when ending could kill alarms scheduled

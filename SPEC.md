@@ -1426,7 +1426,10 @@ for running one group against the clock:
 9. **Auto-end**: a run ends on its own (same as **End run**) once wall-clock
    now is N hours or more after the last non-disabled block in the executing
    group (N from Settings, default 2), using the stored anchor times (not
-   remapped onto today). If the
+   remapped onto today). Only the device that owns the run auto-ends it —
+   a second device or stale tab may watch the run but never ends it;
+   runs with no synced owner (legacy docs) may auto-end anywhere so an
+   orphaned run still dies. If the
    stack has no active blocks, it does not auto-end. Delays that push the
    stack later also push this deadline. A leftover run from a previous day
    ends on the next load or when the tab becomes visible again.
