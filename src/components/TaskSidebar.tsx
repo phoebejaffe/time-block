@@ -952,6 +952,8 @@ export type BlockGroupPanelProps = {
   onRevertToCheckpoint: () => void
   onGotDelayed: () => void
   onExecutePlan?: () => void
+  /** When provided while executing, the start button becomes "End plan". */
+  onEndExecution?: () => void
   canExecutePlan?: boolean
   isExecutingPlan?: boolean
   onIntendedEndChange?: (intendedEndAt: string) => void
@@ -1068,6 +1070,7 @@ export function BlockGroupPanel({
   onRevertToCheckpoint,
   onGotDelayed,
   onExecutePlan,
+  onEndExecution,
   canExecutePlan = false,
   isExecutingPlan = false,
   onIntendedEndChange,
@@ -2101,14 +2104,23 @@ export function BlockGroupPanel({
               )}
             </span>
           </button>
-          {canExecutePlan && onExecutePlan && (
+          {((canExecutePlan && onExecutePlan) ||
+            (isExecutingPlan && onEndExecution)) && (
             <button
               type="button"
               className="btn btn-primary btn-sm execution-start-btn"
               disabled={busy}
-              onClick={onExecutePlan}
+              onClick={
+                isExecutingPlan && onEndExecution
+                  ? onEndExecution
+                  : onExecutePlan
+              }
             >
-              {isExecutingPlan ? 'Running' : 'Start plan'}
+              {isExecutingPlan
+                ? onEndExecution
+                  ? 'End plan'
+                  : 'Running'
+                : 'Start plan'}
             </button>
           )}
           {renderListMenu()}
@@ -2163,14 +2175,23 @@ export function BlockGroupPanel({
             >
               <span className="stack-anchor-name">{collapsedLabel}</span>
             </button>
-            {canExecutePlan && onExecutePlan && (
+            {((canExecutePlan && onExecutePlan) ||
+              (isExecutingPlan && onEndExecution)) && (
               <button
                 type="button"
                 className="btn btn-primary btn-sm execution-start-btn"
                 disabled={busy}
-                onClick={onExecutePlan}
+                onClick={
+                  isExecutingPlan && onEndExecution
+                    ? onEndExecution
+                    : onExecutePlan
+                }
               >
-                {isExecutingPlan ? 'Running' : 'Start plan'}
+                {isExecutingPlan
+                  ? onEndExecution
+                    ? 'End plan'
+                    : 'Running'
+                  : 'Start plan'}
               </button>
             )}
             {renderListMenu()}

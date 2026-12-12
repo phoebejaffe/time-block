@@ -535,12 +535,14 @@ function GroupPanelCard({
   runningId,
   nowMs,
   onStartRun,
+  onEndRun,
 }: {
   plan: PlanApi
   group: BlockGroup
   runningId: string | null
   nowMs: number
   onStartRun: (groupId: string) => void
+  onEndRun: (groupId: string) => void
 }) {
   const [editingId, setEditingId] = useState<string | null>(null)
   return (
@@ -591,6 +593,7 @@ function GroupPanelCard({
       isExecutingPlan={runningId === group.id}
       canExecutePlan={runningId !== group.id}
       onExecutePlan={() => onStartRun(group.id)}
+      onEndExecution={() => onEndRun(group.id)}
     />
   )
 }
@@ -637,6 +640,7 @@ function PlanSurface({
               runningId={demo.runningId}
               nowMs={demo.clock.now}
               onStartRun={demo.startRun}
+              onEndRun={demo.endRun}
             />
           ),
         )}
@@ -1497,6 +1501,7 @@ function CostumedPlanDemo({ compact }: { compact?: boolean }) {
         runningId={demo.runningId}
         nowMs={clock.now}
         onStartRun={demo.startRun}
+        onEndRun={demo.endRun}
       />
     )
 
