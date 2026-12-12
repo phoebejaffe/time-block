@@ -1019,7 +1019,7 @@ capped at 90vh (some variants lower) inside a safe-area-inset backdrop, so
 the header — and its close button — always stays below the status bar /
 notch on iOS; the header is pinned and over-tall bodies scroll inside the
 dialog. Dialogs sit
-above page-level dropdowns and the execution modal; dropdowns opened from
+above page-level dropdowns and the run sheet; dropdowns opened from
 inside a dialog sit above that dialog; nested dialogs (rename-inside-
 library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
 
@@ -1290,8 +1290,8 @@ for running one group against the clock:
    when expanded) appears on an enabled group when wall-clock now is within one
    hour of that group's stack on today (from an hour before start through an
    hour after end). While **this**
-   group is executing, the same button stays available (labeled **Running**)
-   even if the group is collapsed, to expand it and reopen the run modal.
+   group is executing, the same button reads **End plan** (even when the
+   group is collapsed) and ends the run (§7.9.8).
    While a **different** group is executing, eligible groups keep their
    **Start plan** button; clicking it first confirms that the current run
    should end ("The "…" run is currently running. End it and start this
@@ -1308,14 +1308,35 @@ for running one group against the clock:
    `anchor.kind: 'start'` via `toggleAnchorPreservingStack` while preserving
    that occurrence (including a previous-day start for an early Ends plan);
    set `intendedEndAt` from the resolved stack end if not already set for
-   this run; turn the group on (`enabled: true`) if it was collapsed; open a
-   full-screen **execution modal**. Reopening a run (Running button or the
-   top banner) also expands the group.
-3. **Execution modal** shows a centered toolbar title `Running "…"` between
-   equal flex rails: plain-text **← Plan mode** flush left (closes the modal,
-   same as Escape) and plain-text **End run** flush right. Only that group's
-   sidebar panel + the calendar filtered to that group. Starts is locked (no
-   kind toggle).
+   this run; turn the group on (`enabled: true`) if it was collapsed; dock
+   the **run tray** at the bottom of the screen and open the **run sheet**.
+   Reopening a run (tapping the tray) also expands the group.
+3. **Run tray** is a floating card docked bottom-center while a run is
+   active — the ambient "something is running" surface, styled after the
+   iOS Live Activity (dark card tinted with the group accent in both
+   themes). The card is a text agenda beside a right-hand column: every
+   row leads with its block's **start time** on a fixed-width muted
+   column — the block before the current one (dimmed) above the
+   headline, the headline row showing the current block's title
+   (`up next · …` between blocks, `Wrap up` once the stack is past), and
+   up to two upcoming blocks with their durations below; the right
+   column stacks a circular **progress ring** (Live-Activity-style sweep
+   of the current block's elapsed fraction starting at 12 o'clock with
+   the countdown inside; empty ring counting down to the next block
+   between blocks) over a quiet grey **I'm delayed** chip that inserts
+   the same delay spacer as **I'm delayed**. A full-width **segmented
+   progress bar** runs under the text block — one segment per
+   non-disabled block filling with elapsed time in block/group accent,
+   red ticks where run alarms fall inside a block, and Live-Activity
+   compression: segments longer than 45 minutes are allotted a fixed
+   45-minute visual width and carry a zigzag compression mark.
+   Tapping the tray opens the **run sheet**: a bottom
+   sheet (scrim dismiss; `Running "…"` title, an LA-sync spinner, **End
+   run** and **×** on the right) hosting the running group's execution
+   sidebar panel plus the Alarms section docked to its bottom edge. The
+   calendar is not part of the sheet — it stays ambient behind it (and can
+   still be toggled via the edge tab). Starts is locked (no kind toggle) in
+   the execution panel.
    Stack-drag on the calendar is disabled; event click/select still works.
    Block durations, order, add/delete, empty spacers, checkpoints (Update
    default), library add, and calendar commit still work; the inline
@@ -1406,13 +1427,14 @@ for running one group against the clock:
    time at …**, green **✨ Ending early at … (Xm early)**, or red
    **Ending late at … (Xm late)** — switching **Ending** → **Ended** once
    wall-clock now is at or past the stack's actual end.
-8. **← Plan mode** / Escape leaves `executingGroupId` set and shows a
-   light-grey **top banner** with left-aligned `Running "…"` (click to
-   reopen the modal) and plain-text **End run** flush right. A small
-   spinner appears beside **End run** (and in the modal toolbar) while a
+8. **× / scrim dismiss** closes the run sheet while leaving
+   `executingGroupId` set — the **run tray** stays docked as the ambient
+   run surface (tap to reopen the sheet). The tray and sheet header show a
+   small spinner while a
    Live Activity publish is still in flight to the backend — the cue to
    keep the app foregrounded a moment so seam pushes get armed. **End run**
-   (banner or modal) clears `executingGroupId`/`executionOwner` and that group's
+   (sheet header) or the group's **End plan** button clears
+   `executingGroupId`/`executionOwner` and that group's
    `intendedEndAt` and any task `done` flags. Ending first confirms via a
    native dialog only when alarms could still be interrupted: the owner
    confirms while enabled future alarms remain ("End this run? Alarms for
@@ -1422,12 +1444,12 @@ for running one group against the clock:
    alarms end without a prompt. After ending execution,
    the user may flip the group back to Ends in planning if they want. Only
    one group may execute at a time. When the app loads (or sync delivers) an
-   already-active run, the execution modal opens automatically once per run
-   instead of only showing the banner — a run already past its auto-end
+   already-active run, the run sheet opens automatically once per run
+   alongside the tray — a run already past its auto-end
    window (§7.9.9) ends instead of opening. Collapsing the executing group in the
    planning sidebar still leaves the run active: the collapsed
-   row is highlighted and its **Running** button expands the group and
-   reopens the modal. Execution mode itself never shows a collapsed group.
+   row is highlighted and its **End plan** button still ends the run.
+   Execution mode itself never shows a collapsed group.
 9. **Auto-end**: a run ends on its own (same as **End run**) once wall-clock
    now is N hours or more after the last non-disabled block in the executing
    group (N from Settings, default 2), using the stored anchor times (not

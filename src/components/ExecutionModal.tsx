@@ -82,7 +82,7 @@ function ownerAlarmCopy(runAlarms: RunAlarmsController): string {
 }
 
 
-function ExecutionAlarmsPanel({
+export function ExecutionAlarmsPanel({
   runAlarms,
   executionOwner,
   clockFormat,

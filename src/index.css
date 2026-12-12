@@ -191,6 +191,38 @@ body.is-calendar-dragging {
   overflow: hidden;
 }
 
+/* Run tray dock — bottom-center floating container while a plan runs. */
+.run-tray-dock {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(0.9rem + env(safe-area-inset-bottom, 0px));
+  width: min(62rem, calc(100% - 2rem));
+  z-index: 60;
+}
+
+/* While the run tray is docked it overlays the bottom of the plan
+   sidebar — a real spacer block keeps New plan / Archived plans
+   reachable (margins collapse in scrollable flex overflow; an ::after
+   block is guaranteed scroll room). Scoped to .app-body so the run
+   sheet's own sidebar is untouched. */
+.app-executing .app-body .block-groups::after {
+  content: '';
+  display: block;
+  flex: 0 0 auto;
+  height: 8.5rem;
+}
+
+/* On mobile with the calendar open the sidebar sits in the TOP region
+   and the tray overlays the calendar instead — no spacer needed. When
+   the calendar is tucked away (calclosed) the sidebar is full-height and
+   the spacer is still required. */
+@media (max-width: 719px) {
+  .app-executing .app-body:not(.app-body-calclosed) .block-groups::after {
+    height: 0;
+  }
+}
+
 .sidebar-resize {
   display: flex;
   align-items: center;
@@ -327,9 +359,20 @@ body.is-sidebar-resizing .main-panel {
   padding-bottom: calc(0.35rem + 1px);
 }
 
-.task-sidebar-execution .block-group .task-card.task-card-current {
+.task-sidebar-execution .block-group .task-card.task-card-current,
+.block-group-running .task-card.task-card-current {
   border-left: 2px solid var(--danger);
   padding-left: calc(0.5rem - 2px);
+}
+
+/* Planning view: the live row inside a running group also gets a soft
+   accent wash so the now-cursor is visible at a glance. */
+.block-group-running .task-card.task-card-current {
+  background: color-mix(
+    in srgb,
+    var(--group-accent, var(--accent)) 9%,
+    transparent
+  );
 }
 
 .block-group .task-card.task-card-current .task-title-text {

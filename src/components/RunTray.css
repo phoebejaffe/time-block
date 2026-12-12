@@ -1,0 +1,419 @@
+/* ------------------------------------------------------------------ */
+/* RunTray — ambient run surface, ported from lab redesign2 Shell D1.  */
+/* Live-Activity-dark card: near-black surface + white-ish ink in BOTH */
+/* app themes (the "costume"); the group accent drives the ring sweep, */
+/* current segment fills, muted upcoming tracks, and chip tints via    */
+/* --run-tray-accent / color-mix.                                      */
+/*                                                                     */
+/* Positioning + width are the parent's job — .run-tray-dock           */
+/* (index.css) owns fixed bottom-center placement, the max-width, and  */
+/* env(safe-area-inset-bottom). .run-tray is just the card: a column  */
+/* of [text+ring row] over [full-width progress bar].                  */
+/* ------------------------------------------------------------------ */
+
+.run-tray {
+  --run-tray-accent: var(--accent);
+  --run-tray-ink: #f4f1ea;
+  --run-tray-muted: rgba(244, 241, 234, 0.65);
+  --run-tray-line: color-mix(
+    in srgb,
+    var(--run-tray-accent) 30%,
+    transparent
+  );
+  --run-tray-ring-size: 64px;
+  width: 100%;
+  margin-inline: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.8rem 0.85rem;
+  border-radius: calc(var(--radius) + 2px);
+  background: color-mix(in srgb, var(--run-tray-accent) 8%, #17140f);
+  border: 1px solid var(--run-tray-line);
+  box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.35);
+  color: var(--run-tray-ink);
+}
+
+/* ---- top row: text column (flex 1) + ring -------------------------- */
+/* The ring aligns to the TOP of the text column (the linerow), not     */
+/* centered over the whole card — the progress bar is a separate        */
+/* full-width row below.                                                */
+
+.run-tray-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+}
+
+.run-tray-mid {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+/* open-the-run hit target wrapping the title + progress lines */
+.run-tray-hit {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.3rem;
+  font: inherit;
+  text-align: left;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+}
+
+.run-tray-hit:focus-visible,
+.run-tray-barbtn:focus-visible,
+.run-tray-queue-row:focus-visible,
+.run-tray-ringbtn:focus-visible,
+.run-tray-chip:focus-visible {
+  outline: 2px solid
+    color-mix(in srgb, var(--run-tray-accent) 55%, #ffffff);
+  outline-offset: 2px;
+}
+
+/* line 1 — current/up-next title + optional LA sync cue + the block's
+   start–end range on the right                                          */
+
+.run-tray-linerow {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.run-tray-title {
+  min-width: 0;
+  font-family: var(--font-display);
+  font-weight: 560;
+  font-size: 1.15rem;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.run-tray-sync {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+}
+
+.run-tray-sync .spinner-inline {
+  margin-right: 0;
+}
+
+/* tint the shared spinner for the dark card */
+.run-tray .spinner-inline {
+  border-color: rgba(244, 241, 234, 0.22);
+  border-top-color: rgba(244, 241, 234, 0.75);
+}
+
+
+/* shared agenda column — every row (headline + queue) leads with the
+   block's start time so titles line up down the column; kept quiet:
+   muted ink, tabular digits, fixed min-width covering "12:59p".       */
+.run-tray-rowtime {
+  flex-shrink: 0;
+  width: 2.4rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--run-tray-muted);
+}
+
+/* on the headline row the time stays small — same size as the range */
+.run-tray-linerow .run-tray-rowtime {
+  font-size: 0.8rem;
+}
+
+/* the queue — prev block dimmed with a ✓ plus up to two upcoming
+   blocks, like the Live Activity's agenda rows. Rows are
+   tabIndex=-1 buttons that open the run sheet; the "I'm delayed"
+   chip lives in the left column under the ring (.run-tray-side).  */
+
+.run-tray-queue {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.run-tray-queue-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  min-width: 0;
+  font: inherit;
+  font-size: 0.8rem;
+  line-height: 1.35;
+  text-align: left;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--run-tray-ink);
+  padding: 0;
+  cursor: pointer;
+}
+
+.run-tray-queue-row.is-done {
+  color: var(--run-tray-muted);
+}
+
+/* the row's text after the start-time column — ellipsizes in place */
+.run-tray-queue-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* the bar — own tabIndex=-1 button, a direct child of the column card
+   so it stretches edge-to-edge inside the padding; still opens the
+   run sheet like it did inside the old .run-tray-hit                  */
+
+.run-tray-barbtn {
+  display: flex;
+  width: 100%;
+  font: inherit;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  cursor: pointer;
+}
+
+.run-tray-barbtn > .run-tray-segbar {
+  flex: 1;
+  min-width: 0;
+}
+
+/* segmented progress: one segment per block, current fills to
+   its elapsed fraction in the block's accent, upcoming = muted track,
+   done = filled; red ticks mark each block's resolved alarm times.
+   Segments are width-capped at 45 visual minutes like the Live
+   Activity's PlanBar; a compressed segment carries a centered zigzag
+   break mark that bleeds past the bar. The cell owns the flex share
+   unclipped; the seg inside it clips fill + ticks to the capsule.    */
+
+.run-tray-segbar {
+  display: flex;
+  gap: 3px;
+  height: 10px;
+}
+
+.run-tray-seg-cell {
+  position: relative;
+  flex-basis: 0;
+}
+
+.run-tray-seg {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: color-mix(
+    in srgb,
+    var(--run-tray-segc, var(--run-tray-accent)) 38%,
+    #33302a
+  );
+}
+
+.run-tray-seg-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  background: color-mix(
+    in srgb,
+    var(--run-tray-segc, var(--run-tray-accent)) 52%,
+    #ffffff
+  );
+  transition: transform 0.4s linear;
+}
+
+.run-tray-seg-tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2.5px;
+  transform: translateX(-50%);
+  border-radius: 1px;
+  background: #ff5d55;
+}
+
+.run-tray-seg-tick.is-fired {
+  opacity: 0.5;
+}
+
+/* zigzag compression mark on >45min segments — LA's CompressionBreakShape:
+   the same path stroked twice, wide near-black under thin light, its
+   5px halo bleeding past the bar (svg overflow visible, like SwiftUI). */
+.run-tray-seg-break {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 9px;
+  height: 12px;
+  transform: translate(-50%, -50%);
+  overflow: visible;
+  pointer-events: none;
+}
+
+.run-tray-seg-break path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.run-tray-seg-break-outer {
+  stroke: rgba(0, 0, 0, 0.95);
+  stroke-width: 5;
+}
+
+.run-tray-seg-break-inner {
+  stroke: rgba(255, 255, 255, 0.7);
+  stroke-width: 1.2;
+}
+
+/* the ⏱ Late chip — pinned to the right end of the last queue row */
+
+.run-tray-chips {
+  flex-shrink: 0;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+}
+
+/* small, quiet delay chip — not the hero button */
+/* quiet grey delay chip — warning amber only on hover */
+.run-tray-chip {
+  font: inherit;
+  font-size: 0.66rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  padding: 0.15rem 0.45rem;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 241, 234, 0.22);
+  background: rgba(244, 241, 234, 0.08);
+  color: var(--run-tray-muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.run-tray-chip:hover {
+  border-color: rgba(244, 241, 234, 0.4);
+  background: rgba(244, 241, 234, 0.16);
+  color: var(--run-tray-ink);
+}
+
+/* ---- the BlockRing (right side) ------------------------------------- */
+/* SVG ring: sweep fills clockwise from 12 o'clock through the current   */
+/* block's elapsed fraction; empty track counts down between blocks;    */
+/* red radial ticks mark alarms inside the current block.               */
+
+/* left column — ring with the "I'm delayed" chip stacked beneath it */
+.run-tray-side {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.run-tray-ringbtn {
+  flex-shrink: 0;
+  display: inline-flex;
+  font: inherit;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  cursor: pointer;
+}
+
+.run-tray-ring {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  width: var(--run-tray-ring-size);
+  height: var(--run-tray-ring-size);
+}
+
+.run-tray-ring svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.run-tray-ring-track {
+  stroke: color-mix(
+    in srgb,
+    var(--run-tray-ringc, var(--run-tray-accent)) 32%,
+    transparent
+  );
+}
+
+.run-tray-ring-fill {
+  stroke: color-mix(
+    in srgb,
+    var(--run-tray-ringc, var(--run-tray-accent)) 60%,
+    #ffffff
+  );
+  transition: stroke-dashoffset 0.4s linear;
+}
+
+.run-tray-ring-tick {
+  stroke: #ff6d64;
+}
+
+.run-tray-ring-tick.is-fired {
+  opacity: 0.4;
+}
+
+.run-tray-ring-label {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-size: calc(var(--run-tray-ring-size) * 0.205);
+  color: var(--run-tray-ink);
+  text-shadow: 0 0 5px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
+/* ---- compact (<560px) — tighter tray, smaller ring ------------------ */
+
+@media (max-width: 560px) {
+  .run-tray {
+    --run-tray-ring-size: 56px;
+    gap: 0.35rem;
+    padding: 0.6rem 0.65rem;
+  }
+
+  .run-tray-top {
+    gap: 0.55rem;
+  }
+
+  .run-tray-mid {
+    gap: 0.35rem;
+  }
+
+  .run-tray-title {
+    font-size: 1rem;
+  }
+
+  .run-tray-queue-row {
+    font-size: 0.75rem;
+  }
+}

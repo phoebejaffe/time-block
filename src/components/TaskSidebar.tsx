@@ -191,6 +191,8 @@ type TaskSidebarProps = {
   onRevertToCheckpoint: (groupId: string) => void
   onGotDelayed: (groupId: string) => void
   onExecutePlan?: (groupId: string) => void
+  /** When provided, the running group's button reads "End plan" and calls this. */
+  onEndExecution?: () => void
   onIntendedEndChange?: (groupId: string, intendedEndAt: string) => void
   /** When set, another group is already running (hides Start on others). */
   executingGroupId?: string | null
@@ -279,6 +281,7 @@ export function TaskSidebar({
   onRevertToCheckpoint,
   onGotDelayed,
   onExecutePlan,
+  onEndExecution,
   onIntendedEndChange,
   executingGroupId = null,
   mode = 'planning',
@@ -565,6 +568,9 @@ export function TaskSidebar({
             onGotDelayed={() => onGotDelayed(group.id)}
             onExecutePlan={
               onExecutePlan ? () => onExecutePlan(group.id) : undefined
+            }
+            onEndExecution={
+              executingGroupId === group.id ? onEndExecution : undefined
             }
             canExecutePlan={
               mode === 'planning' &&

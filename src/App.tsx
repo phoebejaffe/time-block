@@ -3,7 +3,8 @@ import { AuthButton } from './components/AuthButton'
 import { AuthSessionDiagnostics } from './components/AuthSessionDiagnostics'
 import { CalendarView } from './components/CalendarView'
 import { ChangelogModal } from './components/ChangelogModal'
-import { ExecutionModal } from './components/ExecutionModal'
+import { RunSheet } from './components/RunSheet'
+import { RunTray } from './components/RunTray'
 import { ForegroundAlarmAlert } from './components/ForegroundAlarmAlert'
 import { LandingPage } from './components/LandingPage'
 import { MobileSplitHandle } from './components/MobileSplitHandle'
@@ -170,7 +171,7 @@ export default function App() {
   const [viewDate, setViewDate] = useState(() => startOfLocalDay())
   /** Day the calendar was asked to show; biases viewDate while in range. */
   const [focusDay, setFocusDay] = useState<{ day: Date } | null>(null)
-  const [executionModalOpen, setExecutionModalOpen] = useState(false)
+  const [runSheetOpen, setRunSheetOpen] = useState(false)
   const [stackDragPreview, setStackDragPreview] = useState<{
     groupId: string
     deltaMs: number
@@ -229,10 +230,6 @@ export default function App() {
     if (!executingGroup) return undefined
     return applyTaskEditPreview([executingGroup], taskEditPreview)[0]
   }, [executingGroup, taskEditPreview])
-  const executingCalendarGroups = useMemo(
-    () => (executingPreviewGroup ? [executingPreviewGroup] : []),
-    [executingPreviewGroup],
-  )
 
   const runAlarms = useRunAlarms({
     group: executingGroup,
@@ -405,7 +402,7 @@ export default function App() {
         handleGotDelayed(group.id)
         // LA/notification delay taps should land in run mode.
         if (executingGroupId === group.id) {
-          setExecutionModalOpen(true)
+          setRunSheetOpen(true)
         }
       } else if (task) {
         if (action.type === 'done' && !task.done) {
@@ -421,7 +418,7 @@ export default function App() {
   useEffect(() => {
     if (executingGroupId && !executingGroup) {
       clearExecution()
-      setExecutionModalOpen(false)
+      setRunSheetOpen(false)
     }
   }, [executingGroupId, executingGroup, clearExecution])
 
@@ -643,7 +640,7 @@ export default function App() {
       ...task,
       durationMinutes: previousDuration + 5,
     })
-    setExecutionModalOpen(true)
+    setRunSheetOpen(true)
     show('info', `Extended “${task.title}” by 5 minutes.`, {
       ...undoNoticeOptions(userData.settings.quickUndoSeconds, () => {
         plan.updateTask(groupId, { ...task, durationMinutes: previousDuration })
@@ -701,7 +698,7 @@ export default function App() {
       if (group && !isGroupEnabled(group)) {
         plan.setGroupEnabled(groupId, true)
       }
-      setExecutionModalOpen(true)
+      setRunSheetOpen(true)
       clear()
       return
     }
@@ -771,7 +768,6 @@ export default function App() {
     userData.setExecution(groupId, owner)
     runAlarms.armRun(groupId, owner)
     userData.recordRun()
-    setExecutionModalOpen(true)
     clear()
     const alarmNotes: string[] = []
     if (upcomingRunAlarms.length > 0) {
@@ -833,7 +829,7 @@ export default function App() {
       plan.clearIntendedEndAt(executingGroupId)
     }
     clearExecution()
-    setExecutionModalOpen(false)
+    setRunSheetOpen(false)
     clear()
   }
 
@@ -933,7 +929,7 @@ export default function App() {
     if (executingGroupId === groupId) {
       runAlarms.cancelNow()
       clearExecution()
-      setExecutionModalOpen(false)
+      setRunSheetOpen(false)
     }
     plan.removeGroup(groupId)
     handleEditingIdChange(null)
@@ -1338,7 +1334,6 @@ export default function App() {
     if (!isGroupEnabled(executingGroup)) {
       plan.setGroupEnabled(executingGroup.id, true)
     }
-    setExecutionModalOpen(true)
   }, [
     showLoadingGate,
     executingGroup,
@@ -1367,7 +1362,7 @@ export default function App() {
   }, [showLoadingGate])
 
   return (
-    <div className="app">
+    <div className={executingGroup ? 'app app-executing' : 'app'}>
       {(session.error ||
         userData.syncError ||
         missingClientId ||
@@ -1385,34 +1380,6 @@ export default function App() {
         <div className="banner banner-offline" role="status">
           Offline — showing your last synced plan. Calendar overlay and push
           resume on reconnect.
-        </div>
-      )}
-
-      {executingGroup && !executionModalOpen && (
-        <div className="banner banner-execution" role="status">
-          <button
-            type="button"
-            className="execution-banner-open"
-            onClick={() => handleBeginExecution(executingGroup.id)}
-          >
-            Running “{executingGroup.name?.trim() || 'Untitled plan'}”
-          </button>
-          {laSyncing && (
-            <span
-              className="execution-la-sync"
-              aria-label="Syncing the Live Activity — keep the app open a moment"
-              title="Syncing the Live Activity — keep the app open a moment"
-            >
-              <span className="spinner spinner-inline" aria-hidden />
-            </span>
-          )}
-          <button
-            type="button"
-            className="execution-chrome-action"
-            onClick={handleEndExecution}
-          >
-            End run
-          </button>
         </div>
       )}
 
@@ -1550,6 +1517,7 @@ export default function App() {
             onRevertToCheckpoint={handleRevertToCheckpoint}
             onGotDelayed={handleGotDelayed}
             onExecutePlan={handleBeginExecution}
+            onEndExecution={handleEndExecution}
             executingGroupId={executingGroupId}
             onAddGroup={handleAddGroup}
             onSetGroupEnabled={plan.setGroupEnabled}
@@ -1668,17 +1636,23 @@ export default function App() {
         />
       )}
 
-      {executionModalOpen &&
+      {executingGroup && (
+        <div className="run-tray-dock">
+          <RunTray
+            group={executingGroup}
+            laSyncing={laSyncing}
+            onOpen={() => setRunSheetOpen(true)}
+            onGotDelayed={() => handleGotDelayed(executingGroup.id)}
+          />
+        </div>
+      )}
+
+      {runSheetOpen &&
         executingPreviewGroup &&
         executingGroup && (
-          <ExecutionModal
+          <RunSheet
             group={executingGroup}
             groupsForSidebar={[executingPreviewGroup]}
-            calendarGroups={executingCalendarGroups}
-            googleEvents={calendars.googleEvents}
-            calendars={listedCalendars}
-            visibleCalendarIds={calendars.visibleIds}
-            onToggleCalendar={calendars.toggleCalendar}
             writableCalendars={listedWritableCalendars}
             onInsertTask={handleInsertTask}
             onAddBlocks={handleAddBlocks}
@@ -1704,8 +1678,6 @@ export default function App() {
             editingId={editingTaskId}
             onEditingIdChange={handleEditingIdChange}
             focusedTaskId={focusedTaskId}
-            onDatesSet={handleDatesSet}
-            onTaskClick={handleCalendarTaskClick}
             busy={busy}
             commitProgress={commitProgress}
             targetCalendarId={userData.targetCalendarId}
@@ -1723,13 +1695,11 @@ export default function App() {
             onClearNotice={clear}
             savedCalendarUsers={userData.savedCalendarUsers}
             onReplaceSavedCalendarUsers={userData.replaceSavedCalendarUsers}
-            onClose={() => setExecutionModalOpen(false)}
+            onClose={() => setRunSheetOpen(false)}
             onEndExecution={handleEndExecution}
             settings={userData.settings}
             executionOwner={userData.executionOwner}
             runAlarms={runAlarms}
-            splitStyle={splitStyle}
-            onSplitChange={setSplitPercent}
             laSyncing={laSyncing}
           />
         )}
