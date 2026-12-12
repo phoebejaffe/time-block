@@ -232,23 +232,34 @@ body.is-calendar-dragging {
   bottom: calc(0.9rem + env(safe-area-inset-bottom, 0px));
   width: min(62rem, calc(100% - 2rem));
   z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
 }
 
-/* While the run tray is docked the plan sidebar shrinks by the tray's
-   height — the block list's bottom edge lands above the tray instead of
-   scrolling content behind it. Scoped to .app-body so the run sheet's own
-   sidebar is untouched. */
-.app-executing .app-body .task-sidebar {
-  margin-bottom: 8.5rem;
+/* While the run tray is docked, a spacer at the end of the block-group
+   list lets the last card scroll clear of the tray. Scoped to .app-body
+   so lab/prototype sidebars are untouched. */
+.app-executing .app-body .block-groups::after {
+  content: '';
+  display: block;
+  flex: 0 0 auto;
+  height: 8.5rem;
+}
+
+/* The alarms peek bar rides above the tray — grow the spacer so list
+   content clears it too. */
+.app-run-alarms .app-body .block-groups::after {
+  height: 10.5rem;
 }
 
 /* On mobile with the calendar open the sidebar sits in the TOP region
-   and the tray overlays the calendar instead — no shrink needed. When
+   and the tray overlays the calendar instead — no spacer needed. When
    the calendar is tucked away (calclosed) the sidebar is full-height and
-   the shrink is still required. */
+   the spacer is still required. */
 @media (max-width: 719px) {
-  .app-executing .app-body:not(.app-body-calclosed) .task-sidebar {
-    margin-bottom: 0;
+  .app-executing .app-body:not(.app-body-calclosed) .block-groups::after {
+    height: 0;
   }
 }
 
@@ -3256,6 +3267,7 @@ body.is-task-reordering .settings-modal-body {
   position: fixed;
   left: 1rem;
   bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  transition: bottom 200ms ease;
   z-index: var(--z-toast);
   overflow: hidden;
   width: max-content;
@@ -3271,6 +3283,16 @@ body.is-task-reordering .settings-modal-body {
     0 2px 6px color-mix(in srgb, var(--shadow-ink) 6%, transparent);
   color: var(--toast-ink);
   animation: notice-toast-enter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Toasts lift clear of the run tray while a run is docked — same 8.5rem
+   the block-list spacer gets, plus a hair; the alarms peek adds ~2rem. */
+.app-executing .notice-toast {
+  bottom: calc(9.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+.app-run-alarms .notice-toast {
+  bottom: calc(11.5rem + env(safe-area-inset-bottom, 0px));
 }
 
 .notice-toast-success {

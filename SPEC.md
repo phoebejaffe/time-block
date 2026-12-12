@@ -1350,9 +1350,18 @@ docks at the bottom as the ambient readout:
    (minimum 5). When now is outside the stack, append at the end — after the
    stack ends, size from stack end to now (minimum 5); otherwise use 5
    minutes. Available for the whole run (not disabled by time).
-4. **Alarms**: alarm rules on the running group's blocks still schedule and
-   fire on the iOS device that owns the run (§12.7). There is no in-app
-   alarm list — the model state that fed it still exists: per-run disables
+4. **Alarms**: when the running group has upcoming alarm rules, a small
+   grey-blue **alarms peek bar** rides on the top edge of the run tray —
+   "N alarms set: <times>" (times via the shared alarm list format,
+   today unlabelled). Tapping it expands the bar upward into the run's
+   alarm list: one line per alarm (grey time · block · timing · ♪ sound),
+   hairline-separated rows, an **All alarms** mute row on top, and a small
+   suppressed note below. The owner device gets per-alarm and mute-all
+   run toggles (strikethrough = disabled for this run); other devices see
+   the list read-only. Clicking anywhere in the expanded area collapses
+   it (the toggle buttons handle their own click). The bar hides
+   while a software keyboard is open or when no upcoming alarms remain.
+   Per-run disables
    are stored locally on the owner device and mirrored onto the synced
    `executionOwner` record (`disabledAlarmKeys`, `muteAllForRun`), and a
    run-disabled alarm's tick is hidden from the calendar. The owner keeps a

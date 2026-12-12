@@ -1,0 +1,146 @@
+/* ------------------------------------------------------------------ */
+/* RunAlarmsPeek — collapsed alarm summary peeking over the run tray's */
+/* top edge; expands upward into the run's alarm list. Quiet grey      */
+/* surface that reads as app chrome rather than the tray's LA costume. */
+/* ------------------------------------------------------------------ */
+
+.run-alarms {
+  width: calc(100% - 2.5rem);
+  margin-inline: auto;
+  margin-bottom: 0;
+  top: -1px;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  /* The tray casts a strong upward shadow — paint above it so the bar
+     reads crisply instead of dimming into it. */
+  z-index: 2;
+}
+
+.run-alarms-peek {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  width: 100%;
+  padding: 0.18rem 0.8rem 0.2rem;
+  border: 1px solid var(--line, color-mix(in srgb, var(--ink) 18%, transparent));
+  border-bottom: none;
+  border-radius: calc(var(--radius) + 2px) calc(var(--radius) + 2px) 0 0;
+  background: color-mix(in srgb, #6d93c4 12%, var(--surface-3));
+  color: var(--ink-muted);
+  font-family: var(--font-body);
+  font-size: 0.72rem;
+  line-height: 1.2;
+  cursor: pointer;
+  text-align: left;
+}
+
+.run-alarms-peek svg {
+  flex: 0 0 auto;
+  width: 0.85em;
+  height: 0.85em;
+  color: var(--ink-muted);
+}
+
+.run-alarms-peek-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.run-alarms-peek:hover {
+  color: var(--ink);
+}
+
+.run-alarms-body {
+  padding: 0.55rem 0.8rem;
+  border: 1px solid var(--line, color-mix(in srgb, var(--ink) 18%, transparent));
+  border-bottom: none;
+  border-radius: calc(var(--radius) + 2px) calc(var(--radius) + 2px) 0 0;
+  background: color-mix(in srgb, #6d93c4 12%, var(--surface-3));
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 0.78rem;
+  max-height: 40vh;
+  overflow-y: auto;
+  cursor: pointer;
+}
+
+.run-alarms-warning,
+.run-alarms-actions {
+  margin: 0.1rem 0 0.55rem;
+  color: var(--ink-muted);
+}
+
+.run-alarms-warning {
+  color: var(--toast-warm, #c4a574);
+}
+
+.run-alarms-actions .btn {
+  color: var(--ink);
+}
+
+.run-alarms-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.run-alarms-list > li + li {
+  border-top: 1px solid
+    color-mix(in srgb, var(--ink) 10%, transparent);
+}
+
+.run-alarm-row {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.18rem 0;
+}
+
+.run-alarms-mute-all {
+  border-bottom: 1px solid
+    color-mix(in srgb, var(--ink) 12%, transparent);
+  margin-bottom: 0.15rem;
+}
+
+.run-alarm-disable {
+  flex: 0 0 auto;
+  color: var(--ink-muted);
+}
+
+.run-alarm-disable.is-active {
+  color: var(--accent);
+}
+
+.run-alarm-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.run-alarm-title.is-disabled {
+  opacity: 0.55;
+  text-decoration: line-through;
+}
+
+.run-alarm-time {
+  color: var(--ink-muted);
+}
+
+.run-alarm-time + .run-alarm-title::before {
+  content: ' · ';
+  color: var(--ink-muted);
+}
+
+.run-alarm-meta-inline {
+  font-size: 0.9em;
+  color: var(--ink-muted);
+}
+
+.run-alarm-meta-inline::before {
+  content: ' · ';
+}
+

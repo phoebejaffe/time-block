@@ -4,6 +4,7 @@ import { AuthSessionDiagnostics } from './components/AuthSessionDiagnostics'
 import { CalendarView } from './components/CalendarView'
 import { ChangelogModal } from './components/ChangelogModal'
 import { RunTray } from './components/RunTray'
+import { RunAlarmsPeek } from './components/RunAlarmsPeek'
 import { ForegroundAlarmAlert } from './components/ForegroundAlarmAlert'
 import { LandingPage } from './components/LandingPage'
 import { MobileSplitHandle } from './components/MobileSplitHandle'
@@ -1358,8 +1359,23 @@ export default function App() {
     }
   }, [showLoadingGate])
 
+  // Mirrors RunAlarmsPeek's visibility so layout (block-list spacer,
+  // toasts) can account for the bar above the tray.
+  const webOwnedRun =
+    !runAlarms.isOwner && userData.executionOwner?.platform === 'web'
+  const runAlarmsPeekShown =
+    !!executingGroup && !webOwnedRun && runAlarms.upcomingAlarms.length > 0
+
   return (
-    <div className={executingGroup ? 'app app-executing' : 'app'}>
+    <div
+      className={[
+        'app',
+        executingGroup ? 'app-executing' : '',
+        runAlarmsPeekShown ? 'app-run-alarms' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+    >
       {(session.error ||
         userData.syncError ||
         missingClientId ||
@@ -1654,6 +1670,11 @@ export default function App() {
 
       {executingGroup && (
         <div className="run-tray-dock">
+          <RunAlarmsPeek
+            runAlarms={runAlarms}
+            executionOwner={userData.executionOwner}
+            clockFormat={userData.settings.clockFormat}
+          />
           <RunTray
             group={executingGroup}
             onGotDelayed={() => handleGotDelayed(executingGroup.id)}
