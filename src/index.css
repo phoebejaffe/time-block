@@ -234,25 +234,21 @@ body.is-calendar-dragging {
   z-index: 60;
 }
 
-/* While the run tray is docked it overlays the bottom of the plan
-   sidebar — a real spacer block keeps New plan / Archived plans
-   reachable (margins collapse in scrollable flex overflow; an ::after
-   block is guaranteed scroll room). Scoped to .app-body so the run
-   sheet's own sidebar is untouched. */
-.app-executing .app-body .block-groups::after {
-  content: '';
-  display: block;
-  flex: 0 0 auto;
-  height: 8.5rem;
+/* While the run tray is docked the plan sidebar shrinks by the tray's
+   height — the block list's bottom edge lands above the tray instead of
+   scrolling content behind it. Scoped to .app-body so the run sheet's own
+   sidebar is untouched. */
+.app-executing .app-body .task-sidebar {
+  margin-bottom: 8.5rem;
 }
 
 /* On mobile with the calendar open the sidebar sits in the TOP region
-   and the tray overlays the calendar instead — no spacer needed. When
+   and the tray overlays the calendar instead — no shrink needed. When
    the calendar is tucked away (calclosed) the sidebar is full-height and
-   the spacer is still required. */
+   the shrink is still required. */
 @media (max-width: 719px) {
-  .app-executing .app-body:not(.app-body-calclosed) .block-groups::after {
-    height: 0;
+  .app-executing .app-body:not(.app-body-calclosed) .task-sidebar {
+    margin-bottom: 0;
   }
 }
 
