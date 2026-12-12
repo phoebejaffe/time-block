@@ -23,6 +23,7 @@ import { useRunAlarms } from './hooks/useRunAlarms'
 import { calendarNamesForPushedGroupDay, deleteGroupFromCalendar, syncGroupToCalendars, type SyncProgress } from './lib/calendarApi'
 import { getDeviceIdentity } from './lib/deviceIdentity'
 import {
+  DELAY5_GRACE_MS,
   RECENTLY_DUE_ALARM_GRACE_MS,
   selectDelay5TargetId,
 } from './lib/iosAlarms'
@@ -32,7 +33,10 @@ import {
   formatAlarmTimeList,
   resolveBlockAlarms,
 } from './lib/blockAlarms'
-import { TimeBlockBridge } from './lib/nativeBridge'
+import {
+  isPendingActionStale,
+  TimeBlockBridge,
+} from './lib/nativeBridge'
 import { isFirebaseConfigured } from './lib/firebase'
 import { formatError } from './lib/errors'
 import { undoNoticeOptions, UNDO_MS_LONG } from './lib/notice'
@@ -366,6 +370,20 @@ export default function App() {
     executionLiveActivityEnabled,
     upcomingAlarms: liveActivityAlarms,
     onAction: (action) => {
+      // A tap only means something near when it happened — an action
+      // queued while the app was dead must not mutate whatever run is live
+      // when it finally drains.
+      if (isPendingActionStale(action, Date.now(), DELAY5_GRACE_MS)) {
+        const actionAtMs = Math.max(
+          Date.parse(action.alarmFireAt ?? '') || 0,
+          Date.parse(action.enqueuedAt ?? '') || 0,
+        )
+        logDiagnostic('alarm', 'pending-action-stale', {
+          type: action.type,
+          ageSeconds: Math.round((Date.now() - actionAtMs) / 1000),
+        })
+        return
+      }
       const group = plan.plan.groups.find((g) => g.id === action.groupId)
       if (!group) return
       const task = action.taskId

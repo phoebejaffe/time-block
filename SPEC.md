@@ -1987,7 +1987,12 @@ enqueued while the app is already foreground produces no state change;
   reconcile dependent run alarms (§12.7)
 
 Notification actions arrive through the LocalNotifications event channel
-directly and dispatch the same way.
+directly and dispatch the same way. Every action is age-bounded before it
+applies: a drained action older than `DELAY5_GRACE_MS` (10 min) — measured
+from `alarmFireAt` for alarm taps or `enqueuedAt` (stamped by
+`enqueueAction`) for widget taps — is dropped instead of mutating whatever
+run is live when it finally drains; actions carrying no timestamp (older
+native builds) stay permissive.
 
 ### 12.5 Block notifications
 

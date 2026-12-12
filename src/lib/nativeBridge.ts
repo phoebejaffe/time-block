@@ -13,6 +13,27 @@ export type PendingAction = {
   taskId?: string
   /** Fire time when the action came from a run alarm. */
   alarmFireAt?: string
+  /** When the native side queued the action; absent on notification taps. */
+  enqueuedAt?: string
+}
+
+/**
+ * Whether a drained native action is too old to apply: a tap only means
+ * something near when it happened — one queued while the app was dead
+ * must not mutate whatever run is live when it finally drains. delay5
+ * keys off the alarm's fire time; widget taps key off the enqueue stamp.
+ * Actions with neither timestamp (older native builds) stay permissive.
+ */
+export function isPendingActionStale(
+  action: Pick<PendingAction, 'alarmFireAt' | 'enqueuedAt'>,
+  nowMs: number,
+  graceMs: number,
+): boolean {
+  const actionAtMs = Math.max(
+    Date.parse(action.alarmFireAt ?? '') || 0,
+    Date.parse(action.enqueuedAt ?? '') || 0,
+  )
+  return actionAtMs > 0 && nowMs - actionAtMs > graceMs
 }
 
 export type NativeDeviceIdentity = {

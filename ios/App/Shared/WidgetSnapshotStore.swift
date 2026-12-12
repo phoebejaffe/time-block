@@ -152,8 +152,12 @@ enum WidgetSnapshotStore {
     // MARK: - Pending actions FIFO
 
     static func enqueueAction(_ action: PendingAction) {
+        // Stamp the enqueue time so JS can drop taps that sat in the queue
+        // past their usefulness (app killed/suspended before the drain).
+        var stamped = action
+        if stamped.enqueuedAt == nil { stamped.enqueuedAt = Date() }
         var actions = pendingActions()
-        actions.append(action)
+        actions.append(stamped)
         writeActions(actions)
     }
 
@@ -201,11 +205,15 @@ struct PendingAction: Codable {
     var groupId: String
     var taskId: String?
     var alarmFireAt: String?
+    var enqueuedAt: Date?
 
     var jsObject: [String: Any] {
         var obj: [String: Any] = ["type": type, "groupId": groupId]
         if let taskId { obj["taskId"] = taskId }
         if let alarmFireAt { obj["alarmFireAt"] = alarmFireAt }
+        if let enqueuedAt {
+            obj["enqueuedAt"] = ISO8601DateFormatter().string(from: enqueuedAt)
+        }
         return obj
     }
 }
