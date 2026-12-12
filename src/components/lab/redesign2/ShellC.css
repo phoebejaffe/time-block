@@ -1,0 +1,1237 @@
+/* ------------------------------------------------------------------ */
+/* Redesign 2 · Shell C — "persistent region" run-mode prototypes      */
+/* All classes prefixed r2c-. App CSS vars throughout; the run regions */
+/* are deliberately costumed as Live-Activity-dark cards: near-black   */
+/* surfaces, the group accent drives the live dot, lightened current   */
+/* fills and muted upcoming tracks, secondary text for de-emphasis.    */
+/* ------------------------------------------------------------------ */
+
+.r2c-frames {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  align-items: flex-start;
+}
+
+.r2c-mock {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.r2c-frame-label {
+  margin: 0;
+  font-size: 0.75rem;
+  text-align: center;
+}
+
+/* ---- desktop frame ------------------------------------------------ */
+
+.r2c-frame {
+  width: 46rem;
+  max-width: 100%;
+  height: 620px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--paper);
+  box-shadow: var(--shadow);
+}
+
+.r2c-chrome {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.45rem 0.75rem;
+  background: var(--nav-bg);
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+}
+
+.r2c-chrome-dots {
+  display: inline-flex;
+  gap: 5px;
+}
+
+.r2c-chrome-dots i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--surface-3);
+  border: 1px solid var(--line);
+}
+
+.r2c-chrome-title {
+  font-size: 0.78rem;
+}
+
+.r2c-frame-body {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+
+/* ---- phone frame -------------------------------------------------- */
+
+.r2c-phone {
+  width: 375px;
+  height: 640px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: 28px;
+  overflow: hidden;
+  background: var(--paper);
+  box-shadow: var(--shadow);
+  position: relative;
+}
+
+.r2c-phone-notch {
+  height: 22px;
+  flex-shrink: 0;
+  background: var(--nav-bg);
+  border-bottom: 1px solid var(--line);
+  position: relative;
+}
+
+.r2c-phone-notch::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 6px;
+  transform: translateX(-50%);
+  width: 84px;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--surface-3);
+  border: 1px solid var(--line);
+}
+
+.r2c-phone-body {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+
+.r2c-phone-home {
+  height: 14px;
+  flex-shrink: 0;
+  position: relative;
+  background: transparent;
+}
+
+.r2c-phone-home::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  transform: translateX(-50%);
+  width: 110px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--ink);
+  opacity: 0.35;
+}
+
+/* ---- the app shell inside a frame --------------------------------- */
+
+.r2c-app {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--paper);
+  overflow: hidden;
+}
+
+.r2c-planarea {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+/* C2 lays the plan and the run column out side by side. */
+.r2c-app-col {
+  flex-direction: row;
+}
+
+.r2c-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.55rem 0.85rem;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  flex-shrink: 0;
+}
+
+.r2c-topbar-title {
+  font-family: var(--font-display);
+  font-weight: 560;
+  font-size: 1.05rem;
+}
+
+.r2c-topbar-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.r2c-clockchip {
+  font: inherit;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  padding: 0.22rem 0.55rem;
+  border-radius: 999px;
+  border: 1px dashed var(--line);
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+
+.r2c-clockchip:hover {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.r2c-caltoggle {
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 550;
+  padding: 0.32rem 0.75rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.r2c-caltoggle:hover {
+  border-color: var(--accent);
+}
+
+.r2c-caltoggle[aria-pressed='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.r2c-plans {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+/* C1 leaves room for the docked tray; C2/C3 don't reserve space. */
+.r2c-planarea-tray .r2c-plans {
+  padding-bottom: 6.5rem;
+}
+
+/* ---- summoned calendar (floating panel over the plan) ------------- */
+
+.r2c-calpop {
+  position: absolute;
+  top: 3.2rem;
+  right: 0.75rem;
+  width: min(19rem, 60%);
+  max-height: calc(100% - 4rem);
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  box-shadow: 0 16px 44px rgba(26, 31, 28, 0.28);
+  overflow: hidden;
+  z-index: 30;
+}
+
+.r2c-calpop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.4rem 0.4rem 0.4rem 0.75rem;
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+}
+
+.r2c-calpop-title {
+  font-weight: 600;
+  font-size: 0.85rem;
+}
+
+.r2c-grid {
+  position: relative;
+  flex: 1;
+  min-height: 22rem;
+  overflow: hidden;
+}
+
+.r2c-grid-tick {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid var(--line);
+  pointer-events: none;
+}
+
+.r2c-grid-tick span {
+  position: absolute;
+  top: -0.6em;
+  left: 4px;
+  font-size: 0.62rem;
+  color: var(--ink-muted);
+  background: var(--panel);
+  padding: 0 3px;
+}
+
+.r2c-grid-event {
+  position: absolute;
+  left: 4%;
+  width: 50%;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--info) 16%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--info) 35%, transparent);
+  color: var(--ink);
+  font-size: 0.62rem;
+  line-height: 1.2;
+  padding: 1px 4px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.r2c-grid-block {
+  position: absolute;
+  border-radius: 6px;
+  border: 1px solid;
+  border-left-width: 3px;
+  color: #fff;
+  font-size: 0.62rem;
+  line-height: 1.2;
+  padding: 1px 4px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.r2c-grid-block em {
+  font-style: normal;
+  opacity: 0.75;
+}
+
+.r2c-grid-block.is-spacer {
+  opacity: 0.65;
+}
+
+.r2c-grid-block.is-past {
+  opacity: 0.55;
+}
+
+.r2c-grid-block.is-current {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.55) inset;
+}
+
+.r2c-nowline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top: 2px solid var(--danger-ink);
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* ---- Live-Activity palette --------------------------------------- */
+/* Shared by every costumed run surface: near-black card + LA vars.   */
+
+.r2c-la,
+.r2c-tray,
+.r2c-sheet,
+.r2c-runcol,
+.r2c-floatcard,
+.r2c-pill,
+.r2c-queue {
+  --r2c-la-line: color-mix(in srgb, var(--r2c-accent) 30%, transparent);
+  --r2c-la-ink: #f4f1ea;
+  --r2c-la-muted: rgba(244, 241, 234, 0.62);
+}
+
+.r2c-la {
+  --r2c-accent: var(--accent);
+  --r2c-la-bg: color-mix(in srgb, var(--r2c-accent) 7%, #17140f);
+  background: var(--r2c-la-bg);
+  color: var(--r2c-la-ink);
+  border: 1px solid var(--r2c-la-line);
+  border-radius: 18px;
+  padding: 0.7rem 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  flex-shrink: 0;
+}
+
+.r2c-la-head {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+}
+
+.r2c-livedot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--r2c-accent) 60%, #ffffff);
+  box-shadow: 0 0 8px
+    color-mix(in srgb, var(--r2c-accent) 65%, transparent);
+  animation: r2c-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes r2c-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.r2c-kicker {
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  color: color-mix(in srgb, var(--r2c-accent) 55%, #ffffff);
+}
+
+.r2c-la-plan {
+  font-size: 0.7rem;
+  color: var(--r2c-la-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.r2c-la-count-pill {
+  margin-left: auto;
+  font-size: 0.65rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--r2c-la-muted);
+  border: 1px solid var(--r2c-la-line);
+  border-radius: 999px;
+  padding: 0.05rem 0.45rem;
+}
+
+.r2c-la-nowrow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+
+.r2c-la-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 560;
+  font-size: 1.25rem;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.r2c-count {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--r2c-la-ink, inherit);
+}
+
+.r2c-count-sm {
+  font-size: 1.2rem;
+}
+
+.r2c-la-sub {
+  margin: 0;
+  font-size: 0.72rem;
+  color: var(--r2c-la-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* segmented progress — current = lightened fill, upcoming = muted track */
+
+.r2c-segbar {
+  display: flex;
+  gap: 2px;
+  height: 7px;
+}
+
+.r2c-seg {
+  position: relative;
+  flex-basis: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: color-mix(
+    in srgb,
+    var(--r2c-segc, var(--r2c-accent)) 38%,
+    #33302a
+  );
+}
+
+.r2c-seg-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  background: color-mix(
+    in srgb,
+    var(--r2c-segc, var(--r2c-accent)) 52%,
+    #ffffff
+  );
+}
+
+/* ---- loud delay + small action buttons ---------------------------- */
+
+.r2c-delay {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.r2c-delay-main {
+  flex: 1;
+  font: inherit;
+  font-weight: 700;
+  font-size: 0.9rem;
+  padding: 0.6rem 0.9rem;
+  border: 0;
+  border-radius: 12px;
+  cursor: pointer;
+  color: #14120e;
+  background: color-mix(in srgb, var(--r2c-accent) 58%, #ffffff);
+}
+
+.r2c-delay-main:hover {
+  background: color-mix(in srgb, var(--r2c-accent) 48%, #ffffff);
+}
+
+.r2c-delay-sub {
+  font: inherit;
+  font-weight: 600;
+  font-size: 0.8rem;
+  padding: 0.6rem 0.7rem;
+  border-radius: 12px;
+  border: 1px solid var(--r2c-la-line, var(--line));
+  background: color-mix(
+    in srgb,
+    var(--r2c-accent) 14%,
+    transparent
+  );
+  color: var(--r2c-la-ink, var(--ink));
+  cursor: pointer;
+}
+
+.r2c-delay-sub:hover {
+  background: color-mix(in srgb, var(--r2c-accent) 24%, transparent);
+}
+
+.r2c-delay-loud {
+  font: inherit;
+  font-weight: 700;
+  font-size: 0.82rem;
+  padding: 0.55rem 0.85rem;
+  border: 0;
+  border-radius: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  color: #14120e;
+  background: color-mix(in srgb, var(--r2c-accent) 58%, #ffffff);
+  align-self: stretch;
+}
+
+.r2c-delay-loud:hover {
+  background: color-mix(in srgb, var(--r2c-accent) 48%, #ffffff);
+}
+
+.r2c-ghostbtn {
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 550;
+  padding: 0.4rem 0.75rem;
+  border-radius: 999px;
+  border: 1px solid var(--r2c-la-line, var(--line));
+  background: transparent;
+  color: var(--r2c-la-ink, var(--ink));
+  cursor: pointer;
+}
+
+.r2c-ghostbtn:hover {
+  background: color-mix(in srgb, var(--r2c-accent) 14%, transparent);
+}
+
+.r2c-endbtn {
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.45rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, #e0685f 55%, transparent);
+  background: color-mix(in srgb, #e0685f 14%, transparent);
+  color: #eba39d;
+  cursor: pointer;
+}
+
+.r2c-endbtn:hover {
+  background: color-mix(in srgb, #e0685f 24%, transparent);
+}
+
+.r2c-minbtn,
+.r2c-col-x {
+  font: inherit;
+  border: 0;
+  background: transparent;
+  color: var(--r2c-la-muted, var(--ink-muted));
+  cursor: pointer;
+  font-size: 0.95rem;
+  padding: 0.2rem 0.45rem;
+  border-radius: 8px;
+}
+
+.r2c-minbtn:hover,
+.r2c-col-x:hover {
+  color: var(--r2c-la-ink, var(--ink));
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* ---- condensed queue ----------------------------------------------- */
+
+.r2c-queue {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.r2c-queue-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  padding: 0.34rem 0.4rem;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--r2c-la-ink, var(--ink));
+  cursor: pointer;
+}
+
+.r2c-queue-row:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.r2c-queue-row.is-now {
+  background: color-mix(in srgb, var(--r2c-accent) 20%, transparent);
+}
+
+.r2c-queue-row.is-done .r2c-queue-title {
+  text-decoration: line-through;
+  opacity: 0.55;
+}
+
+.r2c-queue-check {
+  flex-shrink: 0;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 1.5px solid var(--r2c-la-muted, var(--ink-muted));
+  font-size: 0.62rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #14120e;
+}
+
+.r2c-queue-row.is-done .r2c-queue-check {
+  background: color-mix(in srgb, var(--r2c-accent) 58%, #ffffff);
+  border-color: transparent;
+}
+
+.r2c-queue-time {
+  flex-shrink: 0;
+  width: 3.2rem;
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--r2c-la-muted, var(--ink-muted));
+}
+
+.r2c-queue-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.78rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.r2c-queue-row.is-delay .r2c-queue-title {
+  color: var(--r2c-la-muted, var(--ink-muted));
+  font-style: italic;
+}
+
+.r2c-queue-dur {
+  flex-shrink: 0;
+  font-size: 0.68rem;
+  color: var(--r2c-la-muted, var(--ink-muted));
+}
+
+/* ---- edit list ------------------------------------------------------ */
+
+.r2c-editlist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.r2c-editrow {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.28rem 0.2rem;
+  border-radius: 8px;
+}
+
+.r2c-editrow.is-off {
+  opacity: 0.55;
+}
+
+.r2c-done {
+  flex-shrink: 0;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  border: 1.5px solid var(--r2c-la-muted, var(--ink-muted));
+  background: transparent;
+  color: #14120e;
+  font-size: 0.68rem;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.r2c-done.is-done {
+  background: color-mix(in srgb, var(--r2c-accent) 58%, #ffffff);
+  border-color: transparent;
+}
+
+.r2c-editrow-time {
+  flex-shrink: 0;
+  width: 3rem;
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--r2c-la-muted, var(--ink-muted));
+}
+
+.r2c-editrow-title {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: 0.8rem;
+  padding: 0.22rem 0.4rem;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--r2c-la-ink, var(--ink));
+}
+
+.r2c-editrow-title:hover {
+  border-color: var(--r2c-la-line, var(--line));
+}
+
+.r2c-editrow-title:focus {
+  outline: none;
+  border-color: var(--r2c-accent);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.r2c-stepper {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+}
+
+.r2c-stepper button {
+  font: inherit;
+  width: 1.4rem;
+  height: 1.4rem;
+  border-radius: 6px;
+  border: 1px solid var(--r2c-la-line, var(--line));
+  background: transparent;
+  color: var(--r2c-la-ink, var(--ink));
+  cursor: pointer;
+  line-height: 1;
+}
+
+.r2c-stepper button:hover {
+  background: color-mix(in srgb, var(--r2c-accent) 18%, transparent);
+}
+
+.r2c-stepper b {
+  min-width: 2.4rem;
+  text-align: center;
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--r2c-la-ink, var(--ink));
+}
+
+.r2c-skip {
+  flex-shrink: 0;
+  font: inherit;
+  font-size: 0.68rem;
+  padding: 0.2rem 0.45rem;
+  border-radius: 999px;
+  border: 1px solid var(--r2c-la-line, var(--line));
+  background: transparent;
+  color: var(--r2c-la-muted, var(--ink-muted));
+  cursor: pointer;
+}
+
+.r2c-skip:hover {
+  color: var(--r2c-la-ink, var(--ink));
+}
+
+.r2c-rowx {
+  flex-shrink: 0;
+  font: inherit;
+  border: 0;
+  background: transparent;
+  color: var(--r2c-la-muted, var(--ink-muted));
+  cursor: pointer;
+  font-size: 0.95rem;
+  padding: 0.1rem 0.3rem;
+  border-radius: 6px;
+}
+
+.r2c-rowx:hover {
+  color: #eba39d;
+}
+
+/* ================================================================== */
+/* C1 — Bottom tray                                                    */
+/* ================================================================== */
+
+.r2c-tray {
+  position: absolute;
+  left: 0.6rem;
+  right: 0.6rem;
+  bottom: 0.6rem;
+  z-index: 20;
+  display: flex;
+  align-items: stretch;
+  gap: 0.5rem;
+  padding: 0.5rem 0.55rem 0.5rem 0.8rem;
+  border-radius: 16px;
+  --r2c-accent: var(--accent);
+  background: color-mix(in srgb, var(--r2c-accent) 8%, #17140f);
+  border: 1px solid color-mix(in srgb, var(--r2c-accent) 30%, transparent);
+  box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.35);
+  color: #f4f1ea;
+}
+
+.r2c-tray-hit {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font: inherit;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0;
+}
+
+.r2c-tray-mid {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.r2c-tray-linerow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.r2c-tray-title {
+  font-size: 0.85rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.r2c-count-tray {
+  font-size: 0.95rem;
+}
+
+.r2c-tray-next {
+  font-size: 0.66rem;
+  color: rgba(244, 241, 234, 0.62);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* half-sheet raised by tapping the tray */
+
+.r2c-scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--scrim);
+  z-index: 24;
+}
+
+.r2c-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-height: 78%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.5rem 0.9rem 0.9rem;
+  z-index: 25;
+  --r2c-accent: var(--accent);
+  background: color-mix(in srgb, var(--r2c-accent) 6%, #14120e);
+  border: 1px solid color-mix(in srgb, var(--r2c-accent) 26%, transparent);
+  border-bottom: 0;
+  border-radius: 20px 20px 0 0;
+  box-shadow: 0 -18px 50px rgba(0, 0, 0, 0.45);
+  color: #f4f1ea;
+}
+
+.r2c-sheet .r2c-la {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.r2c-sheet-grab {
+  align-self: center;
+  width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  flex-shrink: 0;
+}
+
+.r2c-sheet-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.r2c-sheet-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+/* ================================================================== */
+/* C2 — Run column                                                     */
+/* ================================================================== */
+
+.r2c-runcol {
+  --r2c-accent: var(--accent);
+  flex-shrink: 0;
+  width: 19rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.6rem 0.7rem;
+  overflow-y: auto;
+  background: color-mix(in srgb, var(--r2c-accent) 8%, #17140f);
+  border-left: 1px solid
+    color-mix(in srgb, var(--r2c-accent) 32%, transparent);
+  color: #f4f1ea;
+}
+
+.r2c-runcol .r2c-la {
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.r2c-runcol-head {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: -0.3rem;
+}
+
+.r2c-runcol-queue {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  border-top: 1px solid
+    color-mix(in srgb, var(--r2c-accent) 20%, transparent);
+  padding-top: 0.4rem;
+}
+
+.r2c-adjust {
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 550;
+  text-align: left;
+  padding: 0.4rem 0.5rem;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--r2c-accent) 30%, transparent);
+  background: transparent;
+  color: var(--r2c-la-ink, #f4f1ea);
+  cursor: pointer;
+}
+
+.r2c-adjust:hover {
+  background: color-mix(in srgb, var(--r2c-accent) 14%, transparent);
+}
+
+.r2c-runcol-edit {
+  border: 1px solid color-mix(in srgb, var(--r2c-accent) 22%, transparent);
+  border-radius: 10px;
+  padding: 0.3rem 0.35rem;
+  max-height: 40%;
+  overflow-y: auto;
+}
+
+.r2c-runcol-foot {
+  display: flex;
+  justify-content: flex-end;
+  flex-shrink: 0;
+}
+
+/* collapsed → slim accent rail */
+
+.r2c-runrail {
+  flex-shrink: 0;
+  width: 2.4rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.8rem 0;
+  border: 0;
+  border-left: 1px solid
+    color-mix(in srgb, var(--r2c-accent) 32%, transparent);
+  background: color-mix(in srgb, var(--r2c-accent) 22%, #17140f);
+  cursor: pointer;
+}
+
+.r2c-runrail:hover {
+  background: color-mix(in srgb, var(--r2c-accent) 32%, #17140f);
+}
+
+.r2c-runrail-text {
+  writing-mode: vertical-rl;
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #f4f1ea;
+  white-space: nowrap;
+}
+
+/* ================================================================== */
+/* C3 — Floating run card                                              */
+/* ================================================================== */
+
+.r2c-pill {
+  position: absolute;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font: inherit;
+  font-size: 0.82rem;
+  max-width: 70%;
+  padding: 0.5rem 0.85rem;
+  border-radius: 999px;
+  cursor: pointer;
+  --r2c-accent: var(--accent);
+  background: color-mix(in srgb, var(--r2c-accent) 10%, #17140f);
+  border: 1px solid color-mix(in srgb, var(--r2c-accent) 34%, transparent);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+  color: #f4f1ea;
+}
+
+.r2c-pill b {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.r2c-count-pill {
+  font-size: 0.78rem;
+}
+
+.r2c-floatcard {
+  position: absolute;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 20;
+  width: min(21rem, calc(100% - 2rem));
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  --r2c-accent: var(--accent);
+}
+
+.r2c-floatcard .r2c-la {
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
+}
+
+.r2c-float-actions {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+  padding: 0.45rem 0.5rem;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--r2c-accent) 9%, #17140f);
+  border: 1px solid color-mix(in srgb, var(--r2c-accent) 28%, transparent);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+
+.r2c-float-actions .r2c-delay-loud {
+  flex: 1;
+}
+
+.r2c-floatcard-edit {
+  max-height: calc(100% - 2rem);
+  padding: 0.7rem 0.85rem;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--r2c-accent) 7%, #14120e);
+  border: 1px solid color-mix(in srgb, var(--r2c-accent) 28%, transparent);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
+  color: #f4f1ea;
+}
+
+.r2c-floatcard-edit .r2c-float-actions {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  justify-content: space-between;
+}
+
+.r2c-float-edithead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+/* ================================================================== */
+/* Compact (375px phone) treatments                                    */
+/* ================================================================== */
+
+.r2c-compact .r2c-calpop {
+  top: auto;
+  left: 0.5rem;
+  right: 0.5rem;
+  bottom: 0.5rem;
+  width: auto;
+  max-height: 70%;
+}
+
+.r2c-compact .r2c-grid {
+  min-height: 16rem;
+}
+
+/* C1: tray is a bottom bar sitting on the home-indicator area */
+.r2c-compact .r2c-tray {
+  left: 0.4rem;
+  right: 0.4rem;
+  bottom: 1rem;
+}
+
+/* C2: the column becomes a bottom-docked costumed sheet */
+.r2c-compact .r2c-runcol {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  top: auto;
+  width: auto;
+  max-height: 62%;
+  border-left: 0;
+  border-top: 1px solid
+    color-mix(in srgb, var(--r2c-accent) 32%, transparent);
+  border-radius: 20px 20px 0 0;
+  z-index: 20;
+  box-shadow: 0 -14px 40px rgba(0, 0, 0, 0.4);
+}
+
+.r2c-compact .r2c-planarea-col .r2c-plans {
+  padding-bottom: 4rem;
+}
+
+.r2c-compact .r2c-runrail {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: auto;
+  height: 1.9rem;
+  flex-direction: row;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0;
+  border-left: 0;
+  border-top: 1px solid
+    color-mix(in srgb, var(--r2c-accent) 32%, transparent);
+  z-index: 20;
+}
+
+.r2c-compact .r2c-runrail-text {
+  writing-mode: horizontal-tb;
+}
+
+/* C3: the card docks to the bottom edge */
+.r2c-compact .r2c-floatcard {
+  left: 0.5rem;
+  right: 0.5rem;
+  bottom: 1rem;
+  width: auto;
+}
+
+.r2c-compact .r2c-pill {
+  left: 0.5rem;
+  right: 0.5rem;
+  bottom: 1rem;
+  max-width: none;
+  justify-content: center;
+}

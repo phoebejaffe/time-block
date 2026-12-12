@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { usePlan } from '../../hooks/usePlan'
+import { applyThemePreference, getThemePreference } from '../../lib/theme'
 import { SpatialLab } from './layout/SpatialLab'
 import { TheaterLab } from './layout/TheaterLab'
 import { LayersLab } from './layout/LayersLab'
@@ -365,6 +366,12 @@ function initialLabTab(): LabLeafId {
 
 export function PrototypeLab() {
   const [tab, setTab] = useState<LabLeafId>(initialLabTab)
+  const [labTheme, setLabTheme] = useState<'light' | 'dark'>('light')
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = labTheme
+    return () => applyThemePreference(getThemePreference())
+  }, [labTheme])
 
   const selectTab = (id: LabLeafId) => {
     setTab(id)
@@ -398,6 +405,15 @@ export function PrototypeLab() {
               {g.label}
             </button>
           ))}
+          <button
+            type="button"
+            className="lab-tab lab-theme-toggle"
+            onClick={() =>
+              setLabTheme((t) => (t === 'light' ? 'dark' : 'light'))
+            }
+          >
+            {labTheme === 'light' ? '☀︎ Light' : '◑ Dark'}
+          </button>
         </nav>
         {group.tabs.length > 1 && (
           <nav

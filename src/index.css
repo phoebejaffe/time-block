@@ -5944,6 +5944,10 @@ body.is-task-reordering .settings-modal-body {
   color: var(--accent-ink);
 }
 
+.lab-theme-toggle {
+  margin-left: auto;
+}
+
 .lab-tabs-sub {
   margin-top: 0.45rem;
 }
