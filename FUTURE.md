@@ -2,6 +2,17 @@
 
 Deferred product ideas that are intentionally not part of the current implementation.
 
+## Known potential issues
+
+- **Run replacement sync is not acknowledged before teardown** — replacing a
+  running plan clears the old local run and starts the new one before the
+  debounced Firestore write confirms the new `executionOwner`. If the app
+  closes during the debounce, the device is offline, or the write fails,
+  this device may have switched runs while other devices or the next launch
+  still see the previous run; alarm state can then disagree. Most likely
+  around offline use or closing immediately after replacement. Deferred for
+  now.
+
 ## Alarms
 
 - **Private lock-screen alarm titles** — add an optional privacy mode that shows generic alarm/Live Activity titles such as “Time Block alarm” instead of potentially sensitive block titles while the device is locked.
