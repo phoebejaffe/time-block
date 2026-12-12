@@ -5944,6 +5944,15 @@ body.is-task-reordering .settings-modal-body {
   color: var(--accent-ink);
 }
 
+.lab-tabs-sub {
+  margin-top: 0.45rem;
+}
+
+.lab-tabs-sub .lab-tab {
+  font-size: 0.78rem;
+  padding: 0.22rem 0.65rem;
+}
+
 .lab-header p {
   margin: 0;
   line-height: 1.5;

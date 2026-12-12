@@ -3,6 +3,9 @@ import { usePlan } from '../../hooks/usePlan'
 import { SpatialLab } from './layout/SpatialLab'
 import { TheaterLab } from './layout/TheaterLab'
 import { LayersLab } from './layout/LayersLab'
+import { ShellA } from './redesign2/ShellA'
+import { ShellB } from './redesign2/ShellB'
+import { ShellC } from './redesign2/ShellC'
 import {
   createBlockGroup,
   createTask,
@@ -308,31 +311,69 @@ function BlockEntryLab() {
   )
 }
 
-const LAB_TABS = [
-  { id: 'spatial', label: 'Spatial' },
-  { id: 'theater', label: 'Theater' },
-  { id: 'layers', label: 'Layers' },
-  { id: 'blocks', label: 'Block entry' },
+const LAB_GROUPS = [
+  {
+    id: 'r1',
+    label: 'UI redesign 1',
+    tabs: [
+      { id: 'spatial', label: 'Spatial' },
+      { id: 'theater', label: 'Theater' },
+      { id: 'layers', label: 'Layers' },
+    ],
+  },
+  {
+    id: 'r2',
+    label: 'UI redesign 2',
+    tabs: [
+      { id: 'r2a', label: 'A' },
+      { id: 'r2b', label: 'B' },
+      { id: 'r2c', label: 'C' },
+    ],
+  },
+  { id: 'blocks', label: 'Block entry', tabs: [] as const },
 ] as const
 
-type LabTabId = (typeof LAB_TABS)[number]['id']
+type LabLeafId =
+  | 'spatial'
+  | 'theater'
+  | 'layers'
+  | 'r2a'
+  | 'r2b'
+  | 'r2c'
+  | 'blocks'
 
-function initialLabTab(): LabTabId {
+const LAB_LEAVES: { id: LabLeafId; label: string }[] = LAB_GROUPS.flatMap(
+  (g): { id: LabLeafId; label: string }[] =>
+    g.tabs.length
+      ? g.tabs.map((t) => ({ id: t.id as LabLeafId, label: t.label }))
+      : [{ id: g.id as LabLeafId, label: g.label }],
+)
+
+function groupOf(leaf: LabLeafId): (typeof LAB_GROUPS)[number] {
+  return LAB_GROUPS.find(
+    (g) =>
+      g.id === leaf || g.tabs.some((t) => t.id === leaf),
+  )!
+}
+
+function initialLabTab(): LabLeafId {
   const param = new URLSearchParams(window.location.search).get('lab')
-  return LAB_TABS.some((t) => t.id === param)
-    ? (param as LabTabId)
+  return LAB_LEAVES.some((t) => t.id === param)
+    ? (param as LabLeafId)
     : 'spatial'
 }
 
 export function PrototypeLab() {
-  const [tab, setTab] = useState<LabTabId>(initialLabTab)
+  const [tab, setTab] = useState<LabLeafId>(initialLabTab)
 
-  const selectTab = (id: LabTabId) => {
+  const selectTab = (id: LabLeafId) => {
     setTab(id)
     const url = new URL(window.location.href)
     url.searchParams.set('lab', id)
     window.history.replaceState(null, '', url)
   }
+
+  const group = groupOf(tab)
 
   return (
     <div
@@ -341,24 +382,50 @@ export function PrototypeLab() {
       <header className="lab-header">
         <h1>Prototype lab</h1>
         <nav className="lab-tabs" aria-label="Prototype sections">
-          {LAB_TABS.map((t) => (
+          {LAB_GROUPS.map((g) => (
             <button
-              key={t.id}
+              key={g.id}
               type="button"
               className={
-                t.id === tab ? 'lab-tab is-active' : 'lab-tab'
+                g.id === group.id ? 'lab-tab is-active' : 'lab-tab'
               }
-              onClick={() => selectTab(t.id)}
+              onClick={() =>
+                selectTab(
+                  (g.tabs.length ? g.tabs[0]!.id : g.id) as LabLeafId,
+                )
+              }
             >
-              {t.label}
+              {g.label}
             </button>
           ))}
         </nav>
+        {group.tabs.length > 1 && (
+          <nav
+            className="lab-tabs lab-tabs-sub"
+            aria-label={`${group.label} variants`}
+          >
+            {group.tabs.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                className={
+                  t.id === tab ? 'lab-tab is-active' : 'lab-tab'
+                }
+                onClick={() => selectTab(t.id as LabLeafId)}
+              >
+                {t.label}
+              </button>
+            ))}
+          </nav>
+        )}
       </header>
 
       {tab === 'spatial' && <SpatialLab />}
       {tab === 'theater' && <TheaterLab />}
       {tab === 'layers' && <LayersLab />}
+      {tab === 'r2a' && <ShellA />}
+      {tab === 'r2b' && <ShellB />}
+      {tab === 'r2c' && <ShellC />}
       {tab === 'blocks' && <BlockEntryLab />}
     </div>
   )
