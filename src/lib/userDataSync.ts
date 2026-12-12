@@ -49,6 +49,14 @@ export type ExecutionOwner = {
     | 'notifications'
     | 'partial'
     | 'unavailable'
+  /**
+   * Run-level alarm switches, mirrored by the owning device so other
+   * devices can render the true armed set. Absent until the owner first
+   * publishes them (or on web-owned runs that never schedule alarms).
+   */
+  disabledAlarmKeys?: string[]
+  /** Run-level blanket mute; covers alarms resolved after it was set. */
+  muteAllForRun?: boolean
 }
 
 const ALARM_DELIVERIES = new Set<NonNullable<ExecutionOwner['alarmDelivery']>>([
@@ -79,6 +87,11 @@ export function normalizeExecutionOwner(raw: unknown): ExecutionOwner | null {
       : value.platform === 'ios'
         ? 'This iPhone'
         : 'Web browser'
+  const disabledAlarmKeys = Array.isArray(value.disabledAlarmKeys)
+    ? value.disabledAlarmKeys.filter(
+        (key): key is string => typeof key === 'string' && key.length > 0,
+      )
+    : []
   return {
     deviceId: value.deviceId,
     platform: value.platform,
@@ -91,6 +104,8 @@ export function normalizeExecutionOwner(raw: unknown): ExecutionOwner | null {
             value.alarmDelivery as NonNullable<ExecutionOwner['alarmDelivery']>,
         }
       : {}),
+    ...(disabledAlarmKeys.length ? { disabledAlarmKeys } : {}),
+    ...(value.muteAllForRun === true ? { muteAllForRun: true } : {}),
   }
 }
 

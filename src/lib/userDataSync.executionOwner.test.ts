@@ -25,6 +25,36 @@ describe('normalizeExecutionOwner', () => {
     ).toEqual({ ...valid, alarmDelivery: 'partial' })
   })
 
+  it('preserves synced run-level alarm controls', () => {
+    expect(
+      normalizeExecutionOwner({
+        ...valid,
+        disabledAlarmKeys: ['g:t:a1', 'g:t:a2'],
+        muteAllForRun: true,
+      }),
+    ).toEqual({
+      ...valid,
+      disabledAlarmKeys: ['g:t:a1', 'g:t:a2'],
+      muteAllForRun: true,
+    })
+  })
+
+  it('drops malformed run-level alarm controls', () => {
+    expect(
+      normalizeExecutionOwner({
+        ...valid,
+        disabledAlarmKeys: ['', 42, 'g:t:a1'],
+        muteAllForRun: 'yes',
+      }),
+    ).toEqual({ ...valid, disabledAlarmKeys: ['g:t:a1'] })
+    expect(
+      normalizeExecutionOwner({ ...valid, disabledAlarmKeys: [] }),
+    ).toEqual(valid)
+    expect(
+      normalizeExecutionOwner({ ...valid, disabledAlarmKeys: 'g:t:a1' }),
+    ).toEqual(valid)
+  })
+
   it('falls back to a platform label and drops malformed delivery values', () => {
     expect(
       normalizeExecutionOwner({

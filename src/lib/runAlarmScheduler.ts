@@ -50,6 +50,15 @@ export type RunAlarmSchedulerInput = {
    * the synced group — the owner republishes it instead of disarming.
    */
   onOwnershipRestore?: (groupId: string, owner: ExecutionOwner) => void
+  /**
+   * The owner's run-only alarm switches changed — mirror them onto the
+   * synced owner record so non-owners render the true armed set.
+   */
+  onRunControlsChange?: (
+    deviceId: string,
+    disabledAlarmKeys: string[],
+    muteAllForRun: boolean,
+  ) => void
 }
 
 export type RunAlarmSchedulerSnapshot = {
@@ -288,6 +297,7 @@ export class RunAlarmScheduler {
     logDiagnostic('alarm', disabled ? 'run-alarm-disabled' : 'run-alarm-enabled', {
       key: key.split(':').at(-1) ?? key,
     })
+    this.publishRunControls()
     this.operationGeneration += 1
     this.scheduleReconcile()
     this.emit()
@@ -306,9 +316,21 @@ export class RunAlarmScheduler {
       'alarm',
       muted ? 'run-alarms-muted-all' : 'run-alarms-unmuted-all',
     )
+    this.publishRunControls()
     this.operationGeneration += 1
     this.scheduleReconcile()
     this.emit()
+  }
+
+  /** Mirror the run's controls onto the synced owner so non-owners see them. */
+  private publishRunControls(): void {
+    const record = this.record
+    if (!record || !this.computeIsOwner()) return
+    this.input.onRunControlsChange?.(
+      record.ownerDeviceId,
+      record.disabledAlarmKeys,
+      record.muteAllForRun === true,
+    )
   }
 
   destroy(): void {
@@ -409,9 +431,22 @@ export class RunAlarmScheduler {
     )
   }
 
+  /**
+   * Non-owner view of the armed set — the owner's last synced run controls.
+   * Blanket-mute expands over the locally resolved alarms.
+   */
+  private syncedDisabledKeys(allAlarms: RunAlarmView[]): string[] {
+    const owner = this.input.executionOwner
+    if (!owner) return []
+    const keys = new Set(owner.disabledAlarmKeys ?? [])
+    if (owner.muteAllForRun) {
+      for (const alarm of allAlarms) keys.add(alarm.key)
+    }
+    return [...keys]
+  }
+
   private computeSnapshot(): RunAlarmSchedulerSnapshot {
     const isOwner = this.computeIsOwner()
-    const disabledAlarmKeys = isOwner ? [...this.effectiveDisabledKeys()] : []
     const group = this.input.group
     const hasRules = group ? groupHasAlarmRules(group) : false
     const allAlarms =
@@ -429,6 +464,9 @@ export class RunAlarmScheduler {
             defaultSoundId: this.input.defaultSoundId,
           })
         : []
+    const disabledAlarmKeys = isOwner
+      ? [...this.effectiveDisabledKeys()]
+      : this.syncedDisabledKeys(allAlarms)
     const disabled = new Set(disabledAlarmKeys)
     const enabledUpcomingAlarms = upcomingAlarms.filter(
       (alarm) => !disabled.has(alarm.key),
@@ -517,6 +555,10 @@ export class RunAlarmScheduler {
       label: record.ownerLabel ?? this.identity.label,
       startedAt: record.startedAt,
       ...(this.delivery !== 'unknown' ? { alarmDelivery: this.delivery } : {}),
+      ...(record.disabledAlarmKeys.length
+        ? { disabledAlarmKeys: [...record.disabledAlarmKeys] }
+        : {}),
+      ...(record.muteAllForRun ? { muteAllForRun: true } : {}),
     }
     logDiagnostic('alarm', 'ownership-restored', {
       groupId: record.groupId,

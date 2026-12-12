@@ -32,6 +32,11 @@ type UseRunAlarmsOptions = {
     delivery: NonNullable<ExecutionOwner['alarmDelivery']>,
   ) => void
   onOwnershipRestore?: (groupId: string, owner: ExecutionOwner) => void
+  onRunControlsChange?: (
+    deviceId: string,
+    disabledAlarmKeys: string[],
+    muteAllForRun: boolean,
+  ) => void
 }
 
 /**
@@ -49,6 +54,7 @@ export function useRunAlarms({
   defaultSoundId = '',
   onDeliveryChange,
   onOwnershipRestore,
+  onRunControlsChange,
 }: UseRunAlarmsOptions): RunAlarmsController {
   const schedulerRef = useRef<RunAlarmScheduler | null>(null)
   if (!schedulerRef.current) {
@@ -77,6 +83,7 @@ export function useRunAlarms({
       defaultSoundId,
       onDeliveryChange,
       onOwnershipRestore,
+      onRunControlsChange,
     })
   }, [
     group,
@@ -88,6 +95,7 @@ export function useRunAlarms({
     defaultSoundId,
     onDeliveryChange,
     onOwnershipRestore,
+    onRunControlsChange,
   ])
 
   // Resolve through the ref so a recreated instance (StrictMode remount) is

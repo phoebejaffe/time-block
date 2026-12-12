@@ -1227,7 +1227,10 @@ export function endRunAlarmNotice(options: {
   ownerLabel?: string
   /** Owner's enabled alarms that will still fire (run-mutes applied). */
   enabledUpcomingCount: number
-  /** Upcoming alarm rules — owner run-mutes are invisible to non-owners. */
+  /**
+   * Upcoming alarm rules — the conservative count for non-owners, who
+   * warn on raw rules since synced run-mutes can lag a publish behind.
+   */
   upcomingCount: number
 }): string | null {
   if (options.isOwner) {

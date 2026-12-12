@@ -246,6 +246,7 @@ export default function App() {
     defaultSoundId: userData.settings.defaultAlarmSoundId,
     onDeliveryChange: userData.setExecutionAlarmDelivery,
     onOwnershipRestore: userData.setExecution,
+    onRunControlsChange: userData.setExecutionRunControls,
   })
   const executionLiveActivityEnabled =
     userData.settings.executionLiveActivityEnabled

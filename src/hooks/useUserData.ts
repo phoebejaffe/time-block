@@ -796,6 +796,40 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     [],
   )
 
+  /**
+   * The owning device mirrors its run-only alarm switches onto the synced
+   * owner record so other devices render the true armed set. Guarded by
+   * deviceId like alarm delivery — only the owner may publish.
+   */
+  const setExecutionRunControls = useCallback(
+    (
+      deviceId: string,
+      disabledAlarmKeys: string[],
+      muteAllForRun: boolean,
+    ) => {
+      const owner = stateRef.current.executionOwner
+      if (
+        !stateRef.current.executingGroupId ||
+        !owner ||
+        owner.deviceId !== deviceId
+      ) {
+        return
+      }
+      const sameKeys =
+        [...(owner.disabledAlarmKeys ?? [])].sort().join('\n') ===
+        [...disabledAlarmKeys].sort().join('\n')
+      if (sameKeys && (owner.muteAllForRun === true) === muteAllForRun) return
+      const next: ExecutionOwner = { ...owner }
+      if (disabledAlarmKeys.length) next.disabledAlarmKeys = [...disabledAlarmKeys]
+      else delete next.disabledAlarmKeys
+      if (muteAllForRun) next.muteAllForRun = true
+      else delete next.muteAllForRun
+      stateRef.current.executionOwner = next
+      setExecutionOwnerState(next)
+    },
+    [],
+  )
+
   const replaceSavedCalendarUsers = useCallback((next: SavedCalendarUser[]) => {
     setSavedCalendarUsers(normalizeSavedCalendarUsers(next))
   }, [])
@@ -952,6 +986,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     setExecution,
     clearExecution,
     setExecutionAlarmDelivery,
+    setExecutionRunControls,
     replaceSavedCalendarUsers,
     replaceSettings,
     patchSettings,

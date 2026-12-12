@@ -648,4 +648,173 @@ describe('RunAlarmScheduler', () => {
       scheduler.destroy()
     })
   })
+
+  describe('synced run controls', () => {
+    it('publishes the disabled keys and mute flag when they change', async () => {
+      const scheduler = new RunAlarmScheduler(true)
+      const localOwner = owner('native-device')
+      const group = groupWithTwoFutureAlarms()
+      const onRunControlsChange = vi.fn()
+      const inputFor = (
+        executionOwner: ExecutionOwner,
+      ): Parameters<RunAlarmScheduler['setInput']>[0] => ({
+        group,
+        executingGroupId: group.id,
+        executionOwner,
+        signedIn: true,
+        syncLoading: false,
+        ownershipReady: true,
+        defaultSoundId: 'chime',
+        onRunControlsChange,
+      })
+
+      scheduler.armRun(group.id, localOwner)
+      scheduler.setInput(inputFor(localOwner))
+      await vi.advanceTimersByTimeAsync(350)
+      await flushOperations()
+
+      scheduler.setDisabledForRun('group-1:task-1:alarm-1', true)
+      expect(onRunControlsChange).toHaveBeenLastCalledWith(
+        'native-device',
+        ['group-1:task-1:alarm-1'],
+        false,
+      )
+
+      scheduler.setMutedForRun(true)
+      expect(onRunControlsChange).toHaveBeenLastCalledWith(
+        'native-device',
+        ['group-1:task-1:alarm-1'],
+        true,
+      )
+
+      // Un-muting publishes again — a stale muted mirror must not linger.
+      scheduler.setMutedForRun(false)
+      expect(onRunControlsChange).toHaveBeenLastCalledWith(
+        'native-device',
+        ['group-1:task-1:alarm-1'],
+        false,
+      )
+      scheduler.destroy()
+    })
+
+    it('does not publish controls it does not own', async () => {
+      const scheduler = new RunAlarmScheduler(true)
+      const onRunControlsChange = vi.fn()
+      scheduler.setInput({
+        group: groupWithTwoFutureAlarms(),
+        executingGroupId: 'group-1',
+        executionOwner: owner('other-device'),
+        signedIn: true,
+        syncLoading: false,
+        ownershipReady: true,
+        defaultSoundId: 'chime',
+        onRunControlsChange,
+      })
+      await flushOperations()
+
+      // A non-owner's mutators are no-ops — nothing may be published.
+      scheduler.setDisabledForRun('group-1:task-1:alarm-1', true)
+      scheduler.setMutedForRun(true)
+      expect(onRunControlsChange).not.toHaveBeenCalled()
+      scheduler.destroy()
+    })
+
+    it('renders the synced controls on a non-owner device', async () => {
+      const scheduler = new RunAlarmScheduler(true)
+      const remoteOwner: ExecutionOwner = {
+        ...owner('other-device'),
+        disabledAlarmKeys: ['group-1:task-1:alarm-1'],
+      }
+      scheduler.setInput({
+        group: groupWithTwoFutureAlarms(),
+        executingGroupId: 'group-1',
+        executionOwner: remoteOwner,
+        signedIn: true,
+        syncLoading: false,
+        ownershipReady: true,
+        defaultSoundId: 'chime',
+      })
+      await flushOperations()
+
+      const snap = scheduler.getSnapshot()
+      expect(snap.isOwner).toBe(false)
+      expect(snap.upcomingAlarms).toHaveLength(2)
+      expect(snap.disabledAlarmKeys).toEqual(['group-1:task-1:alarm-1'])
+      expect(snap.enabledUpcomingAlarms.map((alarm) => alarm.key)).toEqual([
+        'group-1:task-1:alarm-2',
+      ])
+      scheduler.destroy()
+    })
+
+    it('expands a synced blanket mute over locally resolved alarms', async () => {
+      const scheduler = new RunAlarmScheduler(true)
+      const remoteOwner: ExecutionOwner = {
+        ...owner('other-device'),
+        muteAllForRun: true,
+      }
+      scheduler.setInput({
+        group: groupWithTwoFutureAlarms(),
+        executingGroupId: 'group-1',
+        executionOwner: remoteOwner,
+        signedIn: true,
+        syncLoading: false,
+        ownershipReady: true,
+        defaultSoundId: 'chime',
+      })
+      await flushOperations()
+
+      const snap = scheduler.getSnapshot()
+      expect(snap.enabledUpcomingAlarms).toHaveLength(0)
+      expect(snap.disabledAlarmKeys).toEqual(
+        expect.arrayContaining([
+          'group-1:task-1:alarm-1',
+          'group-1:task-1:alarm-2',
+        ]),
+      )
+      scheduler.destroy()
+    })
+
+    it('carries run controls when republishing a dropped owner field', async () => {
+      const scheduler = new RunAlarmScheduler(true)
+      const localOwner = owner('native-device')
+      const group = groupWithTwoFutureAlarms()
+      const onOwnershipRestore = vi.fn()
+      const inputFor = (
+        executionOwner: ExecutionOwner | null,
+      ): Parameters<RunAlarmScheduler['setInput']>[0] => ({
+        group,
+        executingGroupId: group.id,
+        executionOwner,
+        signedIn: true,
+        syncLoading: false,
+        ownershipReady: true,
+        defaultSoundId: 'chime',
+        onOwnershipRestore,
+      })
+
+      scheduler.armRun(group.id, localOwner)
+      scheduler.setInput(inputFor(localOwner))
+      await vi.advanceTimersByTimeAsync(350)
+      await flushOperations()
+
+      scheduler.setDisabledForRun('group-1:task-1:alarm-1', true)
+      scheduler.setMutedForRun(true)
+      await vi.advanceTimersByTimeAsync(350)
+      await flushOperations()
+
+      // The synced field vanishes mid-run — the rebuilt owner must not
+      // silently unmute the mirrored controls on every other device.
+      scheduler.setInput(inputFor(null))
+      await flushOperations()
+
+      expect(onOwnershipRestore).toHaveBeenCalledWith(
+        group.id,
+        expect.objectContaining({
+          disabledAlarmKeys: ['group-1:task-1:alarm-1'],
+          muteAllForRun: true,
+        }),
+      )
+      scheduler.destroy()
+    })
+  })
 })

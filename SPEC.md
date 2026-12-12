@@ -1364,9 +1364,13 @@ for running one group against the clock:
    "All muted for this run", or "No alarms remaining" with the summary greyed
    once nothing is left) — hidden once the section is expanded.
    Those run-only
-   disables are stored locally on the owner device (never synced), survive
-   reloading during the same run, and reset for the next run because native
-   alarms can be managed only by the device that armed them. Other devices
+   disables are stored locally on the owner device — they survive
+   reloading during the same run and reset for the next run because native
+   alarms can be managed only by the device that armed them — and the owner
+   mirrors them onto the synced `executionOwner` record
+   (`disabledAlarmKeys`, `muteAllForRun`) so other devices render the same
+   armed set in the read-only list, muted entries shown struck through.
+   Other devices
    show read-only timing/status copy: an iOS owner is named when known;
    `alarmDelivery` distinguishes system alarms, regular-notification
    fallback, partially scheduled alarms, unavailable alarms, and unknown/
@@ -1374,9 +1378,8 @@ for running one group against the clock:
    not schedule alarms in v1. The owner device suppresses redundant positive
    status copy (“alarms are active here”) and the “controls are available on
    the device that started this run” footnote; actionable warnings remain.
-   Non-owners do see that footnote — naming the owning device — and because
-   run-mutes never leave the owner, it adds that alarms muted there for this
-   run still appear in the read-only list. On iOS, an owner showing a
+   Non-owners do see that footnote — naming the owning device — and it adds
+   that alarms muted there for this run show muted here. On iOS, an owner showing a
    scheduling warning or `partial`/`unavailable` delivery also gets an
    **Open Settings** button that deep-links to the app's page in iOS
    Settings, since denied permissions cannot be re-prompted in-app.
@@ -2230,8 +2233,11 @@ mechanism. Reopening a run on any device leaves ownership untouched.
 - The owner keeps a small local record — group id, owner device id, run
   `startedAt`, whether permission was requested, run-disabled alarm keys,
   and a run-only blanket-mute flag — outside Firestore. Run-only off
-  switches are therefore local to
-  that owner and reset when a new run starts. They are distinct from
+  switches are controlled by
+  that owner and reset when a new run starts; the owner also mirrors the
+  current disabled keys and blanket mute onto the synced `executionOwner`
+  record so other devices can render the true armed set (best-effort —
+  the mirror can lag a publish behind). They are distinct from
   `alarm.disabled`, which is persistent synced planning data edited in the
   block editor and suppresses that rule across runs until re-enabled.
 - `executionOwner.alarmDelivery` is informational copy for other devices:

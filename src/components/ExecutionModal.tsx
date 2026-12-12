@@ -259,7 +259,7 @@ function ExecutionAlarmsPanel({
               executionOwner.label?.trim() || 'the device that started this run'
             }.`}
             {alarmsShown.length > 0
-              ? ' Alarms muted there for this run still appear here.'
+              ? ' Alarms muted there for this run show muted here.'
               : ''}
           </p>
         ) : null}
