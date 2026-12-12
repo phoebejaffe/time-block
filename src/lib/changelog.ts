@@ -28,8 +28,50 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-11',
     kind: 'feature',
+    title: 'Live Activity keeps up',
+    text: 'The lock-screen card now keeps going on long and overnight runs instead of expiring after about eight hours, cleans up stray duplicate cards on its own, updates faster, and shows a spinner while it syncs. Its "out of date" warning is harder to miss.',
+  },
+  {
+    date: '2026-12-11',
+    kind: 'fix',
+    text: 'Deleting a custom alarm sound now warns if it’s your default or used by existing alarms (and says how many), and resets the default instead of silently going quiet.',
+  },
+  {
+    date: '2026-12-11',
+    kind: 'fix',
+    text: 'In the block editor, Escape now closes only the topmost dialog, clearing an alarm’s custom time sticks, and edits aren’t lost when a dialog closes mid-edit.',
+  },
+  {
+    date: '2026-12-11',
+    kind: 'fix',
+    text: 'Alarm tick marks in the calendar’s edge now redraw when you flip days.',
+  },
+  {
+    date: '2026-12-11',
+    kind: 'fix',
+    text: 'No more flash of the wrong theme or text size when the app opens cold.',
+  },
+  {
+    date: '2026-12-11',
+    kind: 'fix',
+    text: 'Plans deleted from the archive on another device no longer resurrect.',
+  },
+  {
+    date: '2026-12-11',
+    kind: 'fix',
+    text: 'Running plans are steadier across devices — auto-end and the per-run alarm switches are handled by the device that started the run, and swapping plans mid-run keeps alarms armed.',
+  },
+  {
+    date: '2026-12-11',
+    kind: 'feature',
     title: 'Update lights up',
     text: 'After a plan is on your calendar, renaming a block or changing its times turns the plan’s Update calendar button the accent color — a nudge that Google is out of date. It dims back down once everything matches again.',
+  },
+  {
+    date: '2026-12-10',
+    kind: 'feature',
+    title: 'Straight into the run',
+    text: 'Open the app while a plan is running and you land right in the run view. Starting a different plan mid-run now asks first, then swaps over.',
   },
   {
     date: '2026-12-10',
@@ -65,6 +107,11 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: '2026-12-10',
     kind: 'fix',
     text: 'On iPhone, the alarms bar in the run view now reaches the bottom edge of the screen with rounded top corners instead of floating above the home indicator.',
+  },
+  {
+    date: '2026-12-10',
+    kind: 'fix',
+    text: 'In dark mode, some icons were invisible and a few controls used off-palette colors.',
   },
   {
     date: '2026-12-09',
