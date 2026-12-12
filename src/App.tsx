@@ -932,10 +932,11 @@ export default function App() {
       show('info', 'Keep at least one plan.')
       return
     }
-    if (!window.confirm('Delete this plan?')) return
     const index = plan.plan.groups.findIndex((g) => g.id === groupId)
     const group = index >= 0 ? plan.plan.groups[index] : undefined
     if (!group || index < 0) return
+    if (group.tasks.length > 0 && !window.confirm('Delete this plan?'))
+      return
 
     if (executingGroupId === groupId) {
       runAlarms.cancelNow()
