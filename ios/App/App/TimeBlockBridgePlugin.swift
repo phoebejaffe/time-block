@@ -347,9 +347,24 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
                     && $0.name == ($0.name as NSString).lastPathComponent
                     && URL(string: $0.url) != nil
             }
+        // `keep` whitelists every registered sound so an installed file
+        // that no current alarm references isn't pruned and re-downloaded
+        // on each reconcile. Older payloads omit it — fall back to the
+        // desired install set (same names this method used before).
+        let keepNames: Set<String>
+        if let rawKeep = call.getString("keep"),
+           let decodedKeep = try? JSONDecoder().decode(
+               [String].self, from: Data(rawKeep.utf8)) {
+            keepNames = Set(decodedKeep.filter {
+                !$0.isEmpty
+                    && $0 == ($0 as NSString).lastPathComponent
+            })
+        } else {
+            keepNames = Set(desired.map(\.name))
+        }
         Task {
             let dir = self.librarySoundsDirectoryURL(create: true)
-            let keep = Set(desired.map(\.name))
+            let keep = keepNames
             let existing = (try? FileManager.default.contentsOfDirectory(
                 atPath: dir.path)) ?? []
             for file in existing

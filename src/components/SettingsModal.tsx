@@ -61,6 +61,8 @@ const CLOCK_FORMAT_SAMPLE = new Date(2020, 0, 1, 21, 30)
 import { TimeScrubInput } from './TimeScrubInput'
 import { SoundPreviewButton } from './SoundPreviewButton'
 import {
+  countAlarmSoundUses,
+  DEFAULT_ALARM_SOUND_ID,
   effectiveAlarmSoundId,
   orderedAlarmSounds,
   type AlarmSound,
@@ -1010,13 +1012,40 @@ export function SettingsModal({
                           meta && startSoundRename(sound.id, meta.label)
                         }
                         onDelete={() => {
+                          if (!meta) return
+                          const isDefault =
+                            settings.defaultAlarmSoundId === sound.id
+                          const uses = countAlarmSoundUses(sound.id, {
+                            plan,
+                            blockLibrary,
+                            planArchive,
+                          })
+                          const roles: string[] = []
+                          if (isDefault)
+                            roles.push('the default alarm sound')
+                          if (uses > 0)
+                            roles.push(
+                              `used by ${uses} alarm${uses === 1 ? '' : 's'}`,
+                            )
+                          const detail = roles.length
+                            ? ` It's ${roles.join(' and ')}.`
+                            : ''
+                          const fallback = isDefault
+                            ? ' The default becomes Vibrate only.'
+                            : uses > 0
+                              ? ' Those alarms fall back to the default sound.'
+                              : ''
                           if (
-                            meta &&
                             window.confirm(
-                              `Delete "${meta.label}"? Alarms using it will fall back to the default sound.`,
+                              `Delete "${meta.label}"?${detail}${fallback}`,
                             )
                           ) {
                             void deleteCustomSound(sound.id)
+                            if (isDefault) {
+                              patch({
+                                defaultAlarmSoundId: DEFAULT_ALARM_SOUND_ID,
+                              })
+                            }
                           }
                         }}
                       />

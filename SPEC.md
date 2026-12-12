@@ -2493,13 +2493,18 @@ mirrored from `useUserData` so resolution needs no prop threading; unknown
 or deleted ids fall back to the default sound exactly like unknown bundled
 ids. On iOS, run-alarm sync first calls `syncLibrarySounds` on the native
 bridge — downloading any missing `custom-*.wav` files into
-`~/Library/Sounds` and pruning ones no longer referenced — before
+`~/Library/Sounds` and pruning ones no longer **registered** (the keep
+set is the whole registry, not just the run's referenced sounds, so an
+installed file isn't churned out and re-downloaded when no current alarm
+uses it) — before
 scheduling with AlarmKit or local notifications; both surfaces resolve
 runtime-installed files from `~/Library/Sounds` (verified on-device, iOS
 27.2.1 — see `spike/library-sounds-alarm`). iOS previews install the file
 before playing. Deleting a sound removes the registry entry, the Storage
-object, and the on-device copy; alarms that referenced it fall back to the
-default sound.
+object, and the on-device copy; the delete confirm reports how many alarm
+rules name it (across plans, checkpoints, library, and archive) and, when
+the sound is the default, resets the default to Vibrate only — alarms
+that referenced it fall back to the default sound.
 
 ### 12.8 Supporter prompt scaffolding (prompt currently disabled)
 

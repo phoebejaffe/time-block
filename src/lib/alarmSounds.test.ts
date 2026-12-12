@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   ALARM_SOUNDS,
+  countAlarmSoundUses,
   DEFAULT_ALARM_SOUND_ID,
   effectiveAlarmSoundId,
   getAlarmSound,
@@ -123,5 +124,69 @@ describe('alarm sounds', () => {
       'custom-new',
     ])
     expect(ordered).toHaveLength(ALARM_SOUNDS.length + 2)
+  })
+
+  it('counts alarm rules naming the sound across plan, library, and archive', () => {
+    const alarm = (soundId?: string) => ({
+      id: 'a',
+      pin: 'end' as const,
+      offsetMinutes: 0,
+      ...(soundId ? { soundId } : {}),
+    })
+    const task = (alarms?: ReturnType<typeof alarm>[]) => ({
+      title: 'T',
+      durationMinutes: 30,
+      ...(alarms ? { alarms } : {}),
+    })
+    const plan = {
+      groups: [
+        {
+          id: 'g1',
+          anchor: { kind: 'start' as const, at: '2026-10-01T10:00:00.000Z' },
+          tasks: [
+            { id: 't1', ...task([alarm('custom-gong'), alarm(), alarm('chime')]) },
+            { id: 't2', ...task() },
+          ],
+          checkpoint: {
+            savedAt: '2026-10-01T00:00:00.000Z',
+            tasks: [task([alarm('custom-gong')])],
+          },
+        },
+      ],
+    }
+    const blockLibrary = {
+      categories: [
+        { id: 'c1', name: 'C', blocks: [{ id: 'b1', ...task([alarm('custom-gong')]) }] },
+      ],
+      updatedAt: '',
+    }
+    const planArchive = {
+      folders: [
+        {
+          id: 'f1',
+          name: 'F',
+          plans: [
+            {
+              id: 'p1',
+              anchor: { kind: 'start' as const, at: '2026-10-01T10:00:00.000Z' },
+              archivedAt: '2026-10-01T00:00:00.000Z',
+              tasks: [task([alarm('custom-gong'), alarm('custom-gong')])],
+              checkpoint: {
+                savedAt: '2026-10-01T00:00:00.000Z',
+                tasks: [task([alarm('custom-gong')])],
+              },
+            },
+          ],
+        },
+      ],
+      updatedAt: '',
+    }
+
+    // plan task (1) + plan checkpoint (1) + library (1) + archived plan (2)
+    // + archived checkpoint (1).
+    expect(countAlarmSoundUses('custom-gong', { plan, blockLibrary, planArchive })).toBe(6)
+    expect(countAlarmSoundUses('chime', { plan, blockLibrary, planArchive })).toBe(1)
+    expect(countAlarmSoundUses('custom-missing', { plan, blockLibrary, planArchive })).toBe(0)
+    expect(countAlarmSoundUses('custom-gong', {})).toBe(0)
   })
 })

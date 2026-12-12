@@ -4,6 +4,8 @@ import {
   isCustomSoundId,
   type CustomSoundMap,
 } from './customSounds'
+import type { ArchiveFolder } from './planArchive'
+import type { BlockAlarm, BlockGroup, BlockLibraryCategory } from './tasks'
 
 export type AlarmSound = {
   id: string
@@ -115,4 +117,47 @@ export function effectiveAlarmSoundId(
     return candidate
   }
   return getAlarmSound(candidate)?.id ?? DEFAULT_ALARM_SOUND_ID
+}
+
+function countAlarmsUsing(
+  tasks: readonly { alarms?: BlockAlarm[] }[],
+  soundId: string,
+): number {
+  let count = 0
+  for (const task of tasks) {
+    for (const alarm of task.alarms ?? []) {
+      if (alarm.soundId === soundId) count += 1
+    }
+  }
+  return count
+}
+
+/**
+ * Alarm rules that name this sound as their override — counted across the
+ * plan, saved group checkpoints, the block library, and archived plans so
+ * a delete warning can report real reach.
+ */
+export function countAlarmSoundUses(
+  soundId: string,
+  sources: {
+    plan?: { groups: readonly BlockGroup[] }
+    blockLibrary?: { categories: readonly BlockLibraryCategory[] }
+    planArchive?: { folders: readonly ArchiveFolder[] }
+  },
+): number {
+  let count = 0
+  for (const group of sources.plan?.groups ?? []) {
+    count += countAlarmsUsing(group.tasks, soundId)
+    count += countAlarmsUsing(group.checkpoint?.tasks ?? [], soundId)
+  }
+  for (const category of sources.blockLibrary?.categories ?? []) {
+    count += countAlarmsUsing(category.blocks, soundId)
+  }
+  for (const folder of sources.planArchive?.folders ?? []) {
+    for (const archived of folder.plans) {
+      count += countAlarmsUsing(archived.tasks, soundId)
+      count += countAlarmsUsing(archived.checkpoint?.tasks ?? [], soundId)
+    }
+  }
+  return count
 }

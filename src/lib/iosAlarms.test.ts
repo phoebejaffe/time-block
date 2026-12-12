@@ -1,13 +1,16 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LocalNotifications } from '@capacitor/local-notifications'
 import {
   fallbackAlarmNotificationSchemas,
   reconcileFallbackAlarmNotifications,
   selectDelay5TargetId,
   syncFallbackAlarmNotifications,
+  syncLibrarySoundsForAlarms,
   RUN_ALARM_NOTIFICATION_NAMESPACE,
   type RunAlarmView,
 } from './iosAlarms'
+import { TimeBlockBridge } from './nativeBridge'
+import { setCustomSoundRegistry } from './customSounds'
 import type { BlockGroup, Task } from './tasks'
 
 vi.mock('@capacitor/local-notifications', () => ({
@@ -26,6 +29,7 @@ vi.mock('./nativeBridge', () => ({
   TimeBlockBridge: {
     syncAlarms: vi.fn(async () => ({})),
     cancelAlarms: vi.fn(async () => {}),
+    syncLibrarySounds: vi.fn(async () => {}),
   },
 }))
 
@@ -213,5 +217,60 @@ describe('fallback alarm notification reconciliation', () => {
       vi.mocked(LocalNotifications.schedule).mock.calls.at(-1)?.[0]
         .notifications,
     ).toHaveLength(4)
+  })
+})
+
+describe('syncLibrarySoundsForAlarms', () => {
+  afterEach(() => {
+    setCustomSoundRegistry({})
+    vi.clearAllMocks()
+  })
+
+  it('installs referenced sounds but whitelists every registered sound against pruning', async () => {
+    setCustomSoundRegistry({
+      'custom-used': {
+        label: 'Used',
+        durationSeconds: 4,
+        sizeBytes: 1_000,
+        storagePath: 'users/u/sounds/custom-used.wav',
+        downloadUrl: 'https://storage.example/used.wav?token=t',
+        createdAt: '2026-10-01T00:00:00.000Z',
+      },
+      'custom-idle': {
+        label: 'Idle',
+        durationSeconds: 4,
+        sizeBytes: 1_000,
+        storagePath: 'users/u/sounds/custom-idle.wav',
+        downloadUrl: 'https://storage.example/idle.wav?token=t',
+        createdAt: '2026-10-02T00:00:00.000Z',
+      },
+    })
+
+    await syncLibrarySoundsForAlarms([
+      runAlarm(1_000, { effectiveSoundId: 'custom-used' }),
+      runAlarm(2_000, { effectiveSoundId: 'chime' }),
+    ])
+
+    const call = vi.mocked(TimeBlockBridge.syncLibrarySounds).mock.calls.at(-1)![0]
+    // Only the referenced custom sound needs installing.
+    expect(JSON.parse(call.sounds)).toEqual([
+      { name: 'custom-used.wav', url: 'https://storage.example/used.wav?token=t' },
+    ])
+    // …but both registered sounds are kept — an unreferenced file must not
+    // churn through prune → re-download on the next reconcile.
+    expect(JSON.parse(call.keep!).sort()).toEqual([
+      'custom-idle.wav',
+      'custom-used.wav',
+    ])
+  })
+
+  it('sends an empty keep list when nothing is registered', async () => {
+    setCustomSoundRegistry({})
+    await syncLibrarySoundsForAlarms([
+      runAlarm(1_000, { effectiveSoundId: 'chime' }),
+    ])
+    const call = vi.mocked(TimeBlockBridge.syncLibrarySounds).mock.calls.at(-1)![0]
+    expect(JSON.parse(call.sounds)).toEqual([])
+    expect(JSON.parse(call.keep!)).toEqual([])
   })
 })

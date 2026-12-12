@@ -5,6 +5,7 @@ import {
 import { getAlarmSound } from './alarmSounds'
 import {
   customSoundFilename,
+  customSoundIds,
   getCustomSoundMeta,
   isCustomSoundId,
 } from './customSounds'
@@ -65,10 +66,15 @@ export async function syncLibrarySoundsForAlarms(
     if (!meta) continue
     desired.set(customSoundFilename(alarm.effectiveSoundId), meta.downloadUrl)
   }
+  // The prune whitelist is every registered sound — not just the ones this
+  // run's alarms reference — so an installed-but-unreferenced file isn't
+  // deleted and re-downloaded on the next reconcile.
+  const keep = [...customSoundIds()].map(customSoundFilename)
   await TimeBlockBridge.syncLibrarySounds({
     sounds: JSON.stringify(
       [...desired].map(([name, url]) => ({ name, url })),
     ),
+    keep: JSON.stringify(keep),
   })
 }
 

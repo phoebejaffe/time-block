@@ -106,9 +106,12 @@ export interface TimeBlockBridgePlugin {
   removeLibrarySound(options: { soundFile: string }): Promise<void>
   /**
    * Reconcile ~/Library/Sounds for run alarms: install missing custom files
-   * from `sounds` (JSON [{name,url}]) and delete custom-* files not listed.
+   * from `sounds` (JSON [{name,url}]) and delete custom-* files not in the
+   * `keep` whitelist (JSON [name]) — which covers every registered sound,
+   * not just the ones this run references. Older payloads without `keep`
+   * prune against `sounds` only.
    */
-  syncLibrarySounds(options: { sounds: string }): Promise<void>
+  syncLibrarySounds(options: { sounds: string; keep?: string }): Promise<void>
   /** Deep-link to this app's page in iOS Settings (alarm/notification permission recovery). */
   openSettings(): Promise<void>
   startLiveActivity(options: { activity: string }): Promise<void>
