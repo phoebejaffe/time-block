@@ -1545,12 +1545,11 @@ export function BlockGroupPanel({
     : isUpdate
       ? 'Push these changes to Google Calendar'
       : undefined
-  const endStatus =
-    mode === 'execution' ? getStackEndStatus(group) : null
-  const stackEndMs =
-    mode === 'execution'
-      ? (activeResolved.at(-1) ?? resolved.at(-1))?.end.getTime() ?? null
-      : null
+  const isRunning = mode === 'execution' || isExecutingPlan
+  const endStatus = isRunning ? getStackEndStatus(group) : null
+  const stackEndMs = isRunning
+    ? (activeResolved.at(-1) ?? resolved.at(-1))?.end.getTime() ?? null
+    : null
   const hasEnded = stackEndMs != null && nowMs >= stackEndMs
   const endingVerb = hasEnded ? 'Ended' : 'Ending'
   const groupStyle = {
@@ -1558,11 +1557,11 @@ export function BlockGroupPanel({
   }
 
   useEffect(() => {
-    if (mode !== 'execution' || stackEndMs == null || hasEnded) return
+    if (!isRunning || stackEndMs == null || hasEnded) return
     const delay = Math.max(0, stackEndMs - Date.now()) + 25
     const id = window.setTimeout(() => setNowMs(Date.now()), delay)
     return () => window.clearTimeout(id)
-  }, [mode, stackEndMs, hasEnded])
+  }, [isRunning, stackEndMs, hasEnded])
   const totalDurationMinutes = stackDurationMinutes(tasks)
   const hasCheckpointDrift = Boolean(
     group.checkpoint &&
@@ -2312,10 +2311,42 @@ export function BlockGroupPanel({
               {stackSummary && (
                 <span className="task-range muted">{stackSummary}</span>
               )}
+              {isExecutingPlan && group.intendedEndAt && onIntendedEndChange && (
+                <>
+                  <span className="execution-times-gap" aria-hidden="true" />
+                  <span className="execution-started-label">Intended End</span>
+                  <label className="stack-anchor-time execution-delay-intended">
+                    <span className="sr-only">Intended end time</span>
+                    <input
+                      type="time"
+                      step={timeStepMinutes * 60}
+                      value={toLocalTimeValue(group.intendedEndAt)}
+                      disabled={busy}
+                      onChange={(e) => {
+                        if (!group.intendedEndAt) return
+                        applyTimeInputChange(
+                          e.target.value,
+                          group.intendedEndAt,
+                          onIntendedEndChange,
+                        )
+                      }}
+                      onKeyDown={(e) => {
+                        if (!group.intendedEndAt) return
+                        handleTimeKeyDown(
+                          e,
+                          group.intendedEndAt,
+                          onIntendedEndChange,
+                        )
+                      }}
+                      onPointerDown={beginIntendedEndScrub}
+                    />
+                  </label>
+                </>
+              )}
             </>
           )}
         </div>
-        {mode === 'execution' && resolved.length > 0 && (
+        {isRunning && resolved.length > 0 && (
           <div
             className={[
               'stack-anchor-row',
@@ -2508,7 +2539,7 @@ export function BlockGroupPanel({
                 />
               ) : (
                 <>
-                  {mode === 'execution' &&
+                  {isRunning &&
                     (isTaskDelay(task) ? (
                       <span className="task-done-btn-spacer" aria-hidden />
                     ) : (
