@@ -432,6 +432,15 @@ the "App updated" toast's action button). Conventions:
   a line or two of `text`. Written for someone who never reads commit
   logs: name what they tap ("the block editor", "Settings › Running
   Plans"), not the mechanism. Concise but clear.
+- Lead with the concrete user benefit: say what someone can do, see, or
+  expect before explaining how it works. Use plain language and terms
+  visible in the app; translate internal shorthand (such as "cold start,"
+  "topmost," or device ownership) instead of exposing implementation
+  details.
+- Keep the tone direct and reassuring. Avoid metaphors or slang that make
+  the outcome less clear, and keep each entry focused on its main benefit.
+  Prefer one or two concise sentences; leave out mechanics that don't help
+  someone understand or use the change.
 - `kind: 'fix'` entries are a single untitled line, rendered much
   smaller under a **Fixed** heading within the same section.
 - Fold repeat tweaks to the same feature or fix into a single entry —
