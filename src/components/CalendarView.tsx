@@ -491,6 +491,10 @@ export function CalendarView({
   const [narrow, setNarrow] = useState(false)
   const [title, setTitle] = useState('')
   const [viewType, setViewType] = useState<CalendarViewType>('timeGridDay')
+  // Bumped on every datesSet so the slat-row pass (axis markers, adjacent
+  // day classes) re-runs on day navigation — the rest of its deps don't
+  // change when the view moves between days.
+  const [datesSetTick, setDatesSetTick] = useState(0)
   const viewRangeRef = useRef<{ start: Date; end: Date } | null>(null)
   const [showAllDay, setShowAllDay] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -527,6 +531,10 @@ export function CalendarView({
       }),
       onDragFrame: () => syncTaskEventTimes(),
     })
+  // Unstable function identity — the marker pass calls it post-injection
+  // without wanting it as a layout-effect dep.
+  const syncStackDragTransformsRef = useRef(syncStackDragTransforms)
+  syncStackDragTransformsRef.current = syncStackDragTransforms
 
   const { zoom, pinchingRef, setZoomUnanchored } = useCalendarZoom({
     bodyRef: calendarBodyRef,
@@ -911,14 +919,21 @@ export function CalendarView({
   // One pass over the slat rows: adjacent-day cell classes plus axis
   // alarm markers. Each row's label td anchors markers for alarms whose
   // fire time lands in that 15-minute slot (top = fraction of the row).
-  // Minutes are relative to logicalViewDay, same as the class pass.
+  // Minutes are relative to logicalViewDay, same as the class pass, so
+  // marks only mean anything while the view shows the plan's day —
+  // browsing other days must not inherit plan-day positions.
   useLayoutEffect(() => {
     const body = calendarBodyRef.current
     if (!body) return
     const rows = body.querySelectorAll<HTMLTableRowElement>(
       '.fc-timegrid-slots tr',
     )
-    const dayStartMs = logicalViewDay().getTime()
+    const dayStartMs = startOfLocalDay(logicalViewDay()).getTime()
+    const viewStart = viewRangeRef.current?.start
+    const onPlanDay =
+      viewType === 'timeGridDay' &&
+      viewStart != null &&
+      startOfLocalDay(viewStart).getTime() === dayStartMs
     rows.forEach((row, index) => {
       const label = row.querySelector<HTMLElement>('.fc-timegrid-slot-label')
       if (!label) return
@@ -941,9 +956,7 @@ export function CalendarView({
       label
         .querySelectorAll(':scope > .axis-alarm-marker')
         .forEach((el) => el.remove())
-      // The gutter is one shared column in multi-day views, so a mark
-      // would be ambiguous — day view only.
-      if (viewType !== 'timeGridDay') return
+      if (!onPlanDay) return
       for (const alarm of axisAlarms) {
         const offset = (alarm.fireAt - dayStartMs) / 60_000 - minutes
         if (offset < 0 || offset >= CALENDAR_SLOT_MINUTES) continue
@@ -956,7 +969,10 @@ export function CalendarView({
         label.appendChild(marker)
       }
     })
-  }, [groups, axisAlarms, calendarHeight, slotRange.maxMinutes, slotRange.minMinutes, zoom, viewType, logicalViewDay])
+    // Markers recreated mid-drag need the in-flight translate reapplied —
+    // they carry TASK_ALARM_LINE_CLASS + data-group-id for exactly this.
+    syncStackDragTransformsRef.current()
+  }, [groups, axisAlarms, calendarHeight, slotRange.maxMinutes, slotRange.minMinutes, zoom, viewType, logicalViewDay, datesSetTick])
 
   function handleSlotLabelClassNames(arg: SlotLabelContentArg): string[] {
     const offset = localDayOffset(arg.date, logicalViewDay())
@@ -1061,6 +1077,7 @@ export function CalendarView({
     const rangeStart = arg.view.currentStart
     const rangeEnd = arg.view.currentEnd
     viewRangeRef.current = { start: rangeStart, end: rangeEnd }
+    setDatesSetTick((t) => t + 1)
     if (
       type === 'timeGridDay' ||
       type === 'timeGridThreeDay' ||

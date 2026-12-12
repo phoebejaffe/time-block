@@ -1522,7 +1522,9 @@ whenever the calendar's visible date range changes.
   since passed and are no longer armed — render faded at about 25%
   opacity; alarms disabled only for this run are hidden outright. The
   gutter is shared across columns in 3-day/week views, so markers are
-  suppressed there. Because each marker carries the group's id, the
+  suppressed there — and they only exist while the day view shows the
+  plan's day (positions are relative to that day, so browsing other days
+  draws none). Because each marker carries the group's id, the
   live stack-drag transform slides it along with its blocks. Unlike the
   previous in-block lines, gutter marks also cover alarms whose fire
   time lands outside every block.
