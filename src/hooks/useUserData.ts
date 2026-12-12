@@ -231,13 +231,15 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
 
   const applyRemoteArchive = useCallback(
     (remote: { updatedAt: string; planArchive: PlanArchive }) => {
-      if (planArchiveShrinks(remote.planArchive, stateRef.current.planArchive)) {
-        return
-      }
       const isNewer =
         !lastArchiveSyncedAtRef.current ||
         new Date(remote.updatedAt) > new Date(lastArchiveSyncedAtRef.current)
       if (!isNewer) return
+      // No shrink guard here: a shrunk remote is always an explicit delete
+      // on another device, because only allowDestructive writes can reduce
+      // plan/folder counts (pushArchiveNow rejects implicit reductions).
+      // Dropping it stranded remote deletes — and our next non-destructive
+      // push then re-uploaded the removed plan, resurrecting it.
       skipNextArchivePushRef.current = true
       const normalized = normalizePlanArchive(remote.planArchive)
       stateRef.current.planArchive = normalized

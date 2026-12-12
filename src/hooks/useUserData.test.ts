@@ -159,33 +159,54 @@ describe('archive load and remote apply', () => {
     expect(savePlanArchive).not.toHaveBeenCalled()
   })
 
-  it('ignores a remote snapshot that would drop plans or folders', async () => {
+  it('applies newer remote deletes instead of resurrecting removed plans', async () => {
+    // A shrunk remote is always an explicit delete on another device — only
+    // allowDestructive writes can reduce plan/folder counts — so it must
+    // apply whenever it wins the updatedAt ordering, or the delete never
+    // propagates and our next push re-uploads the removed plan.
+    vi.useFakeTimers()
     const v = view()
-    const three = archiveWith(
-      archivedPlan('a'),
-      archivedPlan('b'),
-      archivedPlan('c'),
+    await loadRemoteArchive(
+      v,
+      addArchiveFolder(
+        archiveWith(
+          archivedPlan('a'),
+          archivedPlan('b'),
+          archivedPlan('c'),
+        ),
+        'Phoebe',
+      ),
     )
-    // Two folders: Unfiled with 3 plans + an empty named folder.
-    await loadRemoteArchive(v, addArchiveFolder(three, 'Phoebe'))
-    const before = v.current.planArchive
 
     act(() => {
-      // Fewer plans — a shrink, rejected.
+      // Fewer plans AND fewer folders — an explicit delete + folder delete.
       archiveOnData?.({
         updatedAt: '2026-10-01T01:00:00.000Z',
         planArchive: archiveWith(archivedPlan('a')),
       })
-      // Same plans but the named folder is gone — still a shrink, rejected.
+    })
+    expect(planIds(v.current.planArchive)).toEqual(['a'])
+    expect(v.current.planArchive.folders).toHaveLength(1)
+
+    act(() => {
+      // A stale shrunk remote still loses on updatedAt ordering.
       archiveOnData?.({
-        updatedAt: '2026-10-01T02:00:00.000Z',
-        planArchive: three,
+        updatedAt: '2026-09-01T00:00:00.000Z',
+        planArchive: defaultPlanArchive(),
       })
     })
+    expect(planIds(v.current.planArchive)).toEqual(['a'])
 
-    expect(v.current.planArchive).toBe(before)
-    expect(v.current.planArchive.folders).toHaveLength(2)
-    expect(archivedPlanCount(v.current.planArchive)).toBe(3)
+    // The next local edit pushes the post-delete archive — 'b'/'c' and the
+    // named folder stay gone instead of being resurrected.
+    act(() => {
+      v.current.replacePlanArchive((current) =>
+        addArchivedPlan(current, archivedPlan('new')),
+      )
+    })
+    await flushPush()
+    expect(planIds(pushedArchives().at(-1)!)).toEqual(['a', 'new'])
+    expect(pushedArchives().at(-1)!.folders).toHaveLength(1)
   })
 
   it('ignores remote echoes that are not newer than our own write', async () => {

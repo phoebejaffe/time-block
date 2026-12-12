@@ -1699,11 +1699,15 @@ whenever the calendar's visible date range changes.
   a newer folder change. Archive mutations (archive-from-Home, folder
   create/move/rename, plan edits, deletes) apply to the freshest synced
   archive rather than the last-rendered value, so a lazy load or remote
-  update landing mid-edit can't drop plans. Incoming or outgoing archive
+  update landing mid-edit can't drop plans. Outgoing archive
   snapshots that would
   reduce the plan count or folder count are rejected unless they came from an
   explicit destructive action (such as deleting a plan, deleting a folder, or
-  importing a replacement archive).
+  importing a replacement archive). Incoming snapshots always apply when
+  their `updatedAt` is newer than the last synced write — a smaller remote
+  archive can only have been produced by an explicit destructive write on
+  another device, so accepting it is how deletes propagate (rejecting it
+  stranded the delete and let the next local push resurrect the plan).
 - **Loading state**: while signed in but the Firestore user isn't
   established yet, or while waiting for the very first snapshot, the app
   shows the full-screen loading gate rather than a half-populated UI. If
