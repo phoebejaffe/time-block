@@ -90,7 +90,10 @@ enum TimeBlockAlarmStore {
 
     static func writeState(_ state: AlarmSyncState) {
         guard let url = stateURL else { return }
-        if state.alarms.isEmpty {
+        // testAlarmIds still matter while alarms is empty — deleting the
+        // file here would untrack a pending test alarm so the next sync
+        // cancels it as system-not-desired.
+        if state.alarms.isEmpty && state.testAlarmIds.isEmpty {
             try? FileManager.default.removeItem(at: url)
         } else if let data = try? JSONEncoder().encode(state) {
             try? data.write(to: url, options: .atomic)
