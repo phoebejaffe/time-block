@@ -9,6 +9,18 @@ service firebase.storage {
     // Individual uploads are capped at 4 MiB and must claim an audio/wav
     // content type (the client transcodes everything to WAV on upload).
     match /users/{userId}/sounds/{soundFile} {
+      // The registry map; an empty map when the users doc does not exist
+      // yet — .data on a missing doc errors the whole evaluation, which
+      // would deny a first upload racing doc creation.
+      function customSounds() {
+        return firestore.exists(
+          /databases/(default)/documents/users/$(userId)
+        )
+          ? firestore.get(
+            /databases/(default)/documents/users/$(userId)
+          ).data.get('customSounds', {})
+          : {};
+      }
       allow read, delete: if request.auth != null
         && request.auth.uid == userId;
       allow list: if request.auth != null && request.auth.uid == userId;
@@ -18,12 +30,8 @@ service firebase.storage {
         && request.resource.contentType.matches('audio/(wav|x-wav|x-wave|vnd\\.wave)')
         && soundFile.matches('^custom-[0-9a-fA-F-]+\\.wav$')
         && (
-          firestore.get(
-            /databases/(default)/documents/users/$(userId)
-          ).data.get('customSounds', {}).size() < 25
-          || soundFile.split('.')[0] in firestore.get(
-            /databases/(default)/documents/users/$(userId)
-          ).data.get('customSounds', {}).keys()
+          customSounds().size() < 25
+          || soundFile.split('.')[0] in customSounds().keys()
         );
     }
   }

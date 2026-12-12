@@ -1752,7 +1752,8 @@ whenever the calendar's visible date range changes.
   `users/{uid}/sounds/{id}.wav` (uploads are transcoded to mono 44.1kHz WAV
   client-side, ≤30s, ≤4 MiB — see §12.7). storage.rules additionally
   requires that a file's registry id already exist once the registry is at
-  cap, so file count stays bounded.
+  cap, so file count stays bounded; the registry reads as empty before the
+  user document exists, so a first upload cannot fail on a missing doc.
 
 ### 8.5 Pushing the plan to Google Calendar ("Add"/"Update")
 
