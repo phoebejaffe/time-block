@@ -21,6 +21,7 @@ import { FixedMenuPortal } from './FixedMenuPortal'
 import type { NoticeOptions } from '../lib/notice'
 import { undoNoticeOptions } from '../lib/notice'
 import { useFixedMenu } from '../hooks/useFixedMenu'
+import { isAnyMenuOpen } from '../lib/menuDismiss'
 import {
   attachReorderDragListeners,
   consumeReorderClickSuppression,
@@ -254,6 +255,7 @@ export function BlockLibraryModal({
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key !== 'Escape') return
+      if (isAnyMenuOpen()) return
       if (creatingCategory || renamingCategoryId) {
         event.preventDefault()
         closeCategoryNameDialog()

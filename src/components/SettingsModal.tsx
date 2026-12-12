@@ -89,6 +89,7 @@ import {
   TEST_ALARM_LEAD_SECONDS,
 } from '../lib/iosAlarms'
 import { isIOS } from '../lib/platform'
+import { isAnyMenuOpen } from '../lib/menuDismiss'
 
 type SettingsSectionId =
   | 'planning'
@@ -235,7 +236,7 @@ export function SettingsModal({
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape' && !isAnyMenuOpen()) onClose()
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)

@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import { CHANGELOG_ENTRIES, groupChangelogEntries } from '../lib/changelog'
+import { isAnyMenuOpen } from '../lib/menuDismiss'
 
 type ChangelogModalProps = {
   onClose: () => void
@@ -8,7 +9,7 @@ type ChangelogModalProps = {
 export function ChangelogModal({ onClose }: ChangelogModalProps) {
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape' && !isAnyMenuOpen()) onClose()
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)

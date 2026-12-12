@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { isAnyMenuOpen } from '../lib/menuDismiss'
 
 type HowItWorksModalProps = {
   onClose: () => void
@@ -7,7 +8,7 @@ type HowItWorksModalProps = {
 export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape' && !isAnyMenuOpen()) onClose()
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)

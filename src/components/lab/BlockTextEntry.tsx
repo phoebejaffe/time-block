@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Task } from '../../lib/tasks'
 import { formatDurationMinutes } from '../../lib/tasks'
 import { parseBlockText, type ParsedBlockLine } from '../../lib/blockText'
+import { isAnyMenuOpen } from '../../lib/menuDismiss'
 
 const PLACEHOLDER = [
   'One block per line:',
@@ -76,7 +77,7 @@ export function BlockTextEntry({
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') onCancel?.()
+      if (e.key === 'Escape' && !isAnyMenuOpen()) onCancel?.()
     }
     if (!onCancel) return
     document.addEventListener('keydown', onKeyDown)

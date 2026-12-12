@@ -34,6 +34,7 @@ import { undoNoticeOptions } from '../lib/notice'
 import { PLAN_COLOR_PRESETS } from '../lib/colors'
 import { useFixedMenu } from '../hooks/useFixedMenu'
 import { FixedMenuPortal } from './FixedMenuPortal'
+import { isAnyMenuOpen } from '../lib/menuDismiss'
 import { ColorSwatchGrid } from './ColorSwatchGrid'
 import {
   attachReorderDragListeners,
@@ -95,6 +96,7 @@ export function ArchivedPlansModal({
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key !== 'Escape') return
+      if (isAnyMenuOpen()) return
       if (nestedOpen) {
         closeNested()
         return

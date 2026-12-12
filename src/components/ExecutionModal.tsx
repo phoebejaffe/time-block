@@ -25,6 +25,7 @@ import {
 } from '../lib/clockFormat'
 import { defaultUserSettings, type UserSettings } from '../lib/userSettings'
 import { TimeBlockBridge } from '../lib/nativeBridge'
+import { isAnyMenuOpen } from '../lib/menuDismiss'
 import { isIOS } from '../lib/platform'
 import type { ExecutionOwner } from '../lib/userDataSync'
 import { useKeyboardOpen } from '../hooks/useKeyboardOpen'
@@ -403,7 +404,7 @@ export function ExecutionModal({
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape' && !isAnyMenuOpen()) onClose()
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)

@@ -21,6 +21,7 @@ import { BLOCK_COLOR_PRESETS } from '../lib/colors'
 import { BellIcon, DisableBlockIcon, TrashIcon } from './icons'
 import { useFixedMenu } from '../hooks/useFixedMenu'
 import { FixedMenuPortal } from './FixedMenuPortal'
+import { isAnyMenuOpen } from '../lib/menuDismiss'
 
 function clampAlarmOffset(minutes: number): number {
   if (!Number.isFinite(minutes)) return 0
@@ -252,6 +253,9 @@ export function TaskFieldsForm({
   const [alarms, setAlarms] = useState<BlockAlarm[]>(() =>
     (initialAlarms ?? []).map((alarm) => ({ ...alarm })),
   )
+  const [alarmOffsetDraft, setAlarmOffsetDraft] = useState<
+    Record<string, string>
+  >({})
   const [alarmsCollapsed, setAlarmsCollapsed] = useState(
     () => (initialAlarms?.length ?? 0) >= 2,
   )
@@ -387,7 +391,7 @@ export function TaskFieldsForm({
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if (e.key !== 'Escape') return
-      if (menuOpen) return
+      if (isAnyMenuOpen()) return
       e.preventDefault()
       flushDraftRef.current()
       onClose()
@@ -395,7 +399,7 @@ export function TaskFieldsForm({
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onClose, menuOpen])
+  }, [onClose])
 
   /**
    * Live apply: fires onApply whenever the normalized draft changes after
@@ -446,6 +450,10 @@ export function TaskFieldsForm({
   // closure in a ref so it never flushes stale field values.
   const flushDraftRef = useRef(flushDraft)
   flushDraftRef.current = flushDraft
+
+  // Unmount paths that skip the close handlers (remote delete, group switch)
+  // must not lose an unblurred duration draft; idempotent via lastAppliedRef.
+  useEffect(() => () => flushDraftRef.current(), [])
 
   useEffect(() => {
     const draft = buildDraft(
@@ -804,14 +812,34 @@ export function TaskFieldsForm({
                               inputMode="numeric"
                               min={0}
                               max={BLOCK_ALARM_OFFSET_LIMIT_MINUTES}
-                              value={minutesAbs}
+                              value={alarmOffsetDraft[alarm.id] ?? minutesAbs}
                               aria-label="Alarm minutes"
-                              onFocus={(e) => e.currentTarget.select()}
+                              onFocus={(e) => {
+                                e.currentTarget.select()
+                                setAlarmOffsetDraft((d) => ({
+                                  ...d,
+                                  [alarm.id]: String(minutesAbs),
+                                }))
+                              }}
                               onChange={(e) => {
-                                const next = Number(e.target.value)
+                                const raw = e.target.value
+                                setAlarmOffsetDraft((d) => ({
+                                  ...d,
+                                  [alarm.id]: raw,
+                                }))
+                                if (raw === '') return
+                                const next = Number(raw)
                                 if (!Number.isFinite(next)) return
                                 setAlarmOffset(alarm.id, relation, next)
                               }}
+                              onBlur={() =>
+                                setAlarmOffsetDraft((d) => {
+                                  if (!(alarm.id in d)) return d
+                                  const next = { ...d }
+                                  delete next[alarm.id]
+                                  return next
+                                })
+                              }
                             />
                             <span>m</span>
                           </>

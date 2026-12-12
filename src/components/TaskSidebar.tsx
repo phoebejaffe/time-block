@@ -67,7 +67,7 @@ import {
 } from '../lib/pushedEvents'
 import { useFixedMenu } from '../hooks/useFixedMenu'
 import { PLAN_COLOR_PRESETS } from '../lib/colors'
-import { swallowNextClick } from '../lib/menuDismiss'
+import { isAnyMenuOpen, swallowNextClick } from '../lib/menuDismiss'
 import { FixedMenuPortal } from './FixedMenuPortal'
 import { BlockColorDot, ColorSwatchGrid } from './ColorSwatchGrid'
 import { SettingsMenu } from './SettingsMenu'
@@ -2897,7 +2897,7 @@ function Modal({
 }) {
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape' && !isAnyMenuOpen()) onClose()
     }
     document.addEventListener('keydown', handleKeyDown)
     return () => document.removeEventListener('keydown', handleKeyDown)

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  isAnyMenuOpen,
   isMenuColorPickerActive,
   subscribeMenuOutsideClose,
 } from './menuDismiss'
@@ -56,5 +57,18 @@ describe('subscribeMenuOutsideClose', () => {
     expect(closed).toBe(1)
     expect(clicks).toBe(0)
     button.remove()
+  })
+})
+
+describe('isAnyMenuOpen', () => {
+  it('tracks active menu subscriptions so hosts can yield Escape', () => {
+    expect(isAnyMenuOpen()).toBe(false)
+    const first = subscribeMenuOutsideClose(() => false, () => {})
+    const second = subscribeMenuOutsideClose(() => false, () => {})
+    expect(isAnyMenuOpen()).toBe(true)
+    first()
+    expect(isAnyMenuOpen()).toBe(true)
+    second()
+    expect(isAnyMenuOpen()).toBe(false)
   })
 })

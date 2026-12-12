@@ -48,6 +48,17 @@ export function swallowNextClick() {
   document.addEventListener('pointerdown', onPointerDown, true)
 }
 
+let openMenuCount = 0
+
+/**
+ * True while any fixed menu/dropdown subscription is live. Host surfaces
+ * (editors, modals) check this in their own Escape handlers so Escape
+ * dismisses the open menu first instead of the surface underneath it.
+ */
+export function isAnyMenuOpen(): boolean {
+  return openMenuCount > 0
+}
+
 export function subscribeMenuOutsideClose(
   isInside: (target: Node) => boolean,
   close: () => void,
@@ -67,9 +78,11 @@ export function subscribeMenuOutsideClose(
     if (event.key === 'Escape') close()
   }
 
+  openMenuCount += 1
   document.addEventListener('mousedown', onPointerDown, true)
   document.addEventListener('keydown', onKeyDown)
   return () => {
+    openMenuCount -= 1
     document.removeEventListener('mousedown', onPointerDown, true)
     document.removeEventListener('keydown', onKeyDown)
   }

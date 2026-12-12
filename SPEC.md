@@ -889,7 +889,9 @@ Top to bottom:
        holds a single timing dropdown — options are before/At/after the
        start, At the middle, and before/At/after the end — with a minutes
        input plus “m” appearing beside it only for the offset options (the
-       input selects its text on focus so typing replaces it). The
+       input selects its text on focus so typing replaces it, and clearing
+       it keeps the field empty until blur, when the committed value
+       returns). The
        bundled-sound picker — a dropdown listing every sound with an inline
        play/pause preview beside each — and the delete button sit on the
        right beside the timing controls when they fit, immediately before the
@@ -944,7 +946,9 @@ Top to bottom:
        clearing both duration fields restores the duration the editor
        opened with. **Done**, **Escape**, or **Enter** in a text/duration
        field closes the editor, flushing any not-yet-blurred duration
-       first. In place of the old Cancel, opening the editor snapshots the
+       first; unmounting without a close path (the block was deleted on
+       another device, the group switched) flushes the same draft so a
+       typed-but-unblurred duration is never lost. In place of the old Cancel, opening the editor snapshots the
        block: closing it after any change fires an undo toast ("Block
        updated." / "Block added." — Quick-undo seconds) that restores the
        pre-edit state, while closing it with the title still blank
@@ -1195,7 +1199,9 @@ Escape or on an outside `mousedown` in the capture phase; that outside
 press is cancelled so it does not activate the control underneath (the
 following `click` is swallowed too). While a
 menu's native color picker is focused, that picker does not count as an
-outside click.
+outside click. An open menu claims the next Escape keypress: editors and
+modals yield their own close-on-Escape while any fixed menu is open, so
+Escape peels the topmost layer first.
 
 ### 7.6 Notices / toasts
 
