@@ -4494,11 +4494,9 @@ body.is-task-reordering .settings-modal-body {
 
 @media (max-width: 719px) {
   .app-body {
-    --mobile-sidebar-size: 42%;
     --mobile-topbar: 2.75rem;
     grid-template-columns: 1fr;
-    grid-template-rows: var(--mobile-topbar) minmax(0, 1fr) 12px
-      var(--mobile-sidebar-size);
+    grid-template-rows: var(--mobile-topbar) 1fr;
   }
 
   /* The sidebar's header pins to the viewport top — the menu and the
@@ -4518,27 +4516,30 @@ body.is-task-reordering .settings-modal-body {
     border-bottom: 1px solid var(--line);
   }
 
-  /* Calendar on top, split handle, then the plan sidebar at bottom
-     (DOM order is sidebar → handle → calendar, so rows are pinned
-     explicitly). */
+  .app-body .task-sidebar {
+    grid-row: 2;
+  }
+
+  /* The calendar is a sheet that slides in from the right edge and
+     floats above the plan pane (like the layers-lab calsheet). It
+     stays mounted while closed so the slide out is visible. */
+  .app-body .main-panel {
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 0px) + var(--mobile-topbar));
+    right: 0;
+    bottom: env(safe-area-inset-bottom, 0px);
+    left: auto;
+    width: min(430px, 88%);
+    z-index: 50;
+    border-left: 1px solid var(--line);
+    background: var(--panel);
+    box-shadow: -10px 0 32px rgba(0, 0, 0, 0.28);
+    transform: translateX(105%);
+    transition: transform 0.28s ease;
+  }
+
   .app-body:not(.app-body-calclosed) .main-panel {
-    grid-row: 2;
-  }
-
-  .app-body:not(.app-body-calclosed) .mobile-split {
-    grid-row: 3;
-  }
-
-  .app-body:not(.app-body-calclosed) .task-sidebar {
-    grid-row: 4;
-  }
-
-  .app-body.app-body-calclosed {
-    grid-template-rows: var(--mobile-topbar) 1fr;
-  }
-
-  .app-body.app-body-calclosed .task-sidebar {
-    grid-row: 2;
+    transform: none;
   }
 
   /* With a run docked, reserve most of the tray's height plus the
@@ -4569,40 +4570,6 @@ body.is-task-reordering .settings-modal-body {
     max-height: none;
     min-height: 0;
     height: 100%;
-  }
-
-  .mobile-split {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    touch-action: none;
-    cursor: row-resize;
-    background: var(--paper-2);
-    border-top: 1px solid var(--line);
-    border-bottom: 1px solid var(--line);
-    user-select: none;
-  }
-
-  .mobile-split-grip {
-    width: 2.4rem;
-    height: 3px;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--ink-muted) 55%, transparent);
-  }
-
-  .mobile-split:hover .mobile-split-grip,
-  body.is-split-dragging .mobile-split-grip {
-    background: var(--ink-muted);
-  }
-
-  body.is-split-dragging {
-    cursor: row-resize;
-    user-select: none;
-  }
-
-  body.is-split-dragging .task-sidebar,
-  body.is-split-dragging .main-panel {
-    pointer-events: none;
   }
 
   .sidebar-actions {

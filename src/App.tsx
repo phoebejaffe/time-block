@@ -7,14 +7,12 @@ import { RunTray } from './components/RunTray'
 import { RunAlarmsPeek } from './components/RunAlarmsPeek'
 import { ForegroundAlarmAlert } from './components/ForegroundAlarmAlert'
 import { LandingPage } from './components/LandingPage'
-import { MobileSplitHandle } from './components/MobileSplitHandle'
 import { NoticeToast } from './components/NoticeToast'
 import { SidebarResizeHandle } from './components/SidebarResizeHandle'
 import { SettingsMenu } from './components/SettingsMenu'
 import { TaskSidebar } from './components/TaskSidebar'
 import { useCalendarEvents } from './hooks/useCalendarEvents'
 import { useGoogleSession } from './hooks/useGoogleSession'
-import { useMobileSplit } from './hooks/useMobileSplit'
 import { useNativeBridge } from './hooks/useNativeBridge'
 import { useNotice } from './hooks/useNotice'
 import { usePlan } from './hooks/usePlan'
@@ -246,9 +244,8 @@ export default function App() {
     runDockObs.current = new ResizeObserver(publish)
     runDockObs.current.observe(el)
   }, [])
-  const { setSplitPercent, splitStyle } = useMobileSplit()
   const { setSidebarWidth, sidebarStyle } = useSidebarWidth()
-  const bodyStyle = { ...splitStyle, ...sidebarStyle }
+  const bodyStyle = sidebarStyle
 
   const busy = session.busy || calendars.busy || commitBusy
 
@@ -1638,14 +1635,6 @@ export default function App() {
             />
           )}
 
-          {calVisible && (
-            <MobileSplitHandle
-              bodyRef={appBodyRef}
-              onSplitChange={setSplitPercent}
-            />
-          )}
-
-          {calVisible && (
           <main className="main-panel">
             <CalendarView
               googleEvents={calendars.googleEvents}
@@ -1670,7 +1659,6 @@ export default function App() {
               executionAlarmState={calendarExecutionAlarmState}
             />
           </main>
-          )}
         </div>
       )}
 
