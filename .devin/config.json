@@ -1,0 +1,29 @@
+{
+  "permissions": {
+    "deny": [
+      "Write(.env)",
+      "Write(**/.env)",
+      "Write(.env.local)",
+      "Write(**/.env.local)",
+      "Write(**/.env.*.local)",
+      "Write(.env.development)",
+      "Write(**/.env.development)",
+      "Write(.env.production)",
+      "Write(**/.env.production)",
+      "Write(.env.staging)",
+      "Write(**/.env.staging)",
+      "Write(.env.test)",
+      "Write(**/.env.test)",
+      "Exec(git add -f)",
+      "Exec(git add --force)"
+    ],
+    "ask": [
+      "Exec(git push --force)",
+      "Exec(git push --force-with-lease)",
+      "Exec(git push -f)",
+      "Exec(git commit --no-verify)",
+      "Exec(git commit -n)",
+      "Exec(git push --no-verify)"
+    ]
+  }
+}

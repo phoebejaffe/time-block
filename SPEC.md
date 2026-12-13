@@ -1058,22 +1058,10 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
   selected is allowed: it removes this group's events from every calendar
   they were on for that day.
 - **Settings** (opened from the app menu) — a wider dialog with a side nav
-  (Planning / Calendars / Interface / Running Plans / App) and
+  (Interface / Planning / Calendars / Running Plans / App) and
   stacked preference sections. Synced across devices in Firestore
   `users/{uid}.settings` (plus existing top-level `targetCalendarId`).
-  Opens on **Planning**.
-  - **Planning**: default new-plan anchor (Starts/Ends + scrubbable time);
-    default Custom block duration in minutes.
-  - **Calendars**: **Saved users** (name + email on one line; add form
-    behind **Add user**); **Default target calendar** for Add/Update (set
-    only here — not overwritten by a successful push); **Hide calendars**
-    (applies across the entire app; unchecked = hidden; a lock marks
-    read-only calendars). Overlay visibility (toolbar calendar checkboxes)
-    is `visibleCalendarIds` in the same settings object, synced across
-    devices; a missing field seeds from Google’s selected/primary calendars
-    once, and an empty list means none shown. Hiding a calendar leaves it
-    out of the picker and overlay without clearing the overlay check, so
-    un-hiding restores it.
+  Opens on **Interface**.
   - **Interface**: **Appearance** (System / Light / Dark — a **per-device**
     pref in `time-block:theme` localStorage, not synced; System resolves
     against the OS `prefers-color-scheme` and re-applies live when it flips;
@@ -1094,6 +1082,18 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
     the synced value doesn't pop when Firestore lands); **Quick undo** and
     **Major undo** windows in
     seconds (`0s` disables undo).
+  - **Planning**: default new-plan anchor (Starts/Ends + scrubbable time);
+    default Custom block duration in minutes.
+  - **Calendars**: **Saved users** (name + email on one line; add form
+    behind **Add user**); **Default target calendar** for Add/Update (set
+    only here — not overwritten by a successful push); **Hide calendars**
+    (applies across the entire app; unchecked = hidden; a lock marks
+    read-only calendars). Overlay visibility (toolbar calendar checkboxes)
+    is `visibleCalendarIds` in the same settings object, synced across
+    devices; a missing field seeds from Google’s selected/primary calendars
+    once, and an empty list means none shown. Hiding a calendar leaves it
+    out of the picker and overlay without clearing the overlay check, so
+    un-hiding restores it.
   - **Running Plans**: **Alarms** — one reorderable list of every alarm
     sound, bundled and custom intermingled (drag to reorder; the order
     persists as `settings.alarmSoundOrder` and drives the alarm-sound
@@ -1102,15 +1102,15 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
     and is the sound alarms without a per-alarm override use) plus, for
     custom sounds only, **Rename** and **Delete**; an **Add custom alarm**
     button uploads a new sound (≤30s — longer files can be trimmed with a
-    fade-out, see §12.7). A **Test alarm** button on iOS schedules a real
-    one-shot alarm ~15 seconds out through the device's actual delivery
-    path so delivery, sound, and permissions can be verified. Then
+    fade-out, see §12.7). Then
     **Live Activity** (**Show Live Activity while a plan runs**, default
     on — whether iOS shows the current block and upcoming alarms on the
     lock screen/Dynamic Island) and **Run auto-end** (auto-end a run N
     hours after the last active block, default 2).
   - **App**: export/import JSON for the block library and for Home plans
-    + archived plans (import confirms replace); session diagnostics.
+    + archived plans (import confirms replace); session diagnostics;
+    alarm diagnostics — an expandable card with the device log plus, on
+    iOS, the **Test alarm** buttons.
   Closed via header "×", click-outside, or Escape.
 - **Block library** (opened from the app menu, not from a group) — a
   wider dialog listing every category, each with a name heading, a small
@@ -2313,7 +2313,7 @@ how many alarms are already in the past and won't fire.
   them. The widget extension also declares an AlarmKit
   `ActivityConfiguration` for `AlarmAttributes<TimeBlockAlarmMetadata>` so
   the system's Live-Activity-backed alarm presentation has a render target.
-- **Test alarm** (Settings → Running Plans, iOS only): the bridge's
+- **Test alarm** (Settings → App → Alarm diagnostics, iOS only): the bridge's
   `testAlarm` method schedules a real one-shot ~15 seconds out so users can
   verify delivery, sound, and permission end-to-end. On iOS 26+ it registers
   an AlarmKit alarm tracked under `testAlarmIds` in the native sync-state

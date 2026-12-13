@@ -34,3 +34,10 @@ dist-ssr
 
 # Personal project journal — kept locally, never committed
 HISTORY.md
+
+# Personal agent notes
+AGENTS.local.md
+.devin/config.local.json
+
+# Local design mocks — scratch, never committed
+mocks/

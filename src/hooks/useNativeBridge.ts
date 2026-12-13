@@ -183,7 +183,9 @@ export function useNativeBridge({
     void TimeBlockBridge.configureLaPublish({
       endpoint: LA_ENDPOINT ?? null,
     })
-      .catch(() => {})
+      .catch((e) =>
+        logDiagnostic('la', 'configure-fail', { err: String(e) }),
+      )
       .finally(() => {
         // Re-emit per-activity tokens — covers a push-started successor
         // whose token arrived while the webview was still coming up.

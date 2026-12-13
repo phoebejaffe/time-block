@@ -1,0 +1,100 @@
+# ios/ — iOS app (Capacitor)
+
+These instructions apply when working inside `ios/`. The app is a
+Capacitor (iOS 18+) wrapper around the same SPA in `../src`; see the root
+`AGENTS.md` for the app model, commands, and invariants.
+
+**Installing on a device:** Xcode only packages the web bundle from the
+last `ios:sync` — it never rebuilds it, so an Xcode-only build ships stale
+code. `scripts/push-ios-device.sh` does the whole flow headlessly. Do NOT
+use `npx cap run ios`: it misreads `capacitor.config.ts`'s URL `scheme`
+('https') as an Xcode scheme name and fails — use the script or Xcode's
+Cmd+R after `ios:sync`.
+
+`npm run ios:sync` already chains `ruby ios/setup-targets.rb` — `cap sync`
+regenerates `capacitor.config.json`'s `packageClassList` from node_modules
+and silently drops `TimeBlockBridgePlugin`, leaving every bridge method
+`UNIMPLEMENTED`. After a bare `cap sync`/`cap update`, re-run
+`ruby ios/setup-targets.rb` manually to re-wire the bridge + widget
+extension into the pbxproj.
+
+## Layout
+
+- `App/App/TimeBlockBridgePlugin.swift` — Capacitor plugin: App Group
+  snapshot write, pending-action FIFO drain, StoreKit storefront, device
+  identity + AlarmKit sync/cancel, Live Activity start/update/end.
+  Auto-registered via `CAPBridgedPlugin`.
+- **Live Activity seam renders come from APNs pushes** (`la` function in
+  `server/`): iOS 26/27 delivers app-side `update()` calls (liveactivitiesd
+  logs show clean delivery) but never *draws* them on continuously-presented
+  surfaces — drawer or lock screen — and ended activities' presentations
+  linger as zombies. A priority-10 APNs update push is the one transport
+  that forces a re-render (verified on-device). The app publishes
+  `{pushToken, env, state}` to `/schedule` (plugin emits `laPushToken` on
+  issue + rotation); the function stores `laPush/{activityId}` in Firestore
+  and schedules one Cloud Task per future block boundary; `/send` reads the
+  doc at fire time (mid-run edits propagate) and pushes. State changes push
+  immediately from `/schedule` — always `event: update`, never `end`
+  (seams=0 can be transient; ended activities can't be revived). The last
+  seam sends `event: end` + `dismissal-date` (+10min); a publish with no
+  seams schedules a deferred end-check task (+75s) that re-reads the doc
+  and only ends a plan that's still boundary-free. Update pushes carry
+  `stale-date` (next seam + 90s) so a card whose updates stop arriving
+  marks itself "Out of date" (`context.isStale` → header indicator).
+  Docs self-delete after terminal pushes; dead tokens (410/
+  BadDeviceToken) delete the doc; stale-seam tasks no-op; a Firestore TTL
+  on `laPush.expiresAt` (= last seam) sweeps orphaned docs whose tasks
+  never got created. Activity push tokens rotate for the activity's life
+  and `pushTokenUpdates` is unreliable off-foreground — the app
+  republishes on every activation so a rotated token re-reaches the
+  backend.
+  **Activities die ~8h after creation** (update token included), so the
+  backend rotates: the app also publishes its device-level push-to-start
+  token (`laStart/{installationId}`, refreshed via `pushToStartTokenUpdates`),
+  and `/send` push-starts a successor (`event: start` + `input-push-token: 1`
+  + mandatory `alert`) at the last block seam before `bornAt + 7h45m`,
+  then end-pushes the old card — a seam-free run gets a standalone rotate
+  task at the deadline. The plugin attaches token observers to activities
+  it didn't create (push-started successors) and re-emits on
+  `syncLiveActivityTokens`, because the woken app's webview can come up
+  after the token event fired.
+- **Update mode is the default while the backend is configured** (signed-in
+  + `VITE_LA_ENDPOINT`): one activity per run keeps a stable push token.
+  Otherwise the fallback is replace-on-visible-change (`useNativeBridge`
+  signs each push with the group payload + resolved current/next block ids —
+  a seam changes the render without changing the payload; `startLiveActivity`
+  requests fresh *then* retires the old). `localStorage.tbSeamPush='0'`
+  forces the legacy path for debugging.
+- **Still-true platform quirks:** `Activity.request` throws
+  "Target is not foreground" while `.background`; the plugin requests
+  whenever the app isn't backgrounded, but holds the priming update until
+  `.active` and drops updates addressed to un-primed activities — a first
+  update while `.inactive` can brick an activity's update channel at birth.
+  The widget extension's `Activity.activities` sees only extension-owned
+  activities (never app-created ones) — extension→LA sync was removed.
+- `App/Shared/` — `WidgetSnapshotStore.swift` (App Group files + Codable
+  mirror of the v1 snapshot plus bounded persistent diagnostics),
+  `TimeBlockActivityAttributes.swift`, and the shared alarm store/intents;
+  compiled into **both** the app and widget targets — keep them
+  dependency-free. Bundled `.caf` alarm sounds live in `App/App/Sounds/` and
+  must be wired as app-target resources. Alarm diagnostics are viewable in
+  Settings → App and can be pulled from a connected phone with
+  `scripts/pull-ios-diagnostics.sh`.
+- `App/TimeBlockWidget/` — WidgetKit extension: widget + Live Activity,
+  AppIntents. The home-screen widget and the Live Activity's lock-screen
+  card share one render model (`PlanSurface` in
+  `TimeBlockLiveActivity.swift`): agenda rows + progress ring + plan bar;
+  `systemSmall` uses the card's `compact` variant, accessory rectangular
+  shows a small ring beside current/next rows, and root-level
+  `upcomingAlarms` in the snapshot feeds the widget's alarm ticks.
+- `setup-targets.rb` — re-adds all of the above to `App.xcodeproj` and
+  re-adds `TimeBlockBridgePlugin` to `capacitor.config.json`'s
+  `packageClassList` (Capacitor only auto-registers classes listed there;
+  `cap sync`/`cap update` regenerate the list from node_modules plugins and
+  drop it — calls then fail with `UNIMPLEMENTED`)
+  (idempotent). The App Group `group.<bundleId>.snapshot` must exist in the
+  developer portal; both `.entitlements` files reference it.
+
+For "the Live Activity didn't update" investigations (Cloud Logging
+queries, uid↔activityId correlation, `laPush` docs), use the **`la-debug`
+skill** (`.devin/skills/la-debug/SKILL.md`).

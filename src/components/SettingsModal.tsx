@@ -84,13 +84,6 @@ import {
   getSoundPreviewState,
   subscribeSoundPreview,
 } from '../lib/soundPreview'
-import {
-  scheduleTestAlarm,
-  scheduleLibrarySoundsTestAlarm,
-  previewLibrarySoundsTestTone,
-  TEST_ALARM_LEAD_SECONDS,
-} from '../lib/iosAlarms'
-import { isIOS } from '../lib/platform'
 import { isAnyMenuOpen } from '../lib/menuDismiss'
 
 type SettingsSectionId =
@@ -127,9 +120,9 @@ type SettingsModalProps = {
 }
 
 const SECTIONS: { id: SettingsSectionId; label: string }[] = [
+  { id: 'interface', label: 'Interface' },
   { id: 'planning', label: 'Planning' },
   { id: 'calendar', label: 'Calendars' },
-  { id: 'interface', label: 'Interface' },
   { id: 'execution', label: 'Running Plans' },
   { id: 'app', label: 'App' },
 ]
@@ -183,14 +176,12 @@ export function SettingsModal({
   onAuthTestRefresh,
   onClose,
 }: SettingsModalProps) {
-  const [active, setActive] = useState<SettingsSectionId>('planning')
+  const [active, setActive] = useState<SettingsSectionId>('interface')
   const [name, setName] = useState('')
   const [email, setEmail] = useState('')
   const [addingUser, setAddingUser] = useState(false)
   const [peopleError, setPeopleError] = useState<string | null>(null)
   const [dataError, setDataError] = useState<string | null>(null)
-  const [testingAlarm, setTestingAlarm] = useState(false)
-  const [testingSpike, setTestingSpike] = useState(false)
   const [uploadingSound, setUploadingSound] = useState(false)
   const [soundError, setSoundError] = useState<string | null>(null)
   const [pendingSoundLabel, setPendingSoundLabel] = useState('')
@@ -246,52 +237,6 @@ export function SettingsModal({
 
   function patch(partial: Partial<UserSettings>) {
     onChangeSettings(normalizeUserSettings({ ...settings, ...partial }))
-  }
-
-  async function onTestAlarm() {
-    if (testingAlarm) return
-    setTestingAlarm(true)
-    try {
-      const result = await scheduleTestAlarm(settings.defaultAlarmSoundId)
-      onShowNotice?.(
-        result.delivery === 'unavailable'
-          ? 'Could not schedule the test alarm — check alarm and notification permissions in Settings.'
-          : `Test alarm scheduled — it fires in about ${TEST_ALARM_LEAD_SECONDS} seconds.`,
-      )
-    } catch {
-      onShowNotice?.(
-        'Could not schedule the test alarm — the app may need an update.',
-      )
-    } finally {
-      setTestingAlarm(false)
-    }
-  }
-
-  async function onSpikeLibrarySoundsTest() {
-    if (testingSpike) return
-    setTestingSpike(true)
-    try {
-      const result = await scheduleLibrarySoundsTestAlarm()
-      onShowNotice?.(
-        result.delivery === 'unavailable'
-          ? 'Could not schedule the Library/Sounds test alarm — check alarm and notification permissions in Settings.'
-          : `Library/Sounds test alarm scheduled — it fires in about ${TEST_ALARM_LEAD_SECONDS} seconds with the synthesized tone.`,
-      )
-    } catch {
-      onShowNotice?.(
-        'Could not schedule the Library/Sounds test alarm — the app may need an update.',
-      )
-    } finally {
-      setTestingSpike(false)
-    }
-  }
-
-  async function onSpikeLibrarySoundsPreview() {
-    try {
-      await previewLibrarySoundsTestTone()
-    } catch {
-      onShowNotice?.('Could not play the Library/Sounds test tone.')
-    }
   }
 
   async function uploadSound(file: File, trimToFit: boolean) {
@@ -1091,50 +1036,6 @@ export function SettingsModal({
                   Limited to 30 seconds, but Time Block can trim longer files
                   for you.
                 </p>
-                {isIOS() && (
-                  <div className="settings-field">
-                    <div className="settings-inline-input">
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        disabled={testingAlarm}
-                        onClick={onTestAlarm}
-                      >
-                        {testingAlarm ? 'Scheduling…' : 'Test alarm'}
-                      </button>
-                      <span className="muted">
-                        Fires a real alarm {TEST_ALARM_LEAD_SECONDS} seconds
-                        out with the default sound — leave the app or lock the
-                        screen to see how it arrives.
-                      </span>
-                    </div>
-                    <div className="settings-inline-input">
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        disabled={testingSpike}
-                        onClick={onSpikeLibrarySoundsTest}
-                      >
-                        {testingSpike
-                          ? 'Scheduling…'
-                          : 'Test Library/Sounds alarm'}
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        onClick={onSpikeLibrarySoundsPreview}
-                      >
-                        Preview spike tone
-                      </button>
-                      <span className="muted">
-                        Spike: synthesizes a distinctive tone into
-                        Library/Sounds and fires a real alarm with it —
-                        verifies whether AlarmKit plays sounds that aren't in
-                        the app bundle.
-                      </span>
-                    </div>
-                  </div>
-                )}
 
                 <h3 className="settings-section-title settings-section-title-spaced">
                   Live Activity
@@ -1319,7 +1220,10 @@ export function SettingsModal({
                   Persistent local evidence for alarm scheduling and
                   reconciliation on this device.
                 </p>
-                <AlarmDiagnostics onShowNotice={onShowNotice} />
+                <AlarmDiagnostics
+                  defaultAlarmSoundId={settings.defaultAlarmSoundId}
+                  onShowNotice={onShowNotice}
+                />
               </section>
             )}
           </div>

@@ -51,6 +51,7 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getPushToStartToken", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "syncLiveActivityTokens", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "configureLaPublish", returnType: CAPPluginReturnPromise),
     ]
 
     /// APNs environment for every Live Activity token this build emits.
@@ -208,13 +209,22 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         for activity: Activity<TimeBlockActivityAttributes>, tokenHex: String
     ) {
         guard nativePublishedTokens[activity.id] != tokenHex else { return }
-        guard let endpoint = laEndpoint,
-              let pushToStart = pushToStartTokenHex, !pushToStart.isEmpty,
-              let url = URL(string: endpoint + "/schedule"),
+        guard let endpoint = laEndpoint else {
+            WidgetSnapshotStore.diag(
+                "LA \(activity.id) native publish skipped no-endpoint")
+            return
+        }
+        guard let pushToStart = pushToStartTokenHex, !pushToStart.isEmpty else {
+            WidgetSnapshotStore.diag(
+                "LA \(activity.id) native publish skipped no-p2s")
+            return
+        }
+        guard let url = URL(string: endpoint + "/schedule"),
               let stateData = try? JSONEncoder().encode(activity.content.state),
               let state = String(data: stateData, encoding: .utf8)
         else {
-            WidgetSnapshotStore.diag("LA \(activity.id) native publish skipped")
+            WidgetSnapshotStore.diag(
+                "LA \(activity.id) native publish skipped state-encode")
             return
         }
         nativePublishedTokens[activity.id] = tokenHex
