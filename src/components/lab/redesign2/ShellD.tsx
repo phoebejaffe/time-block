@@ -533,7 +533,6 @@ function GroupPanelCard({
   plan,
   group,
   runningId,
-  nowMs,
   onStartRun,
   onEndRun,
 }: {
@@ -571,9 +570,6 @@ function GroupPanelCard({
       onMoveGroupDown={noop}
       onSaveCheckpoint={() => plan.saveCheckpoint(group.id)}
       onRevertToCheckpoint={() => plan.revertToCheckpoint(group.id)}
-      onGotDelayed={() =>
-        plan.insertGotDelayed(group.id, new Date(nowMs), true)
-      }
       onSetGroupEnabled={(enabled) =>
         plan.setGroupEnabled(group.id, enabled)
       }
@@ -1223,7 +1219,6 @@ function RingTrayDemo({ compact }: { compact?: boolean }) {
 function RunCostumePanel({
   plan,
   group,
-  nowMs,
 }: {
   plan: PlanApi
   group: BlockGroup
@@ -1256,9 +1251,6 @@ function RunCostumePanel({
       onMoveGroupDown={noop}
       onSaveCheckpoint={() => plan.saveCheckpoint(group.id)}
       onRevertToCheckpoint={() => plan.revertToCheckpoint(group.id)}
-      onGotDelayed={() =>
-        plan.insertGotDelayed(group.id, new Date(nowMs), true)
-      }
       onIntendedEndChange={(iso) =>
         plan.setIntendedEndAt(group.id, iso)
       }

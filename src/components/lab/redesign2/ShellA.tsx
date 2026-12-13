@@ -556,7 +556,6 @@ function PlanListView({ shell }: { shell: Shell }) {
           onMoveGroupDown={() => plan.moveGroup(g.id, 'down')}
           onSaveCheckpoint={() => plan.saveCheckpoint(g.id)}
           onRevertToCheckpoint={() => plan.revertToCheckpoint(g.id)}
-          onGotDelayed={() => shell.gotDelayed(g.id)}
           onExecutePlan={() => shell.beginRun(g.id)}
           canExecutePlan
           isExecutingPlan={runGroupId === g.id}

@@ -144,9 +144,6 @@ function OvernightRunHarness() {
             onMoveGroupDown={noop}
             onSaveCheckpoint={noop}
             onRevertToCheckpoint={noop}
-            onGotDelayed={() =>
-              plan.insertGotDelayed(group.id, new Date(), true)
-            }
             onIntendedEndChange={(end) =>
               plan.setIntendedEndAt(group.id, end)
             }
@@ -273,7 +270,6 @@ function ToggleDayHarness() {
     onMoveGroupDown: noop,
     onSaveCheckpoint: noop,
     onRevertToCheckpoint: noop,
-    onGotDelayed: noop,
     onSetGroupEnabled: noop,
     onOpenCommit: noop,
     onDeleteFromCalendar: noop,
@@ -439,7 +435,6 @@ function PanelHarness() {
     onMoveGroupDown: () => setMoveDownCount((n) => n + 1),
     onSaveCheckpoint: noop,
     onRevertToCheckpoint: noop,
-    onGotDelayed: noop,
     onSetGroupEnabled: noop,
     onOpenCommit: noop,
     onDeleteFromCalendar: noop,

@@ -175,7 +175,6 @@ function BlockEntryLab() {
           onMoveGroupDown={noop}
           onSaveCheckpoint={() => plan.saveCheckpoint(group.id)}
           onRevertToCheckpoint={() => plan.revertToCheckpoint(group.id)}
-          onGotDelayed={noop}
           onSetGroupEnabled={(enabled) =>
             plan.setGroupEnabled(group.id, enabled)
           }

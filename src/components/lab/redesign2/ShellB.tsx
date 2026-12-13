@@ -354,7 +354,6 @@ function RealGroupPanel({
       onMoveGroupDown={noop}
       onSaveCheckpoint={() => plan.saveCheckpoint(group.id)}
       onRevertToCheckpoint={() => plan.revertToCheckpoint(group.id)}
-      onGotDelayed={noop}
       onExecutePlan={canExecute ? onExecute : undefined}
       canExecutePlan={canExecute}
       onSetGroupEnabled={(enabled) =>
