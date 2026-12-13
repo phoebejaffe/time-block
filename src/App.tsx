@@ -196,17 +196,18 @@ export default function App() {
   )
   const appBodyRef = useRef<HTMLDivElement>(null)
   const runDockObs = useRef<ResizeObserver | null>(null)
-  /** Publishes --run-dock-top (px from viewport bottom to the dock's top
-      edge, including the alarms peek) and --run-tray-top (same, to the
-      tray's own top) on :root so floating chrome — toast, calendar FAB,
-      the block-list spacer, and the mobile split — clears the tray by
-      an exact gap. */
+  /** Publishes on :root: --run-dock-top (px from viewport bottom to the
+      dock's top edge, including the alarms peek), --run-tray-top (same,
+      to the tray's own top), and --run-peek-h (the peek's collapsed
+      height, kept while expanded) — so floating chrome and the mobile
+      split can clear the tray by an exact gap. */
   const runTrayDockRef = useCallback((el: HTMLDivElement | null) => {
     runDockObs.current?.disconnect()
     runDockObs.current = null
     if (!el) {
       document.documentElement.style.removeProperty('--run-dock-top')
       document.documentElement.style.removeProperty('--run-tray-top')
+      document.documentElement.style.removeProperty('--run-peek-h')
       return
     }
     const publish = () => {
@@ -222,6 +223,23 @@ export default function App() {
           '--run-tray-top',
           `${trayPx.toFixed(1)}px`,
         )
+      }
+      // --run-peek-h is the alarms peek's *collapsed* height. The peek
+      // bar unmounts while expanded, so measure it whenever it is
+      // mounted and keep the last value; zero it when there is no
+      // peek at all.
+      const alarms = el.querySelector('.run-alarms')
+      if (!alarms) {
+        document.documentElement.style.setProperty('--run-peek-h', '0px')
+      } else {
+        const peek = alarms.querySelector('.run-alarms-peek')
+        if (peek) {
+          const peekPx = peek.getBoundingClientRect().height
+          document.documentElement.style.setProperty(
+            '--run-peek-h',
+            `${peekPx.toFixed(1)}px`,
+          )
+        }
       }
     }
     publish()

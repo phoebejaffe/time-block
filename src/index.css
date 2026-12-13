@@ -4541,14 +4541,15 @@ body.is-task-reordering .settings-modal-body {
     grid-row: 2;
   }
 
-  /* With a run docked, reserve most of the tray's height below the
-     panes — measured to the tray's own top (--run-tray-top), so the
-     alarms peek opening above it does not shrink the split further;
-     the bottom plan sheet gets ~32px of it back. */
+  /* With a run docked, reserve most of the tray's height plus the
+     alarms peek's collapsed height (--run-peek-h, held constant while
+     the peek is expanded) below the panes; the bottom plan sheet gets
+     ~32px of it back. */
   .app-executing .app-body {
     padding-bottom: calc(
-      var(--run-tray-top, var(--run-dock-top, 8.5rem)) + 0.4rem -
-        env(safe-area-inset-bottom, 0px) - 32px
+      var(--run-tray-top, var(--run-dock-top, 8.5rem)) +
+        var(--run-peek-h, 0px) + 0.4rem - env(safe-area-inset-bottom, 0px) -
+        32px
     );
     transition: padding-bottom 200ms ease;
   }
