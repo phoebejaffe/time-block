@@ -12,6 +12,37 @@ section of `SPEC.md` in the same change. If you're unsure whether something
 is spec-worthy, check whether `SPEC.md` already describes the area you're
 touching.
 
+**Maintaining this file:** add a rule only after the same mistake has
+happened twice; delete rules that haven't prevented anything. Specialist
+content lives outside this file: `ios/AGENTS.md` (loads automatically when
+working under `ios/`), the `la-debug` skill, `FUTURE.md` for deferred
+ideas, and `AGENTS.local.md` (gitignored) for machine-local notes.
+
+## Boundaries — don't cross these
+
+- **Never create, modify, stage, or commit `.env` files.** Enforced by
+  `.devin/config.json` deny rules — if a write is blocked, don't retry it
+  another way. Copying the existing `.env` into a new worktree (below) is
+  the one sanctioned flow.
+- **Never bulk-export Firebase user data** (`firebase auth:export`, full
+  account dumps). To identify one user, use the targeted uid lookup in the
+  `la-debug` skill.
+- **Don't weaken or remove rules in `AGENTS.md`/`SPEC.md` on your own
+  initiative.** Doc updates belong in the same change as the behavior they
+  describe — if a rule looks wrong, flag it rather than silently rewriting.
+- **Pushing to `main` deploys the site** (`.github/workflows/deploy.yml`).
+  It's allowed, not blocked — but treat it as a release, not a routine
+  commit.
+
+## Status markers — end replies with these
+
+When a turn ends with shipped work, close the reply with one line per
+action so the outcome is visible at a glance:
+
+- Committed → `✨ Committed as <hash> on <branch>`
+- Deployed (prod, staging, function, …) → `✅ Deployed to <environment>`
+- Installed on a device → `📲 Pushed to the phone <phone name>`
+
 ## What this app is
 
 Time Block is a single-page **time-blocking** app: sign in with Google, see
@@ -57,19 +88,9 @@ npm run ios      # sync + open in Xcode
 scripts/push-ios-device.sh [device] # sync + xcodebuild + devicectl install (device arg or TIMEBLOCK_IOS_DEVICE required)
 ```
 
-**Installing on a device:** Xcode only packages the web bundle from the
-last `ios:sync` — it never rebuilds it, so an Xcode-only build ships stale
-code. `scripts/push-ios-device.sh` does the whole flow headlessly. Do NOT
-use `npx cap run ios`: it misreads `capacitor.config.ts`'s URL `scheme`
-('https') as an Xcode scheme name and fails — use the script or Xcode's
-Cmd+R after `ios:sync`.
-
-The iOS app (Capacitor, iOS 18+) wraps the same SPA. `npm run ios:sync`
-already chains `ruby ios/setup-targets.rb` — `cap sync` regenerates
-`capacitor.config.json`'s `packageClassList` from node_modules and silently
-drops `TimeBlockBridgePlugin`, leaving every bridge method `UNIMPLEMENTED`.
-After a bare `cap sync`/`cap update`, re-run `ruby ios/setup-targets.rb`
-manually to re-wire the bridge + widget extension into the pbxproj.
+**iOS build/install/device notes** live in
+[`ios/AGENTS.md`](ios/AGENTS.md) (loaded automatically when working under
+`ios/`). The iOS app is a Capacitor (iOS 18+) wrapper around the same SPA.
 
 **Working in a git worktree:** `.env` is gitignored, so a fresh worktree
 build has none — every `VITE_*` (including `VITE_LA_ENDPOINT`) compiles to
@@ -235,192 +256,22 @@ testing.
   (`users/{uid}/fragments/planArchive`), lazy-loaded when the archive modal
   opens — not on initial sign-in. Home stays the live stack; Duplicate plan clones
   with new ids (push history does not come along).
-- **No comments that narrate the obvious.** Existing code favors short
-  comments only where intent/trade-offs aren't obvious from the code itself
-  — match that style.
+- **Comments are rare and explain why, never what.** Existing code favors
+  short comments only where intent/trade-offs aren't obvious — match that
+  style. Banned: narration that restates the code (`// increment counter`),
+  diff-relative or change-history comments (`// renamed from X`, `// NEW:`,
+  `// per review`), and task-context comments (`// for the X bug`) that go
+  stale the moment the task lands.
 
-## iOS layout (`ios/`)
+## Relocated docs
 
-- `App/App/TimeBlockBridgePlugin.swift` — Capacitor plugin: App Group
-  snapshot write, pending-action FIFO drain, StoreKit storefront, device
-  identity + AlarmKit sync/cancel, Live Activity start/update/end.
-  Auto-registered via `CAPBridgedPlugin`.
-- **Live Activity seam renders come from APNs pushes** (`la` function in
-  `server/`): iOS 26/27 delivers app-side `update()` calls (liveactivitiesd
-  logs show clean delivery) but never *draws* them on continuously-presented
-  surfaces — drawer or lock screen — and ended activities' presentations
-  linger as zombies. A priority-10 APNs update push is the one transport
-  that forces a re-render (verified on-device). The app publishes
-  `{pushToken, env, state}` to `/schedule` (plugin emits `laPushToken` on
-  issue + rotation); the function stores `laPush/{activityId}` in Firestore
-  and schedules one Cloud Task per future block boundary; `/send` reads the
-  doc at fire time (mid-run edits propagate) and pushes. State changes push
-  immediately from `/schedule` — always `event: update`, never `end`
-  (seams=0 can be transient; ended activities can't be revived). The last
-  seam sends `event: end` + `dismissal-date` (+10min); a publish with no
-  seams schedules a deferred end-check task (+75s) that re-reads the doc
-  and only ends a plan that's still boundary-free. Update pushes carry
-  `stale-date` (next seam + 90s) so a card whose updates stop arriving
-  marks itself "Out of date" (`context.isStale` → header indicator).
-  Docs self-delete after terminal pushes; dead tokens (410/
-  BadDeviceToken) delete the doc; stale-seam tasks no-op; a Firestore TTL
-  on `laPush.expiresAt` (= last seam) sweeps orphaned docs whose tasks
-  never got created. Activity push tokens rotate for the activity's life
-  and `pushTokenUpdates` is unreliable off-foreground — the app
-  republishes on every activation so a rotated token re-reaches the
-  backend.
-  **Activities die ~8h after creation** (update token included), so the
-  backend rotates: the app also publishes its device-level push-to-start
-  token (`laStart/{installationId}`, refreshed via `pushToStartTokenUpdates`),
-  and `/send` push-starts a successor (`event: start` + `input-push-token: 1`
-  + mandatory `alert`) at the last block seam before `bornAt + 7h45m`,
-  then end-pushes the old card — a seam-free run gets a standalone rotate
-  task at the deadline. The plugin attaches token observers to activities
-  it didn't create (push-started successors) and re-emits on
-  `syncLiveActivityTokens`, because the woken app's webview can come up
-  after the token event fired.
-- **Update mode is the default while the backend is configured** (signed-in
-  + `VITE_LA_ENDPOINT`): one activity per run keeps a stable push token.
-  Otherwise the fallback is replace-on-visible-change (`useNativeBridge`
-  signs each push with the group payload + resolved current/next block ids —
-  a seam changes the render without changing the payload; `startLiveActivity`
-  requests fresh *then* retires the old). `localStorage.tbSeamPush='0'`
-  forces the legacy path for debugging.
-- **Still-true platform quirks:** `Activity.request` throws
-  "Target is not foreground" while `.background`; the plugin requests
-  whenever the app isn't backgrounded, but holds the priming update until
-  `.active` and drops updates addressed to un-primed activities — a first
-  update while `.inactive` can brick an activity's update channel at birth.
-  The widget extension's `Activity.activities` sees only extension-owned
-  activities (never app-created ones) — extension→LA sync was removed.
-- `App/Shared/` — `WidgetSnapshotStore.swift` (App Group files + Codable
-  mirror of the v1 snapshot plus bounded persistent diagnostics),
-  `TimeBlockActivityAttributes.swift`, and the shared alarm store/intents;
-  compiled into **both** the app and widget targets — keep them
-  dependency-free. Bundled `.caf` alarm sounds live in `App/App/Sounds/` and
-  must be wired as app-target resources. Alarm diagnostics are viewable in
-  Settings → App and can be pulled from a connected phone with
-  `scripts/pull-ios-diagnostics.sh`.
-- `App/TimeBlockWidget/` — WidgetKit extension: widget + Live Activity,
-  AppIntents. The home-screen widget and the Live Activity's lock-screen
-  card share one render model (`PlanSurface` in
-  `TimeBlockLiveActivity.swift`): agenda rows + progress ring + plan bar;
-  `systemSmall` uses the card's `compact` variant, accessory rectangular
-  shows a small ring beside current/next rows, and root-level
-  `upcomingAlarms` in the snapshot feeds the widget's alarm ticks.
-- `setup-targets.rb` — re-adds all of the above to `App.xcodeproj` and
-  re-adds `TimeBlockBridgePlugin` to `capacitor.config.json`'s
-  `packageClassList` (Capacitor only auto-registers classes listed there;
-  `cap sync`/`cap update` regenerate the list from node_modules plugins and
-  drop it — calls then fail with `UNIMPLEMENTED`)
-  (idempotent). The App Group `group.<bundleId>.snapshot` must exist in the
-  developer portal; both `.entitlements` files reference it.
-
-## Debugging Live Activity seam pushes (`la` logs)
-
-The `la` function logs to Cloud Logging in project `time-blocker-502417`
-(Cloud Run service `la`, us-west1). To investigate "the Live Activity
-didn't update" for a user, filter on their uid prefix — only `schedule`
-lines log `uid=`; `seam push`/`endcheck`/`end push` lines log just the
-activityId, so correlate by matching activityIds between the two, or read
-the `laPush/{activityId}` Firestore doc (it stores `uid`).
-
-```bash
-gcloud logging read \
-  'resource.type="cloud_run_revision" AND resource.labels.service_name="la" AND textPayload:"<uid-prefix or activityId>"' \
-  --project time-blocker-502417 --freshness=24h \
-  --format='value(timestamp,textPayload)'
-```
-
-Known uid prefixes (Firebase `users` doc ids):
-
-| Who | uid starts with |
-| --- | --- |
-| Phoebe | `U3gTVL0C` |
-| Emily | `T3ysIyCI` |
-| Mas | `gGXihRyJ` |
-
-For anyone else, map uid→email directly (the `users/{uid}` Firestore doc
-doesn't store email):
-
-```bash
-curl -s -X POST \
-  "https://identitytoolkit.googleapis.com/v1/projects/time-blocker-502417/accounts:lookup" \
-  -H "Authorization: Bearer $(gcloud auth print-access-token)" \
-  -H "x-goog-user-project: time-blocker-502417" \
-  -H 'Content-Type: application/json' \
-  -d '{"localId":["<uid>"]}'
-```
-
-Prefer this targeted lookup over sweeping commands like
-`firebase auth:export`, which dump every user's account data to disk —
-don't export hundreds of users' data just to identify one.
-
-**~8h activity expiry + rotation:** iOS ends a Live Activity ~8h after
-creation and its update push token dies with it. The backend rotates at
-the last seam before `bornAt + 7h45m` (`rotate start`/`rotate end` log
-lines — the `start` push uses the `laStart/{installationId}` push-to-start
-token to spawn a successor). The successor's token reaches the backend
-two ways: the JS listener path (app foreground) and the plugin's own
-`/schedule` POST (device credential — `installationId` +
-`pushToStartToken` verified against the `laStart` doc — used when iOS
-woke the app backgrounded on a locked phone and the webview never ran;
-server log shows `auth=device` vs `auth=firebase`). Device diagnostics
-show `LA <id> native publish → <status>` for the native path.
-
-## Supporter prompt scaffolding (disabled)
-
-The supporter/payment prompt is **intentionally disabled for now** — no
-banner is shown. The scaffolding underneath is deliberately kept in place:
-
-- `users/{uid}.usage` still counts execution runs per calendar month;
-  `recordRun()` is called when execution starts.
-- `users/{uid}.billing.pro` is the account-wide entitlement placeholder a
-  future checkout webhook would write.
-- `billingCheckoutUrl()` (`src/lib/billing.ts`) reads
-  `VITE_BILLING_CHECKOUT_URL`; on web it returns the configured URL, and on
-  iOS it returns it only for a US App Store storefront
-  (`getStorefrontCountry()`).
-- **Stripe Payment Link is the current recommended external checkout
-  destination**: low-code, supports pay-what-you-want, and costs only normal
-  payment processing rather than Apple's commission.
-- Apple's rules are storefront-specific and evolving — re-check the current
-  App Review Guidelines before re-enabling the prompt, especially for non-US
-  storefronts (external-purchase link-out rules differ by region).
-
-Planned future banner design (chosen, not yet implemented) — copy:
-
-> You used Time Block for {runs} runs this month! This app is free, but a
-> bit of support helps offset the costs of running the servers, fixing bugs,
-> and keeping it in the app store.
-
-with right-aligned controls: **Snooze for a day**, **Snooze for three
-months**, **Hide forever**. Snooze/hide state should sync across devices
-(the user doc) when implemented.
-
-## Branch-stack view (`gt ls`)
-
-This repo uses stacked feature branches, managed with git machete. `gt`
-is a `~/.zshrc` wrapper for `git machete`; `gt ls` runs
-`git machete status` and prints the stack tree rooted at `main`, marking
-the checked-out branch with `*`:
-
-```
-main *
-|
-o-feat/block-colors
-  |
-  o-feat/compact-time-format
-    |
-    o-feat/lab-block-entry-prototypes
-```
-
-The layout lives in `.git/machete` (local, uncommitted) and was seeded by
-`git machete discover --roots=main`. If branches are added or the stack
-changes, re-run `git machete discover` or `git machete edit`; don't fetch
-or mutate anything just to draw the picture. Also note stray state worth
-attention: unpushed commits, stashes, untracked files, uncommitted work in
-the tree (`git status`/`git stash list` are enough).
+- **iOS layout + Live Activity internals** → [`ios/AGENTS.md`](ios/AGENTS.md)
+  (loads automatically when working under `ios/`)
+- **Debugging `la` seam pushes** → the `la-debug` skill — `/la-debug`
+  (`.devin/skills/la-debug/SKILL.md`)
+- **Supporter prompt scaffolding (disabled)** → [`FUTURE.md`](FUTURE.md)
+- **Branch-stack view (`gt ls`)** → `AGENTS.local.md` (gitignored,
+  machine-local)
 
 ## Changelog
 
@@ -454,8 +305,10 @@ the "App updated" toast's action button). Conventions:
 
 ## Before you finish a change
 
-1. Run `npm run build` (typecheck) and `npm run test`; run `npm run lint`
-   for anything touching React/JSX.
+1. Run `npm run build` (typecheck) and `npm run test` **on the final
+   diff** — a green run from before your last edit doesn't count; run
+   `npm run lint` for anything touching React/JSX. Never weaken, skip, or
+   delete a test to make it pass — report the failure instead.
 2. If you changed a data shape, interaction, or added/removed a feature,
    update `SPEC.md`'s corresponding section(s).
 3. If the change is user-visible, add a `CHANGELOG_ENTRIES` line (see
