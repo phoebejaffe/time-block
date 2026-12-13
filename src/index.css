@@ -4542,12 +4542,12 @@ body.is-task-reordering .settings-modal-body {
   }
 
   /* With a run docked, reserve most of the tray's height below the
-     panes — the bottom plan sheet gets ~40px of it back so it sits
-     taller rather than fully above the tray. */
+     panes — the bottom plan sheet gets ~24px of it back so it sits
+     a bit taller rather than fully above the tray. */
   .app-executing .app-body {
     padding-bottom: calc(
       var(--run-dock-top, 8.5rem) + 0.4rem - env(safe-area-inset-bottom, 0px) -
-        40px
+        24px
     );
     transition: padding-bottom 200ms ease;
   }
