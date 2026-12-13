@@ -259,6 +259,10 @@ type TaskSidebarProps = {
   ) => void
   /** Unread-dot state for the menu's What's new item. */
   changelogUnread?: boolean
+  /** When provided, a calendar toggle button renders in the header's
+      right slot. */
+  calendarOpen?: boolean
+  onToggleCalendar?: () => void
 }
 
 export function TaskSidebar({
@@ -323,6 +327,8 @@ export function TaskSidebar({
   onReplacePlan,
   onCustomAddPasteMultiline,
   changelogUnread = false,
+  calendarOpen = false,
+  onToggleCalendar,
 }: TaskSidebarProps) {
   const [groupNameInput, setGroupNameInput] = useState('')
   const [modal, setModal] = useState<ModalKind | null>(null)
@@ -496,10 +502,6 @@ export function TaskSidebar({
       {(
         <div className="task-list-header">
           <div className="task-list-brand">
-            <img src="./favicon.svg" alt="" width="25" height="25" />
-            <h3>Time Block</h3>
-          </div>
-          <div className="task-list-meta">
             <SettingsMenu
               busy={busy}
               signedIn={signedIn}
@@ -528,6 +530,20 @@ export function TaskSidebar({
               writableCalendars={writableCalendars}
               changelogUnread={changelogUnread}
             />
+            <h3>Time Block</h3>
+          </div>
+          <div className="task-list-meta">
+            {onToggleCalendar && (
+              <button
+                type="button"
+                className="cal-toggle"
+                aria-pressed={calendarOpen}
+                title={calendarOpen ? 'Hide calendar' : 'Show calendar'}
+                onClick={onToggleCalendar}
+              >
+                ◷ Calendar
+              </button>
+            )}
           </div>
         </div>
       )}

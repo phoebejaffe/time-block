@@ -197,51 +197,45 @@ body.is-calendar-dragging {
   grid-template-columns: 1fr;
 }
 
-/* Calendar visibility toggle — a floating button pinned bottom-right;
-   lifts clear of the run dock while a run is docked. Sits above the
-   tray dock (60) but below modals (80). */
-.cal-fab {
-  position: fixed;
-  right: 1rem;
-  bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
-  z-index: 70;
+/* Calendar visibility toggle — a pill in the sidebar header's right
+   slot. Pressed = calendar showing (accent, like other on-toggles). */
+.cal-toggle {
   font: inherit;
-  font-size: 0.78rem;
+  font-size: 0.72rem;
   font-weight: 600;
   letter-spacing: 0.02em;
-  padding: 0.5rem 0.85rem;
+  padding: 0.3rem 0.65rem;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--panel);
   color: var(--ink-2, var(--ink));
-  box-shadow: var(--shadow);
   cursor: pointer;
-  transition: bottom 200ms ease;
+  white-space: nowrap;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease;
 }
 
-/* --run-dock-top: px from viewport bottom to the run dock's top edge,
-   measured in App.tsx; the fallback covers the first painted frame. */
-.app-executing .cal-fab {
-  bottom: calc(var(--run-dock-top, 8.5rem) + 0.4rem);
+.cal-toggle:hover {
+  border-color: var(--accent);
+  color: var(--ink);
 }
 
-/* Pressed = calendar showing — accent-tinted like other on-toggles. */
-.cal-fab[aria-pressed='true'] {
+.cal-toggle[aria-pressed='true'] {
   background: color-mix(in srgb, var(--accent) 14%, var(--panel));
   border-color: var(--accent);
   color: var(--accent);
 }
 
-.cal-fab:hover {
-  border-color: var(--accent);
-  color: var(--ink);
-}
-
-.cal-fab[aria-pressed='true']:hover {
+.cal-toggle[aria-pressed='true']:hover {
   color: var(--accent);
 }
 
-/* Run tray dock — bottom-center floating container while a plan runs. */
+/* Run tray dock — bottom-center floating container while a plan runs.
+   --run-dock-top (px from viewport bottom to the dock's top edge) is
+   measured in App.tsx; the fallback in each consumer covers the first
+   painted frame. */
 .run-tray-dock {
   position: fixed;
   left: 50%;
@@ -262,16 +256,6 @@ body.is-calendar-dragging {
   display: block;
   flex: 0 0 auto;
   height: calc(var(--run-dock-top, 8.5rem) + 0.4rem);
-}
-
-/* On mobile with the calendar open the sidebar sits in the TOP region
-   and the tray overlays the calendar instead — no spacer needed. When
-   the calendar is tucked away (calclosed) the sidebar is full-height and
-   the spacer is still required. */
-@media (max-width: 719px) {
-  .app-executing .app-body:not(.app-body-calclosed) .block-groups::after {
-    height: 0;
-  }
 }
 
 .sidebar-resize {
@@ -4511,12 +4495,66 @@ body.is-task-reordering .settings-modal-body {
 @media (max-width: 719px) {
   .app-body {
     --mobile-sidebar-size: 42%;
+    --mobile-topbar: 2.75rem;
     grid-template-columns: 1fr;
-    grid-template-rows: var(--mobile-sidebar-size) 12px minmax(0, 1fr);
+    grid-template-rows: var(--mobile-topbar) minmax(0, 1fr) 12px
+      var(--mobile-sidebar-size);
+  }
+
+  /* The sidebar's header pins to the viewport top — the menu and the
+     calendar toggle stay on the top chrome even though the list pane
+     sits at the bottom. Grid row 1 is its reserved strip. */
+  .app-body .task-list-header {
+    position: fixed;
+    top: env(safe-area-inset-top, 0px);
+    left: 0;
+    right: 0;
+    height: var(--mobile-topbar);
+    z-index: 40;
+    margin-bottom: 0;
+    padding: 0 calc(0.75rem + env(safe-area-inset-right, 0px)) 0
+      calc(0.75rem + env(safe-area-inset-left, 0px));
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+  }
+
+  /* Calendar on top, split handle, then the plan sidebar at bottom
+     (DOM order is sidebar → handle → calendar, so rows are pinned
+     explicitly). */
+  .app-body:not(.app-body-calclosed) .main-panel {
+    grid-row: 2;
+  }
+
+  .app-body:not(.app-body-calclosed) .mobile-split {
+    grid-row: 3;
+  }
+
+  .app-body:not(.app-body-calclosed) .task-sidebar {
+    grid-row: 4;
   }
 
   .app-body.app-body-calclosed {
-    grid-template-rows: 1fr;
+    grid-template-rows: var(--mobile-topbar) 1fr;
+  }
+
+  .app-body.app-body-calclosed .task-sidebar {
+    grid-row: 2;
+  }
+
+  /* With a run docked, reserve the tray's height below the panes so
+     the whole split (and with it the bottom plan sheet) shrinks to
+     sit above the tray instead of sliding under it. */
+  .app-executing .app-body {
+    padding-bottom: calc(
+      var(--run-dock-top, 8.5rem) + 0.4rem - env(safe-area-inset-bottom, 0px)
+    );
+    transition: padding-bottom 200ms ease;
+  }
+
+  /* The plan sheet no longer underlaps the tray, so the scroll
+     spacer at the end of the list is unneeded on mobile. */
+  .app-executing .app-body .block-groups::after {
+    content: none;
   }
 
   .sidebar-resize {
@@ -4576,7 +4614,6 @@ body.is-task-reordering .settings-modal-body {
   .calendar-shell {
     border-radius: 0;
     border: 0;
-    border-top: 1px solid var(--line);
     box-shadow: none;
     padding: 0.25rem 0.35rem 0;
     gap: 0.2rem;

@@ -176,6 +176,17 @@ export default function App() {
   const [calOpen, setCalOpen] = useState(
     () => localStorage.getItem('time-block:calendar-open') !== '0',
   )
+  /** The toggle only exists on narrow layouts; wide screens always show
+      the calendar pane. */
+  const narrowViewport = useSyncExternalStore(
+    (onChange) => {
+      const m = window.matchMedia('(max-width: 719px)')
+      m.addEventListener('change', onChange)
+      return () => m.removeEventListener('change', onChange)
+    },
+    () => window.matchMedia('(max-width: 719px)').matches,
+  )
+  const calVisible = calOpen || !narrowViewport
   const [stackDragPreview, setStackDragPreview] = useState<{
     groupId: string
     deltaMs: number
@@ -253,10 +264,9 @@ export default function App() {
     [plan.plan.groups, executingGroupId],
   )
   const toggleCalendarOpen = () => {
-    setCalOpen((open) => {
-      localStorage.setItem('time-block:calendar-open', open ? '0' : '1')
-      return !open
-    })
+    const next = !calOpen
+    setCalOpen(next)
+    localStorage.setItem('time-block:calendar-open', next ? '1' : '0')
   }
 
   const runAlarms = useRunAlarms({
@@ -1510,19 +1520,10 @@ export default function App() {
         )
       ) : (
         <div
-          className={calOpen ? 'app-body' : 'app-body app-body-calclosed'}
+          className={calVisible ? 'app-body' : 'app-body app-body-calclosed'}
           ref={appBodyRef}
           style={bodyStyle}
         >
-          <button
-            type="button"
-            className="cal-fab"
-            aria-pressed={calOpen}
-            title={calOpen ? 'Hide calendar' : 'Show calendar'}
-            onClick={toggleCalendarOpen}
-          >
-            ◷ Calendar
-          </button>
           <TaskSidebar
             groups={previewGroups}
             canDeleteGroup={plan.plan.groups.length > 1}
@@ -1596,23 +1597,27 @@ export default function App() {
             plan={plan.plan}
             onReplacePlan={plan.replacePlan}
             changelogUnread={changelogUnread}
+            calendarOpen={calOpen}
+            onToggleCalendar={
+              narrowViewport ? toggleCalendarOpen : undefined
+            }
           />
 
-          {calOpen && (
+          {calVisible && (
             <SidebarResizeHandle
               bodyRef={appBodyRef}
               onWidthChange={setSidebarWidth}
             />
           )}
 
-          {calOpen && (
+          {calVisible && (
             <MobileSplitHandle
               bodyRef={appBodyRef}
               onSplitChange={setSplitPercent}
             />
           )}
 
-          {calOpen && (
+          {calVisible && (
           <main className="main-panel">
             <CalendarView
               googleEvents={calendars.googleEvents}
