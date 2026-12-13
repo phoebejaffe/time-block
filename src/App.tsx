@@ -197,13 +197,16 @@ export default function App() {
   const appBodyRef = useRef<HTMLDivElement>(null)
   const runDockObs = useRef<ResizeObserver | null>(null)
   /** Publishes --run-dock-top (px from viewport bottom to the dock's top
-      edge) on :root so floating chrome — toast, calendar FAB, and the
-      block-list spacer — clears the tray by an exact gap. */
+      edge, including the alarms peek) and --run-tray-top (same, to the
+      tray's own top) on :root so floating chrome — toast, calendar FAB,
+      the block-list spacer, and the mobile split — clears the tray by
+      an exact gap. */
   const runTrayDockRef = useCallback((el: HTMLDivElement | null) => {
     runDockObs.current?.disconnect()
     runDockObs.current = null
     if (!el) {
       document.documentElement.style.removeProperty('--run-dock-top')
+      document.documentElement.style.removeProperty('--run-tray-top')
       return
     }
     const publish = () => {
@@ -212,6 +215,14 @@ export default function App() {
         '--run-dock-top',
         `${px.toFixed(1)}px`,
       )
+      const tray = el.querySelector('.run-tray')
+      if (tray) {
+        const trayPx = window.innerHeight - tray.getBoundingClientRect().top
+        document.documentElement.style.setProperty(
+          '--run-tray-top',
+          `${trayPx.toFixed(1)}px`,
+        )
+      }
     }
     publish()
     runDockObs.current = new ResizeObserver(publish)
