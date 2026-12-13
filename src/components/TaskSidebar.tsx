@@ -77,7 +77,6 @@ import { TaskFieldsForm } from './TaskFieldsForm'
 import {
   AlarmCountBadge,
   BlockIcon,
-  DelayedIcon,
   DisableBlockIcon,
   FinishedCheckIcon,
   LibraryIcon,
@@ -189,7 +188,6 @@ type TaskSidebarProps = {
   onMoveGroup: (groupId: string, direction: 'up' | 'down') => void
   onSaveCheckpoint: (groupId: string) => void
   onRevertToCheckpoint: (groupId: string) => void
-  onGotDelayed: (groupId: string) => void
   onExecutePlan?: (groupId: string) => void
   /** When provided, the running group's button reads "End plan" and calls this. */
   onEndExecution?: () => void
@@ -281,7 +279,6 @@ export function TaskSidebar({
   onMoveGroup,
   onSaveCheckpoint,
   onRevertToCheckpoint,
-  onGotDelayed,
   onExecutePlan,
   onEndExecution,
   onIntendedEndChange,
@@ -577,7 +574,6 @@ export function TaskSidebar({
             onMoveGroupDown={() => onMoveGroup(group.id, 'down')}
             onSaveCheckpoint={() => onSaveCheckpoint(group.id)}
             onRevertToCheckpoint={() => onRevertToCheckpoint(group.id)}
-            onGotDelayed={() => onGotDelayed(group.id)}
             onExecutePlan={
               onExecutePlan ? () => onExecutePlan(group.id) : undefined
             }
@@ -966,7 +962,6 @@ export type BlockGroupPanelProps = {
   onMoveGroupDown: () => void
   onSaveCheckpoint: () => void
   onRevertToCheckpoint: () => void
-  onGotDelayed: () => void
   onExecutePlan?: () => void
   /** When provided while executing, the start button becomes "End plan". */
   onEndExecution?: () => void
@@ -1083,7 +1078,6 @@ export function BlockGroupPanel({
   onMoveGroupDown,
   onSaveCheckpoint,
   onRevertToCheckpoint,
-  onGotDelayed,
   onExecutePlan,
   onEndExecution,
   canExecutePlan = false,
@@ -2330,20 +2324,6 @@ export function BlockGroupPanel({
                 </strong>
               </span>
             )}
-          </div>
-        )}
-        {isExecutingPlan && (
-          <div className="execution-action-row">
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm execution-delayed-btn"
-              disabled={busy}
-              title="Insert an empty delay so later blocks shift later"
-              onClick={onGotDelayed}
-            >
-              I’m delayed
-              <DelayedIcon />
-            </button>
           </div>
         )}
       </div>

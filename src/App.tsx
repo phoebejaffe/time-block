@@ -1582,7 +1582,6 @@ export default function App() {
             onMoveGroup={handleMoveGroup}
             onSaveCheckpoint={handleSaveCheckpoint}
             onRevertToCheckpoint={handleRevertToCheckpoint}
-            onGotDelayed={handleGotDelayed}
             onExecutePlan={handleBeginExecution}
             onEndExecution={handleEndExecution}
             executingGroupId={executingGroupId}
