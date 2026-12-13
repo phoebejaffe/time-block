@@ -4541,12 +4541,13 @@ body.is-task-reordering .settings-modal-body {
     grid-row: 2;
   }
 
-  /* With a run docked, reserve the tray's height below the panes so
-     the whole split (and with it the bottom plan sheet) shrinks to
-     sit above the tray instead of sliding under it. */
+  /* With a run docked, reserve most of the tray's height below the
+     panes — the bottom plan sheet gets ~40px of it back so it sits
+     taller rather than fully above the tray. */
   .app-executing .app-body {
     padding-bottom: calc(
-      var(--run-dock-top, 8.5rem) + 0.4rem - env(safe-area-inset-bottom, 0px)
+      var(--run-dock-top, 8.5rem) + 0.4rem - env(safe-area-inset-bottom, 0px) -
+        40px
     );
     transition: padding-bottom 200ms ease;
   }
