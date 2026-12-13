@@ -4296,7 +4296,6 @@ body.is-task-reordering .settings-modal-body {
 
 .auth-diagnostics {
   width: 100%;
-  max-width: 26rem;
   margin-top: 0.35rem;
   padding: 0.35rem 0.65rem;
   border: 1px solid var(--line);
