@@ -717,11 +717,12 @@ Three states, chosen by session/auth status:
      rounded card shell) filling the rest.
    - A **draggable resize handle** between them.
 
-   The calendar can be tucked away entirely: a slim vertical **◷ Calendar**
-   edge tab sits on the right edge of the app body, vertically centered.
-   Tapping it toggles the calendar pane (and the resize handle) off or back
-   on; while off, the sidebar takes the full body width/height. The state
-   persists per device in `localStorage` (`time-block:calendar-open`).
+   The calendar can be tucked away entirely: a floating **◷ Calendar**
+   button is pinned to the bottom-right of the screen (lifting clear of
+   the run tray while a plan runs). Tapping it toggles the calendar pane
+   (and the resize handle) off or back on; while off, the sidebar takes
+   the full body width/height. The state persists per device in
+   `localStorage` (`time-block:calendar-open`).
 
 A slim error banner can appear above everything (session errors, sync
 errors, or missing-config warnings) and a toast/notice can appear
@@ -1351,7 +1352,7 @@ docks at the bottom as the ambient readout:
    stack ends, size from stack end to now (minimum 5); otherwise use 5
    minutes. Available for the whole run (not disabled by time).
 4. **Alarms**: when the running group has upcoming alarm rules, a small
-   grey-blue **alarms peek bar** rides on the top edge of the run tray —
+   dark-grey **alarms peek bar** rides on the top edge of the run tray —
    "N alarms set: <times>" (times via the shared alarm list format,
    today unlabelled). Tapping it expands the bar upward into the run's
    alarm list: one line per alarm (grey time · block · timing · ♪ sound),

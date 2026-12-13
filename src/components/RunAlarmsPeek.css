@@ -1,14 +1,20 @@
 /* ------------------------------------------------------------------ */
 /* RunAlarmsPeek — collapsed alarm summary peeking over the run tray's */
-/* top edge; expands upward into the run's alarm list. Quiet grey      */
-/* surface that reads as app chrome rather than the tray's LA costume. */
+/* top edge; expands upward into the run's alarm list. Dark costume    */
+/* like the tray's LA card: the chrome vars are re-keyed on .run-alarms*/
+/* so every child (ink, muted, borders, hover washes) reads on it.     */
 /* ------------------------------------------------------------------ */
 
 .run-alarms {
+  --ink: #f8f5ee;
+  --ink-muted: rgba(248, 245, 238, 0.78);
+  --line: rgba(244, 241, 234, 0.2);
+  --paper-2: rgba(244, 241, 234, 0.12);
+  --toast-warm: #c4a574;
+  --run-alarms-bg: #33312e;
   width: calc(100% - 2.5rem);
   margin-inline: auto;
   margin-bottom: 0;
-  top: -1px;
   display: flex;
   flex-direction: column;
   position: relative;
@@ -26,7 +32,7 @@
   border: 1px solid var(--line, color-mix(in srgb, var(--ink) 18%, transparent));
   border-bottom: none;
   border-radius: calc(var(--radius) + 2px) calc(var(--radius) + 2px) 0 0;
-  background: color-mix(in srgb, #6d93c4 12%, var(--surface-3));
+  background: var(--run-alarms-bg);
   color: var(--ink-muted);
   font-family: var(--font-body);
   font-size: 0.72rem;
@@ -58,7 +64,7 @@
   border: 1px solid var(--line, color-mix(in srgb, var(--ink) 18%, transparent));
   border-bottom: none;
   border-radius: calc(var(--radius) + 2px) calc(var(--radius) + 2px) 0 0;
-  background: color-mix(in srgb, #6d93c4 12%, var(--surface-3));
+  background: var(--run-alarms-bg);
   color: var(--ink);
   font-family: var(--font-body);
   font-size: 0.78rem;

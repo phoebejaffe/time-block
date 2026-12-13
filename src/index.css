@@ -197,31 +197,48 @@ body.is-calendar-dragging {
   grid-template-columns: 1fr;
 }
 
-/* Calendar visibility tab on the right edge, vertically centered. */
-.cal-edge-toggle {
-  position: absolute;
-  right: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 50;
-  writing-mode: vertical-rl;
+/* Calendar visibility toggle — a floating button pinned bottom-right;
+   lifts clear of the run dock while a run is docked. Sits above the
+   tray dock (60) but below modals (80). */
+.cal-fab {
+  position: fixed;
+  right: 1rem;
+  bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  z-index: 70;
   font: inherit;
-  font-size: 0.72rem;
+  font-size: 0.78rem;
   font-weight: 600;
-  letter-spacing: 0.06em;
-  padding: 0.6rem 0.32rem;
+  letter-spacing: 0.02em;
+  padding: 0.5rem 0.85rem;
   border: 1px solid var(--line);
-  border-right: none;
-  border-radius: 8px 0 0 8px;
+  border-radius: 999px;
   background: var(--panel);
   color: var(--ink-2, var(--ink));
   box-shadow: var(--shadow);
   cursor: pointer;
+  transition: bottom 200ms ease;
 }
 
-.cal-edge-toggle:hover {
+/* --run-dock-top: px from viewport bottom to the run dock's top edge,
+   measured in App.tsx; the fallback covers the first painted frame. */
+.app-executing .cal-fab {
+  bottom: calc(var(--run-dock-top, 8.5rem) + 0.4rem);
+}
+
+/* Pressed = calendar showing — accent-tinted like other on-toggles. */
+.cal-fab[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--accent) 14%, var(--panel));
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.cal-fab:hover {
   border-color: var(--accent);
   color: var(--ink);
+}
+
+.cal-fab[aria-pressed='true']:hover {
+  color: var(--accent);
 }
 
 /* Run tray dock — bottom-center floating container while a plan runs. */
@@ -238,19 +255,13 @@ body.is-calendar-dragging {
 }
 
 /* While the run tray is docked, a spacer at the end of the block-group
-   list lets the last card scroll clear of the tray. Scoped to .app-body
-   so lab/prototype sidebars are untouched. */
+   list lets the last card scroll clear of the tray (dock height +
+   a hair). Scoped to .app-body so lab/prototype sidebars are untouched. */
 .app-executing .app-body .block-groups::after {
   content: '';
   display: block;
   flex: 0 0 auto;
-  height: 8.5rem;
-}
-
-/* The alarms peek bar rides above the tray — grow the spacer so list
-   content clears it too. */
-.app-run-alarms .app-body .block-groups::after {
-  height: 10.5rem;
+  height: calc(var(--run-dock-top, 8.5rem) + 0.4rem);
 }
 
 /* On mobile with the calendar open the sidebar sits in the TOP region
@@ -3285,14 +3296,10 @@ body.is-task-reordering .settings-modal-body {
   animation: notice-toast-enter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* Toasts lift clear of the run tray while a run is docked — same 8.5rem
-   the block-list spacer gets, plus a hair; the alarms peek adds ~2rem. */
+/* Toasts lift clear of the run dock (tray + alarms peek) while a run is
+   docked — an exact measured gap, not an estimate. */
 .app-executing .notice-toast {
-  bottom: calc(9.5rem + env(safe-area-inset-bottom, 0px));
-}
-
-.app-run-alarms .notice-toast {
-  bottom: calc(11.5rem + env(safe-area-inset-bottom, 0px));
+  bottom: calc(var(--run-dock-top, 8.5rem) + 0.4rem);
 }
 
 .notice-toast-success {
@@ -5938,6 +5945,14 @@ body.is-task-reordering .settings-modal-body {
     radial-gradient(1200px 600px at 10% -10%, #16241c 0%, transparent 55%),
     radial-gradient(900px 500px at 100% 0%, #2a2214 0%, transparent 50%),
     linear-gradient(160deg, #17140f 0%, #100d09 100%);
+}
+
+/* The run tray's upward shadow is black-on-black in dark mode — swap it
+   for a faint light glow so the card still reads as floating. */
+:root[data-theme='dark'] .run-tray {
+  box-shadow:
+    0 -8px 28px rgba(244, 241, 234, 0.08),
+    0 -2px 8px rgba(244, 241, 234, 0.05);
 }
 
 /* The prev/next-day slot glyphs are black-stroke SVGs — flip them in dark. */

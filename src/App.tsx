@@ -184,6 +184,28 @@ export default function App() {
     null,
   )
   const appBodyRef = useRef<HTMLDivElement>(null)
+  const runDockObs = useRef<ResizeObserver | null>(null)
+  /** Publishes --run-dock-top (px from viewport bottom to the dock's top
+      edge) on :root so floating chrome — toast, calendar FAB, and the
+      block-list spacer — clears the tray by an exact gap. */
+  const runTrayDockRef = useCallback((el: HTMLDivElement | null) => {
+    runDockObs.current?.disconnect()
+    runDockObs.current = null
+    if (!el) {
+      document.documentElement.style.removeProperty('--run-dock-top')
+      return
+    }
+    const publish = () => {
+      const px = window.innerHeight - el.getBoundingClientRect().top
+      document.documentElement.style.setProperty(
+        '--run-dock-top',
+        `${px.toFixed(1)}px`,
+      )
+    }
+    publish()
+    runDockObs.current = new ResizeObserver(publish)
+    runDockObs.current.observe(el)
+  }, [])
   const { setSplitPercent, splitStyle } = useMobileSplit()
   const { setSidebarWidth, sidebarStyle } = useSidebarWidth()
   const bodyStyle = { ...splitStyle, ...sidebarStyle }
@@ -1359,20 +1381,9 @@ export default function App() {
     }
   }, [showLoadingGate])
 
-  // Mirrors RunAlarmsPeek's visibility so layout (block-list spacer,
-  // toasts) can account for the bar above the tray.
-  const webOwnedRun =
-    !runAlarms.isOwner && userData.executionOwner?.platform === 'web'
-  const runAlarmsPeekShown =
-    !!executingGroup && !webOwnedRun && runAlarms.upcomingAlarms.length > 0
-
   return (
     <div
-      className={[
-        'app',
-        executingGroup ? 'app-executing' : '',
-        runAlarmsPeekShown ? 'app-run-alarms' : '',
-      ]
+      className={['app', executingGroup ? 'app-executing' : '']
         .filter(Boolean)
         .join(' ')}
     >
@@ -1505,7 +1516,7 @@ export default function App() {
         >
           <button
             type="button"
-            className="cal-edge-toggle"
+            className="cal-fab"
             aria-pressed={calOpen}
             title={calOpen ? 'Hide calendar' : 'Show calendar'}
             onClick={toggleCalendarOpen}
@@ -1669,7 +1680,7 @@ export default function App() {
       )}
 
       {executingGroup && (
-        <div className="run-tray-dock">
+        <div className="run-tray-dock" ref={runTrayDockRef}>
           <RunAlarmsPeek
             runAlarms={runAlarms}
             executionOwner={userData.executionOwner}
