@@ -52,7 +52,7 @@ func upcomingBlocks(_ surface: PlanSurface)
     -> [WidgetSnapshot.Block]
 {
     let now = Date()
-    return Array(surface.group.blocks.filter { $0.startAt > now && !$0.done }.prefix(2))
+    return surface.group.blocks.filter { $0.startAt > now && !$0.done }
 }
 
 func previousBlock(_ surface: PlanSurface)
@@ -109,6 +109,7 @@ struct AgendaRow: View {
     let title: String
     let time: String
     var timeWidth: CGFloat = 56
+    var titleFont: Font = .subheadline
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -119,7 +120,7 @@ struct AgendaRow: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Text(title)
-                .font(.subheadline)
+                .font(titleFont)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
             Spacer(minLength: 0)
@@ -541,7 +542,7 @@ private struct IslandBlockRows: View {
             if let current {
                 IslandBlockRow(marker: "NOW", title: current.title, prominent: true)
             }
-            ForEach(upcoming, id: \.id) { block in
+            ForEach(upcoming.prefix(2), id: \.id) { block in
                 IslandBlockRow(
                     marker: block.startAt.formatted(date: .omitted, time: .shortened),
                     title: block.title,

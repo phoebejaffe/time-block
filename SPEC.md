@@ -2048,12 +2048,16 @@ two systems cannot cancel or duplicate each other (§12.7).
   previous/current/upcoming agenda rows, the clock-style progress ring
   with the block countdown, and the compressed whole-plan progress bar
   with block-boundary and alarm ticks — built from the same `PlanSurface`
-  model in `TimeBlockLiveActivity.swift`. `systemMedium` shows the full
-  card; `systemSmall` uses its compact variant (smaller ring, narrower
-  time column, no previous row, one upcoming row, stacked
-  "Plan starts in"). The card is read-only, matching the Live Activity.
-  Accessory rectangular pairs a small ring with the current/next rows;
-  inline stays text-only (it also gives StandBy for free). The container
+  model in `TimeBlockLiveActivity.swift`. All four system sizes are
+  supported. `systemMedium` shows the full card; `systemSmall` uses its
+  compact variant (smaller ring, narrower time column, no previous row,
+  one upcoming row, stacked "Plan starts in"). `systemLarge` uses the
+  extra height for a larger current-block focus/ring plus a height-aware
+  list of upcoming rows; `systemExtraLarge` (iPad) splits that focus and
+  a longer agenda into two columns. The card is read-only, matching the
+  Live Activity. Accessory rectangular pairs a small ring with the
+  current/next rows; inline stays text-only (it also gives StandBy for
+  free). The container
   background mirrors the activity card: a dark tint in dark mode, the
   default material in light. The reload policy is `.after(nextBlockBoundary)`
   so the widget rolls onto the next block without needing the app open.
