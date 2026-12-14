@@ -1321,8 +1321,9 @@ and tapping the tray opens a larger **run sheet** with the full block list:
    the tray is the compact way back into them.
 3. **Run tray** is a floating card docked bottom-center while a run is
    active — the ambient "something is running" surface, styled after the
-   iOS Live Activity (dark card tinted with the group accent in both
-   themes). On mobile (<720px) it docks as a flush bottom sheet instead:
+   iOS Live Activity, themed with the rest of the app — a light card in
+   light mode, dark in dark mode — with neutral chrome: accent colors
+   survive only in the ring sweep and segment fills. On mobile (<720px) it docks as a flush bottom sheet instead:
    full width with a square bottom edge on the bezel, the home-indicator
    inset folded into the card's bottom padding, and the plan pane runs
    full height underneath it — a spacer at the end of the plan list
@@ -1356,8 +1357,8 @@ and tapping the tray opens a larger **run sheet** with the full block list:
    stack ends, size from stack end to now (minimum 5); otherwise use 5
    minutes. Available for the whole run (not disabled by time).
    The **run sheet** is a tall bottom-sheet expansion of the tray in the
-   same dark Live-Activity costume, but with deliberately neutral chrome
-   (no plan-color tinting). Top to bottom: a slim header ("Running" +
+   same theme-following Live-Activity costume, but with deliberately
+   neutral chrome (no plan-color tinting). Top to bottom: a slim header ("Running" +
    close); the scrollable full ordered block list headed by the plan name
    with the block count and run start–end range beside it; the run's
    upcoming alarms (read-only, struck through when muted for this run;

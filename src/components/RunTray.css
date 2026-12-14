@@ -1,9 +1,10 @@
 /* ------------------------------------------------------------------ */
 /* RunTray — ambient run surface, ported from lab redesign2 Shell D1.  */
-/* Live-Activity-dark card: near-black surface + white-ish ink in BOTH */
-/* app themes (the "costume"); the group accent drives the ring sweep, */
-/* current segment fills, muted upcoming tracks, and chip tints via    */
-/* --run-tray-accent / color-mix.                                      */
+/* Live-Activity-style card that follows the app theme: light surface  */
+/* with dark ink in light mode, dark surface with light ink in dark    */
+/* mode, all via the app's --ink/--surface variables. The card chrome  */
+/* itself is neutral — block/group accent colors survive only inside   */
+/* the ring sweep and segment fills, where they encode data.           */
 /*                                                                     */
 /* Positioning + width are the parent's job — .run-tray-dock           */
 /* (index.css) owns fixed bottom-center placement and the max-width.   */
@@ -16,13 +17,9 @@
 .run-tray {
   position: relative;
   --run-tray-accent: var(--accent);
-  --run-tray-ink: #f4f1ea;
-  --run-tray-muted: rgba(244, 241, 234, 0.65);
-  --run-tray-line: color-mix(
-    in srgb,
-    var(--run-tray-accent) 30%,
-    transparent
-  );
+  --run-tray-ink: var(--ink);
+  --run-tray-muted: var(--ink-muted);
+  --run-tray-line: color-mix(in srgb, var(--ink) 18%, transparent);
   --run-tray-ring-size: 64px;
   width: 100%;
   margin-inline: auto;
@@ -31,9 +28,9 @@
   gap: 0.45rem;
   padding: 0.8rem 0.85rem;
   border-radius: calc(var(--radius) + 2px);
-  background: color-mix(in srgb, var(--run-tray-accent) 8%, #17140f);
+  background: var(--surface);
   border: 1px solid var(--run-tray-line);
-  box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 -3px 30px rgba(0, 0, 0, 0.35);
   color: var(--run-tray-ink);
 }
 
@@ -53,7 +50,7 @@
 }
 
 .run-tray-open-hit:hover {
-  background: rgba(244, 241, 234, 0.035);
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
 }
 
 .run-tray-open-hit:focus-visible {
@@ -221,8 +218,8 @@
   overflow: hidden;
   background: color-mix(
     in srgb,
-    var(--run-tray-segc, var(--run-tray-accent)) 38%,
-    #33302a
+    var(--run-tray-segc, var(--run-tray-accent)) 14%,
+    var(--surface-3)
   );
 }
 
@@ -232,7 +229,7 @@
   transform-origin: left center;
   background: color-mix(
     in srgb,
-    var(--run-tray-segc, var(--run-tray-accent)) 52%,
+    var(--run-tray-segc, var(--run-tray-accent)) 85%,
     #ffffff
   );
   transition: transform 0.4s linear;
@@ -273,12 +270,12 @@
 }
 
 .run-tray-seg-break-outer {
-  stroke: rgba(0, 0, 0, 0.95);
+  stroke: var(--surface);
   stroke-width: 5;
 }
 
 .run-tray-seg-break-inner {
-  stroke: rgba(255, 255, 255, 0.7);
+  stroke: color-mix(in srgb, var(--ink) 70%, transparent);
   stroke-width: 1.2;
 }
 
@@ -301,16 +298,16 @@
   font-variant-numeric: tabular-nums;
   padding: 0.15rem 0.45rem;
   border-radius: 999px;
-  border: 1px solid rgba(244, 241, 234, 0.22);
-  background: rgba(244, 241, 234, 0.08);
+  border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent);
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
   color: var(--run-tray-muted);
   cursor: pointer;
   white-space: nowrap;
 }
 
 .run-tray-chip:hover {
-  border-color: rgba(244, 241, 234, 0.4);
-  background: rgba(244, 241, 234, 0.16);
+  border-color: color-mix(in srgb, var(--ink) 40%, transparent);
+  background: color-mix(in srgb, var(--ink) 16%, transparent);
   color: var(--run-tray-ink);
 }
 
@@ -385,7 +382,7 @@
   letter-spacing: -0.02em;
   font-size: calc(var(--run-tray-ring-size) * 0.23);
   color: var(--run-tray-ink);
-  text-shadow: 0 0 5px rgba(0, 0, 0, 0.6);
+  text-shadow: 0 0 5px color-mix(in srgb, var(--surface) 60%, transparent);
   pointer-events: none;
 }
 

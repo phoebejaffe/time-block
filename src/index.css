@@ -6006,8 +6006,8 @@ body.is-task-reordering .settings-modal-body {
    for a faint light glow so the card still reads as floating. */
 :root[data-theme='dark'] .run-tray {
   box-shadow:
-    0 -8px 28px rgba(244, 241, 234, 0.08),
-    0 -2px 8px rgba(244, 241, 234, 0.05);
+    0 -3px 28px rgba(244, 241, 234, 0.08),
+    0 -1px 8px rgba(244, 241, 234, 0.05);
 }
 
 /* The prev/next-day slot glyphs are black-stroke SVGs — flip them in dark. */

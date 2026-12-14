@@ -1,17 +1,12 @@
 /* ------------------------------------------------------------------ */
 /* RunAlarmsPeek — collapsed alarm summary peeking over the run tray's */
-/* top edge; expands upward into the run's alarm list. Dark costume    */
-/* like the tray's LA card: the chrome vars are re-keyed on .run-alarms*/
-/* so every child (ink, muted, borders, hover washes) reads on it.     */
+/* top edge; expands upward into the run's alarm list. Follows the app */
+/* theme like the tray: it inherits the app's --ink/--line/etc. vars   */
+/* and only re-keys its own background a step recessed from the tray.  */
 /* ------------------------------------------------------------------ */
 
 .run-alarms {
-  --ink: #f8f5ee;
-  --ink-muted: rgba(248, 245, 238, 0.78);
-  --line: rgba(244, 241, 234, 0.2);
-  --paper-2: rgba(244, 241, 234, 0.12);
-  --toast-warm: #c4a574;
-  --run-alarms-bg: #33312e;
+  --run-alarms-bg: var(--surface-2);
   width: calc(100% - 2.5rem);
   margin-inline: auto;
   margin-bottom: 0;
