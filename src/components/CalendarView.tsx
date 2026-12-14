@@ -506,6 +506,18 @@ export function CalendarView({
   const { zoom, pinchingRef, setZoomUnanchored } = useCalendarZoom({
     bodyRef: calendarBodyRef,
     onZoomChange: () => {
+      // updateSize() only re-runs FullCalendar's sizing pass when a measured
+      // dimension changed; slot heights alone don't count, so a pure zoom
+      // would leave slat coords (event + now-indicator positions) stale.
+      // Alternating a 1px nudge on the scroller harness flips the measured
+      // clientWidth on every call, forcing the remeasure each zoom step.
+      const body = calendarBodyRef.current
+      const harness = body
+        ? findTimegridScroller(body)?.parentElement
+        : undefined
+      if (harness) {
+        harness.style.width = harness.style.width ? '' : 'calc(100% - 1px)'
+      }
       calendarRef.current?.getApi().updateSize()
     },
     onPinchStart: () => {
@@ -799,6 +811,36 @@ export function CalendarView({
       max: formatSlotMinutes(bounds.maxMinutes),
     }
   }, [groups])
+
+  // `--now-top-px` owns the now-indicator's `top` (index.css overrides FC's
+  // inline style): it pins the line to `now` in measured slot coordinates so
+  // it stays exact at every zoom even if FC's slat coords lag a commit.
+  useLayoutEffect(() => {
+    function syncNowTop() {
+      const body = calendarBodyRef.current
+      if (!body) return
+      const slot = body.querySelector<HTMLElement>('.fc-timegrid-slot')
+      const slotHeight = slot?.getBoundingClientRect().height ?? 0
+      if (slotHeight <= 0) return
+      const y = contentYForMinutes(
+        clockMinutes(new Date()),
+        slotRange.minMinutes,
+        slotRange.maxMinutes,
+        CALENDAR_SLOT_MINUTES,
+        slotHeight,
+      )
+      body.style.setProperty('--now-top-px', `${y}px`)
+    }
+    syncNowTop()
+    const id = window.setInterval(syncNowTop, 30_000)
+    return () => window.clearInterval(id)
+  }, [
+    zoom,
+    calendarHeight,
+    slotRange.minMinutes,
+    slotRange.maxMinutes,
+    datesSetTick,
+  ])
 
   // First layout: center the now-indicator instead of keeping the fixed
   // scrollTime. Execution's mount-fit owns its own initial scroll.
@@ -1109,9 +1151,6 @@ export function CalendarView({
       ref={shellRef}
       style={{
         ['--task-event-time-ch' as string]: String(TASK_EVENT_TIME_CHARS),
-        ['--calendar-slot-label-scale' as string]: String(
-          Math.min(1, Math.max(0.7, 0.7 + ((zoom - 0.3) / 0.7) * 0.3)),
-        ),
       }}
     >
       <CalendarToolbar

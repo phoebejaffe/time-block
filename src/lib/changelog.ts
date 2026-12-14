@@ -26,6 +26,11 @@ export type ChangelogEntry = {
 /** Newest first. */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: '2026-12-14',
+    kind: 'fix',
+    text: 'The calendar’s red “right now” line is back and stays pinned to the current time at every zoom level, and the time labels on the left edge now keep a steady size while zooming.',
+  },
+  {
     date: '2026-12-11',
     kind: 'feature',
     title: 'Your run stays on the Lock Screen',

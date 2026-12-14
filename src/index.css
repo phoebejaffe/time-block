@@ -3797,7 +3797,7 @@ body.is-task-reordering .settings-modal-body {
 
 .calendar-body .fc .fc-timegrid-slot-label {
   vertical-align: middle;
-  font-size: calc(1em * var(--calendar-slot-label-scale, 1));
+  font-size: 0.75em;
 }
 
 .calendar-body .fc .fc-timegrid-slot-label.calendar-adjacent-slot-label-cell {
@@ -3848,6 +3848,17 @@ body.is-task-reordering .settings-modal-body {
 
 .calendar-shell .fc .fc-timegrid-now-indicator-line {
   border-top-width: 2px;
+}
+
+/*
+ * The indicator's `top` comes from `--now-top-px` (set on .calendar-body by
+ * CalendarView from measured slot heights). FullCalendar positions these
+ * from slat coords that only refresh when a slat prop changes, so a pure
+ * zoom would otherwise leave the line clipped or at a stale position.
+ */
+.calendar-shell .fc .fc-timegrid-now-indicator-line,
+.calendar-shell .fc .fc-timegrid-now-indicator-arrow {
+  top: var(--now-top-px, -1000px) !important;
 }
 
 .calendar-shell .fc {
