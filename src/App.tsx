@@ -3,6 +3,7 @@ import { AuthButton } from './components/AuthButton'
 import { AuthSessionDiagnostics } from './components/AuthSessionDiagnostics'
 import { CalendarView } from './components/CalendarView'
 import { ChangelogModal } from './components/ChangelogModal'
+import { RunSheet } from './components/RunSheet'
 import { RunTray } from './components/RunTray'
 import { RunAlarmsPeek } from './components/RunAlarmsPeek'
 import { ForegroundAlarmAlert } from './components/ForegroundAlarmAlert'
@@ -169,6 +170,7 @@ export default function App() {
   const [viewDate, setViewDate] = useState(() => startOfLocalDay())
   /** Day the calendar was asked to show; biases viewDate while in range. */
   const [focusDay, setFocusDay] = useState<{ day: Date } | null>(null)
+  const [runSheetOpen, setRunSheetOpen] = useState(false)
   // Calendar visibility: the plan is the primary surface; the calendar is a
   // summoned container, persisted per device.
   const [calOpen, setCalOpen] = useState(
@@ -1680,9 +1682,31 @@ export default function App() {
           />
           <RunTray
             group={executingGroup}
+            onOpen={() => setRunSheetOpen(true)}
             onGotDelayed={() => handleGotDelayed(executingGroup.id)}
           />
         </div>
+      )}
+
+      {executingGroup && runSheetOpen && (
+        <RunSheet
+          group={executingGroup}
+          clockFormat={userData.settings.clockFormat}
+          alarms={
+            !runAlarms.isOwner && userData.executionOwner?.platform === 'web'
+              ? []
+              : runAlarms.upcomingAlarms
+          }
+          disabledAlarmKeys={runAlarms.disabledAlarmKeys}
+          onClose={() => setRunSheetOpen(false)}
+          onEnd={handleEndExecution}
+          onGotDelayed={() => handleGotDelayed(executingGroup.id)}
+          onUpdateTask={(task) => handleUpdateTask(executingGroup.id, task)}
+          onEditTask={(taskId) => {
+            handleEditingIdChange(taskId)
+            setRunSheetOpen(false)
+          }}
+        />
       )}
 
       {changelogOpen && <ChangelogModal onClose={closeChangelog} />}

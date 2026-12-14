@@ -28,6 +28,12 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-14',
     kind: 'feature',
+    title: 'Open the full run from the run bar',
+    text: 'Tap the run bar to see a larger live view of your run with every block, progress, done toggles, and quick actions. Tap a block to edit it in your plan.',
+  },
+  {
+    date: '2026-12-14',
+    kind: 'feature',
     title: 'Bigger Home Screen widgets',
     text: 'Add Time Block as a large or extra-large widget to see a bigger countdown and more upcoming blocks. Extra-large is available on iPad.',
   },

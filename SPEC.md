@@ -1289,9 +1289,9 @@ duration, not the trailing controls) reorders it within its list:
 ### 7.9 Running a plan
 
 The Plan sidebar is for drafting multiple plans. A **run** puts one group
-against the clock — there is no separate run surface: the running group's
-own card in the sidebar carries the run controls, and the **run tray**
-docks at the bottom as the ambient readout:
+against the clock: the running group's own card in the sidebar carries the
+run controls, the **run tray** docks at the bottom as the ambient readout,
+and tapping the tray opens a larger **run sheet** with the full block list:
 
 1. **"Start plan"** (planning sidebar, to the right of the group's title
    when expanded) appears on an enabled group when wall-clock now is within one
@@ -1316,9 +1316,9 @@ docks at the bottom as the ambient readout:
    that occurrence (including a previous-day start for an early Ends plan);
    set `intendedEndAt` from the resolved stack end if not already set for
    this run; turn the group on (`enabled: true`) if it was collapsed; dock
-   the **run tray** at the bottom of the screen. There is no separate run
-   surface — the running group's own card in the Plan sidebar carries the
-   run controls below.
+   the **run tray** at the bottom of the screen. The running group's own
+   card in the Plan sidebar still carries the detailed run controls below;
+   the tray is the compact way back into them.
 3. **Run tray** is a floating card docked bottom-center while a run is
    active — the ambient "something is running" surface, styled after the
    iOS Live Activity (dark card tinted with the group accent in both
@@ -1343,11 +1343,11 @@ docks at the bottom as the ambient readout:
    non-disabled block filling with elapsed time in block/group accent,
    red ticks where run alarms fall inside a block, and Live-Activity
    compression: segments longer than 45 minutes are allotted a fixed
-   45-minute visual width and carry a zigzag compression mark. The tray is
-   ambient: only the **I'm delayed** chip is tappable — everything else is a
-   passive readout.
-   **"I’m delayed"** (the tray chip, and the same button on the running
-   group's card) inserts an empty spacer titled
+   45-minute visual width and carry a zigzag compression mark. The whole
+   tray except the **I'm delayed** chip is one large open target — tapping
+   or clicking it opens the **run sheet** while leaving the run active.
+   **"I’m delayed"** (the tray chip and the run sheet's primary action)
+   inserts an empty spacer titled
    "Delay" with `delay: true`. When wall-clock now is inside a block, insert
    immediately before that block (or before the previous active block when
    still within 5 minutes of the current block's start), sized to the elapsed
@@ -1355,6 +1355,27 @@ docks at the bottom as the ambient readout:
    (minimum 5). When now is outside the stack, append at the end — after the
    stack ends, size from stack end to now (minimum 5); otherwise use 5
    minutes. Available for the whole run (not disabled by time).
+   The **run sheet** is a tall bottom-sheet expansion of the tray in the
+   same dark Live-Activity costume, but with deliberately neutral chrome
+   (no plan-color tinting). Top to bottom: a slim header ("Running" +
+   close); the scrollable full ordered block list headed by the plan name
+   with the block count and run start–end range beside it; the run's
+   upcoming alarms (read-only, struck through when muted for this run;
+   hidden when none remain or the run is web-owned); the current/up-next
+   hero pinned always-visible at the bottom (larger ring, countdown,
+   completion count, segmented progress bar); and the footer actions.
+   List rows are flat — hairline-separated, no card chrome — and include
+   disabled blocks (crossed out as skipped), empty/open-time blocks, and
+   delay spacers. Each row shows its time range and duration; non-delay,
+   non-disabled blocks have the same done/pending toggle as the running
+   group's sidebar card. Rows are live: the current block carries its
+   elapsed progress along its bottom edge, past blocks are muted, and the
+   sheet scrolls the current or next block into view when opened. Tapping
+   a row closes the sheet and opens that block's normal inline editor in
+   the Plan sidebar rather than duplicating the editor inside the sheet.
+   The footer keeps **I'm delayed** as the large primary action beside
+   **End run**. Escape, ×, or the scrim closes the sheet back to the
+   ambient tray.
 4. **Alarms**: when the running group has upcoming alarm rules, a small
    dark-grey **alarms peek bar** rides on the top edge of the run tray —
    "N alarms set: <times>" (times via the shared alarm list format,
@@ -1397,8 +1418,8 @@ docks at the bottom as the ambient readout:
 8. **End plan** (the running group's title-row button, expanded or
    collapsed) clears
    `executingGroupId`/`executionOwner` and that group's
-   `intendedEndAt` and any task `done` flags; the **run tray** simply
-   undocks. Ending first confirms via a
+   `intendedEndAt` and any task `done` flags; the **run tray** and any
+   open run sheet simply undock/close. Ending first confirms via a
    native dialog only when alarms could still be interrupted: the owner
    confirms while enabled future alarms remain ("End this run? Alarms for
    this run will turn off."), and any other device confirms when an iOS —

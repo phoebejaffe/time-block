@@ -1,14 +1,17 @@
-import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useMemo, type CSSProperties } from 'react'
 import {
   DEFAULT_GROUP_COLOR,
   formatDurationMinutes,
   isTaskDelay,
-  isTaskDisabled,
-  resolveStack,
   type BlockGroup,
-  type ResolvedTask,
 } from '../lib/tasks'
 import { resolveBlockAlarms } from '../lib/blockAlarms'
+import {
+  fmtLeft,
+  useNowMs,
+  useRunSnapshot,
+  type RunSnapshot,
+} from '../hooks/useRunSnapshot'
 import './RunTray.css'
 
 /* ------------------------------------------------------------------ */
@@ -16,9 +19,10 @@ import './RunTray.css'
 /* card docked at the bottom of the app while a plan executes. Ports   */
 /* the approved lab redesign2 Shell D1 tray onto real plan data: the   */
 /* current/next block line, a segmented whole-run progress bar with    */
-/* red alarm ticks, a quiet "⏱ Late" chip, and the clockwise block     */
-/* ring countdown. The parent renders it only while a group executes   */
-/* and owns the fixed positioning (.run-tray-dock in index.css).       */
+/* red alarm ticks, a quiet "I'm delayed" chip, and the clockwise      */
+/* block ring countdown. The card opens the expanded run sheet; the    */
+/* delay chip stays separate. The parent renders the tray only while a */
+/* group executes and owns fixed positioning (.run-tray-dock).         */
 /* ------------------------------------------------------------------ */
 
 function pad2(n: number): string {
@@ -32,90 +36,6 @@ function fmtClock(d: Date): string {
   const ap = h >= 12 ? 'p' : 'a'
   const hh = ((h + 11) % 12) + 1
   return m === 0 ? `${hh}${ap}` : `${hh}:${pad2(m)}${ap}`
-}
-
-/** "12:34" / "1:02:10" countdown. */
-function fmtLeft(ms: number): string {
-  const s = Math.max(0, Math.ceil(ms / 1000))
-  const h = Math.floor(s / 3600)
-  const m = Math.floor((s % 3600) / 60)
-  const sec = s % 60
-  return h > 0 ? `${h}:${pad2(m)}:${pad2(sec)}` : `${pad2(m)}:${pad2(sec)}`
-}
-
-/** Wall clock for the tray — ticks once a second while mounted. */
-function useNowMs(): number {
-  const [nowMs, setNowMs] = useState(() => Date.now())
-  useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now()), 1000)
-    return () => window.clearInterval(id)
-  }, [])
-  return nowMs
-}
-
-type RunSnapshot = {
-  /** Non-disabled blocks in stack order, with resolved start/end. */
-  active: ResolvedTask[]
-  /** The block containing `now`, else the next upcoming one, else null. */
-  current: ResolvedTask | null
-  next: ResolvedTask | null
-  /** `now` is inside `current`'s [start, end). */
-  live: boolean
-  /** The last block has ended. */
-  finished: boolean
-  doneCount: number
-  /** Current block's remaining ms when live; ms until its start otherwise. */
-  msLeft: number
-  /** Elapsed fraction of the current block (live only). */
-  progress: number
-}
-
-/** Derived run position — stack resolution is pure, recomputed per tick. */
-function useRunSnapshot(group: BlockGroup, nowMs: number): RunSnapshot {
-  return useMemo(() => {
-    const resolved = resolveStack(group.tasks, group.anchor)
-    const active = resolved.filter((t) => !isTaskDisabled(t))
-    const inIdx = active.findIndex(
-      (t) => t.start.getTime() <= nowMs && nowMs < t.end.getTime(),
-    )
-    const upcomingIdx = active.findIndex((t) => t.start.getTime() > nowMs)
-    const currentIdx = inIdx >= 0 ? inIdx : upcomingIdx
-    const current = currentIdx >= 0 ? (active[currentIdx] ?? null) : null
-    const next = currentIdx >= 0 ? (active[currentIdx + 1] ?? null) : null
-    const last = active.at(-1)
-    const finished =
-      active.length > 0 && last != null && last.end.getTime() <= nowMs
-    const doneCount = active.filter(
-      (t) => t.done === true || t.end.getTime() <= nowMs,
-    ).length
-    const msLeft = current
-      ? (inIdx >= 0 ? current.end : current.start).getTime() - nowMs
-      : 0
-    const progress =
-      current && inIdx >= 0
-        ? Math.max(
-            0,
-            Math.min(
-              1,
-              (nowMs - current.start.getTime()) /
-                Math.max(
-                  1,
-                  current.end.getTime() - current.start.getTime(),
-                ),
-            ),
-          )
-        : 0
-    return {
-      active,
-      current,
-      next,
-      finished,
-      live: inIdx >= 0,
-      doneCount,
-      msLeft,
-      progress,
-    }
-  }, [group, nowMs])
 }
 
 /* SVG geometry in viewBox units — rendered size is a CSS var
@@ -135,7 +55,7 @@ const COMPRESSED_SEGMENT_MINUTES = 45
  * counts down to the next block's start; red radial ticks mark the
  * angles where run alarms fire inside the current block (fired = dimmed).
  */
-function RunTrayRing({
+export function RunTrayRing({
   group,
   run,
   nowMs,
@@ -247,7 +167,7 @@ function RunTrayRing({
  * The cell wrapper owns the flex share and stays unclipped so the mark
  * can bleed past the 7px bar; .run-tray-seg inside clips fill + ticks.
  */
-function RunTraySegments({
+export function RunTraySegments({
   run,
   group,
   nowMs,
@@ -347,16 +267,19 @@ function RunTraySegments({
 
 /**
  * Floating run remote — bottom-docked card shown while `group` executes.
- * Click anywhere except the ⏱ Late chip to open the run sheet; the chip
+ * Click anywhere except the "I'm delayed" chip to open the run sheet; the chip
  * calls the real got-delayed insertion. Layout mirrors the Live
  * Activity: a text column (title + range line, block queue, segmented
  * progress bar) left, block ring right.
  */
 export function RunTray({
   group,
+  onOpen,
   onGotDelayed,
 }: {
   group: BlockGroup
+  /** Card tap — opens the expanded run sheet. */
+  onOpen: () => void
   /** "I'm delayed" chip — inserts the elapsed-sized delay spacer. */
   onGotDelayed: () => void
 }) {
@@ -417,6 +340,12 @@ export function RunTray({
         } as CSSProperties
       }
     >
+      <button
+        type="button"
+        className="run-tray-open-hit"
+        onClick={onOpen}
+        aria-label="Open the running plan details"
+      />
       <div className="run-tray-top">
         <div className="run-tray-mid">
           {prevBlock && (

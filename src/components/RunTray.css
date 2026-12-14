@@ -14,6 +14,7 @@
 /* ------------------------------------------------------------------ */
 
 .run-tray {
+  position: relative;
   --run-tray-accent: var(--accent);
   --run-tray-ink: #f4f1ea;
   --run-tray-muted: rgba(244, 241, 234, 0.65);
@@ -36,6 +37,42 @@
   color: var(--run-tray-ink);
 }
 
+/* Whole-card open target. The visible content stays pointer-transparent so
+   clicks land here; the delay chip re-enables its own hit target and remains
+   the only nested control. This avoids button-inside-button markup. */
+.run-tray-open-hit {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.run-tray-open-hit:hover {
+  background: rgba(244, 241, 234, 0.035);
+}
+
+.run-tray-open-hit:focus-visible {
+  outline: 2px solid
+    color-mix(in srgb, var(--run-tray-accent) 58%, #ffffff);
+  outline-offset: 2px;
+}
+
+.run-tray-top,
+.run-tray-barbtn {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.run-tray-chip {
+  pointer-events: auto;
+}
+
 /* ---- top row: text column (flex 1) + ring -------------------------- */
 /* The ring aligns to the TOP of the text column (the linerow), not     */
 /* centered over the whole card — the progress bar is a separate        */
@@ -55,7 +92,7 @@
   gap: 0.15rem;
 }
 
-/* the headline row wrapper — the tray is ambient now, not clickable */
+/* the headline row wrapper — clicks pass through to the card-wide open target */
 .run-tray-hit {
   display: flex;
   flex-direction: column;
