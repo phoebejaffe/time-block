@@ -95,7 +95,11 @@ scripts/push-ios-device.sh [device] # sync + xcodebuild + devicectl install (dev
 **Working in a git worktree:** `.env` is gitignored, so a fresh worktree
 build has none — every `VITE_*` (including `VITE_LA_ENDPOINT`) compiles to
 `undefined` and things like the `/schedule` publish silently no-op. Copy
-`.env` from the main checkout into the worktree before building.
+`.env` from the main checkout into the worktree before building. Paradev
+workspaces automate this: `.paradev/setup.sh` installs deps, copies
+`.env`/`AGENTS.local.md`/`.devin/config.local.json` from the main checkout,
+and reserves a per-workspace dev-server port (the Run button uses
+`.paradev/run.sh`; teardown releases the port).
 
 The SPA deploys to GitHub Pages automatically: deploying is as simple as
 pushing to `main`, which triggers `.github/workflows/deploy.yml`.
