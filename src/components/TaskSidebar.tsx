@@ -32,6 +32,7 @@ import {
   formatDurationMinutes,
   fromLocalTimeValue,
   getStackEndStatus,
+  calendarEventColors,
   groupEventColors,
   groupSidebarAccentColor,
   isGroupEnabled,
@@ -41,6 +42,7 @@ import {
   isTaskEmpty,
   isTaskInBlockLibrary,
   groupMatchesCheckpoint,
+  optionalColor,
   optionalLocation,
   optionalNote,
   resolveSavedBlocksFromKeys,
@@ -83,6 +85,7 @@ import {
   LocationIcon,
   NoteIcon,
   PendingIcon,
+  PlayingIcon,
   WarningIcon,
 } from './icons'
 import type { NoticeOptions } from '../lib/notice'
@@ -1325,7 +1328,8 @@ export function BlockGroupPanel({
   useEffect(() => {
     if (!isExecutingPlan) return
     setNowMs(Date.now())
-    const id = window.setInterval(() => setNowMs(Date.now()), 15_000)
+    // 1s so the current row's elapsed-fraction fill creeps smoothly.
+    const id = window.setInterval(() => setNowMs(Date.now()), 1_000)
     return () => window.clearInterval(id)
   }, [isExecutingPlan])
 
@@ -2353,6 +2357,31 @@ export function BlockGroupPanel({
           const showLineBefore = showDropLineAt(index)
           const note = optionalNote(task.note)
           const location = optionalLocation(task.location)
+          const isCurrent = currentTaskId === task.id
+          const isPast =
+            isExecutingPlan &&
+            !isCurrent &&
+            resolvedTask != null &&
+            !isTaskDisabled(task) &&
+            resolvedTask.end.getTime() <= nowMs
+          const currentProgress =
+            isCurrent && resolvedTask != null
+              ? Math.min(
+                  1,
+                  Math.max(
+                    0,
+                    (nowMs - resolvedTask.start.getTime()) /
+                      (resolvedTask.end.getTime() -
+                        resolvedTask.start.getTime()),
+                  ),
+                )
+              : null
+          const taskAccent =
+            isCurrent || isPast
+              ? calendarEventColors(
+                  optionalColor(task.color) ?? optionalColor(group.color),
+                ).backgroundColor
+              : null
 
           function toggleTaskDone() {
             if (consumeReorderClickSuppression(suppressClickRef)) return
@@ -2379,10 +2408,26 @@ export function BlockGroupPanel({
                 editing ? 'is-editing' : '',
                 isTaskEmpty(task) && !editing ? 'task-card-empty' : '',
                 isTaskDisabled(task) && !editing ? 'task-card-disabled' : '',
-                currentTaskId === task.id ? 'task-card-current' : '',
+                isCurrent ? 'task-card-current' : '',
+                isPast ? 'task-card-past' : '',
               ]
                 .filter(Boolean)
                 .join(' ')}
+              style={
+                taskAccent != null || currentProgress != null
+                  ? {
+                      ...(taskAccent != null
+                        ? { ['--task-accent' as string]: taskAccent }
+                        : {}),
+                      ...(currentProgress != null
+                        ? {
+                            ['--current-progress' as string]:
+                              String(currentProgress),
+                          }
+                        : {}),
+                    }
+                  : undefined
+              }
             >
               {editing ? (
                 <TaskFieldsForm
@@ -2446,6 +2491,9 @@ export function BlockGroupPanel({
                 />
               ) : (
                 <>
+                  {(isCurrent || isPast) && (
+                    <span className="task-card-progress" aria-hidden />
+                  )}
                   {isExecutingPlan &&
                     (isTaskDelay(task) ? (
                       <span className="task-done-btn-spacer" aria-hidden />
@@ -2482,6 +2530,15 @@ export function BlockGroupPanel({
                     }}
                   >
                     <span className="task-title">
+                      {isCurrent && (
+                        <span
+                          className="task-current-icon"
+                          title="Running now"
+                          aria-hidden
+                        >
+                          <PlayingIcon />
+                        </span>
+                      )}
                       <span className="task-title-text">{task.title}</span>
                       <span className="muted task-duration">
                         · {formatDurationMinutes(task.durationMinutes)}

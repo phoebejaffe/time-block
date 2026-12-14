@@ -304,24 +304,79 @@ body.is-sidebar-resizing .main-panel {
   overscroll-behavior: contain;
 }
 
-/* Execution pane: full-height group surface, not a nested card. */
-.block-group-running .task-card.task-card-current {
-  border-left: 2px solid var(--danger);
-  padding-left: calc(0.5rem - 2px);
+/* Rows in a running group carry a 4px progress strip along their bottom
+   edge (.task-card-progress, first child, pointer-events off): the live
+   block's strip fills left→right with the elapsed fraction
+   (--current-progress, set inline per tick), and ended blocks show a
+   muted full strip. The strip uses the block's calendar color
+   (--task-accent, set inline from task.color → group color). The
+   leading ▶ marks the live row without widening the title text. */
+.task-card-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  pointer-events: none;
 }
 
-/* Planning view: the live row inside a running group also gets a soft
-   accent wash so the now-cursor is visible at a glance. */
-.block-group-running .task-card.task-card-current {
-  background: color-mix(
+.block-group-running .task-card {
+  --task-strip-fill: var(
+    --task-accent,
+    var(--group-accent, var(--accent))
+  );
+  --task-strip-track: color-mix(
     in srgb,
-    var(--group-accent, var(--accent)) 9%,
+    var(--task-accent, var(--group-accent, var(--accent))) 18%,
+    transparent
+  );
+  --task-strip-past: color-mix(
+    in srgb,
+    var(--task-accent, var(--group-accent, var(--accent))) 40%,
     transparent
   );
 }
 
-.block-group .task-card.task-card-current .task-title-text {
-  font-weight: 700;
+:root[data-theme='dark'] .block-group-running .task-card {
+  --task-strip-fill: color-mix(
+    in srgb,
+    var(--task-accent, var(--group-accent, var(--accent))) 80%,
+    #ffffff
+  );
+  --task-strip-track: color-mix(
+    in srgb,
+    var(--task-accent, var(--group-accent, var(--accent))) 30%,
+    transparent
+  );
+  --task-strip-past: color-mix(
+    in srgb,
+    var(--task-accent, var(--group-accent, var(--accent))) 50%,
+    transparent
+  );
+}
+
+.task-card.task-card-current > .task-card-progress {
+  background: linear-gradient(
+    to right,
+    var(--task-strip-fill) 0%,
+    var(--task-strip-fill) calc(var(--current-progress, 0) * 100%),
+    var(--task-strip-track) calc(var(--current-progress, 0) * 100%),
+    var(--task-strip-track) 100%
+  );
+}
+
+.task-card.task-card-past > .task-card-progress {
+  background: var(--task-strip-past);
+}
+
+/* Keep marked rows' text at full ink. */
+.block-group-running .task-card.task-card-current .task-title-text,
+.block-group-running .task-card.task-card-past .task-title-text {
+  color: var(--ink);
+}
+
+.block-group-running .task-card.task-card-current .task-title-text {
+  font-weight: 550;
 }
 
 .muted,
@@ -3190,6 +3245,18 @@ body.is-task-reordering .settings-modal-body {
   flex-shrink: 0;
   align-self: center;
   margin-left: 0.3rem;
+}
+
+.task-current-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-self: center;
+  margin-right: 0.35em;
+  color: var(--danger);
+}
+
+.task-current-icon svg {
+  display: block;
 }
 
 .task-note-icon {

@@ -1376,10 +1376,11 @@ docks at the bottom as the ambient readout:
    or changes ownership. Ending a run cancels alarms
    immediately rather than waiting for the normal sync debounce.
 5. **Current block**: while wall-clock now falls inside a non-disabled
-   block's resolved range (`start ≤ now < end`), that row shows a 2px red
-   left border (padding reduced by the same amount so content does not
-   indent) over a soft accent wash, and its title renders at full
-   700-weight bold.
+   block's resolved range (`start ≤ now < end`), that row shows a small
+   red ▶ icon before the title and a 4px strip along its bottom edge in
+   the block's calendar color, filled left→right with the block's
+   elapsed fraction, updated live. Blocks already ended (`end ≤ now`)
+   show a muted full-width strip of their own block color.
 6. **Finished toggle**: beside each non-delay block, a clickable pending icon
    (circle with three dots) or green check when `done`. Starts pending; click
    the icon to toggle `done`. Clicking the row title/main area opens the
