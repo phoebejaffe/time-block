@@ -540,11 +540,9 @@
 
 @media (max-width: 719px) {
   .run-sheet {
-    width: 100%;
+    width: calc(100% - 1rem - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
     height: 92dvh;
     max-height: calc(100dvh - env(safe-area-inset-top, 0px));
-    border-right: 0;
-    border-left: 0;
   }
 
   .run-sheet-list-head,

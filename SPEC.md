@@ -1365,7 +1365,7 @@ and tapping the tray opens a larger **run sheet** with the full block list:
    hero pinned always-visible at the bottom (larger ring, countdown,
    completion count, segmented progress bar); and the footer actions.
    List rows are flat — hairline-separated, no card chrome — and include
-   disabled blocks (crossed out as skipped), empty/open-time blocks, and
+   disabled blocks (crossed out as skipped), empty blocks, and
    delay spacers. Each row shows its time range and duration; non-delay,
    non-disabled blocks have the same done/pending toggle as the running
    group's sidebar card. Rows are live: the current block carries its

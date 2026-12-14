@@ -261,7 +261,7 @@ export function RunSheet({
                     <span className="run-sheet-row-meta">
                       <span>{timeText}</span>
                       {delay && <span>delay</span>}
-                      {empty && !delay && <span>open time</span>}
+                      {empty && !delay && <span>empty block</span>}
                       {task.alarms && task.alarms.length > 0 && (
                         <span>
                           {task.alarms.length} alarm
