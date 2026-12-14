@@ -1348,10 +1348,12 @@ element, not two surfaces:
    non-disabled block filling with elapsed time in block/group accent,
    red ticks where run alarms fall inside a block, and Live-Activity
    compression: segments longer than 45 minutes are allotted a fixed
-   45-minute visual width and carry a zigzag compression mark. The whole
-   tray except the **I'm delayed** chip is one large open target — tapping
-   or clicking it expands the card into the **run sheet** while leaving
-   the run active.
+   45-minute visual width and carry a zigzag compression mark. The progress
+   bar eases forward as time passes; schedule edits move each segment
+   straight to its new position instead of animating from the old one. The
+   tray, except the **I'm delayed** chip, is one large open target — tapping
+   or clicking it expands the card into the **run sheet** while leaving the
+   run active.
    **"I’m delayed"** (the tray chip and the run sheet's primary action)
    inserts an empty spacer titled
    "Delay" with `delay: true`. When wall-clock now is inside a block, insert

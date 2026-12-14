@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { BlockLibraryModal } from './components/BlockLibraryModal'
 import { CalendarView } from './components/CalendarView'
+import { RunTray } from './components/RunTray'
 import { BlockGroupPanel, type BlockGroupPanelProps } from './components/TaskSidebar'
 import { SettingsModal } from './components/SettingsModal'
 import { defaultPlanArchive } from './lib/planArchive'
@@ -310,6 +311,9 @@ export function E2eHarness() {
   if (scenario === 'overnight-run') {
     return <OvernightRunHarness />
   }
+  if (scenario === 'run-tray-progress') {
+    return <RunTrayProgressHarness />
+  }
   if (scenario === 'toggle-day') {
     return <ToggleDayHarness />
   }
@@ -317,6 +321,49 @@ export function E2eHarness() {
     return <SettingsHarness />
   }
   return <PanelHarness />
+}
+
+function RunTrayProgressHarness() {
+  const [group, setGroup] = useState(() => {
+    const start = new Date(Date.now() - 10 * 60_000)
+    return createBlockGroup({
+      id: 'e2e-running-plan',
+      name: 'Morning reset',
+      anchor: { kind: 'start', at: start.toISOString() },
+      tasks: [
+        createTask({
+          id: 'focus',
+          title: 'Focus block',
+          durationMinutes: 60,
+        }),
+      ],
+    })
+  })
+
+  return (
+    <div className="e2e-harness">
+      <button
+        type="button"
+        onClick={() =>
+          setGroup((current) => ({
+            ...current,
+            tasks: current.tasks.map((task) =>
+              task.id === 'focus'
+                ? { ...task, durationMinutes: task.durationMinutes + 30 }
+                : task,
+            ),
+          }))
+        }
+      >
+        Extend focus block
+      </button>
+      <RunTray
+        group={group}
+        onOpen={noop}
+        onGotDelayed={noop}
+      />
+    </div>
+  )
 }
 
 /** Settings dialog seeded with custom sounds so the alarms list can be exercised. */

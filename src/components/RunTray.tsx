@@ -227,6 +227,7 @@ export function RunTraySegments({
               }
             >
               <i
+                key={`${startMs}-${endMs}`}
                 className="run-tray-seg-fill"
                 style={{ transform: `scaleX(${frac})` }}
               />
