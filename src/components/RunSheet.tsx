@@ -48,15 +48,17 @@ function rowStatus({
 }
 
 /**
- * Expanded run surface opened from the ambient tray. A bottom sheet in the
- * tray's dark costume: the scrollable full block list fills the middle
- * (plan name + run time range as its heading), the run's upcoming alarms
- * sit below it, and the current/up-next hero stays pinned at the bottom
- * above the delay/end actions. Rows can toggle done; tapping a row hands
- * off to the real inline editor in the plan sidebar so this sheet doesn't
+ * The expanded face of the run tray — rendered INSIDE the tray card when
+ * it grows into the expanded run sheet, so tray and sheet are literally
+ * the same element. Layout: the scrollable full block list fills the
+ * middle (green-dot "Running" kicker + plan name + run time range as its
+ * heading), the run's upcoming alarms sit below it, and the current/
+ * up-next hero stays pinned at the bottom above the delay/end actions.
+ * Rows can toggle done; tapping a row collapses the sheet and hands off
+ * to the real inline editor in the plan sidebar so this surface doesn't
  * grow a second editing implementation.
  */
-export function RunSheet({
+export function RunSheetContent({
   group,
   clockFormat,
   alarms = [],
@@ -86,11 +88,11 @@ export function RunSheet({
     [group],
   )
   const clockFmt = resolveClockFormat(clockFormat)
-  const sheetRef = useRef<HTMLElement>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLOListElement>(null)
 
   useEffect(() => {
-    sheetRef.current?.focus()
+    rootRef.current?.focus()
     const row =
       listRef.current?.querySelector('.is-current') ??
       listRef.current?.querySelector('.is-upcoming')
@@ -144,196 +146,191 @@ export function RunSheet({
 
   return (
     <div
-      className="run-sheet-backdrop"
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose()
-      }}
+      ref={rootRef}
+      className="run-sheet-content"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Running ${label}`}
+      tabIndex={-1}
     >
-      <section
-        ref={sheetRef}
-        className="run-sheet"
-        role="dialog"
-        aria-modal="true"
-        aria-label={`Running ${label}`}
-        tabIndex={-1}
-      >
-        <div className="run-sheet-scroll">
-          <div className="run-sheet-list-head">
-            <span className="run-sheet-kicker">
-              <span className="run-sheet-live-dot" aria-hidden="true" />
-              Running
-            </span>
-            <h3 className="run-sheet-plan-name">{label}</h3>
-            <span className="run-sheet-plan-meta">
-              {resolved.length} block{resolved.length === 1 ? '' : 's'}
-              {firstStart && lastEnd && (
-                <>
-                  {' · '}
-                  {formatClockTime(firstStart, clockFmt)}–
-                  {formatClockTime(lastEnd, clockFmt)}
-                </>
-              )}
-            </span>
-          </div>
-          <ol className="run-sheet-list" ref={listRef}>
-            {resolved.map((task) => {
-              const status = rowStatus({ task, nowMs, currentId })
-              const disabled = isTaskDisabled(task)
-              const delay = isTaskDelay(task)
-              const empty = isTaskEmpty(task)
-              const startMs = task.start.getTime()
-              const endMs = task.end.getTime()
-              const span = Math.max(1, endMs - startMs)
-              const progress = disabled
-                ? 0
-                : status === 'current'
-                  ? Math.max(0, Math.min(1, (nowMs - startMs) / span))
-                  : status === 'past' || status === 'done'
-                    ? 1
-                    : 0
-              const timeText = disabled
-                ? 'Skipped'
-                : `${formatClockTime(task.start, clockFmt)}–${formatClockTime(task.end, clockFmt)}`
-              return (
-                <li
-                  key={task.id}
-                  className={[
-                    'run-sheet-row',
-                    `is-${status}`,
-                    delay ? 'is-delay' : '',
-                    empty ? 'is-empty' : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' ')}
-                  style={
-                    {
-                      '--run-sheet-row-progress': progress,
-                      '--run-sheet-row-accent':
-                        task.color ?? group.color ?? DEFAULT_GROUP_COLOR,
-                    } as CSSProperties
-                  }
-                >
-                  {delay || disabled ? (
-                    <span className="run-sheet-done-spacer" aria-hidden="true">
-                      {disabled ? '×' : '⏱'}
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      className={`run-sheet-done${task.done ? ' is-done' : ''}`}
-                      aria-label={
-                        task.done
-                          ? `Mark ${task.title} not finished`
-                          : `Mark ${task.title} finished`
-                      }
-                      aria-pressed={task.done === true}
-                      onClick={() => toggleDone(task)}
-                    >
-                      {task.done ? <FinishedCheckIcon /> : <PendingIcon />}
-                    </button>
-                  )}
+      <div className="run-sheet-scroll">
+        <div className="run-sheet-list-head">
+          <span className="run-sheet-kicker">
+            <span className="run-sheet-live-dot" aria-hidden="true" />
+            Running
+          </span>
+          <h3 className="run-sheet-plan-name">{label}</h3>
+          <span className="run-sheet-plan-meta">
+            {resolved.length} block{resolved.length === 1 ? '' : 's'}
+            {firstStart && lastEnd && (
+              <>
+                {' · '}
+                {formatClockTime(firstStart, clockFmt)}–
+                {formatClockTime(lastEnd, clockFmt)}
+              </>
+            )}
+          </span>
+        </div>
+        <ol className="run-sheet-list" ref={listRef}>
+          {resolved.map((task) => {
+            const status = rowStatus({ task, nowMs, currentId })
+            const disabled = isTaskDisabled(task)
+            const delay = isTaskDelay(task)
+            const empty = isTaskEmpty(task)
+            const startMs = task.start.getTime()
+            const endMs = task.end.getTime()
+            const span = Math.max(1, endMs - startMs)
+            const progress = disabled
+              ? 0
+              : status === 'current'
+                ? Math.max(0, Math.min(1, (nowMs - startMs) / span))
+                : status === 'past' || status === 'done'
+                  ? 1
+                  : 0
+            const timeText = disabled
+              ? 'Skipped'
+              : `${formatClockTime(task.start, clockFmt)}–${formatClockTime(task.end, clockFmt)}`
+            return (
+              <li
+                key={task.id}
+                className={[
+                  'run-sheet-row',
+                  `is-${status}`,
+                  delay ? 'is-delay' : '',
+                  empty ? 'is-empty' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+                style={
+                  {
+                    '--run-sheet-row-progress': progress,
+                    '--run-sheet-row-accent':
+                      task.color ?? group.color ?? DEFAULT_GROUP_COLOR,
+                  } as CSSProperties
+                }
+              >
+                {delay || disabled ? (
+                  <span className="run-sheet-done-spacer" aria-hidden="true">
+                    {disabled ? '×' : '⏱'}
+                  </span>
+                ) : (
                   <button
                     type="button"
-                    className="run-sheet-row-main"
-                    onClick={() => onEditTask(task.id)}
-                    title="Edit this block in the plan"
+                    className={`run-sheet-done${task.done ? ' is-done' : ''}`}
+                    aria-label={
+                      task.done
+                        ? `Mark ${task.title} not finished`
+                        : `Mark ${task.title} finished`
+                    }
+                    aria-pressed={task.done === true}
+                    onClick={() => toggleDone(task)}
                   >
-                    <span className="run-sheet-row-title-line">
-                      <span className="run-sheet-row-title">
-                        {task.title || 'Untitled block'}
-                      </span>
-                      <span className="run-sheet-row-duration">
-                        {formatDurationMinutes(task.durationMinutes)}
-                      </span>
-                    </span>
-                    <span className="run-sheet-row-meta">
-                      <span>{timeText}</span>
-                      {delay && <span>delay</span>}
-                      {empty && !delay && <span>empty block</span>}
-                      {task.alarms && task.alarms.length > 0 && (
-                        <span>
-                          {task.alarms.length} alarm
-                          {task.alarms.length === 1 ? '' : 's'}
-                        </span>
-                      )}
-                    </span>
+                    {task.done ? <FinishedCheckIcon /> : <PendingIcon />}
                   </button>
+                )}
+                <button
+                  type="button"
+                  className="run-sheet-row-main"
+                  onClick={() => {
+                    onClose()
+                    onEditTask(task.id)
+                  }}
+                  title="Edit this block in the plan"
+                >
+                  <span className="run-sheet-row-title-line">
+                    <span className="run-sheet-row-title">
+                      {task.title || 'Untitled block'}
+                    </span>
+                    <span className="run-sheet-row-duration">
+                      {formatDurationMinutes(task.durationMinutes)}
+                    </span>
+                  </span>
+                  <span className="run-sheet-row-meta">
+                    <span>{timeText}</span>
+                    {delay && <span>delay</span>}
+                    {empty && !delay && <span>empty block</span>}
+                    {task.alarms && task.alarms.length > 0 && (
+                      <span>
+                        {task.alarms.length} alarm
+                        {task.alarms.length === 1 ? '' : 's'}
+                      </span>
+                    )}
+                  </span>
+                </button>
+              </li>
+            )
+          })}
+        </ol>
+      </div>
+
+      {alarms.length > 0 && (
+        <section className="run-sheet-alarms" aria-label="Upcoming alarms">
+          <h3 className="run-sheet-alarms-head">Alarms</h3>
+          <ul className="run-sheet-alarms-list">
+            {alarms.map((alarm) => {
+              const muted = disabledAlarmKeys.includes(alarm.key)
+              return (
+                <li
+                  key={alarm.key}
+                  className={muted ? 'run-sheet-alarm is-muted' : 'run-sheet-alarm'}
+                >
+                  <span className="run-sheet-alarm-bell" aria-hidden="true">
+                    <BellIcon />
+                  </span>
+                  <span className="run-sheet-alarm-time">
+                    {formatAlarmTime(alarm.fireAt, clockFmt)}
+                  </span>
+                  <span className="run-sheet-alarm-title">
+                    {alarm.name || alarm.taskTitle || 'Untitled block'}
+                  </span>
+                  <span className="run-sheet-alarm-meta">
+                    {alarm.timingLabel.replace(/^(\d+) min/, '$1m')}
+                    {alarm.name
+                      ? ` · ${alarm.taskTitle || 'Untitled block'}`
+                      : ''}
+                  </span>
                 </li>
               )
             })}
-          </ol>
-        </div>
-
-        {alarms.length > 0 && (
-          <section className="run-sheet-alarms" aria-label="Upcoming alarms">
-            <h3 className="run-sheet-alarms-head">Alarms</h3>
-            <ul className="run-sheet-alarms-list">
-              {alarms.map((alarm) => {
-                const muted = disabledAlarmKeys.includes(alarm.key)
-                return (
-                  <li
-                    key={alarm.key}
-                    className={muted ? 'run-sheet-alarm is-muted' : 'run-sheet-alarm'}
-                  >
-                    <span className="run-sheet-alarm-bell" aria-hidden="true">
-                      <BellIcon />
-                    </span>
-                    <span className="run-sheet-alarm-time">
-                      {formatAlarmTime(alarm.fireAt, clockFmt)}
-                    </span>
-                    <span className="run-sheet-alarm-title">
-                      {alarm.name || alarm.taskTitle || 'Untitled block'}
-                    </span>
-                    <span className="run-sheet-alarm-meta">
-                      {alarm.timingLabel.replace(/^(\d+) min/, '$1m')}
-                      {alarm.name
-                        ? ` · ${alarm.taskTitle || 'Untitled block'}`
-                        : ''}
-                    </span>
-                  </li>
-                )
-              })}
-            </ul>
-          </section>
-        )}
-
-        <section className="run-sheet-hero" aria-label="Current run status">
-          <span className="run-sheet-ring-wrap">
-            <RunTrayRing group={group} run={run} nowMs={nowMs} />
-          </span>
-          <div className="run-sheet-hero-copy">
-            <span className="run-sheet-eyebrow">{heroEyebrow}</span>
-            <h3 className="run-sheet-hero-title">{heroTitle}</h3>
-            <p className="run-sheet-hero-meta">{heroMeta}</p>
-            {firstStart && lastEnd && (
-              <p className="run-sheet-hero-range">
-                {run.doneCount} of {run.active.length} complete
-              </p>
-            )}
-          </div>
-          <div className="run-sheet-hero-bar">
-            <RunTraySegments group={group} run={run} nowMs={nowMs} />
-          </div>
+          </ul>
         </section>
+      )}
 
-        <footer className="run-sheet-footer">
-          <button
-            type="button"
-            className="run-sheet-action run-sheet-action-primary"
-            onClick={onGotDelayed}
-          >
-            I’m delayed
-          </button>
-          <button
-            type="button"
-            className="run-sheet-action run-sheet-action-danger"
-            onClick={onEnd}
-          >
-            End run
-          </button>
-        </footer>
+      <section className="run-sheet-hero" aria-label="Current run status">
+        <span className="run-sheet-ring-wrap">
+          <RunTrayRing group={group} run={run} nowMs={nowMs} />
+        </span>
+        <div className="run-sheet-hero-copy">
+          <span className="run-sheet-eyebrow">{heroEyebrow}</span>
+          <h3 className="run-sheet-hero-title">{heroTitle}</h3>
+          <p className="run-sheet-hero-meta">{heroMeta}</p>
+          {firstStart && lastEnd && (
+            <p className="run-sheet-hero-range">
+              {run.doneCount} of {run.active.length} complete
+            </p>
+          )}
+        </div>
+        <div className="run-sheet-hero-bar">
+          <RunTraySegments group={group} run={run} nowMs={nowMs} />
+        </div>
       </section>
+
+      <footer className="run-sheet-footer">
+        <button
+          type="button"
+          className="run-sheet-action run-sheet-action-primary"
+          onClick={onGotDelayed}
+        >
+          I’m delayed
+        </button>
+        <button
+          type="button"
+          className="run-sheet-action run-sheet-action-danger"
+          onClick={onEnd}
+        >
+          End run
+        </button>
+      </footer>
     </div>
   )
 }

@@ -3,7 +3,7 @@ import { AuthButton } from './components/AuthButton'
 import { AuthSessionDiagnostics } from './components/AuthSessionDiagnostics'
 import { CalendarView } from './components/CalendarView'
 import { ChangelogModal } from './components/ChangelogModal'
-import { RunSheet } from './components/RunSheet'
+import { RunSheetContent } from './components/RunSheet'
 import { RunTray } from './components/RunTray'
 import { RunAlarmsPeek } from './components/RunAlarmsPeek'
 import { ForegroundAlarmAlert } from './components/ForegroundAlarmAlert'
@@ -1673,40 +1673,54 @@ export default function App() {
         />
       )}
 
+      {executingGroup && runSheetOpen && (
+        <div
+          className="run-dock-scrim"
+          role="presentation"
+          onMouseDown={() => setRunSheetOpen(false)}
+        />
+      )}
+
       {executingGroup && (
         <div className="run-tray-dock" ref={runTrayDockRef}>
-          <RunAlarmsPeek
-            runAlarms={runAlarms}
-            executionOwner={userData.executionOwner}
-            clockFormat={userData.settings.clockFormat}
-          />
+          {!runSheetOpen && (
+            <RunAlarmsPeek
+              runAlarms={runAlarms}
+              executionOwner={userData.executionOwner}
+              clockFormat={userData.settings.clockFormat}
+            />
+          )}
           <RunTray
             group={executingGroup}
+            expanded={runSheetOpen}
+            sheetContent={
+              runSheetOpen ? (
+                <RunSheetContent
+                  group={executingGroup}
+                  clockFormat={userData.settings.clockFormat}
+                  alarms={
+                    !runAlarms.isOwner &&
+                    userData.executionOwner?.platform === 'web'
+                      ? []
+                      : runAlarms.upcomingAlarms
+                  }
+                  disabledAlarmKeys={runAlarms.disabledAlarmKeys}
+                  onClose={() => setRunSheetOpen(false)}
+                  onEnd={handleEndExecution}
+                  onGotDelayed={() => handleGotDelayed(executingGroup.id)}
+                  onUpdateTask={(task) =>
+                    handleUpdateTask(executingGroup.id, task)
+                  }
+                  onEditTask={(taskId) => {
+                    handleEditingIdChange(taskId)
+                  }}
+                />
+              ) : null
+            }
             onOpen={() => setRunSheetOpen(true)}
             onGotDelayed={() => handleGotDelayed(executingGroup.id)}
           />
         </div>
-      )}
-
-      {executingGroup && runSheetOpen && (
-        <RunSheet
-          group={executingGroup}
-          clockFormat={userData.settings.clockFormat}
-          alarms={
-            !runAlarms.isOwner && userData.executionOwner?.platform === 'web'
-              ? []
-              : runAlarms.upcomingAlarms
-          }
-          disabledAlarmKeys={runAlarms.disabledAlarmKeys}
-          onClose={() => setRunSheetOpen(false)}
-          onEnd={handleEndExecution}
-          onGotDelayed={() => handleGotDelayed(executingGroup.id)}
-          onUpdateTask={(task) => handleUpdateTask(executingGroup.id, task)}
-          onEditTask={(taskId) => {
-            handleEditingIdChange(taskId)
-            setRunSheetOpen(false)
-          }}
-        />
       )}
 
       {changelogOpen && <ChangelogModal onClose={closeChangelog} />}

@@ -236,6 +236,32 @@ body.is-calendar-dragging {
    (a flush full-width sheet on mobile). --run-dock-top (px from
    viewport bottom to the dock's top edge) is measured in App.tsx; the
    fallback in each consumer covers the first painted frame. */
+/* Scrim behind the expanded run tray — the tray card itself lives in
+   the dock (z-index 60) and stays above it. Outside the dock because
+   the dock's translateX transform would trap a fixed-position child. */
+.run-dock-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  background: var(--scrim);
+  animation: run-dock-scrim-in 200ms ease;
+}
+
+@keyframes run-dock-scrim-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .run-dock-scrim {
+    animation: none;
+  }
+}
+
 .run-tray-dock {
   position: fixed;
   left: 50%;

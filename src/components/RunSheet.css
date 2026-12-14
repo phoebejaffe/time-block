@@ -1,68 +1,27 @@
 /* ------------------------------------------------------------------ */
-/* RunSheet — expanded run surface opened from the ambient RunTray.   */
-/* Live-Activity-style costume that follows the app theme (light in   */
-/* light mode, dark in dark mode) via --ink/--surface, deliberately   */
-/* neutral: no plan-color tinting of the chrome. Layout top→bottom:   */
-/* slim header, scrollable flat block list (hairline-separated rows), */
-/* upcoming alarms, the always-visible current-block hero, then the   */
-/* delay/end actions.                                                 */
+/* RunSheetContent — the expanded face of the run tray, rendered inside */
+/* the tray card when it grows into the run sheet. Theme-following and */
+/* deliberately neutral: no plan-color tinting of the chrome. Layout   */
+/* top→bottom: scrollable flat block list (hairline-separated rows),   */
+/* upcoming alarms, the always-visible current-block hero, then the    */
+/* delay/end actions.                                                  */
 /* ------------------------------------------------------------------ */
 
-.run-sheet-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-execution);
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  background: var(--scrim);
-  animation: run-sheet-backdrop-in 180ms ease-out;
-}
+/* The content root fills the tray card (.run-tray.is-expanded), which */
+/* owns the surface, geometry, and growth animation.                   */
 
-.run-sheet {
-  outline: none;
+.run-sheet-content {
   --run-sheet-ink: var(--ink);
   --run-sheet-muted: var(--ink-muted);
   --run-sheet-faint: color-mix(in srgb, var(--ink) 44%, transparent);
   --run-sheet-hairline: color-mix(in srgb, var(--ink) 12%, transparent);
-  width: min(52rem, calc(100% - 1.5rem));
-  height: min(88dvh, 56rem);
-  max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 0.5rem);
+  flex: 1 1 auto;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid var(--run-sheet-hairline);
-  border-bottom: 0;
-  border-radius: calc(var(--radius) + 6px) calc(var(--radius) + 6px) 0 0;
-  background: var(--surface);
-  box-shadow: 0 -10px 70px rgba(0, 0, 0, 0.46);
+  outline: none;
   color: var(--run-sheet-ink);
-  animation: run-sheet-in 260ms cubic-bezier(0.32, 0.72, 0.35, 1);
-}
-
-@keyframes run-sheet-in {
-  from {
-    transform: translateY(100%);
-  }
-  to {
-    transform: translateY(0);
-  }
-}
-
-@keyframes run-sheet-backdrop-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .run-sheet-backdrop,
-  .run-sheet {
-    animation: none;
-  }
 }
 
 /* ---- scrolling block list ------------------------------------------ */
@@ -142,6 +101,12 @@
 
 .run-sheet-row:not(.is-current)::after {
   opacity: 0;
+}
+
+.run-sheet-row.is-upcoming::after {
+  opacity: 1;
+  transform: scaleX(1);
+  background: var(--run-sheet-hairline);
 }
 
 .run-sheet-row.is-current {
@@ -475,12 +440,6 @@
 /* ---- responsive ---------------------------------------------------- */
 
 @media (max-width: 719px) {
-  .run-sheet {
-    width: calc(100% - 1rem - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
-    height: 92dvh;
-    max-height: calc(100dvh - env(safe-area-inset-top, 0px));
-  }
-
   .run-sheet-list-head,
   .run-sheet-row,
   .run-sheet-alarm,

@@ -1,4 +1,4 @@
-import { useMemo, type CSSProperties } from 'react'
+import { useLayoutEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react'
 import {
   DEFAULT_GROUP_COLOR,
   formatDurationMinutes,
@@ -274,10 +274,16 @@ export function RunTraySegments({
  */
 export function RunTray({
   group,
+  expanded = false,
+  sheetContent = null,
   onOpen,
   onGotDelayed,
 }: {
   group: BlockGroup
+  /** Expanded mode: the card grows in place into the full run sheet. */
+  expanded?: boolean
+  /** The expanded face (RunSheetContent) — rendered inside this card. */
+  sheetContent?: ReactNode
   /** Card tap — opens the expanded run sheet. */
   onOpen: () => void
   /** "I'm delayed" chip — inserts the elapsed-sized delay spacer. */
@@ -286,6 +292,46 @@ export function RunTray({
   const nowMs = useNowMs()
   const run = useRunSnapshot(group, nowMs)
   const current = run.current
+
+  /* Grow/shrink IN PLACE: tray and sheet are the same element, so the
+     expansion is a height FLIP on the card itself — no crossfade between
+     two elements, no gap. lastHeightRef is recorded every render by the
+     second layout effect below (effect order matters: this one reads the
+     stale value first), then the height is pinned from old to new and
+     released back to CSS once the transition ends. */
+  const cardRef = useRef<HTMLDivElement>(null)
+  const lastHeightRef = useRef<number | null>(null)
+  const reduceMotion = useMemo(
+    () =>
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    [],
+  )
+
+  useLayoutEffect(() => {
+    const el = cardRef.current
+    if (!el || reduceMotion) return
+    const from = lastHeightRef.current
+    const to = el.getBoundingClientRect().height
+    if (from == null || Math.abs(from - to) < 1) return
+    el.style.transition = 'none'
+    el.style.height = `${from}px`
+    el.style.overflow = 'hidden'
+    void el.offsetHeight
+    el.style.transition = 'height 300ms cubic-bezier(0.32, 0.72, 0.35, 1)'
+    el.style.height = `${to}px`
+    const id = window.setTimeout(() => {
+      el.style.transition = ''
+      el.style.height = ''
+      el.style.overflow = ''
+    }, 340)
+    return () => window.clearTimeout(id)
+  }, [expanded, reduceMotion])
+
+  useLayoutEffect(() => {
+    const el = cardRef.current
+    if (el) lastHeightRef.current = el.getBoundingClientRect().height
+  })
 
   const titleText =
     run.finished || !current
@@ -333,20 +379,27 @@ export function RunTray({
 
   return (
     <div
-      className="run-tray"
+      ref={cardRef}
+      className={expanded ? 'run-tray is-expanded' : 'run-tray'}
       style={
         {
           '--run-tray-accent': group.color ?? DEFAULT_GROUP_COLOR,
         } as CSSProperties
       }
     >
-      <button
-        type="button"
-        className="run-tray-open-hit"
-        onClick={onOpen}
-        aria-label="Open the running plan details"
-      />
-      <div className="run-tray-top">
+      {expanded ? (
+        <div key="sheet" className="run-tray-face">
+          {sheetContent}
+        </div>
+      ) : (
+        <div key="compact" className="run-tray-face run-tray-compact">
+          <button
+            type="button"
+            className="run-tray-open-hit"
+            onClick={onOpen}
+            aria-label="Open the running plan details"
+          />
+          <div className="run-tray-top">
         <div className="run-tray-mid">
           {prevBlock && (
             <span className="run-tray-queue-row is-done">
@@ -389,9 +442,11 @@ export function RunTray({
           {chips}
         </span>
       </div>
-      <div className="run-tray-barbtn">
-        <RunTraySegments group={group} run={run} nowMs={nowMs} />
-      </div>
+          <div className="run-tray-barbtn">
+            <RunTraySegments group={group} run={run} nowMs={nowMs} />
+          </div>
+        </div>
+      )}
     </div>
   )
 }

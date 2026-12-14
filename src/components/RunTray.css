@@ -23,15 +23,59 @@
   --run-tray-ring-size: 64px;
   width: 100%;
   margin-inline: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-  padding: 0.8rem 0.85rem;
   border-radius: calc(var(--radius) + 2px);
   background: var(--surface);
   border: 1px solid var(--run-tray-line);
   box-shadow: 0 -3px 30px rgba(0, 0, 0, 0.35);
   color: var(--run-tray-ink);
+}
+
+/* The card's two faces live inside the same element: compact (the tray)
+   and expanded (the run sheet). The compact face owns the card's padding
+   so expanded mode can run hairline rows edge-to-edge; faces fade in
+   briefly after swapping so the eye tracks the card, not the content. */
+.run-tray-face {
+  animation: run-tray-face-in 200ms ease 40ms both;
+}
+
+@keyframes run-tray-face-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .run-tray-face {
+    animation: none;
+  }
+}
+
+.run-tray-compact {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.8rem 0.85rem;
+}
+
+/* Expanded mode — the SAME card grown upward into the run sheet. Width,
+   bottom anchoring, and surface are inherited from the dock unchanged;
+   only the height and the internal layout differ. */
+.run-tray.is-expanded {
+  display: flex;
+  flex-direction: column;
+  height: min(88dvh, 56rem);
+  overflow: hidden;
+}
+
+.run-tray.is-expanded .run-tray-face {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 /* Whole-card open target. The visible content stays pointer-transparent so
@@ -391,6 +435,9 @@
 @media (max-width: 560px) {
   .run-tray {
     --run-tray-ring-size: 56px;
+  }
+
+  .run-tray-compact {
     gap: 0.35rem;
     padding: 0.6rem 0.65rem;
   }
@@ -422,6 +469,13 @@
   .run-tray {
     border-bottom: 0;
     border-radius: calc(var(--radius) + 2px) calc(var(--radius) + 2px) 0 0;
+  }
+
+  .run-tray.is-expanded {
+    height: 92dvh;
+  }
+
+  .run-tray-compact {
     padding: 0.8rem calc(0.85rem + env(safe-area-inset-right, 0px))
       calc(0.8rem + env(safe-area-inset-bottom, 0px))
       calc(0.85rem + env(safe-area-inset-left, 0px));
@@ -429,7 +483,7 @@
 }
 
 @media (max-width: 560px) {
-  .run-tray {
+  .run-tray-compact {
     padding: 0.6rem calc(0.65rem + env(safe-area-inset-right, 0px))
       calc(0.6rem + env(safe-area-inset-bottom, 0px))
       calc(0.65rem + env(safe-area-inset-left, 0px));
