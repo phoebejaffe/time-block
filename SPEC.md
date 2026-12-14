@@ -44,7 +44,7 @@ the browser.
 - **Linting:** oxlint.
 - **No CSS framework** — plain hand-written CSS (one global stylesheet) with
   CSS custom properties for a couple of dynamically-controlled layout values
-  (sidebar width, mobile split percentage, calendar zoom).
+  (sidebar width, calendar zoom, run-tray dock height).
 - **No routing library** — the app is a single view; there is no client-side
   router.
 - **Installable (PWA icon):** the HTML shell links a web app manifest and
@@ -76,9 +76,8 @@ components (a sidebar and a calendar view):
   Firestore real-time listener plus a debounced writer.
 - `useNotice` — small toast/snackbar state (success/error/info messages,
   optional "Undo" action button, optional auto-dismiss countdown).
-- `useSidebarWidth`, `useMobileSplit` — persist (to `localStorage`) and
-  expose the user's chosen sidebar width (desktop) or vertical split ratio
-  (mobile) between the plan and the calendar.
+- `useSidebarWidth` — persists (to `localStorage`) and exposes the user's
+  chosen sidebar width on desktop.
 - `useCalendarZoom`, `useTaskStackDrag` — calendar-only interaction helpers
   (pinch/ctrl-scroll zoom of the time grid; visually shifting a whole block
   stack together while one block in it is being dragged).
@@ -91,9 +90,9 @@ Two data domains are kept deliberately separate:
    history of what's been pushed to Google Calendar (so the app can tell
    "Add" from "Update" and detect drift).
 2. **Device-local data** (kept in `localStorage`, never synced): whether the
-   browser remembers the Google session, the sidebar width, and the
-   mobile split percentage. A couple of legacy/local-only keys exist purely
-   as one-time migration sources into Firestore for users who used an
+   browser remembers the Google session, the sidebar width, and whether the
+   mobile calendar sheet is open. A couple of legacy/local-only keys exist
+   purely as one-time migration sources into Firestore for users who used an
    older, pre-sync version of the app (safe to omit in a rebuild).
 
 ## 4. Domain model
@@ -153,8 +152,8 @@ type Task = {
   style in the sidebar row — so the gap is visible, but it is always
   skipped/removed when syncing to Google Calendar (§4.8, §8.5).
 - A **delay** task (`delay: true`, always also `empty`) is created by
-  **I got delayed** in execution mode (§7.9). On a start-anchored stack
-  (execution locks Starts), inserting empty time pushes later blocks later.
+  **I'm delayed** while a run is active (§7.9). On a start-anchored stack
+  (running locks Starts), inserting empty time pushes later blocks later.
   Changing a delay's duration may show an "Undo" toast (§7.6) that restores
   the prior tasks. Delays are tracked by the `delay` flag, not by matching
   the title "Delay".
@@ -327,7 +326,7 @@ day but should be easy to reset).
   clock time (`HH:mm`). Changing Starts/Ends or the anchor time therefore
   shows Revert. Legacy checkpoints without `anchor` only compare tasks.
   While drifted, an inline **Revert** button (with its own icon) appears in
-  the group footer in **planning** (not in execution mode) — a one-click
+  the group footer — a one-click
   shortcut that replaces the group's tasks wholesale with fresh copies (new
   ids) rebuilt from the checkpoint and restores the saved anchor when
   present, without opening the menu.
@@ -713,9 +712,16 @@ Three states, chosen by session/auth status:
    which ones and to restart the dev server.)
 3. **Main app body** — a two-pane layout:
    - **Sidebar** (the "Plan"/task list) on one side.
-   - **Calendar** (FullCalendar time grid + its own toolbar) filling the
-     rest.
+   - **Calendar** (FullCalendar time grid + its own toolbar, inside a
+     rounded card shell) filling the rest.
    - A **draggable resize handle** between them.
+
+   On mobile the calendar can be tucked away entirely: the **◷ Calendar**
+   pill in the plan pane's top bar slides the calendar in as a
+   right-edge sheet floating above the plan list (and back out); the
+   state persists per device in `localStorage`
+   (`time-block:calendar-open`). On desktop the calendar is always
+   shown.
 
 A slim error banner can appear above everything (session errors, sync
 errors, or missing-config warnings) and a toast/notice can appear
@@ -736,16 +742,15 @@ There's a single breakpoint (~720px viewport width):
   - The calendar toolbar's "Week" view option is only offered at this
     width or wider (an already-open week view auto-falls-back to a 3-day
     view if the window narrows below the breakpoint).
-- **Mobile (< breakpoint):** sidebar and calendar are stacked **vertically**
-  (sidebar takes the top portion, calendar the bottom), with sizing driven
-  by a persisted **percentage** split (default ~42%, clamped e.g. 18–72%)
-  adjustable by dragging a **horizontal** resize handle between them.
+- **Mobile (< breakpoint):** the plan list fills the whole pane under a
+  slim fixed top bar carrying the app menu and the **◷ Calendar**
+  toggle. The calendar doesn't share the grid — it's a fixed sheet that
+  slides in from the right edge above the plan pane, so there is no
+  split/resize handle on mobile.
 
-Both the pixel width and the percentage are persisted to `localStorage`
-independently (only one applies at a time depending on viewport, but both
-are remembered so switching device orientation/size doesn't lose either
-preference) and exposed to CSS via custom properties rather than inline
-per-element sizing.
+The sidebar's pixel width is persisted to `localStorage` (desktop only)
+and exposed to CSS via a custom property rather than inline per-element
+sizing.
 
 ### 7.3 Sidebar ("Plan") layout
 
@@ -768,15 +773,15 @@ Top to bottom:
      that group is in a run. If this group is currently executing (§7.9),
      the collapsed row is highlighted (light grey washed with a touch of the
      plan's color, plus a soft drop shadow; no grayscale) and keeps
-     a **Running** button; clicking it
-     expands the group (`enabled: true`) and reopens the run modal.
+     an **End plan** button; tapping the name
+     expands the group (`enabled: true`).
    - **Expanded** group — if this group is currently executing (§7.9), its
      panel carries the same running highlight: the grey background washed
      with a touch of the plan's color and a soft drop shadow:
      - **Name row**: the group's name (or its synthesized "Unnamed N"
        label), always visible above the anchor controls — tapping the name
        collapses the group (hides it from the calendar); a **Start plan** /
-       **Running**
+       **End plan**
        button when eligible (§7.9); and a "···" overflow menu on the far
        right — using the shared document-body portal that flips above/below
        and clamps to the viewport (§7.5) — containing, when the group is
@@ -943,8 +948,9 @@ Top to bottom:
        another block, switching to another field, or scrubbing (which
        blurs the field first, so scrub ticks still apply live). A blank
        title never applies (the block keeps its last non-blank title), and
-       clearing both duration fields restores the duration the editor
-       opened with. **Done**, **Escape**, or **Enter** in a text/duration
+       a cleared duration field resolves as its own last valid value —
+       blanking one or both fields restores that field's previous number
+       rather than collapsing the duration toward 1 minute. **Done**, **Escape**, or **Enter** in a text/duration
        field closes the editor, flushing any not-yet-blurred duration
        first; unmounting without a close path (the block was deleted on
        another device, the group switched) flushes the same draft so a
@@ -985,10 +991,10 @@ Top to bottom:
        with that boundary
        remembered. Confirmed library blocks are inserted there in selection
        order, and a Custom placeholder is created there. Releasing outside the task
-       list cancels the insertion. This interaction is available in planning
-       and execution mode.
+       list cancels the insertion. This interaction is available in planning,
+       including while a plan is running.
      - **Group footer** (below the task list, on the group's grey outer
-       surface, right-aligned; planning mode only): an inline **Revert**
+       surface, right-aligned): an inline **Revert**
        button whenever the group has drifted from its saved checkpoint
        (§4.6); then an **"Add to calendar"** / **"Update calendar"** /
        **"Update calendars"** button (label swaps to Update once anything
@@ -1002,9 +1008,8 @@ Top to bottom:
        calendars — a "re-push me" cue for renamed/retimed/reordered
        blocks — and renders as a dimmed, "soft-disabled" ghost
        (clickable but styled inert) while the stack exactly matches
-       every pushed calendar's fingerprint. In execution mode the same commit button sits
-       beside **I’m delayed** under the Start / Intended End controls
-       instead, and the group footer is omitted.
+       every pushed calendar's fingerprint. While a run is active, an
+       **I'm delayed** button also sits above the footer.
 3. **"New plan +"** and **"Archived plans"** at the bottom of the group
    list, side by side. New plan appends a fresh empty group (anchored to
    "ends at" the Settings default time by default). Archived plans opens the archive
@@ -1019,7 +1024,7 @@ capped at 90vh (some variants lower) inside a safe-area-inset backdrop, so
 the header — and its close button — always stays below the status bar /
 notch on iOS; the header is pinned and over-tall bodies scroll inside the
 dialog. Dialogs sit
-above page-level dropdowns and the execution modal; dropdowns opened from
+above page-level dropdowns; dropdowns opened from
 inside a dialog sit above that dialog; nested dialogs (rename-inside-
 library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
 
@@ -1281,17 +1286,21 @@ duration, not the trailing controls) reorders it within its list:
   original position) and suppresses the row's own click handler for that
   same release (so it doesn't also re-open the editor).
 
-### 7.9 Execution mode
+### 7.9 Running a plan
 
-Planning mode is for drafting multiple plans. **Execution mode** is
-for running one group against the clock:
+The Plan sidebar is for drafting multiple plans. A **run** puts one group
+against the clock: the running group's own card in the sidebar carries the
+run controls, and the **run tray** docks at the bottom as the ambient
+readout. Tapping the tray grows the very same card in place into the
+expanded **run sheet** with the full block list — tray and sheet are one
+element, not two surfaces:
 
 1. **"Start plan"** (planning sidebar, to the right of the group's title
    when expanded) appears on an enabled group when wall-clock now is within one
    hour of that group's stack on today (from an hour before start through an
    hour after end). While **this**
-   group is executing, the same button stays available (labeled **Running**)
-   even if the group is collapsed, to expand it and reopen the run modal.
+   group is executing, the same button reads **End plan** (even when the
+   group is collapsed) and ends the run (§7.9.8).
    While a **different** group is executing, eligible groups keep their
    **Start plan** button; clicking it first confirms that the current run
    should end ("The "…" run is currently running. End it and start this
@@ -1308,112 +1317,126 @@ for running one group against the clock:
    `anchor.kind: 'start'` via `toggleAnchorPreservingStack` while preserving
    that occurrence (including a previous-day start for an early Ends plan);
    set `intendedEndAt` from the resolved stack end if not already set for
-   this run; turn the group on (`enabled: true`) if it was collapsed; open a
-   full-screen **execution modal**. Reopening a run (Running button or the
-   top banner) also expands the group.
-3. **Execution modal** shows a centered toolbar title `Running "…"` between
-   equal flex rails: plain-text **← Plan mode** flush left (closes the modal,
-   same as Escape) and plain-text **End run** flush right. Only that group's
-   sidebar panel + the calendar filtered to that group. Starts is locked (no
-   kind toggle).
-   Stack-drag on the calendar is disabled; event click/select still works.
-   Block durations, order, add/delete, empty spacers, checkpoints (Update
-   default), library add, and calendar commit still work; the inline
-   **Revert** button is hidden and the commit button sits beside
-   **I’m delayed** (group footer omitted). The group always renders
-   **expanded**
-   (never the collapsed row); the title row is hidden (no
-   collapsing), and the "···" overflow sits on the Start / Intended End
-   row instead. **Delete** is omitted from the menu.
-   Start / Intended End / the end-status strip stay pinned at the top of the
-   pane while the block list scrolls beneath. On open, the calendar opens on
-   the concrete execution occurrence and scrolls so all of the group's blocks
-   are in view, including adjacent-day spillover. Calendar ‹ › are disabled when
-   the next step would leave the local days occupied by the executing stack
-   (a stack may span midnight).
-   **"I’m delayed"** (with a clock icon) inserts an empty spacer titled
+   this run; turn the group on (`enabled: true`) if it was collapsed; dock
+   the **run tray** at the bottom of the screen. The running group's own
+   card in the Plan sidebar still carries the detailed run controls below;
+   the tray is the compact way back into them.
+3. **Run tray** is a floating card docked bottom-center while a run is
+   active — the ambient "something is running" surface, styled after the
+   iOS Live Activity, themed with the rest of the app — a light card in
+   light mode, dark in dark mode — with neutral chrome: accent colors
+   survive only in the ring sweep and segment fills. The expanded run
+   sheet is this same card grown in place, so everything here about
+   width, docking, and surface applies to it too. On mobile (<720px) it docks as a flush bottom sheet instead:
+   full width with a square bottom edge on the bezel, the home-indicator
+   inset folded into the card's bottom padding, and the plan pane runs
+   full height underneath it — a spacer at the end of the plan list
+   (sized off the dock's measured height) lets the last card scroll
+   clear, as it does under the floating tray on desktop. The card is a
+   text agenda beside a right-hand column: every
+   row leads with its block's **start time** on a fixed-width muted
+   column — the block before the current one (dimmed) above the
+   headline, the headline row showing the current block's title
+   (`up next · …` between blocks, `Wrap up` once the stack is past), and
+   up to two upcoming blocks with their durations below; the right
+   column stacks a circular **progress ring** (Live-Activity-style sweep
+   of the current block's elapsed fraction starting at 12 o'clock with
+   the countdown inside; empty ring counting down to the next block
+   between blocks) over a quiet grey **I'm delayed** chip that inserts
+   the same delay spacer as **I'm delayed**. A full-width **segmented
+   progress bar** runs under the text block — one segment per
+   non-disabled block filling with elapsed time in block/group accent,
+   red ticks where run alarms fall inside a block, and Live-Activity
+   compression: segments longer than 45 minutes are allotted a fixed
+   45-minute visual width and carry a zigzag compression mark. The progress
+   bar eases forward as time passes; schedule edits move each segment
+   straight to its new position instead of animating from the old one. The
+   tray, except the **I'm delayed** chip, is one large open target — tapping
+   or clicking it expands the card into the **run sheet** while leaving the
+   run active.
+   **"I’m delayed"** (the tray chip and the run sheet's primary action)
+   inserts an empty spacer titled
    "Delay" with `delay: true`. When wall-clock now is inside a block, insert
    immediately before that block (or before the previous active block when
    still within 5 minutes of the current block's start), sized to the elapsed
    time from that block's start to now rounded to the nearest 5 minutes
    (minimum 5). When now is outside the stack, append at the end — after the
    stack ends, size from stack end to now (minimum 5); otherwise use 5
-   minutes. Always available in the execution view (not disabled by time).
-4. **Alarms**: when the running group has alarm rules, the execution view
-   includes a muted-grey **Alarms** section — starting collapsed — pinned to
-   the bottom of the
-   screen as a full-width footer below the sidebar/calendar split, styled
-   like a bottom sheet: rounded top corners, and its surface extends into
-   the bottom safe-area inset so it reaches the physical screen edge while
-   its contents stay clear of the home indicator. It is
-   capped at 22vh (plus that inset); when its contents exceed that height the summary
-   stays fixed and the body scrolls. While a software keyboard is up the
-   section hides entirely (detected via the visual viewport) so it can't
-   cover the input. On the iOS device that owns the run it lists upcoming alarms
-   chronologically with fire time, block
-   title, timing phrase, effective sound, and a per-run disable/enable icon.
-   An **All alarms** row above the list offers a run-only blanket mute with
-   an "N of M armed" count; muting covers alarms resolved later too, and
-   un-muting restores the individual switches exactly as they were.
-   Re-enabling a single alarm while muted keeps the rest muted. The summary
-   badge shows enabled/total whenever some upcoming alarms are muted. While
-   collapsed, the summary bar also carries a one-line right-aligned preview
-   — "N will fire: 9:00, 9:30, +2 more" from the enabled upcoming alarms,
-   with times sharing a day collapsed under one date label (days join with
-   ";", today unlabelled) (or
-   "All muted for this run", or "No alarms remaining" with the summary greyed
-   once nothing is left) — hidden once the section is expanded.
-   Those run-only
-   disables are stored locally on the owner device — they survive
-   reloading during the same run and reset for the next run because native
-   alarms can be managed only by the device that armed them — and the owner
-   mirrors them onto the synced `executionOwner` record
-   (`disabledAlarmKeys`, `muteAllForRun`) so other devices render the same
-   armed set in the read-only list, muted entries shown struck through.
-   Other devices
-   show read-only timing/status copy: an iOS owner is named when known;
-   `alarmDelivery` distinguishes system alarms, regular-notification
-   fallback, partially scheduled alarms, unavailable alarms, and unknown/
-   legacy state; and a web-owned run explains that runs started on the web do
-   not schedule alarms in v1. The owner device suppresses redundant positive
-   status copy (“alarms are active here”) and the “controls are available on
-   the device that started this run” footnote; actionable warnings remain.
-   Non-owners do see that footnote — naming the owning device — and it adds
-   that alarms muted there for this run show muted here. On iOS, an owner showing a
-   scheduling warning or `partial`/`unavailable` delivery also gets an
-   **Open Settings** button that deep-links to the app's page in iOS
-   Settings, since denied permissions cannot be re-prompted in-app.
+   minutes. Available for the whole run (not disabled by time).
+   The **run sheet** is the tray's expanded face: the same card element
+   grows upward in place (a height animation measured between the two
+   layouts — no separate overlay, no crossfade), keeping the tray's exact
+   width, bottom anchoring, and theme-following surface, while a dimming
+   scrim fades in behind it. Compact content and expanded content swap
+   inside the card with a short fade. Chrome is deliberately neutral (no
+   plan-color tinting). Expanded layout, top to bottom: the scrollable
+   full ordered block list headed by a green-dot "Running" kicker beside
+   the plan name, with the block count and run start–end range at the
+   right; the run's upcoming alarms (read-only, struck through when muted
+   for this run; hidden when none remain or the run is web-owned — and
+   while the sheet is expanded the tray's alarms peek bar hides, since
+   the sheet lists them); the current/up-next hero pinned always-visible
+   at the bottom (larger ring, countdown, completion count, segmented
+   progress bar); and the footer actions.
+   List rows are flat — hairline-separated, no card chrome — and include
+   disabled blocks (crossed out as skipped), empty blocks, and
+   delay spacers. Each row shows its time range and duration; non-delay,
+   non-disabled blocks have the same done/pending toggle as the running
+   group's sidebar card. Rows are live: the current block is highlighted
+   with a light background tinted from its own block color and carries
+   its elapsed progress along its bottom edge, upcoming blocks carry the
+   same thicker bottom edge in light grey, past blocks are dimmed, and
+   the sheet scrolls the current or next block into view when opened.
+   Tapping a row collapses the sheet and opens that block's normal inline
+   editor in the Plan sidebar rather than duplicating the editor inside
+   the sheet.
+   The footer keeps **I'm delayed** as the large primary action beside
+   **End run**. Escape or tapping the scrim shrinks the card back into
+   the ambient tray.
+4. **Alarms**: when the running group has upcoming alarm rules, a small
+   theme-following **alarms peek bar** rides on the top edge of the run tray —
+   "N alarms set: <times>" (times via the shared alarm list format,
+   today unlabelled). Tapping it expands the bar upward into the run's
+   alarm list: one line per alarm (grey time · block · timing · ♪ sound),
+   hairline-separated rows, an **All alarms** mute row on top, and a small
+   suppressed note below. The owner device gets per-alarm and mute-all
+   run toggles (strikethrough = disabled for this run); other devices see
+   the list read-only. Clicking anywhere in the expanded area collapses
+   it (the toggle buttons handle their own click). The bar hides
+   while a software keyboard is open or when no upcoming alarms remain.
+   Per-run disables
+   are stored locally on the owner device and mirrored onto the synced
+   `executionOwner` record (`disabledAlarmKeys`, `muteAllForRun`), and a
+   run-disabled alarm's tick is hidden from the calendar. The owner keeps a
+   `alarmDelivery` classification (system alarms, regular-notification
+   fallback, partially scheduled, unavailable, or unknown/legacy).
    Reopening or merely viewing a run never re-arms alarms
-   or changes ownership. While at least one future alarm remains enabled,
-   the owner sees a note that ending the run turns its alarms off; that note
-   is suppressed when no alarms are coming. Ending a run cancels alarms
+   or changes ownership. Ending a run cancels alarms
    immediately rather than waiting for the normal sync debounce.
 5. **Current block**: while wall-clock now falls inside a non-disabled
-   block's resolved range (`start ≤ now < end`), that row shows a 2px red
-   left border (padding reduced by the same amount so content does not
-   indent), and its title renders at full 700-weight bold. On Home, the
-   running plan's live block title carries the same bold styling (no red
-   border) while its run is active.
+   block's resolved range (`start ≤ now < end`), that row shows a small
+   red ▶ icon before the title and a 4px strip along its bottom edge in
+   the block's calendar color, filled left→right with the block's
+   elapsed fraction, updated live. Blocks already ended (`end ≤ now`)
+   show a muted full-width strip of their own block color.
 6. **Finished toggle**: beside each non-delay block, a clickable pending icon
    (circle with three dots) or green check when `done`. Starts pending; click
    the icon to toggle `done`. Clicking the row title/main area opens the
-   inline editor (same as planning) so duration/title edits stay one tap away.
+   inline editor so duration/title edits stay one tap away.
    Delay spacers omit the control but keep matching empty space so rows
    align; clicking a delay row's title still opens the editor. Cleared with
    `intendedEndAt` when execution ends.
-7. **End time**: above the status block, show scrubbable **Start** and
-   **Intended End** time inputs. The status block shows green **Ending on
+7. **End time**: the anchor row shows a scrubbable **Intended End** time
+   input beside the anchor while this group is running, and the end-status
+   strip sits below the block list. The status block shows green **Ending on
    time at …**, green **✨ Ending early at … (Xm early)**, or red
    **Ending late at … (Xm late)** — switching **Ending** → **Ended** once
    wall-clock now is at or past the stack's actual end.
-8. **← Plan mode** / Escape leaves `executingGroupId` set and shows a
-   light-grey **top banner** with left-aligned `Running "…"` (click to
-   reopen the modal) and plain-text **End run** flush right. A small
-   spinner appears beside **End run** (and in the modal toolbar) while a
-   Live Activity publish is still in flight to the backend — the cue to
-   keep the app foregrounded a moment so seam pushes get armed. **End run**
-   (banner or modal) clears `executingGroupId`/`executionOwner` and that group's
-   `intendedEndAt` and any task `done` flags. Ending first confirms via a
+8. **End plan** (the running group's title-row button, expanded or
+   collapsed) clears
+   `executingGroupId`/`executionOwner` and that group's
+   `intendedEndAt` and any task `done` flags; the **run tray** and any
+   open run sheet simply undock/close. Ending first confirms via a
    native dialog only when alarms could still be interrupted: the owner
    confirms while enabled future alarms remain ("End this run? Alarms for
    this run will turn off."), and any other device confirms when an iOS —
@@ -1422,12 +1445,11 @@ for running one group against the clock:
    alarms end without a prompt. After ending execution,
    the user may flip the group back to Ends in planning if they want. Only
    one group may execute at a time. When the app loads (or sync delivers) an
-   already-active run, the execution modal opens automatically once per run
-   instead of only showing the banner — a run already past its auto-end
-   window (§7.9.9) ends instead of opening. Collapsing the executing group in the
+   already-active run, the group is expanded once per run
+   alongside the tray — a run already past its auto-end
+   window (§7.9.9) ends instead. Collapsing the executing group in the
    planning sidebar still leaves the run active: the collapsed
-   row is highlighted and its **Running** button expands the group and
-   reopens the modal. Execution mode itself never shows a collapsed group.
+   row is highlighted and its **End plan** button still ends the run.
 9. **Auto-end**: a run ends on its own (same as **End run**) once wall-clock
    now is N hours or more after the last non-disabled block in the executing
    group (N from Settings, default 2), using the stored anchor times (not
@@ -1504,8 +1526,8 @@ whenever the calendar's visible date range changes.
   very short events (≤5 min, ≤10 min, <30 min) so labels still fit.
 - **In-app block events** (one FullCalendar event per task, across all
   *enabled* groups, positioned via §4.4's stack resolution against the day
-  currently in view in planning mode, or against the concrete execution
-  occurrence in execution mode — including `empty`/spacer tasks, which render with
+  currently in view, or against the concrete execution
+  occurrence for the running group — including `empty`/spacer tasks, which render with
   desaturated/muted colors instead of being omitted, and excluding
   `disabled` tasks entirely): each carries the
   block's `color` falling back to the group's color, saturated ~20% and
@@ -1537,8 +1559,8 @@ whenever the calendar's visible date range changes.
   never intercept pointer events. They come from the same `resolveStack`
   geometry as blocks, including exact midpoint pins, and are omitted for
   disabled blocks and individually disabled alarm rules. In planning/
-  non-execution views configured marks keep the normal red emphasis. In
-  execution, alarms already past when the run started — or that have
+  views configured marks keep the normal red emphasis. For the running
+  group, alarms already past when the run started — or that have
   since passed and are no longer armed — render faded at about 25%
   opacity; alarms disabled only for this run are hidden outright. The
   gutter is shared across columns in 3-day/week views, so markers are
@@ -1588,8 +1610,13 @@ whenever the calendar's visible date range changes.
   row heights via a CSS custom property. Zoom is anchored to the pointer
   (wheel) or the midpoint between the two touches (pinch), adjusting the
   time-grid scroller so content under that point stays put instead of
-  stretching from the top. Starting a pinch while a block drag is in
-  progress cancels the drag/discards its pending move.
+  stretching from the top. The left gutter's time labels keep a constant
+  font size at every zoom, and the red now-line stays pinned to the current
+  clock time (its position is driven by a `--now-top-px` property recomputed
+  from measured slot heights — FullCalendar's own slot metrics only refresh
+  when a measured dimension changes, so each zoom commit nudges the
+  scroller harness by 1px to force that remeasure). Starting a pinch while a
+  block drag is in progress cancels the drag/discards its pending move.
 - **Fit enabled plans**: when a plan's enabled flag flips on — toggled on
   in place; a newly created/duplicated/stamped-back plan appearing already
   enabled does **not** refit — the time grid
@@ -1637,7 +1664,7 @@ whenever the calendar's visible date range changes.
 - One document per user at `users/{uid}` containing: `updatedAt` (ISO),
   `plan` (each group's checkpoint travels inline with it), `blockLibrary`,
   `targetCalendarId`, `pushedEvents`, `pushSnapshots`, `executingGroupId`
-  (string or null — which group is in execution mode, if any), optional
+  (string or null — which group is running, if any), optional
   `executionOwner` metadata for that run,
   `savedCalendarUsers` (address book of `{ id, name, email }` for calendar
   invites; unique by lowercased email),
@@ -2016,8 +2043,7 @@ enqueued while the app is already foreground produces no state change;
 `App.tsx` dispatches:
 
 - `done` → mark the block `done`
-- `delay` → same path as the in-app "I got delayed" (insert delay spacer);
-  when the group is executing it also opens the execution view
+- `delay` → same path as the in-app "I'm delayed" (insert delay spacer)
 - `skip` → mark the block `disabled`
 - `delay5` → extend the active or just-ended current block by 5 minutes and
   reconcile dependent run alarms (§12.7)
@@ -2060,12 +2086,16 @@ two systems cannot cancel or duplicate each other (§12.7).
   previous/current/upcoming agenda rows, the clock-style progress ring
   with the block countdown, and the compressed whole-plan progress bar
   with block-boundary and alarm ticks — built from the same `PlanSurface`
-  model in `TimeBlockLiveActivity.swift`. `systemMedium` shows the full
-  card; `systemSmall` uses its compact variant (smaller ring, narrower
-  time column, no previous row, one upcoming row, stacked
-  "Plan starts in"). The card is read-only, matching the Live Activity.
-  Accessory rectangular pairs a small ring with the current/next rows;
-  inline stays text-only (it also gives StandBy for free). The container
+  model in `TimeBlockLiveActivity.swift`. All four system sizes are
+  supported. `systemMedium` shows the full card; `systemSmall` uses its
+  compact variant (smaller ring, narrower time column, no previous row,
+  one upcoming row, stacked "Plan starts in"). `systemLarge` uses the
+  extra height for a larger current-block focus/ring plus a height-aware
+  list of upcoming rows; `systemExtraLarge` (iPad) splits that focus and
+  a longer agenda into two columns. The card is read-only, matching the
+  Live Activity. Accessory rectangular pairs a small ring with the
+  current/next rows; inline stays text-only (it also gives StandBy for
+  free). The container
   background mirrors the activity card: a dark tint in dark mode, the
   default material in light. The reload policy is `.after(nextBlockBoundary)`
   so the widget rolls onto the next block without needing the app open.

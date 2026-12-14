@@ -183,6 +183,21 @@ export function PendingIcon() {
   )
 }
 
+/** Filled play triangle — marks the block currently running. */
+export function PlayingIcon() {
+  return (
+    <svg
+      width="10"
+      height="10"
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      aria-hidden
+    >
+      <path d="M8 5v14l11-7z" />
+    </svg>
+  )
+}
+
 /** Check mark for a finished block. */
 export function FinishedCheckIcon() {
   return (

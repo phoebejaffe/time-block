@@ -99,7 +99,7 @@ export function SettingsMenu({
   const menuRef = useRef<HTMLDivElement>(null)
   const menu = useFixedMenu({
     open,
-    align: 'end',
+    align: 'start',
     constrainHeight: true,
     onClose: () => setOpen(false),
   })

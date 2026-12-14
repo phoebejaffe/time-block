@@ -52,8 +52,8 @@ test.describe('mobile task dragging and scrolling', () => {
     await dragTaskBeforeThird(page)
   })
 
-  test('reorders a task by touch drag in execution mode', async ({ page }) => {
-    await page.getByRole('button', { name: 'Execution mode' }).click()
+  test('reorders a task by touch drag while running', async ({ page }) => {
+    await page.getByRole('button', { name: 'Start run' }).click()
     await dragTaskBeforeThird(page)
   })
 

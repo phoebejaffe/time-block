@@ -83,10 +83,12 @@ extension into the pbxproj.
 - `App/TimeBlockWidget/` — WidgetKit extension: widget + Live Activity,
   AppIntents. The home-screen widget and the Live Activity's lock-screen
   card share one render model (`PlanSurface` in
-  `TimeBlockLiveActivity.swift`): agenda rows + progress ring + plan bar;
-  `systemSmall` uses the card's `compact` variant, accessory rectangular
-  shows a small ring beside current/next rows, and root-level
-  `upcomingAlarms` in the snapshot feeds the widget's alarm ticks.
+  `TimeBlockLiveActivity.swift`): agenda rows + progress ring + plan bar.
+  `systemSmall` uses the card's `compact` variant; `systemMedium` uses the
+  full card; `systemLarge`/`systemExtraLarge` switch to a roomier
+  current-block focus plus a longer agenda (two columns on extra-large).
+  Accessory rectangular shows a small ring beside current/next rows, and
+  root-level `upcomingAlarms` in the snapshot feeds the widget's alarm ticks.
 - `setup-targets.rb` — re-adds all of the above to `App.xcodeproj` and
   re-adds `TimeBlockBridgePlugin` to `capacitor.config.json`'s
   `packageClassList` (Capacitor only auto-registers classes listed there;

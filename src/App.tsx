@@ -3,17 +3,17 @@ import { AuthButton } from './components/AuthButton'
 import { AuthSessionDiagnostics } from './components/AuthSessionDiagnostics'
 import { CalendarView } from './components/CalendarView'
 import { ChangelogModal } from './components/ChangelogModal'
-import { ExecutionModal } from './components/ExecutionModal'
+import { RunSheetContent } from './components/RunSheet'
+import { RunTray } from './components/RunTray'
+import { RunAlarmsPeek } from './components/RunAlarmsPeek'
 import { ForegroundAlarmAlert } from './components/ForegroundAlarmAlert'
 import { LandingPage } from './components/LandingPage'
-import { MobileSplitHandle } from './components/MobileSplitHandle'
 import { NoticeToast } from './components/NoticeToast'
 import { SidebarResizeHandle } from './components/SidebarResizeHandle'
 import { SettingsMenu } from './components/SettingsMenu'
 import { TaskSidebar } from './components/TaskSidebar'
 import { useCalendarEvents } from './hooks/useCalendarEvents'
 import { useGoogleSession } from './hooks/useGoogleSession'
-import { useMobileSplit } from './hooks/useMobileSplit'
 import { useNativeBridge } from './hooks/useNativeBridge'
 import { useNotice } from './hooks/useNotice'
 import { usePlan } from './hooks/usePlan'
@@ -170,7 +170,23 @@ export default function App() {
   const [viewDate, setViewDate] = useState(() => startOfLocalDay())
   /** Day the calendar was asked to show; biases viewDate while in range. */
   const [focusDay, setFocusDay] = useState<{ day: Date } | null>(null)
-  const [executionModalOpen, setExecutionModalOpen] = useState(false)
+  const [runSheetOpen, setRunSheetOpen] = useState(false)
+  // Calendar visibility: the plan is the primary surface; the calendar is a
+  // summoned container, persisted per device.
+  const [calOpen, setCalOpen] = useState(
+    () => localStorage.getItem('time-block:calendar-open') !== '0',
+  )
+  /** The toggle only exists on narrow layouts; wide screens always show
+      the calendar pane. */
+  const narrowViewport = useSyncExternalStore(
+    (onChange) => {
+      const m = window.matchMedia('(max-width: 719px)')
+      m.addEventListener('change', onChange)
+      return () => m.removeEventListener('change', onChange)
+    },
+    () => window.matchMedia('(max-width: 719px)').matches,
+  )
+  const calVisible = calOpen || !narrowViewport
   const [stackDragPreview, setStackDragPreview] = useState<{
     groupId: string
     deltaMs: number
@@ -179,9 +195,30 @@ export default function App() {
     null,
   )
   const appBodyRef = useRef<HTMLDivElement>(null)
-  const { setSplitPercent, splitStyle } = useMobileSplit()
+  const runDockObs = useRef<ResizeObserver | null>(null)
+  /** Publishes --run-dock-top on :root — px from the viewport bottom to
+      the dock's top edge, including the alarms peek — so the plan-list
+      scroll spacer and floating chrome clear the tray by an exact gap. */
+  const runTrayDockRef = useCallback((el: HTMLDivElement | null) => {
+    runDockObs.current?.disconnect()
+    runDockObs.current = null
+    if (!el) {
+      document.documentElement.style.removeProperty('--run-dock-top')
+      return
+    }
+    const publish = () => {
+      const px = window.innerHeight - el.getBoundingClientRect().top
+      document.documentElement.style.setProperty(
+        '--run-dock-top',
+        `${px.toFixed(1)}px`,
+      )
+    }
+    publish()
+    runDockObs.current = new ResizeObserver(publish)
+    runDockObs.current.observe(el)
+  }, [])
   const { setSidebarWidth, sidebarStyle } = useSidebarWidth()
-  const bodyStyle = { ...splitStyle, ...sidebarStyle }
+  const bodyStyle = sidebarStyle
 
   const busy = session.busy || calendars.busy || commitBusy
 
@@ -225,14 +262,11 @@ export default function App() {
         : undefined,
     [plan.plan.groups, executingGroupId],
   )
-  const executingPreviewGroup = useMemo(() => {
-    if (!executingGroup) return undefined
-    return applyTaskEditPreview([executingGroup], taskEditPreview)[0]
-  }, [executingGroup, taskEditPreview])
-  const executingCalendarGroups = useMemo(
-    () => (executingPreviewGroup ? [executingPreviewGroup] : []),
-    [executingPreviewGroup],
-  )
+  const toggleCalendarOpen = () => {
+    const next = !calOpen
+    setCalOpen(next)
+    localStorage.setItem('time-block:calendar-open', next ? '1' : '0')
+  }
 
   const runAlarms = useRunAlarms({
     group: executingGroup,
@@ -370,7 +404,7 @@ export default function App() {
 
   // Native bridge: widget snapshot, block notifications, Live Activity, and
   // actions queued by native surfaces. No-op off iOS.
-  const { laSyncing } = useNativeBridge({
+  useNativeBridge({
     groups: plan.plan.groups,
     executingGroupId,
     signedIn: session.signedIn,
@@ -403,10 +437,6 @@ export default function App() {
         )
       } else if (action.type === 'delay') {
         handleGotDelayed(group.id)
-        // LA/notification delay taps should land in run mode.
-        if (executingGroupId === group.id) {
-          setExecutionModalOpen(true)
-        }
       } else if (task) {
         if (action.type === 'done' && !task.done) {
           plan.updateTask(group.id, { ...task, done: true })
@@ -421,7 +451,6 @@ export default function App() {
   useEffect(() => {
     if (executingGroupId && !executingGroup) {
       clearExecution()
-      setExecutionModalOpen(false)
     }
   }, [executingGroupId, executingGroup, clearExecution])
 
@@ -643,7 +672,6 @@ export default function App() {
       ...task,
       durationMinutes: previousDuration + 5,
     })
-    setExecutionModalOpen(true)
     show('info', `Extended “${task.title}” by 5 minutes.`, {
       ...undoNoticeOptions(userData.settings.quickUndoSeconds, () => {
         plan.updateTask(groupId, { ...task, durationMinutes: previousDuration })
@@ -701,7 +729,6 @@ export default function App() {
       if (group && !isGroupEnabled(group)) {
         plan.setGroupEnabled(groupId, true)
       }
-      setExecutionModalOpen(true)
       clear()
       return
     }
@@ -771,7 +798,6 @@ export default function App() {
     userData.setExecution(groupId, owner)
     runAlarms.armRun(groupId, owner)
     userData.recordRun()
-    setExecutionModalOpen(true)
     clear()
     const alarmNotes: string[] = []
     if (upcomingRunAlarms.length > 0) {
@@ -833,7 +859,6 @@ export default function App() {
       plan.clearIntendedEndAt(executingGroupId)
     }
     clearExecution()
-    setExecutionModalOpen(false)
     clear()
   }
 
@@ -925,15 +950,15 @@ export default function App() {
       show('info', 'Keep at least one plan.')
       return
     }
-    if (!window.confirm('Delete this plan?')) return
     const index = plan.plan.groups.findIndex((g) => g.id === groupId)
     const group = index >= 0 ? plan.plan.groups[index] : undefined
     if (!group || index < 0) return
+    if (group.tasks.length > 0 && !window.confirm('Delete this plan?'))
+      return
 
     if (executingGroupId === groupId) {
       runAlarms.cancelNow()
       clearExecution()
-      setExecutionModalOpen(false)
     }
     plan.removeGroup(groupId)
     handleEditingIdChange(null)
@@ -1317,8 +1342,8 @@ export default function App() {
     (session.signedIn && (!session.ready || userData.loading)) ||
     sessionRestoring
 
-  // Land in run mode when the app opens to an active run — once per run, so
-  // closing the modal doesn't reopen it and the banner can take over.
+  // Expand the running group once per run when the app opens to an active
+  // run — the run tray is the ambient surface from then on.
   const autoOpenedRunKeyRef = useRef<string | null>(null)
   useEffect(() => {
     if (showLoadingGate || !executingGroup || !executingGroupId) return
@@ -1338,7 +1363,6 @@ export default function App() {
     if (!isGroupEnabled(executingGroup)) {
       plan.setGroupEnabled(executingGroup.id, true)
     }
-    setExecutionModalOpen(true)
   }, [
     showLoadingGate,
     executingGroup,
@@ -1367,7 +1391,11 @@ export default function App() {
   }, [showLoadingGate])
 
   return (
-    <div className="app">
+    <div
+      className={['app', executingGroup ? 'app-executing' : '']
+        .filter(Boolean)
+        .join(' ')}
+    >
       {(session.error ||
         userData.syncError ||
         missingClientId ||
@@ -1385,34 +1413,6 @@ export default function App() {
         <div className="banner banner-offline" role="status">
           Offline — showing your last synced plan. Calendar overlay and push
           resume on reconnect.
-        </div>
-      )}
-
-      {executingGroup && !executionModalOpen && (
-        <div className="banner banner-execution" role="status">
-          <button
-            type="button"
-            className="execution-banner-open"
-            onClick={() => handleBeginExecution(executingGroup.id)}
-          >
-            Running “{executingGroup.name?.trim() || 'Untitled plan'}”
-          </button>
-          {laSyncing && (
-            <span
-              className="execution-la-sync"
-              aria-label="Syncing the Live Activity — keep the app open a moment"
-              title="Syncing the Live Activity — keep the app open a moment"
-            >
-              <span className="spinner spinner-inline" aria-hidden />
-            </span>
-          )}
-          <button
-            type="button"
-            className="execution-chrome-action"
-            onClick={handleEndExecution}
-          >
-            End run
-          </button>
         </div>
       )}
 
@@ -1518,7 +1518,11 @@ export default function App() {
           />
         )
       ) : (
-        <div className="app-body" ref={appBodyRef} style={bodyStyle}>
+        <div
+          className={calVisible ? 'app-body' : 'app-body app-body-calclosed'}
+          ref={appBodyRef}
+          style={bodyStyle}
+        >
           <TaskSidebar
             groups={previewGroups}
             canDeleteGroup={plan.plan.groups.length > 1}
@@ -1548,8 +1552,8 @@ export default function App() {
             onMoveGroup={handleMoveGroup}
             onSaveCheckpoint={handleSaveCheckpoint}
             onRevertToCheckpoint={handleRevertToCheckpoint}
-            onGotDelayed={handleGotDelayed}
             onExecutePlan={handleBeginExecution}
+            onEndExecution={handleEndExecution}
             executingGroupId={executingGroupId}
             onAddGroup={handleAddGroup}
             onSetGroupEnabled={plan.setGroupEnabled}
@@ -1591,17 +1595,18 @@ export default function App() {
             plan={plan.plan}
             onReplacePlan={plan.replacePlan}
             changelogUnread={changelogUnread}
+            calendarOpen={calOpen}
+            onToggleCalendar={
+              narrowViewport ? toggleCalendarOpen : undefined
+            }
           />
 
-          <SidebarResizeHandle
-            bodyRef={appBodyRef}
-            onWidthChange={setSidebarWidth}
-          />
-
-          <MobileSplitHandle
-            bodyRef={appBodyRef}
-            onSplitChange={setSplitPercent}
-          />
+          {calVisible && (
+            <SidebarResizeHandle
+              bodyRef={appBodyRef}
+              onWidthChange={setSidebarWidth}
+            />
+          )}
 
           <main className="main-panel">
             <CalendarView
@@ -1668,71 +1673,55 @@ export default function App() {
         />
       )}
 
-      {executionModalOpen &&
-        executingPreviewGroup &&
-        executingGroup && (
-          <ExecutionModal
+      {executingGroup && runSheetOpen && (
+        <div
+          className="run-dock-scrim"
+          role="presentation"
+          onMouseDown={() => setRunSheetOpen(false)}
+        />
+      )}
+
+      {executingGroup && (
+        <div className="run-tray-dock" ref={runTrayDockRef}>
+          {!runSheetOpen && (
+            <RunAlarmsPeek
+              runAlarms={runAlarms}
+              executionOwner={userData.executionOwner}
+              clockFormat={userData.settings.clockFormat}
+            />
+          )}
+          <RunTray
             group={executingGroup}
-            groupsForSidebar={[executingPreviewGroup]}
-            calendarGroups={executingCalendarGroups}
-            googleEvents={calendars.googleEvents}
-            calendars={listedCalendars}
-            visibleCalendarIds={calendars.visibleIds}
-            onToggleCalendar={calendars.toggleCalendar}
-            writableCalendars={listedWritableCalendars}
-            onInsertTask={handleInsertTask}
-            onAddBlocks={handleAddBlocks}
-            onUpdate={handleUpdateTask}
-            onRemove={handleRemoveTask}
-            onReorder={plan.reorderTasks}
-            onAnchorChange={(groupId, next) => {
-              setStackDragPreview(null)
-              plan.setAnchor(groupId, next)
-            }}
-            onGotDelayed={handleGotDelayed}
-            onIntendedEndChange={(groupId, intendedEndAt) => {
-              plan.setIntendedEndAt(groupId, intendedEndAt)
-            }}
-            onSaveCheckpoint={handleSaveCheckpoint}
-            onRevertToCheckpoint={handleRevertToCheckpoint}
-            onSetGroupName={plan.setGroupName}
-            onSetGroupColor={plan.setGroupColor}
-            onSetGroupEnabled={plan.setGroupEnabled}
-            onCommit={handleCommit}
-            onDeleteFromCalendar={handleDeleteFromCalendar}
-            onTaskEditPreview={handleTaskEditPreview}
-            editingId={editingTaskId}
-            onEditingIdChange={handleEditingIdChange}
-            focusedTaskId={focusedTaskId}
-            onDatesSet={handleDatesSet}
-            onTaskClick={handleCalendarTaskClick}
-            busy={busy}
-            commitProgress={commitProgress}
-            targetCalendarId={userData.targetCalendarId}
-            onTargetCalendarChange={userData.setTargetCalendarId}
-            pushedEvents={userData.pushedEvents}
-            pushSnapshots={userData.pushSnapshots}
-            blockLibrary={userData.blockLibrary}
-            onReplaceBlockLibrary={userData.replaceBlockLibrary}
-            planArchive={userData.planArchive}
-            planArchiveLoading={userData.planArchiveLoading}
-            onEnsurePlanArchiveLoaded={userData.ensurePlanArchiveLoaded}
-            onReplacePlanArchive={userData.replacePlanArchive}
-            onAddArchivedToHome={handleAddArchivedToHome}
-            onShowNotice={(text, options) => show('info', text, options)}
-            onClearNotice={clear}
-            savedCalendarUsers={userData.savedCalendarUsers}
-            onReplaceSavedCalendarUsers={userData.replaceSavedCalendarUsers}
-            onClose={() => setExecutionModalOpen(false)}
-            onEndExecution={handleEndExecution}
-            settings={userData.settings}
-            executionOwner={userData.executionOwner}
-            runAlarms={runAlarms}
-            splitStyle={splitStyle}
-            onSplitChange={setSplitPercent}
-            laSyncing={laSyncing}
+            expanded={runSheetOpen}
+            sheetContent={
+              runSheetOpen ? (
+                <RunSheetContent
+                  group={executingGroup}
+                  clockFormat={userData.settings.clockFormat}
+                  alarms={
+                    !runAlarms.isOwner &&
+                    userData.executionOwner?.platform === 'web'
+                      ? []
+                      : runAlarms.upcomingAlarms
+                  }
+                  disabledAlarmKeys={runAlarms.disabledAlarmKeys}
+                  onClose={() => setRunSheetOpen(false)}
+                  onEnd={handleEndExecution}
+                  onGotDelayed={() => handleGotDelayed(executingGroup.id)}
+                  onUpdateTask={(task) =>
+                    handleUpdateTask(executingGroup.id, task)
+                  }
+                  onEditTask={(taskId) => {
+                    handleEditingIdChange(taskId)
+                  }}
+                />
+              ) : null
+            }
+            onOpen={() => setRunSheetOpen(true)}
+            onGotDelayed={() => handleGotDelayed(executingGroup.id)}
           />
-        )}
+        </div>
+      )}
 
       {changelogOpen && <ChangelogModal onClose={closeChangelog} />}
 

@@ -57,7 +57,7 @@ export function useNativeBridge({
   executionLiveActivityEnabled?: boolean
   /** Owner-device enabled alarms (past + future) to serialize into the activity state. */
   upcomingAlarms?: LiveActivityUpcomingAlarm[]
-}): { laSyncing: boolean } {
+}) {
   const onActionRef = useRef(onAction)
   onActionRef.current = onAction
   const executingRef = useRef(executingGroupId)
@@ -84,24 +84,10 @@ export function useNativeBridge({
   // debounce — it exists to coalesce content churn, not to stall arming.
   const laImmediate = useRef(false)
   const prevExecGroupId = useRef<string | null>(null)
-  // laSyncing = "an LA-affecting change hasn't reached the seam-push backend":
-  // content awaiting its publish (laDirty) or a POST in flight (laOps). It
-  // drives the execution-chrome spinner — the cue to keep the app open.
+  // laDirty = an LA-affecting change hasn't reached the seam-push backend —
+  // content awaiting its publish, retried by re-ticking the push effect.
   const laDirty = useRef(false)
   const laDirtyJson = useRef<string | null>(null)
-  const laOps = useRef(0)
-  const [laSyncing, setLaSyncing] = useState(false)
-  const refreshSyncing = () =>
-    setLaSyncing(laDirty.current || laOps.current > 0)
-  // `post` must already be rejection-handled — this only counts it.
-  const trackPost = (post: Promise<unknown>) => {
-    laOps.current += 1
-    refreshSyncing()
-    void post.finally(() => {
-      laOps.current -= 1
-      refreshSyncing()
-    })
-  }
 
   // Tell the seam-push backend the activity ended — pending seam tasks
   // no-op from then on and an `end` push clears any lingering presentation.
@@ -113,7 +99,7 @@ export function useNativeBridge({
     laPublishedGroup.current = null
     laDirty.current = false
     laDirtyJson.current = null
-    trackPost(endLiveActivityPush(id).catch(() => {}))
+    void endLiveActivityPush(id).catch(() => {})
   }
 
   useEffect(() => {
@@ -295,7 +281,6 @@ export function useNativeBridge({
       laDirty.current = false
       laDirtyJson.current = null
     }
-    refreshSyncing()
     const timer = setTimeout(
       () => {
       const now = new Date()
@@ -456,7 +441,7 @@ export function useNativeBridge({
             installationId: installationId.current ?? undefined,
             pushToStartToken: pushToStartToken.current ?? undefined,
           })
-          trackPost(post.catch(() => {}))
+          void post.catch(() => {})
           logDiagnostic('la', 'publish-begin', { id: reg.activityId.slice(0, 8) })
           void post
             .then((r) => {
@@ -545,6 +530,4 @@ export function useNativeBridge({
       if (boundaryTimer.current) clearTimeout(boundaryTimer.current)
     }
   }, [groups, executingGroupId, signedIn, executionLiveActivityEnabled, upcomingAlarms, laRetryTick])
-
-  return { laSyncing }
 }

@@ -1,0 +1,42 @@
+import { expect, test } from '@playwright/test'
+
+test('run-tray progress animates with time but jumps after schedule edits', async ({
+  page,
+}) => {
+  await page.clock.install({ time: new Date() })
+  await page.goto('/?e2e=run-tray-progress')
+  await page.clock.pauseAt(await page.evaluate(() => Date.now()))
+
+  await page.evaluate(() => {
+    const testWindow = window as Window & { progressTransitions?: number }
+    testWindow.progressTransitions = 0
+    document.addEventListener(
+      'transitionstart',
+      (event) => {
+        if (
+          event.propertyName === 'transform' &&
+          event.target instanceof Element &&
+          event.target.matches('.run-tray-seg-fill')
+        ) {
+          testWindow.progressTransitions =
+            (testWindow.progressTransitions ?? 0) + 1
+        }
+      },
+      true,
+    )
+  })
+
+  const transitionCount = () =>
+    page.evaluate(
+      () =>
+        (window as Window & { progressTransitions?: number })
+          .progressTransitions ?? 0,
+    )
+
+  await page.getByRole('button', { name: 'Extend focus block' }).click()
+  await page.waitForTimeout(500)
+  expect(await transitionCount()).toBe(0)
+
+  await page.clock.runFor(2_000)
+  await expect.poll(transitionCount).toBe(1)
+})

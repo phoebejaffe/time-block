@@ -1,0 +1,1422 @@
+/* LayersLab — "ambient status + progressive disclosure" prototypes.
+   Direction: the plan is the persistent surface; the calendar is summoned
+   over it; a run is a slim ambient layer above whatever you're doing.
+   All classes prefixed `layers-`; uses app CSS vars for theme. */
+
+/* ---------- mock frames ---------- */
+
+.layers-mocks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  align-items: flex-start;
+}
+
+.layers-mock {
+  display: flex;
+  flex-direction: column;
+}
+
+.layers-frame {
+  position: relative;
+  width: min(880px, 100%);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper-2);
+  overflow: hidden;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+}
+
+.layers-chrome {
+  height: 26px;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0 0.6rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  flex-shrink: 0;
+}
+
+.layers-chrome-dots {
+  display: inline-flex;
+  gap: 0.3rem;
+}
+
+.layers-chrome-dots i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--line);
+}
+
+.layers-chrome-title {
+  font-size: 0.68rem;
+}
+
+.layers-frame-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+.layers-frame-label {
+  font-size: 0.75rem;
+  margin: 0.35rem 0 0;
+}
+
+.layers-phone {
+  position: relative;
+  width: 375px;
+  height: 640px;
+  flex-shrink: 0;
+  border-radius: 40px;
+  border: 9px solid color-mix(in srgb, var(--ink) 85%, transparent);
+  background: var(--paper-2);
+  overflow: hidden;
+  box-shadow: var(--shadow);
+}
+
+.layers-phone-notch {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 110px;
+  height: 20px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 85%, transparent);
+  z-index: 40;
+}
+
+.layers-phone-body {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  padding-top: 30px;
+  overflow: hidden;
+}
+
+.layers-clockchip {
+  position: absolute;
+  top: 0.45rem;
+  right: 0.5rem;
+  z-index: 22;
+  font: inherit;
+  font-size: 0.62rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.15rem 0.5rem;
+  cursor: pointer;
+}
+
+.layers-clockchip:hover {
+  color: var(--ink);
+  border-color: var(--accent);
+}
+
+.layers-phone .layers-clockchip {
+  top: 36px;
+}
+
+/* ---------- mock day grid (the summoned calendar) ---------- */
+
+.layers-daygrid {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--surface);
+}
+
+.layers-hour {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+}
+
+.layers-hour-line {
+  display: block;
+  margin-left: 2.4rem;
+  border-top: 1px solid var(--line);
+}
+
+.layers-daygrid.is-compact .layers-hour-line {
+  margin-left: 0.4rem;
+}
+
+.layers-hour-label {
+  position: absolute;
+  top: -0.55em;
+  left: 0.35rem;
+  width: 1.95rem;
+  text-align: right;
+  font-size: 0.6rem;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.layers-lane-tag {
+  position: absolute;
+  top: 0.18rem;
+  font-size: 0.54rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  z-index: 4;
+}
+
+.layers-lane-cal {
+  left: 2.7rem;
+}
+
+.layers-lane-plan {
+  right: 0.5rem;
+}
+
+.layers-cal-event {
+  position: absolute;
+  left: 2.7rem;
+  width: 44%;
+  z-index: 1;
+  border-left: 3px solid var(--info);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--info) 16%, var(--surface));
+  color: var(--ink);
+  padding: 1px 5px;
+  font-size: 0.66rem;
+  overflow: hidden;
+}
+
+.layers-plan-block {
+  position: absolute;
+  right: 0.45rem;
+  width: 44%;
+  z-index: 2;
+  border-left: 3px solid;
+  border-radius: 5px;
+  padding: 1px 5px;
+  font-size: 0.66rem;
+  overflow: hidden;
+}
+
+.layers-plan-block.is-spacer {
+  border-left-style: dashed;
+}
+
+.layers-plan-block.is-current {
+  outline: 2px solid var(--accent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.layers-plan-block.is-done {
+  opacity: 0.5;
+}
+
+.layers-daygrid.is-compact .layers-cal-event {
+  left: 0.3rem;
+  width: 46%;
+}
+
+.layers-daygrid.is-compact .layers-plan-block {
+  right: 0.2rem;
+  width: 46%;
+}
+
+.layers-event-title {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.layers-nowline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top: 2px solid var(--danger);
+  z-index: 3;
+}
+
+.layers-nowline::before {
+  content: '';
+  position: absolute;
+  left: 2.3rem;
+  top: -5px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--danger);
+}
+
+.layers-daygrid.is-compact .layers-nowline::before {
+  left: 0.3rem;
+}
+
+/* ---------- shared small pieces ---------- */
+
+.layers-scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--scrim);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+  z-index: 9;
+}
+
+.layers-scrim.is-on {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.layers-mini {
+  font: inherit;
+  font-size: 0.8rem;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: var(--ink-muted);
+  cursor: pointer;
+  padding: 0.15rem 0.35rem;
+}
+
+.layers-mini:hover {
+  background: var(--paper-2);
+  color: var(--ink);
+}
+
+.layers-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+
+.layers-danger {
+  color: var(--danger);
+}
+
+.layers-input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: 0.82rem;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px dashed transparent;
+  border-radius: 0;
+  color: var(--ink);
+  padding: 0.15rem 0.1rem;
+}
+
+.layers-input:hover {
+  border-bottom-color: var(--line);
+}
+
+.layers-input:focus {
+  outline: none;
+  border-bottom-color: var(--accent);
+}
+
+/* ---------- persistent plan surface ---------- */
+
+.layers-surface {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.layers-plan-surface {
+  background: var(--panel);
+}
+
+/* Room for L4's floating segmented control. */
+.layers-plan-surface.layers-under-seg {
+  padding-top: 2.9rem;
+}
+
+.layers-phone .layers-plan-surface.layers-under-seg {
+  padding-top: 0;
+}
+
+/* Room for the ambient run strip while a run is active. */
+.layers-plan-surface.has-strip {
+  padding-top: 44px;
+}
+
+.layers-phone .layers-plan-surface.has-strip {
+  padding-top: 74px;
+}
+
+.layers-plan-topbar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.7rem;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 55%, transparent);
+  flex-shrink: 0;
+}
+
+.layers-plantabs {
+  display: flex;
+  gap: 0.25rem;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.layers-ptab {
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 600;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-muted);
+  padding: 0.22rem 0.65rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.layers-ptab:hover {
+  color: var(--ink);
+  border-color: var(--accent);
+}
+
+.layers-ptab.is-on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.layers-topbar-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}
+
+.layers-plan-topbar .layers-clockchip {
+  position: static;
+}
+
+.layers-caltoggle {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.layers-plan {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.7rem 0.8rem;
+  overflow-y: auto;
+}
+
+/* Roomy on a full-bleed surface. */
+.layers-plan-surface .layers-plan {
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+}
+
+.layers-phone .layers-plan-surface .layers-plan {
+  padding-bottom: 4rem;
+}
+
+.layers-plan-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.layers-plan-name {
+  font-family: var(--font-display);
+  font-size: 1rem;
+  letter-spacing: -0.01em;
+}
+
+.layers-anchor {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.72rem;
+  flex-shrink: 0;
+}
+
+.layers-time-input {
+  font: inherit;
+  font-size: 0.72rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  padding: 0.1rem 0.3rem;
+}
+
+.layers-plist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.layers-prow {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.18rem 0.25rem;
+  border-radius: 8px;
+}
+
+.layers-prow:hover {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+
+.layers-prow.is-disabled .layers-input {
+  text-decoration: line-through;
+  color: var(--ink-muted);
+}
+
+.layers-prow.is-disabled .layers-prow-time {
+  opacity: 0.5;
+}
+
+.layers-prow.is-delay {
+  border-left: 2px dashed var(--warn);
+  font-style: italic;
+}
+
+.layers-prow-time {
+  flex-shrink: 0;
+  width: 3rem;
+  font-size: 0.62rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.layers-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.12rem;
+  flex-shrink: 0;
+}
+
+.layers-stepper button {
+  font: inherit;
+  width: 1.15rem;
+  height: 1.15rem;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  font-size: 0.72rem;
+  line-height: 1;
+}
+
+.layers-stepper button:hover {
+  border-color: var(--accent);
+}
+
+.layers-stepper-val {
+  min-width: 2.1rem;
+  text-align: center;
+  font-size: 0.66rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
+}
+
+.layers-prow-btns {
+  display: inline-flex;
+  gap: 0.05rem;
+  flex-shrink: 0;
+}
+
+.layers-prow-btns button {
+  font: inherit;
+  width: 1.3rem;
+  height: 1.3rem;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: var(--ink-muted);
+  cursor: pointer;
+  font-size: 0.74rem;
+}
+
+.layers-prow-btns button:hover:not(:disabled) {
+  background: var(--paper-2);
+  color: var(--ink);
+}
+
+.layers-prow-btns button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.layers-plan-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-top: 0.2rem;
+}
+
+.layers-add {
+  font: inherit;
+  font-size: 0.78rem;
+  background: transparent;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  color: var(--ink-muted);
+  padding: 0.3rem 0.6rem;
+  cursor: pointer;
+}
+
+.layers-add:hover {
+  color: var(--ink);
+  border-color: var(--accent);
+}
+
+/* ---------- summoned calendar layers ---------- */
+
+/* Shared head for every calendar layer treatment. */
+.layers-cal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.4rem 0.7rem;
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+}
+
+/* L1: edge-anchored sheet flush to the right side. */
+.layers-calsheet {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: min(560px, 58%);
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  transform: translateX(105%);
+  transition: transform 0.28s ease;
+  overflow: hidden;
+}
+
+.layers-calsheet.is-open {
+  transform: none;
+}
+
+/* L1: the tab that summons it — rides the sheet's left edge. */
+.layers-edge-tab {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
+  z-index: 12;
+  writing-mode: vertical-rl;
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-right: 0;
+  border-radius: 10px 0 0 10px;
+  padding: 0.7rem 0.3rem;
+  cursor: pointer;
+  box-shadow: var(--shadow);
+  transition: right 0.28s ease;
+}
+
+.layers-edge-tab:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.layers-edge-tab.is-open {
+  right: min(560px, 58%);
+}
+
+/* L1 phone: calendar as a bottom sheet over the lower plan rows. */
+.layers-grabber {
+  position: absolute;
+  bottom: 0.6rem;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.45rem 1.1rem;
+  cursor: pointer;
+  box-shadow: var(--shadow);
+  white-space: nowrap;
+}
+
+.layers-grabber:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.layers-bsheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  border-radius: 18px 18px 0 0;
+  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.18);
+  transform: translateY(105%);
+  transition: transform 0.3s ease;
+  overflow: hidden;
+}
+
+.layers-bsheet.is-open {
+  transform: none;
+}
+
+.layers-bsheet-cal {
+  height: 56%;
+}
+
+.layers-bsheet-handle {
+  display: block;
+  width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--line);
+  margin: 0.45rem auto 0;
+  flex-shrink: 0;
+}
+
+/* L3: the calendar as a floating island card (margins, not flush). */
+.layers-calisland {
+  position: absolute;
+  top: 3rem;
+  right: 0.7rem;
+  bottom: 0.7rem;
+  width: min(420px, 55%);
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  animation: layers-pop 0.2s ease;
+}
+
+.layers-phone .layers-calisland {
+  top: auto;
+  left: 0.5rem;
+  right: 0.5rem;
+  bottom: 0.5rem;
+  width: auto;
+  height: 58%;
+}
+
+/* L4: the peek expanded — a tall overlay the plan stays editable beside. */
+.layers-caloverlay {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: min(560px, 62%);
+  z-index: 34;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  animation: layers-slide-left 0.25s ease;
+}
+
+.layers-phone .layers-caloverlay {
+  top: auto;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: auto;
+  height: 60%;
+  border-left: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 18px 18px 0 0;
+  animation: layers-slide-up 0.28s ease;
+}
+
+@keyframes layers-slide-left {
+  from {
+    transform: translateX(40%);
+    opacity: 0.3;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+/* ---------- run strip (ambient status layer) ---------- */
+
+.layers-strip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 44px;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0 0.5rem;
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  border-bottom: 1px solid var(--line);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.12);
+}
+
+.layers-phone .layers-strip {
+  top: 30px;
+}
+
+.layers-strip-hit {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  color: var(--ink);
+  padding: 0.3rem 0.4rem;
+  cursor: pointer;
+  text-align: left;
+}
+
+.layers-strip-hit:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.layers-strip-dot {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: layers-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes layers-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.8);
+  }
+}
+
+.layers-strip-title {
+  font-size: 0.8rem;
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.layers-strip-meta {
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.layers-phone .layers-strip-meta {
+  display: none;
+}
+
+.layers-strip-btn {
+  flex-shrink: 0;
+  padding-inline: 0.5rem;
+}
+
+.layers-strip-fill {
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  height: 3px;
+  background: var(--accent);
+  border-radius: 0 3px 3px 0;
+  transition: width 0.8s linear;
+}
+
+/* ---------- run surface ---------- */
+
+.layers-run {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+}
+
+.layers-run .layers-scrim {
+  z-index: 0;
+}
+
+.layers-run-focus {
+  align-items: center;
+  justify-content: center;
+}
+
+.layers-run-sheet {
+  align-items: flex-end;
+}
+
+.layers-run-flat {
+  align-items: stretch;
+}
+
+.layers-run-card {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+}
+
+.layers-run-focus .layers-run-card {
+  width: min(440px, 94%);
+  max-height: 92%;
+  border-radius: 16px;
+  animation: layers-pop 0.22s ease;
+}
+
+.layers-run-sheet .layers-run-card {
+  width: 100%;
+  height: 88%;
+  border-radius: 18px 18px 0 0;
+  border-bottom: 0;
+  animation: layers-slide-up 0.28s ease;
+}
+
+.layers-run-flat .layers-run-card {
+  flex: 1;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+@keyframes layers-slide-up {
+  from {
+    transform: translateY(30%);
+    opacity: 0.4;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@keyframes layers-pop {
+  from {
+    transform: scale(0.96);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+.layers-run-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.55rem 0.8rem;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  flex-shrink: 0;
+}
+
+/* The Now surface sits under the floating seg control in L4's stage. */
+.layers-run-flat .layers-run-head {
+  padding-top: 2.5rem;
+}
+
+.layers-phone .layers-run-flat {
+  top: 30px;
+}
+
+.layers-phone .layers-run-flat .layers-run-head {
+  padding-top: 0.55rem;
+}
+
+.layers-run-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.layers-run-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 0.9rem;
+  padding: 0.7rem 0.8rem;
+  overflow: hidden;
+}
+
+.layers-phone .layers-run-body {
+  flex-direction: column;
+}
+
+.layers-run-cal {
+  width: 150px;
+  flex-shrink: 0;
+  display: flex;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.layers-phone .layers-run-cal {
+  width: auto;
+  height: 130px;
+  flex: none;
+}
+
+.layers-run-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  overflow: hidden;
+}
+
+.layers-now-block {
+  padding: 0.55rem 0.7rem 0.65rem;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line));
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  flex-shrink: 0;
+}
+
+.layers-now-title {
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  letter-spacing: -0.02em;
+  margin: 0.1rem 0;
+}
+
+.layers-now-meta {
+  font-size: 0.75rem;
+  margin: 0 0 0.4rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.layers-progress {
+  height: 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  overflow: hidden;
+}
+
+.layers-progress i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 999px;
+  transition: width 0.8s linear;
+}
+
+.layers-next {
+  margin: 0;
+  font-size: 0.78rem;
+  flex-shrink: 0;
+}
+
+.layers-rlist {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+
+.layers-rrow {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.32rem 0.15rem;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.82rem;
+}
+
+.layers-rrow.is-current {
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+
+.layers-rrow.is-done .layers-rrow-title {
+  text-decoration: line-through;
+  color: var(--ink-muted);
+}
+
+.layers-rrow.is-delay {
+  font-style: italic;
+  color: var(--ink-muted);
+}
+
+.layers-done-circle {
+  flex-shrink: 0;
+  width: 1.15rem;
+  height: 1.15rem;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink-muted);
+  background: transparent;
+  color: var(--accent-ink);
+  font-size: 0.62rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.layers-done-circle.is-done {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.layers-rrow-mark {
+  flex-shrink: 0;
+  width: 1.15rem;
+  text-align: center;
+  font-size: 0.6rem;
+}
+
+.layers-rrow-title {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.layers-rrow-title:hover {
+  color: var(--accent);
+}
+
+.layers-rrow-time {
+  flex-shrink: 0;
+  font-size: 0.64rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.layers-run-hint {
+  margin: 0;
+  font-size: 0.68rem;
+  flex-shrink: 0;
+}
+
+.layers-run-foot {
+  display: flex;
+  gap: 0.4rem;
+  padding: 0.55rem 0.8rem;
+  border-top: 1px solid var(--line);
+  flex-shrink: 0;
+}
+
+/* "I'm delayed" is the loudest single-tap action on the run surface. */
+.layers-hero-delay {
+  flex: 1;
+  padding: 0.65rem 1rem;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.layers-phone .layers-run-flat .layers-run-foot {
+  padding-bottom: 3.4rem;
+}
+
+/* ---------- focused block editor popover ---------- */
+
+.layers-editor {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 45;
+  width: min(300px, 90%);
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.7rem 0.8rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  animation: layers-pop 0.18s ease;
+}
+
+.layers-editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.layers-editor-title {
+  font-size: 1rem;
+  font-weight: 600;
+  border-bottom: 1px solid var(--line);
+  padding: 0.25rem 0.1rem;
+}
+
+.layers-editor-dur {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.layers-editor-dur button {
+  font: inherit;
+  width: 1.7rem;
+  height: 1.7rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.layers-editor-dur button:hover {
+  border-color: var(--accent);
+}
+
+.layers-editor-dur-val {
+  min-width: 3rem;
+  text-align: center;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.layers-chips {
+  display: flex;
+  gap: 0.3rem;
+  flex-wrap: wrap;
+}
+
+.layers-chip {
+  font: inherit;
+  font-size: 0.72rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  padding: 0.18rem 0.55rem;
+  cursor: pointer;
+}
+
+.layers-chip:hover {
+  border-color: var(--accent);
+}
+
+.layers-chip.is-on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.layers-editor-toggles {
+  display: flex;
+  gap: 0.3rem;
+  flex-wrap: wrap;
+}
+
+/* ---------- L4: stage + seg + calendar peek ---------- */
+
+.layers-seg {
+  position: absolute;
+  top: 0.55rem;
+  left: 0.55rem;
+  z-index: 35;
+  display: flex;
+  gap: 0.15rem;
+  padding: 0.2rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+
+.layers-seg button {
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 600;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-muted);
+  padding: 0.28rem 0.7rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.layers-seg button:hover:not(:disabled):not(.is-on) {
+  color: var(--ink);
+  background: var(--paper-2);
+}
+
+.layers-seg button.is-on {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.layers-seg button.is-running:not(.is-on) {
+  color: var(--accent);
+}
+
+.layers-seg button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.layers-seg-bottom {
+  top: auto;
+  bottom: 0.55rem;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+/* The calendar's ambient form: a live thumbnail; tap to expand it. */
+.layers-peek {
+  position: absolute;
+  right: 0.7rem;
+  bottom: 0.7rem;
+  z-index: 32;
+  width: 180px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  cursor: pointer;
+  transition: transform 0.15s ease;
+}
+
+.layers-peek:hover {
+  transform: scale(1.03);
+  border-color: var(--accent);
+}
+
+.layers-phone .layers-peek {
+  width: 150px;
+  bottom: 3.4rem;
+}
+
+.layers-peek-label {
+  font-size: 0.56rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.layers-peek-body {
+  display: block;
+  min-width: 0;
+}
+
+.layers-peek .layers-daygrid {
+  height: 110px;
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.layers-hairline {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 3px;
+  background: var(--accent);
+  z-index: 36;
+  transition: width 0.8s linear;
+}
+
+.layers-phone .layers-hairline {
+  top: 30px;
+}

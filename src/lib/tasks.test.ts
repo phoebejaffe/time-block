@@ -50,7 +50,6 @@ import {
   stackDayBoundaryOffsets,
   stackDayKey,
   stackOccupiedLocalDays,
-  canNavigateCalendarRange,
   type BlockLibrary,
   type StackAnchor,
   type Task,
@@ -1644,26 +1643,6 @@ describe('execution helpers', () => {
     expect(days!.last.getTime()).toBe(
       startOfLocalDay(new Date(2026, 6, 19)).getTime(),
     )
-  })
-
-  it('canNavigateCalendarRange disables steps that leave the stack days', () => {
-    const first = startOfLocalDay(new Date(2026, 6, 18))
-    const last = startOfLocalDay(new Date(2026, 6, 19))
-    const day0 = first
-    const day1 = startOfLocalDay(new Date(2026, 6, 19))
-    const day2 = startOfLocalDay(new Date(2026, 6, 20))
-    expect(
-      canNavigateCalendarRange(day0, day1, { first, last }, 'prev'),
-    ).toBe(false)
-    expect(
-      canNavigateCalendarRange(day0, day1, { first, last }, 'next'),
-    ).toBe(true)
-    expect(
-      canNavigateCalendarRange(day1, day2, { first, last }, 'prev'),
-    ).toBe(true)
-    expect(
-      canNavigateCalendarRange(day1, day2, { first, last }, 'next'),
-    ).toBe(false)
   })
 
   it('endRunAlarmNotice warns the owner only while enabled alarms remain', () => {

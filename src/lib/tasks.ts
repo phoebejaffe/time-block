@@ -1438,27 +1438,6 @@ export function stackDayKey(tasks: Task[], anchor: StackAnchor): string {
 }
 
 /**
- * Whether shifting a FullCalendar visible range `[start, end)` backward or
- * forward by its own duration would still overlap `bounds` (inclusive local
- * days). Used to disable ‹ › when the next step would leave the stack's days.
- */
-export function canNavigateCalendarRange(
-  rangeStart: Date,
-  rangeEndExclusive: Date,
-  bounds: { first: Date; last: Date },
-  direction: 'prev' | 'next',
-): boolean {
-  const durationMs = rangeEndExclusive.getTime() - rangeStart.getTime()
-  if (durationMs <= 0) return false
-  const delta = direction === 'prev' ? -durationMs : durationMs
-  const nextStart = new Date(rangeStart.getTime() + delta)
-  const nextEnd = new Date(rangeEndExclusive.getTime() + delta)
-  const boundsEnd = startOfLocalDay(bounds.last)
-  boundsEnd.setDate(boundsEnd.getDate() + 1)
-  return nextStart < boundsEnd && nextEnd > bounds.first
-}
-
-/**
  * Pick the day blocks should attach to for a FullCalendar visible range.
  * Prefer `preferred` when set and inside the range (e.g. the anchor day after
  * a Starts/Ends toggle), then today; otherwise the range start.

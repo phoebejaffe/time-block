@@ -32,6 +32,7 @@ import {
   formatDurationMinutes,
   fromLocalTimeValue,
   getStackEndStatus,
+  calendarEventColors,
   groupEventColors,
   groupSidebarAccentColor,
   isGroupEnabled,
@@ -41,6 +42,7 @@ import {
   isTaskEmpty,
   isTaskInBlockLibrary,
   groupMatchesCheckpoint,
+  optionalColor,
   optionalLocation,
   optionalNote,
   resolveSavedBlocksFromKeys,
@@ -77,13 +79,13 @@ import { TaskFieldsForm } from './TaskFieldsForm'
 import {
   AlarmCountBadge,
   BlockIcon,
-  DelayedIcon,
   DisableBlockIcon,
   FinishedCheckIcon,
   LibraryIcon,
   LocationIcon,
   NoteIcon,
   PendingIcon,
+  PlayingIcon,
   WarningIcon,
 } from './icons'
 import type { NoticeOptions } from '../lib/notice'
@@ -189,13 +191,12 @@ type TaskSidebarProps = {
   onMoveGroup: (groupId: string, direction: 'up' | 'down') => void
   onSaveCheckpoint: (groupId: string) => void
   onRevertToCheckpoint: (groupId: string) => void
-  onGotDelayed: (groupId: string) => void
   onExecutePlan?: (groupId: string) => void
+  /** When provided, the running group's button reads "End plan" and calls this. */
+  onEndExecution?: () => void
   onIntendedEndChange?: (groupId: string, intendedEndAt: string) => void
   /** When set, another group is already running (hides Start on others). */
   executingGroupId?: string | null
-  /** Planning sidebar vs single-group execution panel. */
-  mode?: 'planning' | 'execution'
   onAddGroup: () => void
   onSetGroupEnabled: (groupId: string, enabled: boolean) => void
   onSetGroupName: (groupId: string, name: string) => void
@@ -259,6 +260,10 @@ type TaskSidebarProps = {
   ) => void
   /** Unread-dot state for the menu's What's new item. */
   changelogUnread?: boolean
+  /** When provided, a calendar toggle button renders in the header's
+      right slot. */
+  calendarOpen?: boolean
+  onToggleCalendar?: () => void
 }
 
 export function TaskSidebar({
@@ -277,11 +282,10 @@ export function TaskSidebar({
   onMoveGroup,
   onSaveCheckpoint,
   onRevertToCheckpoint,
-  onGotDelayed,
   onExecutePlan,
+  onEndExecution,
   onIntendedEndChange,
   executingGroupId = null,
-  mode = 'planning',
   onAddGroup,
   onSetGroupEnabled,
   onSetGroupName,
@@ -323,6 +327,8 @@ export function TaskSidebar({
   onReplacePlan,
   onCustomAddPasteMultiline,
   changelogUnread = false,
+  calendarOpen = false,
+  onToggleCalendar,
 }: TaskSidebarProps) {
   const [groupNameInput, setGroupNameInput] = useState('')
   const [modal, setModal] = useState<ModalKind | null>(null)
@@ -382,10 +388,10 @@ export function TaskSidebar({
   useEffect(() => {
     if (!editingId) return
     const group = groups.find((g) => g.tasks.some((t) => t.id === editingId))
-    if (!group || (mode !== 'execution' && !isGroupEnabled(group))) {
+    if (!group || !isGroupEnabled(group)) {
       onEditingIdChange(null)
     }
-  }, [editingId, groups, mode, onEditingIdChange])
+  }, [editingId, groups, onEditingIdChange])
 
   useLayoutEffect(() => {
     if (!scrollToGroupId) return
@@ -491,15 +497,11 @@ export function TaskSidebar({
 
   return (
     <aside
-      className={`task-sidebar${mode === 'execution' ? ' task-sidebar-execution' : ''}`}
+      className="task-sidebar"
     >
-      {mode === 'planning' && (
+      {(
         <div className="task-list-header">
           <div className="task-list-brand">
-            <img src="./favicon.svg" alt="" width="25" height="25" />
-            <h3>Time Block</h3>
-          </div>
-          <div className="task-list-meta">
             <SettingsMenu
               busy={busy}
               signedIn={signedIn}
@@ -528,6 +530,20 @@ export function TaskSidebar({
               writableCalendars={writableCalendars}
               changelogUnread={changelogUnread}
             />
+            <h3>Time Block</h3>
+          </div>
+          <div className="task-list-meta">
+            {onToggleCalendar && (
+              <button
+                type="button"
+                className="cal-toggle"
+                aria-pressed={calendarOpen}
+                title={calendarOpen ? 'Hide calendar' : 'Show calendar'}
+                onClick={onToggleCalendar}
+              >
+                ◷ Calendar
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -542,7 +558,6 @@ export function TaskSidebar({
             canMoveGroupUp={index > 0}
             canMoveGroupDown={index < groups.length - 1}
             busy={busy}
-            mode={mode}
             pushedEvents={pushedEvents}
             pushSnapshots={pushSnapshots}
             editingId={editingId}
@@ -562,13 +577,14 @@ export function TaskSidebar({
             onMoveGroupDown={() => onMoveGroup(group.id, 'down')}
             onSaveCheckpoint={() => onSaveCheckpoint(group.id)}
             onRevertToCheckpoint={() => onRevertToCheckpoint(group.id)}
-            onGotDelayed={() => onGotDelayed(group.id)}
             onExecutePlan={
               onExecutePlan ? () => onExecutePlan(group.id) : undefined
             }
+            onEndExecution={
+              executingGroupId === group.id ? onEndExecution : undefined
+            }
             canExecutePlan={
-              mode === 'planning' &&
-              (executingGroupId === group.id || isGroupExecutableNow(group))
+              executingGroupId === group.id || isGroupExecutableNow(group)
             }
             isExecutingPlan={executingGroupId === group.id}
             onIntendedEndChange={
@@ -604,7 +620,7 @@ export function TaskSidebar({
             }
           />
         ))}
-        {mode === 'planning' && (
+        {(
           <div className="sidebar-group-actions">
             <button
               type="button"
@@ -932,7 +948,6 @@ export type BlockGroupPanelProps = {
   canMoveGroupUp: boolean
   canMoveGroupDown: boolean
   busy?: boolean
-  mode?: 'planning' | 'execution'
   pushedEvents: PushedEvent[]
   pushSnapshots: PushSnapshot[]
   editingId: string | null
@@ -950,8 +965,9 @@ export type BlockGroupPanelProps = {
   onMoveGroupDown: () => void
   onSaveCheckpoint: () => void
   onRevertToCheckpoint: () => void
-  onGotDelayed: () => void
   onExecutePlan?: () => void
+  /** When provided while executing, the start button becomes "End plan". */
+  onEndExecution?: () => void
   canExecutePlan?: boolean
   isExecutingPlan?: boolean
   onIntendedEndChange?: (intendedEndAt: string) => void
@@ -1048,7 +1064,6 @@ export function BlockGroupPanel({
   canMoveGroupUp,
   canMoveGroupDown,
   busy,
-  mode = 'planning',
   pushedEvents,
   pushSnapshots,
   editingId,
@@ -1066,8 +1081,8 @@ export function BlockGroupPanel({
   onMoveGroupDown,
   onSaveCheckpoint,
   onRevertToCheckpoint,
-  onGotDelayed,
   onExecutePlan,
+  onEndExecution,
   canExecutePlan = false,
   isExecutingPlan = false,
   onIntendedEndChange,
@@ -1131,10 +1146,9 @@ export function BlockGroupPanel({
       element: list,
       canScroll: ({ source }) =>
         source.data.type === 'task' &&
-        source.data.groupId === group.id &&
-        source.data.mode === mode,
+        source.data.groupId === group.id,
     })
-  }, [group.id, mode])
+  }, [group.id])
 
   useEffect(() => {
     const list = listRef.current
@@ -1143,11 +1157,10 @@ export function BlockGroupPanel({
       element: list,
       canDrop: ({ source }) =>
         source.data.type === 'task' &&
-        source.data.groupId === group.id &&
-        source.data.mode === mode,
-      getData: () => ({ type: 'task-list', groupId: group.id, mode }),
+        source.data.groupId === group.id,
+      getData: () => ({ type: 'task-list', groupId: group.id }),
     })
-  }, [group.id, mode])
+  }, [group.id])
 
   useEffect(() => {
     const list = listRef.current
@@ -1164,7 +1177,6 @@ export function BlockGroupPanel({
           getInitialData: () => ({
             type: 'task',
             groupId: group.id,
-            mode,
             taskId,
           }),
         }),
@@ -1174,36 +1186,32 @@ export function BlockGroupPanel({
           element: card,
           canDrop: ({ source }) =>
             source.data.type === 'task' &&
-            source.data.groupId === group.id &&
-            source.data.mode === mode,
+            source.data.groupId === group.id,
           getData: ({ input, element }) =>
             attachClosestEdge(
-              { type: 'task', groupId: group.id, mode, taskId, index },
+              { type: 'task', groupId: group.id, taskId, index },
               { input, element, allowedEdges: ['top', 'bottom'] },
             ),
         }),
       )
     })
     return () => cleanups.forEach((cleanup) => cleanup())
-  }, [group.id, mode, tasks, editingId])
+  }, [group.id, tasks, editingId])
 
   useEffect(() => {
     return monitorForElements({
       canMonitor: ({ source }) =>
         source.data.type === 'task' &&
-        source.data.groupId === group.id &&
-        source.data.mode === mode,
+        source.data.groupId === group.id,
       onDragStart({ source }) {
         const data = source.data as {
           type?: string
           groupId?: string
-          mode?: 'planning' | 'execution'
           taskId?: string
         }
         if (
           data.type !== 'task' ||
           data.groupId !== group.id ||
-          data.mode !== mode ||
           !data.taskId
         ) {
           return
@@ -1216,12 +1224,10 @@ export function BlockGroupPanel({
         const sourceData = source.data as {
           type?: string
           groupId?: string
-          mode?: 'planning' | 'execution'
         }
         if (
           sourceData.type !== 'task' ||
-          sourceData.groupId !== group.id ||
-          sourceData.mode !== mode
+          sourceData.groupId !== group.id
         ) {
           return
         }
@@ -1230,13 +1236,12 @@ export function BlockGroupPanel({
           | {
               type?: string
               groupId?: string
-              mode?: 'planning' | 'execution'
               index?: number
               taskId?: string
               closestEdge?: 'top' | 'bottom'
             }
           | undefined
-        if (!data || data.groupId !== group.id || data.mode !== mode) {
+        if (!data || data.groupId !== group.id) {
           setDropLineIndex(null)
           return
         }
@@ -1252,13 +1257,11 @@ export function BlockGroupPanel({
         const sourceData = source.data as {
           type?: string
           groupId?: string
-          mode?: 'planning' | 'execution'
           taskId?: string
         }
         if (
           sourceData.type === 'task' &&
           sourceData.groupId === group.id &&
-          sourceData.mode === mode &&
           sourceData.taskId
         ) {
           const target = location.current.dropTargets[0]
@@ -1266,12 +1269,11 @@ export function BlockGroupPanel({
             | {
                 type?: string
                 groupId?: string
-                mode?: 'planning' | 'execution'
                 index?: number
                 closestEdge?: 'top' | 'bottom'
               }
             | undefined
-          if (data?.groupId === group.id && data.mode === mode) {
+          if (data?.groupId === group.id) {
             const insertAt =
               data.type === 'task-list'
                 ? tasksRef.current.length
@@ -1289,7 +1291,7 @@ export function BlockGroupPanel({
         dropLineIndexRef.current = null
       },
     })
-  }, [group.id, mode])
+  }, [group.id])
   const listMenu = useFixedMenu({
     open: listMenuOpen,
     align: 'end',
@@ -1324,11 +1326,12 @@ export function BlockGroupPanel({
   const dropLineActive = dragIndex !== null || insertDragSource !== null
 
   useEffect(() => {
-    if (mode !== 'execution' && !isExecutingPlan) return
+    if (!isExecutingPlan) return
     setNowMs(Date.now())
-    const id = window.setInterval(() => setNowMs(Date.now()), 15_000)
+    // 1s so the current row's elapsed-fraction fill creeps smoothly.
+    const id = window.setInterval(() => setNowMs(Date.now()), 1_000)
     return () => window.clearInterval(id)
-  }, [mode, isExecutingPlan])
+  }, [isExecutingPlan])
 
   useEffect(() => {
     dropLineIndexRef.current = dropLineIndex
@@ -1459,7 +1462,7 @@ export function BlockGroupPanel({
   )
   const collidingTasks = useMemo(() => collidingTaskIds(group), [group])
   const currentTaskId =
-    mode === 'execution' || isExecutingPlan
+    isExecutingPlan
       ? (resolved.find(
           (task) =>
             !isTaskDisabled(task) &&
@@ -1536,12 +1539,10 @@ export function BlockGroupPanel({
     : isUpdate
       ? 'Push these changes to Google Calendar'
       : undefined
-  const endStatus =
-    mode === 'execution' ? getStackEndStatus(group) : null
-  const stackEndMs =
-    mode === 'execution'
-      ? (activeResolved.at(-1) ?? resolved.at(-1))?.end.getTime() ?? null
-      : null
+  const endStatus = isExecutingPlan ? getStackEndStatus(group) : null
+  const stackEndMs = isExecutingPlan
+    ? (activeResolved.at(-1) ?? resolved.at(-1))?.end.getTime() ?? null
+    : null
   const hasEnded = stackEndMs != null && nowMs >= stackEndMs
   const endingVerb = hasEnded ? 'Ended' : 'Ending'
   const groupStyle = {
@@ -1549,11 +1550,11 @@ export function BlockGroupPanel({
   }
 
   useEffect(() => {
-    if (mode !== 'execution' || stackEndMs == null || hasEnded) return
+    if (!isExecutingPlan || stackEndMs == null || hasEnded) return
     const delay = Math.max(0, stackEndMs - Date.now()) + 25
     const id = window.setTimeout(() => setNowMs(Date.now()), delay)
     return () => window.clearTimeout(id)
-  }, [mode, stackEndMs, hasEnded])
+  }, [isExecutingPlan, stackEndMs, hasEnded])
   const totalDurationMinutes = stackDurationMinutes(tasks)
   const hasCheckpointDrift = Boolean(
     group.checkpoint &&
@@ -1652,7 +1653,7 @@ export function BlockGroupPanel({
         >
           Duplicate
         </button>
-        {mode !== 'execution' && (
+        {(
           <>
             <div className="calendar-menu-sep" role="separator" />
             <button
@@ -2059,7 +2060,7 @@ export function BlockGroupPanel({
     onEditingIdChange(task.id)
   }
 
-  if (!enabled && mode !== 'execution') {
+  if (!enabled) {
     return (
       <section
         className={[
@@ -2101,14 +2102,23 @@ export function BlockGroupPanel({
               )}
             </span>
           </button>
-          {canExecutePlan && onExecutePlan && (
+          {((canExecutePlan && onExecutePlan) ||
+            (isExecutingPlan && onEndExecution)) && (
             <button
               type="button"
               className="btn btn-primary btn-sm execution-start-btn"
               disabled={busy}
-              onClick={onExecutePlan}
+              onClick={
+                isExecutingPlan && onEndExecution
+                  ? onEndExecution
+                  : onExecutePlan
+              }
             >
-              {isExecutingPlan ? 'Running' : 'Start plan'}
+              {isExecutingPlan
+                ? onEndExecution
+                  ? 'End plan'
+                  : 'Running'
+                : 'Start plan'}
             </button>
           )}
           {renderListMenu()}
@@ -2121,7 +2131,7 @@ export function BlockGroupPanel({
     <section
       className={[
         'block-group',
-        isExecutingPlan && mode !== 'execution' ? 'block-group-running' : '',
+        isExecutingPlan ? 'block-group-running' : '',
       ]
         .filter(Boolean)
         .join(' ')}
@@ -2150,7 +2160,7 @@ export function BlockGroupPanel({
         </div>
       )}
       <div className="stack-anchor">
-        {mode !== 'execution' && (
+        {(
           <div className="stack-anchor-name-row">
             <button
               type="button"
@@ -2163,79 +2173,30 @@ export function BlockGroupPanel({
             >
               <span className="stack-anchor-name">{collapsedLabel}</span>
             </button>
-            {canExecutePlan && onExecutePlan && (
+            {((canExecutePlan && onExecutePlan) ||
+              (isExecutingPlan && onEndExecution)) && (
               <button
                 type="button"
                 className="btn btn-primary btn-sm execution-start-btn"
                 disabled={busy}
-                onClick={onExecutePlan}
+                onClick={
+                  isExecutingPlan && onEndExecution
+                    ? onEndExecution
+                    : onExecutePlan
+                }
               >
-                {isExecutingPlan ? 'Running' : 'Start plan'}
+                {isExecutingPlan
+                  ? onEndExecution
+                    ? 'End plan'
+                    : 'Running'
+                  : 'Start plan'}
               </button>
             )}
             {renderListMenu()}
           </div>
         )}
         <div className="stack-anchor-row">
-          {mode === 'execution' ? (
-            <>
-              <div className="stack-anchor-times">
-                <span className="execution-started-label">Start</span>
-                <label className="stack-anchor-time">
-                  <span className="sr-only">List starts at</span>
-                  <input
-                    type="time"
-                    step={timeStepMinutes * 60}
-                    value={toLocalTimeValue(anchor.at)}
-                    onChange={(e) => {
-                      applyTimeInputChange(e.target.value, anchor.at, (iso) =>
-                        onAnchorChange({ ...anchor, at: iso }),
-                      )
-                    }}
-                    onKeyDown={(e) =>
-                      handleTimeKeyDown(e, anchor.at, (iso) =>
-                        onAnchorChange({ ...anchor, at: iso }),
-                      )
-                    }
-                    onPointerDown={beginAnchorScrub}
-                  />
-                </label>
-                {group.intendedEndAt && onIntendedEndChange && (
-                  <>
-                    <span className="execution-times-gap" aria-hidden="true" />
-                    <span className="execution-started-label">Intended End</span>
-                    <label className="stack-anchor-time execution-delay-intended">
-                      <span className="sr-only">Intended end time</span>
-                      <input
-                        type="time"
-                        step={timeStepMinutes * 60}
-                        value={toLocalTimeValue(group.intendedEndAt)}
-                        disabled={busy}
-                        onChange={(e) => {
-                          if (!group.intendedEndAt) return
-                          applyTimeInputChange(
-                            e.target.value,
-                            group.intendedEndAt,
-                            onIntendedEndChange,
-                          )
-                        }}
-                        onKeyDown={(e) => {
-                          if (!group.intendedEndAt) return
-                          handleTimeKeyDown(
-                            e,
-                            group.intendedEndAt,
-                            onIntendedEndChange,
-                          )
-                        }}
-                        onPointerDown={beginIntendedEndScrub}
-                      />
-                    </label>
-                  </>
-                )}
-              </div>
-              {renderListMenu()}
-            </>
-          ) : (
+          {(
             <>
               <div className="segmented segmented-sm segmented-single">
                 <button
@@ -2285,10 +2246,42 @@ export function BlockGroupPanel({
               {stackSummary && (
                 <span className="task-range muted">{stackSummary}</span>
               )}
+              {isExecutingPlan && group.intendedEndAt && onIntendedEndChange && (
+                <>
+                  <span className="execution-times-gap" aria-hidden="true" />
+                  <span className="execution-started-label">Intended End</span>
+                  <label className="stack-anchor-time execution-delay-intended">
+                    <span className="sr-only">Intended end time</span>
+                    <input
+                      type="time"
+                      step={timeStepMinutes * 60}
+                      value={toLocalTimeValue(group.intendedEndAt)}
+                      disabled={busy}
+                      onChange={(e) => {
+                        if (!group.intendedEndAt) return
+                        applyTimeInputChange(
+                          e.target.value,
+                          group.intendedEndAt,
+                          onIntendedEndChange,
+                        )
+                      }}
+                      onKeyDown={(e) => {
+                        if (!group.intendedEndAt) return
+                        handleTimeKeyDown(
+                          e,
+                          group.intendedEndAt,
+                          onIntendedEndChange,
+                        )
+                      }}
+                      onPointerDown={beginIntendedEndScrub}
+                    />
+                  </label>
+                </>
+              )}
             </>
           )}
         </div>
-        {mode === 'execution' && resolved.length > 0 && (
+        {isExecutingPlan && resolved.length > 0 && (
           <div
             className={[
               'stack-anchor-row',
@@ -2337,30 +2330,6 @@ export function BlockGroupPanel({
             )}
           </div>
         )}
-        {mode === 'execution' && (
-          <div className="execution-action-row">
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm execution-delayed-btn"
-              disabled={busy}
-              title="Insert an empty delay so later blocks shift later"
-              onClick={onGotDelayed}
-            >
-              I’m delayed
-              <DelayedIcon />
-            </button>
-            <button
-              type="button"
-              className={commitButtonClass}
-              onClick={onOpenCommit}
-              disabled={busy || (!isUpdate && tasks.length === 0)}
-              title={commitButtonTitle}
-            >
-              {commitLabel}
-              <CalendarIcon />
-            </button>
-          </div>
-        )}
       </div>
 
       <ul
@@ -2388,6 +2357,31 @@ export function BlockGroupPanel({
           const showLineBefore = showDropLineAt(index)
           const note = optionalNote(task.note)
           const location = optionalLocation(task.location)
+          const isCurrent = currentTaskId === task.id
+          const isPast =
+            isExecutingPlan &&
+            !isCurrent &&
+            resolvedTask != null &&
+            !isTaskDisabled(task) &&
+            resolvedTask.end.getTime() <= nowMs
+          const currentProgress =
+            isCurrent && resolvedTask != null
+              ? Math.min(
+                  1,
+                  Math.max(
+                    0,
+                    (nowMs - resolvedTask.start.getTime()) /
+                      (resolvedTask.end.getTime() -
+                        resolvedTask.start.getTime()),
+                  ),
+                )
+              : null
+          const taskAccent =
+            isCurrent || isPast
+              ? calendarEventColors(
+                  optionalColor(task.color) ?? optionalColor(group.color),
+                ).backgroundColor
+              : null
 
           function toggleTaskDone() {
             if (consumeReorderClickSuppression(suppressClickRef)) return
@@ -2414,10 +2408,26 @@ export function BlockGroupPanel({
                 editing ? 'is-editing' : '',
                 isTaskEmpty(task) && !editing ? 'task-card-empty' : '',
                 isTaskDisabled(task) && !editing ? 'task-card-disabled' : '',
-                currentTaskId === task.id ? 'task-card-current' : '',
+                isCurrent ? 'task-card-current' : '',
+                isPast ? 'task-card-past' : '',
               ]
                 .filter(Boolean)
                 .join(' ')}
+              style={
+                taskAccent != null || currentProgress != null
+                  ? {
+                      ...(taskAccent != null
+                        ? { ['--task-accent' as string]: taskAccent }
+                        : {}),
+                      ...(currentProgress != null
+                        ? {
+                            ['--current-progress' as string]:
+                              String(currentProgress),
+                          }
+                        : {}),
+                    }
+                  : undefined
+              }
             >
               {editing ? (
                 <TaskFieldsForm
@@ -2481,7 +2491,10 @@ export function BlockGroupPanel({
                 />
               ) : (
                 <>
-                  {mode === 'execution' &&
+                  {(isCurrent || isPast) && (
+                    <span className="task-card-progress" aria-hidden />
+                  )}
+                  {isExecutingPlan &&
                     (isTaskDelay(task) ? (
                       <span className="task-done-btn-spacer" aria-hidden />
                     ) : (
@@ -2517,6 +2530,15 @@ export function BlockGroupPanel({
                     }}
                   >
                     <span className="task-title">
+                      {isCurrent && (
+                        <span
+                          className="task-current-icon"
+                          title="Running now"
+                          aria-hidden
+                        >
+                          <PlayingIcon />
+                        </span>
+                      )}
                       <span className="task-title-text">{task.title}</span>
                       <span className="muted task-duration">
                         · {formatDurationMinutes(task.durationMinutes)}
@@ -2852,7 +2874,7 @@ export function BlockGroupPanel({
             </div>
           </li>
       </ul>
-      {mode !== 'execution' && (
+      {(
         <div className="block-group-footer">
           <div className="task-new-list-actions">
             {hasCheckpointDrift && (

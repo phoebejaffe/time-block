@@ -93,6 +93,18 @@ struct TimeBlockProvider: TimelineProvider {
                       startAt: now.addingTimeInterval(45 * 60),
                       endAt: now.addingTimeInterval(75 * 60),
                       kind: "normal", done: false),
+                .init(id: "c", title: "Focus time",
+                      startAt: now.addingTimeInterval(75 * 60),
+                      endAt: now.addingTimeInterval(135 * 60),
+                      kind: "normal", done: false),
+                .init(id: "d", title: "Lunch",
+                      startAt: now.addingTimeInterval(135 * 60),
+                      endAt: now.addingTimeInterval(180 * 60),
+                      kind: "normal", done: false),
+                .init(id: "e", title: "Planning review",
+                      startAt: now.addingTimeInterval(180 * 60),
+                      endAt: now.addingTimeInterval(225 * 60),
+                      kind: "normal", done: false),
             ])
         return BlockEntry(date: now, group: group,
                           current: group.blocks[0], next: group.blocks[1])
@@ -101,6 +113,188 @@ struct TimeBlockProvider: TimelineProvider {
 
 private func blockColor(_ hex: String) -> Color {
     Color(hex: hex) ?? Color(red: 0.06, green: 0.43, blue: 0.34)
+}
+
+private struct HomeWidgetHeader: View {
+    let surface: PlanSurface
+
+    var body: some View {
+        HStack {
+            Circle()
+                .fill(accent(surface))
+                .frame(width: 8, height: 8)
+            Text(surface.groupName)
+                .font(.caption.weight(.semibold))
+                .lineLimit(1)
+            Spacer()
+            if surface.isStale {
+                Text("Out of date")
+                    .font(.callout.weight(.bold))
+                    .foregroundStyle(.orange)
+            }
+        }
+    }
+}
+
+private struct HomeFocusStatus: View {
+    let surface: PlanSurface
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            if let current = currentBlock(surface) {
+                Text("Now")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.secondary)
+                Text(current.title)
+                    .font(.title3.weight(.semibold))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                Text("until \(current.endAt.formatted(date: .omitted, time: .shortened))")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            } else if let next = nextBlock(surface) {
+                Text("Up next")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.secondary)
+                Text(next.title)
+                    .font(.title3.weight(.semibold))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text(next.startAt.formatted(date: .omitted, time: .shortened))
+                    Text("·")
+                    Text(timerInterval: Date()...next.startAt)
+                }
+                .font(.subheadline.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+            } else if let summary = planSummary(surface) {
+                Text("Plan complete")
+                    .font(.title3.weight(.semibold))
+                Text(summary)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+            } else {
+                Text("Nothing scheduled")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+private struct HomeAgendaRows: View {
+    let surface: PlanSurface
+    /// Total row count, including the previous-block row when present.
+    let rowLimit: Int
+
+    var body: some View {
+        let previous = previousBlock(surface)
+        let upcomingLimit = max(0, rowLimit - (previous == nil ? 0 : 1))
+        let upcoming = Array(upcomingBlocks(surface).prefix(upcomingLimit))
+        VStack(alignment: .leading, spacing: 5) {
+            if let previous {
+                AgendaRow(
+                    title: previous.title,
+                    time: previous.startAt.formatted(date: .omitted, time: .shortened),
+                    timeWidth: 62,
+                    titleFont: .body)
+            }
+            ForEach(upcoming, id: \.id) { block in
+                AgendaRow(
+                    title: block.title,
+                    time: block.startAt.formatted(date: .omitted, time: .shortened),
+                    timeWidth: 62,
+                    titleFont: .body)
+            }
+            if previous == nil && upcoming.isEmpty {
+                Text("No upcoming blocks")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+/// Roomier home-screen presentation for large and extra-large widgets: a
+/// bigger current-block focus plus as much of the coming agenda as fits.
+private struct LargeHomePlanView: View {
+    let surface: PlanSurface
+    let wide: Bool
+
+    var body: some View {
+        GeometryReader { geo in
+            VStack(alignment: .leading, spacing: wide ? 14 : 12) {
+                HomeWidgetHeader(surface: surface)
+                if wide {
+                    wideLayout(rowLimit: wideRowLimit(forHeight: geo.size.height))
+                } else {
+                    tallLayout(rowLimit: tallRowLimit(forHeight: geo.size.height))
+                }
+                Spacer(minLength: 0)
+                PlanBar(surface: surface)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+    }
+
+    private func tallLayout(rowLimit: Int) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .center, spacing: 16) {
+                BlockRing(surface: surface, diameter: 108, showsTimer: true)
+                HomeFocusStatus(surface: surface)
+                Spacer(minLength: 0)
+            }
+            HomeAgendaRows(surface: surface, rowLimit: rowLimit)
+        }
+    }
+
+    private func wideLayout(rowLimit: Int) -> some View {
+        HStack(alignment: .top, spacing: 28) {
+            HStack(alignment: .center, spacing: 18) {
+                BlockRing(surface: surface, diameter: 122, showsTimer: true)
+                HomeFocusStatus(surface: surface)
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            HomeAgendaRows(surface: surface, rowLimit: rowLimit)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    /// Reserve the fixed focus/header/bar area, then spend the rest of the
+    /// widget's height on 24pt agenda rows instead of clipping a hard-coded
+    /// count.
+    private func tallRowLimit(forHeight height: CGFloat) -> Int {
+        max(2, min(8, Int((height - 184) / 24)))
+    }
+
+    /// In the wide layout the agenda column owns most of the height; the
+    /// current-block focus is only 122pt tall and fits even on compact iPads.
+    private func wideRowLimit(forHeight height: CGFloat) -> Int {
+        max(3, min(12, Int((height - 68) / 24)))
+    }
+}
+
+private struct HomePlanView: View {
+    let surface: PlanSurface
+    let family: WidgetFamily
+
+    var body: some View {
+        switch family {
+        case .systemSmall:
+            LockScreenView(surface: surface, compact: true)
+        case .systemLarge:
+            LargeHomePlanView(surface: surface, wide: false)
+        case .systemExtraLarge:
+            LargeHomePlanView(surface: surface, wide: true)
+        default:
+            LockScreenView(surface: surface)
+        }
+    }
 }
 
 struct TimeBlockWidgetEntryView: View {
@@ -172,7 +366,7 @@ struct TimeBlockWidgetEntryView: View {
     @ViewBuilder
     private var homeView: some View {
         if let surface {
-            LockScreenView(surface: surface, compact: family == .systemSmall)
+            HomePlanView(surface: surface, family: family)
         } else {
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
@@ -218,9 +412,9 @@ struct TimeBlockWidget: Widget {
                 }
         }
         .configurationDisplayName("Current block")
-        .description("See your current and next time block.")
+        .description("See your current block and upcoming agenda.")
         .supportedFamilies([
-            .systemSmall, .systemMedium,
+            .systemSmall, .systemMedium, .systemLarge, .systemExtraLarge,
             .accessoryRectangular, .accessoryInline,
         ])
     }

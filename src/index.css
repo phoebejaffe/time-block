@@ -182,6 +182,7 @@ body.is-calendar-dragging {
 
 .app-body {
   --sidebar-width: 380px;
+  position: relative;
   display: grid;
   grid-template-columns: var(--sidebar-width) 8px 1fr;
   gap: 0;
@@ -189,6 +190,100 @@ body.is-calendar-dragging {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+}
+
+/* Calendar hidden — the plan takes the whole grid. */
+.app-body.app-body-calclosed {
+  grid-template-columns: 1fr;
+}
+
+/* Calendar visibility toggle — a pill in the sidebar header's right
+   slot. Pressed = calendar showing (accent, like other on-toggles). */
+.cal-toggle {
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  padding: 0.3rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--ink-2, var(--ink));
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.cal-toggle:hover {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.cal-toggle[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--accent) 14%, var(--panel));
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.cal-toggle[aria-pressed='true']:hover {
+  color: var(--accent);
+}
+
+/* Run tray dock — bottom-center floating container while a plan runs
+   (a flush full-width sheet on mobile). --run-dock-top (px from
+   viewport bottom to the dock's top edge) is measured in App.tsx; the
+   fallback in each consumer covers the first painted frame. */
+/* Scrim behind the expanded run tray — the tray card itself lives in
+   the dock (z-index 60) and stays above it. Outside the dock because
+   the dock's translateX transform would trap a fixed-position child. */
+.run-dock-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  background: var(--scrim);
+  animation: run-dock-scrim-in 200ms ease;
+}
+
+@keyframes run-dock-scrim-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .run-dock-scrim {
+    animation: none;
+  }
+}
+
+.run-tray-dock {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(0.9rem + env(safe-area-inset-bottom, 0px));
+  width: min(62rem, calc(100% - 2rem));
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+/* While the run tray is docked, a spacer at the end of the block-group
+   list lets the last card scroll clear of the tray (dock height +
+   a hair). Scoped to .app-body so lab/prototype sidebars are untouched.
+   On mobile the plan pane underlaps the sheet entirely, so this spacer
+   is the only clearance below the last card. */
+.app-executing .app-body .block-groups::after {
+  content: '';
+  display: block;
+  flex: 0 0 auto;
+  height: calc(var(--run-dock-top, 8.5rem) + 0.4rem);
 }
 
 .sidebar-resize {
@@ -235,112 +330,79 @@ body.is-sidebar-resizing .main-panel {
   overscroll-behavior: contain;
 }
 
-/* Execution pane: full-height group surface, not a nested card. */
-.task-sidebar-execution {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  padding: 0;
-  overflow: hidden;
-}
-
-.task-sidebar-execution .block-groups {
-  display: flex;
-  flex: 1;
-  min-height: 0;
-  gap: 0;
-}
-
-.task-sidebar-execution .block-group {
-  flex: 1;
-  min-height: 0;
-  max-height: none;
-  width: 100%;
-  margin: 0;
-  padding: 0.4rem 0.9rem 1rem;
-  border: none;
-  border-radius: 0;
-  background: transparent;
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-
-.task-sidebar-execution .block-group .stack-anchor {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  margin: -0.4rem -0.9rem 0;
-  padding: 0.4rem 0.9rem 0.4rem;
-  background: var(--panel);
-  gap: 0.28rem;
-}
-
-.task-sidebar-execution .block-group .stack-anchor-row {
-  position: relative;
-  padding-right: 1.65rem;
-}
-
-.task-sidebar-execution .block-group .stack-anchor-row > .task-new-menu {
+/* Rows in a running group carry a 4px progress strip along their bottom
+   edge (.task-card-progress, first child, pointer-events off): the live
+   block's strip fills left→right with the elapsed fraction
+   (--current-progress, set inline per tick), and ended blocks show a
+   muted full strip. The strip uses the block's calendar color
+   (--task-accent, set inline from task.color → group color). The
+   leading ▶ marks the live row without widening the title text. */
+.task-card-progress {
   position: absolute;
+  left: 0;
   right: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  z-index: 3;
+  bottom: 0;
+  height: 4px;
+  pointer-events: none;
 }
 
-.task-sidebar-execution .block-group .stack-anchor-times {
-  min-width: 0;
+.block-group-running .task-card {
+  --task-strip-fill: var(
+    --task-accent,
+    var(--group-accent, var(--accent))
+  );
+  --task-strip-track: color-mix(
+    in srgb,
+    var(--task-accent, var(--group-accent, var(--accent))) 18%,
+    transparent
+  );
+  --task-strip-past: color-mix(
+    in srgb,
+    var(--task-accent, var(--group-accent, var(--accent))) 40%,
+    transparent
+  );
 }
 
-.task-sidebar-execution .block-group .stack-anchor-time input {
-  min-width: 3.92rem;
-  width: 4.78rem;
-  max-width: 4.78rem;
+:root[data-theme='dark'] .block-group-running .task-card {
+  --task-strip-fill: color-mix(
+    in srgb,
+    var(--task-accent, var(--group-accent, var(--accent))) 80%,
+    #ffffff
+  );
+  --task-strip-track: color-mix(
+    in srgb,
+    var(--task-accent, var(--group-accent, var(--accent))) 30%,
+    transparent
+  );
+  --task-strip-past: color-mix(
+    in srgb,
+    var(--task-accent, var(--group-accent, var(--accent))) 50%,
+    transparent
+  );
 }
 
-.task-sidebar-execution .block-group .execution-end-row {
-  margin-top: 0;
+.task-card.task-card-current > .task-card-progress {
+  background: linear-gradient(
+    to right,
+    var(--task-strip-fill) 0%,
+    var(--task-strip-fill) calc(var(--current-progress, 0) * 100%),
+    var(--task-strip-track) calc(var(--current-progress, 0) * 100%),
+    var(--task-strip-track) 100%
+  );
 }
 
-.task-sidebar-execution .block-group .execution-end-row-late,
-.task-sidebar-execution .block-group .execution-end-row-ok {
-  margin-top: 0;
-  padding: 0.3rem 0.55rem;
+.task-card.task-card-past > .task-card-progress {
+  background: var(--task-strip-past);
 }
 
-.task-sidebar-execution .block-group .execution-action-row {
-  margin-top: 0.15rem;
+/* Keep marked rows' text at full ink. */
+.block-group-running .task-card.task-card-current .task-title-text,
+.block-group-running .task-card.task-card-past .task-title-text {
+  color: var(--ink);
 }
 
-.task-sidebar-execution .block-group .execution-delayed-btn {
-  margin-top: 0;
-}
-
-.task-sidebar-execution .block-group .task-list {
-  background: var(--card);
-}
-
-.task-sidebar-execution .block-group .task-card {
-  background: var(--card);
-  /* Planning cards use +4px; tighten a few px now that the done control is present. */
-  padding-top: calc(0.35rem + 1px);
-  padding-bottom: calc(0.35rem + 1px);
-}
-
-.task-sidebar-execution .block-group .task-card.task-card-current {
-  border-left: 2px solid var(--danger);
-  padding-left: calc(0.5rem - 2px);
-}
-
-.block-group .task-card.task-card-current .task-title-text {
-  font-weight: 700;
-}
-
-.task-sidebar-execution .block-group .stack-anchor input,
-.task-sidebar-execution .block-group .task-form input,
-.task-sidebar-execution .block-group .task-form select,
-.task-sidebar-execution .block-group .task-form textarea {
-  background: var(--card);
+.block-group-running .task-card.task-card-current .task-title-text {
+  font-weight: 550;
 }
 
 .muted,
@@ -479,7 +541,7 @@ body.is-sidebar-resizing .main-panel {
 }
 
 .stack-anchor {
-  gap: 0.28rem;
+  gap: 0.15rem;
   padding-top: 0;
   border-top: 0;
 }
@@ -2878,12 +2940,12 @@ body.is-datetime-scrubbing .task-form-duration input {
 .block-group {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0.3rem;
   width: 100%;
   min-width: 0;
   flex: 0 0 auto;
   max-height: 95%;
-  padding: 0.7rem 0.65rem 0.65rem;
+  padding: 0.5rem 0.65rem 0.6rem;
   border: 1px solid var(--line);
   border-left: 4px solid var(--group-accent, var(--accent));
   border-radius: 4px;
@@ -2954,7 +3016,7 @@ body.is-datetime-scrubbing .task-form-duration input {
   padding: 0.45rem 0.65rem;
 }
 
-.task-sidebar:not(.task-sidebar-execution) .block-group-running {
+.task-sidebar .block-group-running {
   background: color-mix(in srgb, var(--group-accent, var(--accent)) 16%, var(--group));
   border-color: color-mix(in srgb, var(--group-accent, var(--accent)) 40%, var(--line));
   border-left-color: var(--group-accent, var(--accent));
@@ -3211,6 +3273,18 @@ body.is-task-reordering .settings-modal-body {
   margin-left: 0.3rem;
 }
 
+.task-current-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-self: center;
+  margin-right: 0.35em;
+  color: var(--danger);
+}
+
+.task-current-icon svg {
+  display: block;
+}
+
 .task-note-icon {
   display: inline-flex;
   flex-shrink: 0;
@@ -3283,6 +3357,7 @@ body.is-task-reordering .settings-modal-body {
   position: fixed;
   left: 1rem;
   bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  transition: bottom 200ms ease;
   z-index: var(--z-toast);
   overflow: hidden;
   width: max-content;
@@ -3298,6 +3373,12 @@ body.is-task-reordering .settings-modal-body {
     0 2px 6px color-mix(in srgb, var(--shadow-ink) 6%, transparent);
   color: var(--toast-ink);
   animation: notice-toast-enter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Toasts lift clear of the run dock (tray + alarms peek) while a run is
+   docked — an exact measured gap, not an estimate. */
+.app-executing .notice-toast {
+  bottom: calc(var(--run-dock-top, 8.5rem) + 0.4rem);
 }
 
 .notice-toast-success {
@@ -3811,7 +3892,7 @@ body.is-task-reordering .settings-modal-body {
 
 .calendar-body .fc .fc-timegrid-slot-label {
   vertical-align: middle;
-  font-size: calc(1em * var(--calendar-slot-label-scale, 1));
+  font-size: 0.75em;
 }
 
 .calendar-body .fc .fc-timegrid-slot-label.calendar-adjacent-slot-label-cell {
@@ -3862,6 +3943,17 @@ body.is-task-reordering .settings-modal-body {
 
 .calendar-shell .fc .fc-timegrid-now-indicator-line {
   border-top-width: 2px;
+}
+
+/*
+ * The indicator's `top` comes from `--now-top-px` (set on .calendar-body by
+ * CalendarView from measured slot heights). FullCalendar positions these
+ * from slat coords that only refresh when a slat prop changes, so a pure
+ * zoom would otherwise leave the line clipped or at a stale position.
+ */
+.calendar-shell .fc .fc-timegrid-now-indicator-line,
+.calendar-shell .fc .fc-timegrid-now-indicator-arrow {
+  top: var(--now-top-px, -1000px) !important;
 }
 
 .calendar-shell .fc {
@@ -4508,9 +4600,73 @@ body.is-task-reordering .settings-modal-body {
 
 @media (max-width: 719px) {
   .app-body {
-    --mobile-sidebar-size: 42%;
+    --mobile-topbar: 2.75rem;
     grid-template-columns: 1fr;
-    grid-template-rows: var(--mobile-sidebar-size) 12px minmax(0, 1fr);
+    grid-template-rows: var(--mobile-topbar) 1fr;
+  }
+
+  /* The sidebar's header pins to the viewport top — the menu and the
+     calendar toggle stay on the top chrome even though the list pane
+     sits at the bottom. Grid row 1 is its reserved strip. */
+  .app-body .task-list-header {
+    position: fixed;
+    top: env(safe-area-inset-top, 0px);
+    left: 0;
+    right: 0;
+    height: var(--mobile-topbar);
+    z-index: 40;
+    margin-bottom: 0;
+    padding: 0 calc(0.75rem + env(safe-area-inset-right, 0px)) 0
+      calc(0.75rem + env(safe-area-inset-left, 0px));
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .app-body .task-sidebar {
+    grid-row: 2;
+  }
+
+  /* The calendar is a sheet that slides in from the right edge and
+     floats above the plan pane (like the layers-lab calsheet). It
+     stays mounted while closed so the slide out is visible. */
+  .app-body .main-panel {
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 0px) + var(--mobile-topbar));
+    right: 0;
+    bottom: env(safe-area-inset-bottom, 0px);
+    left: auto;
+    width: min(430px, 88%);
+    z-index: 50;
+    border-left: 1px solid var(--line);
+    background: var(--panel);
+    box-shadow: -10px 0 32px rgba(0, 0, 0, 0.28);
+    transform: translateX(105%);
+    transition: transform 0.28s ease;
+  }
+
+  .app-body:not(.app-body-calclosed) .main-panel {
+    transform: none;
+  }
+
+  /* While a run is docked the tray is a flush bottom sheet on the
+     screen's bottom edge (card treatment in RunTray.css) and the plan
+     pane runs full height underneath it: drop the shell's bottom
+     safe-area inset so the list really reaches the bezel. The
+     .block-groups::after spacer (base rules, sized off --run-dock-top)
+     scrolls the last card clear of the sheet. */
+  .app.app-executing {
+    padding-bottom: 0;
+  }
+
+  /* The flush run sheet covers the panes' bottom edge; lift the
+     calendar sheet's scroller clear of it too while a run is docked. */
+  .app-executing .main-panel {
+    padding-bottom: calc(var(--run-dock-top, 8.5rem) + 0.5rem);
+  }
+
+  .run-tray-dock {
+    bottom: 0;
+    width: 100%;
   }
 
   .sidebar-resize {
@@ -4522,40 +4678,6 @@ body.is-task-reordering .settings-modal-body {
     max-height: none;
     min-height: 0;
     height: 100%;
-  }
-
-  .mobile-split {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    touch-action: none;
-    cursor: row-resize;
-    background: var(--paper-2);
-    border-top: 1px solid var(--line);
-    border-bottom: 1px solid var(--line);
-    user-select: none;
-  }
-
-  .mobile-split-grip {
-    width: 2.4rem;
-    height: 3px;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--ink-muted) 55%, transparent);
-  }
-
-  .mobile-split:hover .mobile-split-grip,
-  body.is-split-dragging .mobile-split-grip {
-    background: var(--ink-muted);
-  }
-
-  body.is-split-dragging {
-    cursor: row-resize;
-    user-select: none;
-  }
-
-  body.is-split-dragging .task-sidebar,
-  body.is-split-dragging .main-panel {
-    pointer-events: none;
   }
 
   .sidebar-actions {
@@ -4570,7 +4692,6 @@ body.is-task-reordering .settings-modal-body {
   .calendar-shell {
     border-radius: 0;
     border: 0;
-    border-top: 1px solid var(--line);
     box-shadow: none;
     padding: 0.25rem 0.35rem 0;
     gap: 0.2rem;
@@ -4602,159 +4723,7 @@ body.is-task-reordering .settings-modal-body {
 }
 
 /* —— Execution mode —— */
-.banner-execution,
-.execution-modal-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding-block: 0.55rem;
-  padding-inline: 0.75rem;
-  font-size: 0.92rem;
-  min-width: 0;
-  overflow: hidden;
-}
-
-.banner-execution {
-  padding-inline: 1rem;
-  background: var(--surface-3);
-  color: var(--ink);
-  border-bottom: 1px solid var(--line);
-  position: sticky;
-  top: 0;
-  z-index: 40;
-}
-
-.execution-modal-toolbar {
-  background: var(--accent);
-  color: var(--accent-ink);
-  border-bottom: 1px solid color-mix(in srgb, var(--accent) 75%, #000);
-  flex-shrink: 0;
-}
-
-.execution-banner-open {
-  appearance: none;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-  padding: 0;
-  margin: 0;
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.execution-banner-open:hover {
-  text-decoration: underline;
-}
-
-.execution-modal-toolbar-title {
-  appearance: none;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-weight: 600;
-  text-align: center;
-  cursor: default;
-  padding: 0;
-  margin: 0;
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.execution-chrome-action {
-  appearance: none;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 0.8rem;
-  font-weight: 500;
-  line-height: 1.2;
-  cursor: pointer;
-  padding: 0;
-  margin: 0;
-  white-space: nowrap;
-  flex-shrink: 0;
-  opacity: 0.85;
-}
-
-.execution-chrome-action:hover {
-  text-decoration: underline;
-  opacity: 1;
-}
-
 /* Live Activity publish in flight — cue to keep the app open a moment. */
-.execution-la-sync {
-  display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
-  margin-inline-end: 0.4rem;
-}
-
-.execution-la-sync .spinner-inline {
-  margin-right: 0;
-}
-
-/* The modal toolbar sits on the accent color — tint the ring off the
-   current text color instead of the muted page ink. */
-.execution-modal-toolbar .execution-la-sync .spinner-inline {
-  border-color: color-mix(in srgb, currentColor 35%, transparent);
-  border-top-color: currentColor;
-}
-
-.execution-modal {
-  position: fixed;
-  inset: 0;
-  z-index: var(--z-execution);
-  display: flex;
-  flex-direction: column;
-  padding-top: env(safe-area-inset-top, 0px);
-  padding-right: env(safe-area-inset-right, 0px);
-  padding-bottom: env(safe-area-inset-bottom, 0px);
-  padding-left: env(safe-area-inset-left, 0px);
-  background: var(--paper);
-}
-
-.execution-modal-toolbar-rail {
-  display: flex;
-  align-items: center;
-  flex: 1 1 0;
-  min-width: 0;
-}
-
-.execution-modal-toolbar-rail-start {
-  justify-content: flex-start;
-  min-width: min-content;
-}
-
-.execution-modal-toolbar-rail-end {
-  justify-content: flex-end;
-  min-width: min-content;
-}
-
-.execution-modal-toolbar-title .muted {
-  color: color-mix(in srgb, var(--accent-ink) 70%, transparent);
-}
-
-.execution-modal-body {
-  --sidebar-width: 380px;
-  display: grid;
-  grid-template-columns: var(--sidebar-width) 1fr;
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-}
-
 .execution-end-row {
   margin-top: 0.35rem;
   flex-wrap: wrap;
@@ -4812,224 +4781,10 @@ body.is-task-reordering .settings-modal-body {
   white-space: nowrap;
 }
 
-.execution-delayed-btn {
-  margin-top: 0;
-  width: auto;
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4rem;
-}
-
-.execution-action-row {
-  margin-top: 0.55rem;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 0.45rem;
-}
-
-.execution-action-row .btn {
-  flex: 0 0 auto;
-  width: auto;
-  height: auto;
-  font-size: 0.75rem;
-  line-height: 1.2;
-  padding: 0.3rem 0.55rem;
-}
-
-.execution-action-row .task-new-commit {
-  font-size: 0.75rem;
-  padding: 0.3rem 0.55rem;
-}
-
-@media (max-width: 719px) {
-  .execution-modal-body {
-    --mobile-sidebar-size: 42%;
-    grid-template-columns: 1fr;
-    grid-template-rows: var(--mobile-sidebar-size) 12px minmax(0, 1fr);
-  }
-
-  .execution-modal-body .task-sidebar {
-    border-bottom: 0;
-    max-height: none;
-    min-height: 0;
-    height: 100%;
-  }
-
-  .execution-modal-body .task-sidebar-execution .block-group {
-    padding-bottom: 0.75rem;
-  }
-}
-
-
-.execution-alarms {
-  display: flex;
-  flex: 0 0 auto;
-  flex-direction: column;
-  max-height: calc(22vh + env(safe-area-inset-bottom, 0px));
-  overflow: hidden;
-  border-top: 1px solid var(--line);
-  border-radius: var(--radius) var(--radius) 0 0;
-  background: var(--group);
-  padding: 0.45rem 0.9rem calc(0.55rem + env(safe-area-inset-bottom, 0px));
-  /* Counteract .execution-modal's bottom safe-area padding so the panel
-     surface reaches the physical screen edge / rounded corners while its
-     content stays clear of the home indicator. */
-  margin-bottom: calc(-1 * env(safe-area-inset-bottom, 0px));
-}
-
-.execution-alarms.is-empty > summary {
-  color: var(--ink-muted);
-  font-weight: 500;
-}
-
 /* Hidden rather than unmounted so the collapsed/open state survives a
    keyboard appearance. */
-.execution-alarms.is-keyboard-open {
-  display: none;
-}
-
-.execution-alarms > summary {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 0.4rem;
-  cursor: pointer;
-  font-size: 0.78rem;
-  font-weight: 650;
-  letter-spacing: 0.01em;
-  list-style: none;
-  user-select: none;
-}
-
-.execution-alarms > summary::-webkit-details-marker {
-  display: none;
-}
-
-.execution-alarms > summary::before {
-  content: '▸';
-  color: var(--ink-muted);
-  font-size: 0.72rem;
-}
-
-.execution-alarms[open] > summary::before {
-  content: '▾';
-}
-
-.execution-alarms-count {
-  min-width: 1.2rem;
-  padding: 0.05rem 0.32rem;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--danger) 14%, transparent);
-  color: var(--danger-ink);
-  font-size: 0.68rem;
-  text-align: center;
-}
-
 /* One-line "N will fire: …" preview kept to the collapsed bar only; the
    expanded body lists the same alarms with times. */
-.execution-alarms-summary {
-  margin-left: auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--ink-muted);
-  font-size: 0.72rem;
-  font-weight: 500;
-}
-
-.execution-alarms[open] .execution-alarms-summary {
-  display: none;
-}
-
-.execution-alarms-body {
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-  min-height: 0;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-  padding-top: 0.45rem;
-}
-
-.execution-alarms-copy,
-.execution-alarms-footnote,
-.execution-alarms-empty {
-  margin: 0;
-  color: var(--ink-muted);
-  font-size: 0.73rem;
-  line-height: 1.35;
-}
-
-.execution-alarms-warning {
-  margin: 0;
-  color: var(--danger);
-  font-size: 0.73rem;
-  line-height: 1.35;
-}
-
-.execution-alarms-actions {
-  margin: 0;
-}
-
-.execution-alarms-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.execution-alarm-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.45rem;
-  min-width: 0;
-  font-size: 0.76rem;
-}
-
-.execution-alarms-mute-all {
-  padding-bottom: 0.4rem;
-  border-bottom: 1px solid color-mix(in srgb, var(--ink) 14%, transparent);
-}
-
-.execution-alarm-disable {
-  width: 1.35rem;
-  height: 1.35rem;
-  margin-top: -0.08rem;
-}
-
-.execution-alarm-disable.is-active {
-  color: var(--danger);
-}
-
-.execution-alarm-text {
-  display: flex;
-  flex-direction: column;
-  gap: 0.05rem;
-  min-width: 0;
-}
-
-.execution-alarm-title {
-  font-weight: 600;
-  line-height: 1.25;
-}
-
-.execution-alarm-title.is-disabled {
-  opacity: 0.52;
-}
-
-.execution-alarm-meta {
-  color: var(--ink-muted);
-  font-size: 0.68rem;
-  line-height: 1.25;
-}
-
 /* ----- Landing page (signed-out web home) ----- */
 
 .landing {
@@ -5642,8 +5397,6 @@ body.is-task-reordering .settings-modal-body {
   background-size: 0.55rem;
 }
 
-
-
 .task-form-alarm-sound-btn {
   display: inline-flex;
   align-items: center;
@@ -5903,11 +5656,57 @@ body.is-task-reordering .settings-modal-body {
   gap: 1.25rem;
 }
 
+.lab-page--wide {
+  max-width: 96rem;
+}
+
 .lab-header h1 {
   font-family: var(--font-display);
   font-weight: 560;
   font-size: 1.7rem;
   margin: 0 0 0.5rem;
+}
+
+.lab-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.75rem;
+}
+
+.lab-tab {
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 550;
+  padding: 0.35rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink-2, var(--ink));
+  cursor: pointer;
+}
+
+.lab-tab:hover {
+  border-color: var(--accent);
+}
+
+.lab-tab.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.lab-theme-toggle {
+  margin-left: auto;
+}
+
+.lab-tabs-sub {
+  margin-top: 0.45rem;
+}
+
+.lab-tabs-sub .lab-tab {
+  font-size: 0.78rem;
+  padding: 0.22rem 0.65rem;
 }
 
 .lab-header p {
@@ -6227,6 +6026,14 @@ body.is-task-reordering .settings-modal-body {
     radial-gradient(1200px 600px at 10% -10%, #16241c 0%, transparent 55%),
     radial-gradient(900px 500px at 100% 0%, #2a2214 0%, transparent 50%),
     linear-gradient(160deg, #17140f 0%, #100d09 100%);
+}
+
+/* The run tray's upward shadow is black-on-black in dark mode — swap it
+   for a faint light glow so the card still reads as floating. */
+:root[data-theme='dark'] .run-tray {
+  box-shadow:
+    0 -3px 28px rgba(244, 241, 234, 0.08),
+    0 -1px 8px rgba(244, 241, 234, 0.05);
 }
 
 /* The prev/next-day slot glyphs are black-stroke SVGs — flip them in dark. */

@@ -1,0 +1,1432 @@
+/* SpatialLab — "The Paned Workspace" prototypes.
+   All classes prefixed spatial-. Colors/type come from the app's theme
+   variables so every mock respects light + dark themes. */
+
+/* ---------- shared chrome ---------- */
+
+.spatial-duo {
+  display: flex;
+  gap: 1.4rem;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.spatial-app {
+  flex: 1 1 30rem;
+  min-width: min(30rem, 100%);
+  height: 26.5rem;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.spatial-app-tall {
+  height: 30rem;
+}
+
+.spatial-appbar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.7rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  flex: none;
+  flex-wrap: wrap;
+}
+
+.spatial-appbar-title {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 0.95rem;
+}
+
+.spatial-mode-chip {
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  background: var(--paper-2);
+  color: var(--ink-muted);
+  border: 1px solid var(--line);
+}
+
+.spatial-mode-run {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+
+.spatial-spacer {
+  flex: 1;
+}
+
+.spatial-seg {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--paper-2);
+}
+
+.spatial-seg button {
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 550;
+  padding: 0.28rem 0.7rem;
+  border: 0;
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+
+.spatial-seg button:hover {
+  color: var(--ink);
+}
+
+.spatial-seg button.is-active {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.spatial-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  position: relative;
+}
+
+.spatial-bodycol {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.spatial-bodycol .spatial-body {
+  flex: 1;
+}
+
+.spatial-pane {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.spatial-pane-fill {
+  flex: 1;
+}
+
+.spatial-daypane {
+  width: 46%;
+  flex: none;
+  border-left: 1px solid var(--line);
+}
+
+/* ---------- divider + edge strips ---------- */
+
+.spatial-divider {
+  width: 9px;
+  flex: none;
+  cursor: col-resize;
+  position: relative;
+  touch-action: none;
+}
+
+.spatial-divider::after {
+  content: '';
+  position: absolute;
+  left: 3.5px;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--line);
+  border-radius: 1px;
+}
+
+.spatial-divider:hover::after,
+.spatial-divider.is-dragging::after {
+  background: var(--accent);
+  width: 3px;
+  left: 3px;
+}
+
+.spatial-edgecol {
+  width: 30px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--line);
+}
+
+.spatial-strip {
+  flex: 1;
+  min-height: 0;
+  border: 0;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: var(--paper-2);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.6rem 0;
+  width: 30px;
+}
+
+/* a lone strip on an edge (S1) stretches full height */
+.spatial-body > .spatial-strip {
+  flex: none;
+  align-self: stretch;
+}
+
+.spatial-edgecol .spatial-strip {
+  border-right: 0;
+}
+
+.spatial-strip-right {
+  border-right: 0;
+  border-left: 1px solid var(--line);
+}
+
+.spatial-strip-label {
+  writing-mode: vertical-rl;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.spatial-strip:hover .spatial-strip-label {
+  color: var(--accent);
+}
+
+.spatial-strip.is-active {
+  background: color-mix(in srgb, var(--accent) 10%, var(--paper-2));
+}
+
+.spatial-strip.is-active .spatial-strip-label {
+  color: var(--accent);
+}
+
+/* ---------- surface heads ---------- */
+
+.spatial-surface-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  flex: none;
+}
+
+.spatial-surface-title {
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
+.spatial-chipbtn {
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 550;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  cursor: pointer;
+  flex: none;
+}
+
+.spatial-chipbtn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.spatial-surface {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+@keyframes spatial-stagein {
+  from {
+    opacity: 0.4;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ---------- plan picker ---------- */
+
+.spatial-planpicker {
+  display: inline-flex;
+  gap: 0.3rem;
+  flex-wrap: wrap;
+}
+
+.spatial-planpick {
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.18rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+}
+
+.spatial-planpick .muted {
+  font-size: 0.62rem;
+  font-weight: 500;
+}
+
+.spatial-planpick:hover {
+  border-color: var(--accent);
+}
+
+.spatial-planpick.is-active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.spatial-planpick.is-active .muted {
+  color: color-mix(in srgb, var(--accent-ink) 75%, transparent);
+}
+
+/* ---------- mock day grid ---------- */
+
+.spatial-grid {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+  background: var(--card);
+}
+
+.spatial-grid-canvas {
+  position: relative;
+}
+
+.spatial-hour {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px solid var(--line);
+}
+
+.spatial-hour span {
+  position: absolute;
+  top: -0.55em;
+  left: 0.3rem;
+  font-size: 0.58rem;
+  color: var(--ink-muted);
+}
+
+.spatial-evt {
+  position: absolute;
+  left: 2.7rem;
+  right: 0.4rem;
+  border-radius: 6px;
+  background: var(--surface-3);
+  border: 1px solid var(--line);
+  padding: 0.08rem 0.35rem;
+  font-size: 0.68rem;
+  line-height: 1.25;
+  overflow: hidden;
+  color: var(--ink);
+}
+
+.spatial-evt em {
+  display: block;
+  font-style: normal;
+  font-size: 0.6rem;
+  color: var(--ink-muted);
+}
+
+.spatial-evt-plan {
+  background: color-mix(in srgb, var(--accent) 16%, var(--card));
+  border-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  border-left: 3px solid var(--accent);
+}
+
+.spatial-evt-empty {
+  opacity: 0.6;
+}
+
+.spatial-evt-delay {
+  background: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--warn) 16%, var(--card)) 0 7px,
+    color-mix(in srgb, var(--warn) 6%, var(--card)) 7px 14px
+  );
+  border-left-color: var(--warn);
+}
+
+.spatial-evt-done {
+  opacity: 0.45;
+}
+
+.spatial-nowline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--danger-ink);
+  pointer-events: none;
+}
+
+.spatial-nowline i {
+  position: absolute;
+  left: 0;
+  top: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger-ink);
+}
+
+/* ---------- calendar as summoned layer ---------- */
+
+.spatial-overlay {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 47%;
+  min-width: 17rem;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+  box-shadow: -18px 0 45px rgba(0, 0, 0, 0.22);
+  z-index: 2;
+  animation: spatial-slidein 0.18s ease;
+}
+
+@keyframes spatial-slidein {
+  from {
+    transform: translateX(30%);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+.spatial-overlay-note {
+  font-size: 0.7rem;
+}
+
+.spatial-daysheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 78%;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  border-radius: 1.1rem 1.1rem 0 0;
+  box-shadow: 0 -14px 40px rgba(0, 0, 0, 0.3);
+  z-index: 3;
+  animation: spatial-risein 0.18s ease;
+  overflow: hidden;
+}
+
+@keyframes spatial-risein {
+  from {
+    transform: translateY(20%);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+/* ---------- plan editor ---------- */
+
+.spatial-planeditor {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  background: var(--panel);
+}
+
+.spatial-plan-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.55rem 0.7rem 0.35rem;
+  font-size: 0.85rem;
+  flex: none;
+}
+
+.spatial-plan-head .muted {
+  font-size: 0.72rem;
+}
+
+.spatial-blocks {
+  flex: 1;
+  min-height: 0;
+  padding: 0 0.4rem;
+}
+
+.spatial-brow {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.18rem 0.25rem;
+  border-radius: 8px;
+  border: 1px solid transparent;
+}
+
+.spatial-brow:hover {
+  background: var(--paper-2);
+}
+
+.spatial-brow.is-disabled {
+  opacity: 0.55;
+}
+
+.spatial-brow.is-disabled .spatial-btitle {
+  text-decoration: line-through;
+}
+
+.spatial-brow.is-done .spatial-btitle,
+.spatial-brow.is-done .spatial-bt-text {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+
+.spatial-brow.is-earlier {
+  opacity: 0.45;
+}
+
+.spatial-brow.is-delay {
+  background: color-mix(in srgb, var(--warn) 8%, transparent);
+}
+
+.spatial-btime {
+  width: 3rem;
+  flex: none;
+  font-size: 0.66rem;
+  text-align: right;
+}
+
+.spatial-bt-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.8rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.spatial-bdur {
+  flex: none;
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.spatial-btitle {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: 0.8rem;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 0.12rem 0.3rem;
+  background: transparent;
+  color: inherit;
+}
+
+.spatial-btitle:hover {
+  border-color: var(--line);
+}
+
+.spatial-btitle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+  background: var(--card);
+}
+
+.spatial-delaytag {
+  flex: none;
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--warn-ink);
+  background: var(--warn-wash);
+  border: 1px solid var(--warn-line);
+  border-radius: 999px;
+  padding: 0.05rem 0.35rem;
+}
+
+.spatial-donecheck {
+  color: var(--accent);
+  font-size: 0.8rem;
+}
+
+.spatial-bstep {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.12rem;
+}
+
+.spatial-bstep b {
+  font-size: 0.68rem;
+  font-weight: 550;
+  min-width: 2.1rem;
+  text-align: center;
+  color: var(--ink-muted);
+}
+
+.spatial-bstep button {
+  width: 1.15rem;
+  height: 1.15rem;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 0.75rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.spatial-bstep button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.spatial-bdel,
+.spatial-bdone {
+  flex: none;
+  width: 1.3rem;
+  height: 1.3rem;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.spatial-bdel:hover {
+  color: var(--danger-ink);
+  background: var(--danger-wash);
+}
+
+.spatial-bdone:hover {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+/* one-tap-deep edit controls inside run rows */
+
+.spatial-bedit {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.3rem 0.45rem;
+  margin: 0 0.25rem 0.25rem;
+  border-radius: 0 0 8px 8px;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+}
+
+.spatial-addrow {
+  flex: none;
+  padding: 0.4rem 0.7rem 0.6rem;
+  border-top: 1px solid var(--line);
+}
+
+.spatial-addinput {
+  width: 100%;
+  font: inherit;
+  font-size: 0.8rem;
+  padding: 0.35rem 0.55rem;
+  border-radius: 8px;
+  border: 1px dashed var(--line);
+  background: transparent;
+  color: var(--ink);
+}
+
+.spatial-addinput:focus-visible {
+  outline: 2px solid var(--accent);
+  border-style: solid;
+}
+
+.spatial-planeditor-compact .spatial-btime {
+  width: 2.5rem;
+  font-size: 0.6rem;
+}
+
+.spatial-planeditor-compact .spatial-btitle {
+  font-size: 0.74rem;
+}
+
+/* ---------- simulated clock ---------- */
+
+.spatial-sim {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+}
+
+.spatial-sim input[type='range'] {
+  width: 6.5rem;
+  accent-color: var(--accent);
+}
+
+.spatial-sim-dark {
+  color: color-mix(in srgb, var(--paper) 70%, transparent);
+}
+
+.spatial-sim-label {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
+/* ---------- ambient run bar (persists while editing plans) ---------- */
+
+.spatial-runbar {
+  flex: none;
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-bottom: 1px solid var(--line);
+}
+
+.spatial-runbar-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.7rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.76rem;
+  cursor: pointer;
+  text-align: left;
+}
+
+.spatial-runbar-dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+  animation: spatial-pulse 1.4s ease-in-out infinite;
+}
+
+.spatial-runbar-label {
+  font-weight: 800;
+  font-size: 0.64rem;
+  letter-spacing: 0.1em;
+  flex: none;
+}
+
+.spatial-runbar-now {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.9;
+}
+
+.spatial-runbar-return {
+  flex: none;
+  font-weight: 650;
+  font-size: 0.72rem;
+}
+
+.spatial-runbar-main:hover {
+  background: color-mix(in srgb, var(--accent-ink) 10%, transparent);
+}
+
+.spatial-runbar-end {
+  flex: none;
+  width: 2.4rem;
+  border: 0;
+  border-left: 1px solid color-mix(in srgb, var(--accent-ink) 25%, transparent);
+  background: transparent;
+  color: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.spatial-runbar-end:hover {
+  background: color-mix(in srgb, var(--accent-ink) 12%, transparent);
+}
+
+/* ---------- run surface ---------- */
+
+.spatial-run {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.spatial-run-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.45rem 0.7rem;
+  flex-wrap: wrap;
+}
+
+.spatial-run-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+.spatial-run-live i {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: currentColor;
+  animation: spatial-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes spatial-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+
+.spatial-run-live-sm {
+  font-size: 0.56rem;
+  color: var(--danger-ink);
+}
+
+.spatial-run-name {
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.spatial-run-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.spatial-run-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.4rem 0.7rem 0.8rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.spatial-run-side {
+  width: 44%;
+  flex: none;
+  border-left: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.spatial-nowcard {
+  border-radius: var(--radius);
+  padding: 0.7rem 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.spatial-now-kicker {
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  opacity: 0.75;
+}
+
+.spatial-now-title {
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.spatial-now-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentColor 15%, transparent);
+  overflow: hidden;
+}
+
+.spatial-now-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: currentColor;
+  transition: width 0.3s ease;
+}
+
+.spatial-now-bar-sm {
+  height: 4px;
+  margin: 0.2rem 0;
+}
+
+.spatial-now-meta {
+  font-size: 0.72rem;
+  opacity: 0.75;
+}
+
+.spatial-now-actions {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  margin-top: 0.1rem;
+}
+
+.spatial-now-donemsg {
+  font-size: 0.85rem;
+}
+
+/* the loud delay affordance — one obvious tap */
+
+.spatial-delayhero {
+  font: inherit;
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.65rem 0.9rem;
+  margin-top: 0.15rem;
+  border-radius: 10px;
+  border: 0;
+  background: var(--accent);
+  color: var(--accent-ink);
+  cursor: pointer;
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+.spatial-delayhero strong {
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.spatial-delayhero span {
+  font-size: 0.68rem;
+  opacity: 0.8;
+}
+
+.spatial-delayhero:hover {
+  filter: brightness(1.06);
+}
+
+.spatial-delayhero:active {
+  transform: translateY(1px);
+}
+
+.spatial-nextlist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.spatial-nextitem {
+  border-radius: 8px;
+}
+
+.spatial-nextitem.is-delay {
+  background: color-mix(in srgb, var(--warn) 8%, transparent);
+}
+
+.spatial-nextitem.is-open {
+  background: color-mix(in srgb, currentColor 5%, transparent);
+}
+
+.spatial-nextrow-head {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  padding: 0.3rem 0.35rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+  text-align: left;
+}
+
+.spatial-nextrow-head:hover {
+  border-color: color-mix(in srgb, currentColor 20%, transparent);
+}
+
+.spatial-nextitem.is-open .spatial-nextrow-head {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.spatial-chev {
+  flex: none;
+  font-size: 0.6rem;
+  color: var(--ink-muted);
+}
+
+.spatial-nextmore {
+  font-size: 0.66rem;
+  padding: 0.15rem 0.6rem;
+}
+
+.spatial-run-btn {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  color: inherit;
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+}
+
+/* run tones */
+
+.spatial-run-ink {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.spatial-run-ink .muted,
+.spatial-run-ink .spatial-bstep b,
+.spatial-run-ink .spatial-btime,
+.spatial-run-ink .spatial-chev {
+  color: color-mix(in srgb, var(--paper) 55%, transparent);
+}
+
+.spatial-run-ink .spatial-run-head {
+  border-bottom: 1px solid color-mix(in srgb, var(--paper) 15%, transparent);
+}
+
+.spatial-run-ink .spatial-nowcard {
+  background: color-mix(in srgb, var(--paper) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--paper) 14%, transparent);
+}
+
+.spatial-run-ink .spatial-nextrow-head:hover {
+  background: color-mix(in srgb, var(--paper) 8%, transparent);
+}
+
+.spatial-run-ink .spatial-bstep button {
+  background: color-mix(in srgb, var(--paper) 10%, transparent);
+  border-color: color-mix(in srgb, var(--paper) 25%, transparent);
+  color: var(--paper);
+}
+
+.spatial-run-ink .spatial-bdel,
+.spatial-run-ink .spatial-bdone {
+  color: color-mix(in srgb, var(--paper) 60%, transparent);
+}
+
+.spatial-run-ink .spatial-btitle {
+  color: var(--paper);
+}
+
+.spatial-run-ink .spatial-now-bar i {
+  background: var(--accent);
+}
+
+.spatial-run-ink .spatial-run-live {
+  color: var(--danger-ink);
+}
+
+.spatial-run-ink .spatial-delaytag {
+  color: var(--warn);
+}
+
+.spatial-run-wash {
+  background: color-mix(in srgb, var(--accent) 8%, var(--panel));
+  color: var(--ink);
+}
+
+.spatial-run-wash .spatial-run-head {
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+.spatial-run-wash .spatial-run-live {
+  color: var(--accent);
+}
+
+.spatial-run-wash .spatial-nowcard {
+  background: var(--card);
+  border: 1.5px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.spatial-run-wash .spatial-now-bar i {
+  background: var(--accent);
+}
+
+.spatial-run-card {
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.spatial-run-card .spatial-run-head {
+  border-bottom: 1px solid var(--line);
+}
+
+.spatial-run-card .spatial-run-live {
+  color: var(--danger-ink);
+}
+
+.spatial-run-card .spatial-nowcard {
+  background: var(--card);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+}
+
+.spatial-run-card .spatial-now-title {
+  font-size: 2rem;
+}
+
+.spatial-run-card .spatial-now-bar i {
+  background: var(--danger-ink);
+}
+
+.spatial-run-compact .spatial-now-title {
+  font-size: 1.15rem;
+}
+
+.spatial-run-compact .spatial-run-body {
+  flex-direction: column;
+}
+
+.spatial-run-compact .spatial-run-side {
+  width: auto;
+  flex: none;
+  max-height: 40%;
+  border-left: 0;
+  border-top: 1px solid color-mix(in srgb, currentColor 15%, transparent);
+}
+
+/* ---------- phone frame ---------- */
+
+.spatial-phone-wrap {
+  margin: 0;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.spatial-phone {
+  width: 21.5rem;
+  border: 9px solid var(--ink);
+  border-radius: 2rem;
+  background: var(--card);
+  box-shadow: var(--shadow);
+  position: relative;
+}
+
+.spatial-phone-notch {
+  position: absolute;
+  top: 0.4rem;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 5.5rem;
+  height: 1.1rem;
+  border-radius: 999px;
+  background: var(--ink);
+  z-index: 3;
+}
+
+.spatial-phone-screen {
+  border-radius: 1.35rem;
+  overflow: hidden;
+}
+
+.spatial-phone-cap {
+  font-size: 0.74rem;
+  max-width: 21rem;
+  text-align: center;
+}
+
+.spatial-phonescreen {
+  position: relative;
+  height: 30rem;
+  display: flex;
+  flex-direction: column;
+  background: var(--card);
+}
+
+.spatial-phonescreen .spatial-run {
+  flex: 1;
+}
+
+.spatial-phonescreen .spatial-grid {
+  flex: 1;
+}
+
+.spatial-phone-fab {
+  position: absolute;
+  right: 0.9rem;
+  bottom: 3.2rem;
+  z-index: 2;
+  box-shadow: var(--shadow);
+}
+
+/* ---------- mobile bottom sheet (S1) ---------- */
+
+.spatial-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  border-radius: 1.1rem 1.1rem 0 0;
+  box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.18);
+  overflow: hidden;
+}
+
+.spatial-sheet-handle {
+  flex: none;
+  padding: 0.45rem 0.8rem 0.35rem;
+  cursor: grab;
+  touch-action: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.spatial-sheet-handle:active {
+  cursor: grabbing;
+}
+
+.spatial-sheet-grip {
+  width: 2.4rem;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--ink-muted);
+  opacity: 0.5;
+}
+
+.spatial-sheet-title {
+  font-size: 0.7rem;
+  font-weight: 650;
+  color: var(--ink-muted);
+}
+
+/* ---------- mobile stage + tab bar (S3) ---------- */
+
+.spatial-mstage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.spatial-tabbar {
+  flex: none;
+  display: flex;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.spatial-tabbar-btn {
+  flex: 1;
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 0.65rem 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+  border-top: 2px solid transparent;
+}
+
+.spatial-tabbar-btn.is-active {
+  color: var(--accent);
+  border-top-color: var(--accent);
+}
+
+.spatial-tabbar-btn.is-run.is-active {
+  color: var(--danger-ink);
+  border-top-color: var(--danger-ink);
+}
+
+/* ---------- dock + thumbnails + PiP (S4) ---------- */
+
+.spatial-main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  animation: spatial-stagein 0.2s ease;
+}
+
+.spatial-dock {
+  position: absolute;
+  left: 0.8rem;
+  bottom: 0.8rem;
+  display: flex;
+  gap: 0.5rem;
+  z-index: 2;
+}
+
+.spatial-thumb {
+  width: 9rem;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.15s ease;
+}
+
+.spatial-thumb:hover {
+  transform: translateY(-2px);
+  border-color: var(--accent);
+}
+
+.spatial-thumb:focus-visible {
+  outline: 2px solid var(--accent);
+}
+
+.spatial-thumb-view {
+  height: 4.6rem;
+  overflow: hidden;
+  position: relative;
+  pointer-events: none;
+  background: var(--surface-2);
+}
+
+.spatial-thumb-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding: 0.2rem 0.35rem 0.2rem 0.5rem;
+  border-top: 1px solid var(--line);
+}
+
+.spatial-thumb-label {
+  flex: 1;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.spatial-thumb-rows {
+  padding: 0.3rem 0.45rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+}
+
+.spatial-thumb-row {
+  display: flex;
+  gap: 0.35rem;
+  font-size: 0.62rem;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.spatial-thumb-tt {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.spatial-thumb-run .spatial-thumb-view {
+  background: color-mix(in srgb, var(--danger-ink) 8%, var(--surface-2));
+}
+
+/* the calendar tile: a summon-the-layer affordance, not a swap target */
+
+.spatial-thumb-day {
+  border-style: dashed;
+}
+
+.spatial-thumb-day.is-open {
+  border-style: solid;
+  border-color: var(--accent);
+}
+
+.spatial-pip {
+  position: absolute;
+  right: 0.8rem;
+  bottom: 0.8rem;
+  width: 46%;
+  min-width: 16rem;
+  height: 62%;
+  max-height: 26rem;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.3);
+  overflow: hidden;
+  z-index: 3;
+  animation: spatial-slidein 0.18s ease;
+}
+
+.spatial-pip-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}

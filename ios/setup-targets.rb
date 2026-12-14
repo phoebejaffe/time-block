@@ -54,7 +54,10 @@ end
 app_group.new_file('App.entitlements') unless
   app_group.files.any? { |f| f.display_name == 'App.entitlements' }
 app.build_configurations.each do |c|
-  c.build_settings['CODE_SIGN_ENTITLEMENTS'] = 'App/App.entitlements'
+  c.build_settings.merge!(
+    'CODE_SIGN_ENTITLEMENTS' => 'App/App.entitlements',
+    'TARGETED_DEVICE_FAMILY' => '1,2',
+  )
 end
 
 # --- widget extension target --------------------------------------------------
@@ -90,7 +93,7 @@ widget.build_configurations.each do |c|
     'IPHONEOS_DEPLOYMENT_TARGET' => '18.0',
     'SWIFT_VERSION' => '5.0',
     'SWIFT_EMIT_LOC_STRINGS' => 'YES',
-    'TARGETED_DEVICE_FAMILY' => '1',
+    'TARGETED_DEVICE_FAMILY' => '1,2',
     'CODE_SIGN_STYLE' => 'Automatic',
     'CODE_SIGN_ENTITLEMENTS' => "#{WIDGET_NAME}/#{WIDGET_NAME}.entitlements",
     'CURRENT_PROJECT_VERSION' => '1',

@@ -1,5 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { usePlan } from '../../hooks/usePlan'
+import { applyThemePreference, getThemePreference } from '../../lib/theme'
+import { SpatialLab } from './layout/SpatialLab'
+import { TheaterLab } from './layout/TheaterLab'
+import { LayersLab } from './layout/LayersLab'
+import { ShellA } from './redesign2/ShellA'
+import { ShellB } from './redesign2/ShellB'
+import { ShellC } from './redesign2/ShellC'
+import { ShellD } from './redesign2/ShellD'
 import {
   createBlockGroup,
   createTask,
@@ -78,7 +86,7 @@ function LabSection({
   )
 }
 
-export function PrototypeLab() {
+function BlockEntryLab() {
   const plan = usePlan()
   const group = plan.plan.groups[0]
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -98,18 +106,14 @@ export function PrototypeLab() {
   const append = (tasks: Omit<Task, 'id'>[]) => plan.addTasks(group.id, tasks)
 
   return (
-    <div className="lab-page">
-      <header className="lab-header">
-        <h1>Block entry prototypes</h1>
-        <p className="muted">
-          Hidden <code>?lab</code> playground — every mock writes into one real
-          in-memory plan (nothing syncs). Grammar everywhere:{' '}
-          <code>30 Title</code>, <code>Title — 30m</code>, <code>Title (30m)</code>,{' '}
-          <code>1h30</code>, <code>1:30</code>, bare title → 30m default,{' '}
-          <code>~</code> line → empty spacer, <code>! </code> → disabled,
-          bullets/numbering stripped.
-        </p>
-      </header>
+    <>
+      <p className="muted lab-hint">
+        Every mock writes into one real in-memory plan (nothing syncs). Grammar
+        everywhere: <code>30 Title</code>, <code>Title — 30m</code>,{' '}
+        <code>Title (30m)</code>, <code>1h30</code>, <code>1:30</code>, bare
+        title → 30m default, <code>~</code> line → empty spacer,{' '}
+        <code>! </code> → disabled, bullets/numbering stripped.
+      </p>
 
       <LabSection
         tag="A2"
@@ -153,7 +157,6 @@ export function PrototypeLab() {
           canMoveGroupUp={false}
           canMoveGroupDown={false}
           busy={false}
-          mode="planning"
           pushedEvents={[]}
           pushSnapshots={[]}
           editingId={editingId}
@@ -172,7 +175,6 @@ export function PrototypeLab() {
           onMoveGroupDown={noop}
           onSaveCheckpoint={() => plan.saveCheckpoint(group.id)}
           onRevertToCheckpoint={() => plan.revertToCheckpoint(group.id)}
-          onGotDelayed={noop}
           onSetGroupEnabled={(enabled) =>
             plan.setGroupEnabled(group.id, enabled)
           }
@@ -305,6 +307,144 @@ export function PrototypeLab() {
           </div>
         </div>
       )}
+    </>
+  )
+}
+
+const LAB_GROUPS = [
+  {
+    id: 'r1',
+    label: 'UI redesign 1',
+    tabs: [
+      { id: 'spatial', label: 'Spatial' },
+      { id: 'theater', label: 'Theater' },
+      { id: 'layers', label: 'Layers' },
+    ],
+  },
+  {
+    id: 'r2',
+    label: 'UI redesign 2',
+    tabs: [
+      { id: 'r2a', label: 'A' },
+      { id: 'r2b', label: 'B' },
+      { id: 'r2c', label: 'C' },
+      { id: 'r2d', label: 'D' },
+    ],
+  },
+  { id: 'blocks', label: 'Block entry', tabs: [] as const },
+] as const
+
+type LabLeafId =
+  | 'spatial'
+  | 'theater'
+  | 'layers'
+  | 'r2a'
+  | 'r2b'
+  | 'r2c'
+  | 'r2d'
+  | 'blocks'
+
+const LAB_LEAVES: { id: LabLeafId; label: string }[] = LAB_GROUPS.flatMap(
+  (g): { id: LabLeafId; label: string }[] =>
+    g.tabs.length
+      ? g.tabs.map((t) => ({ id: t.id as LabLeafId, label: t.label }))
+      : [{ id: g.id as LabLeafId, label: g.label }],
+)
+
+function groupOf(leaf: LabLeafId): (typeof LAB_GROUPS)[number] {
+  return LAB_GROUPS.find(
+    (g) =>
+      g.id === leaf || g.tabs.some((t) => t.id === leaf),
+  )!
+}
+
+function initialLabTab(): LabLeafId {
+  const param = new URLSearchParams(window.location.search).get('lab')
+  return LAB_LEAVES.some((t) => t.id === param)
+    ? (param as LabLeafId)
+    : 'spatial'
+}
+
+export function PrototypeLab() {
+  const [tab, setTab] = useState<LabLeafId>(initialLabTab)
+  const [labTheme, setLabTheme] = useState<'light' | 'dark'>('light')
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = labTheme
+    return () => applyThemePreference(getThemePreference())
+  }, [labTheme])
+
+  const selectTab = (id: LabLeafId) => {
+    setTab(id)
+    const url = new URL(window.location.href)
+    url.searchParams.set('lab', id)
+    window.history.replaceState(null, '', url)
+  }
+
+  const group = groupOf(tab)
+
+  return (
+    <div
+      className={tab === 'blocks' ? 'lab-page' : 'lab-page lab-page--wide'}
+    >
+      <header className="lab-header">
+        <h1>Prototype lab</h1>
+        <nav className="lab-tabs" aria-label="Prototype sections">
+          {LAB_GROUPS.map((g) => (
+            <button
+              key={g.id}
+              type="button"
+              className={
+                g.id === group.id ? 'lab-tab is-active' : 'lab-tab'
+              }
+              onClick={() =>
+                selectTab(
+                  (g.tabs.length ? g.tabs[0]!.id : g.id) as LabLeafId,
+                )
+              }
+            >
+              {g.label}
+            </button>
+          ))}
+          <button
+            type="button"
+            className="lab-tab lab-theme-toggle"
+            onClick={() =>
+              setLabTheme((t) => (t === 'light' ? 'dark' : 'light'))
+            }
+          >
+            {labTheme === 'light' ? '☀︎ Light' : '◑ Dark'}
+          </button>
+        </nav>
+        {group.tabs.length > 1 && (
+          <nav
+            className="lab-tabs lab-tabs-sub"
+            aria-label={`${group.label} variants`}
+          >
+            {group.tabs.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                className={
+                  t.id === tab ? 'lab-tab is-active' : 'lab-tab'
+                }
+                onClick={() => selectTab(t.id as LabLeafId)}
+              >
+                {t.label}
+              </button>
+            ))}
+          </nav>
+        )}
+      </header>
+
+      {tab === 'spatial' && <SpatialLab />}
+      {tab === 'theater' && <TheaterLab />}
+      {tab === 'layers' && <LayersLab />}
+      {tab === 'r2a' && <ShellA />}
+      {tab === 'r2b' && <ShellB />}
+      {tab === 'r2c' && <ShellC />}
+      {tab === 'r2d' && <ShellD />}
+      {tab === 'blocks' && <BlockEntryLab />}
     </div>
   )
 }

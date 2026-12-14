@@ -21,7 +21,7 @@ export function MobileSplitHandle({
       const rect = body.getBoundingClientRect()
       if (rect.height <= 0) return
       const next = clampMobileSplit(
-        ((event.clientY - rect.top) / rect.height) * 100,
+        ((rect.bottom - event.clientY) / rect.height) * 100,
       )
       onSplitChange(next)
     }

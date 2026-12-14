@@ -1,0 +1,467 @@
+/* ------------------------------------------------------------------ */
+/* RunSheetContent — the expanded face of the run tray, rendered inside */
+/* the tray card when it grows into the run sheet. Theme-following and */
+/* deliberately neutral: no plan-color tinting of the chrome. Layout   */
+/* top→bottom: scrollable flat block list (hairline-separated rows),   */
+/* upcoming alarms, the always-visible current-block hero, then the    */
+/* delay/end actions.                                                  */
+/* ------------------------------------------------------------------ */
+
+/* The content root fills the tray card (.run-tray.is-expanded), which */
+/* owns the surface, geometry, and growth animation.                   */
+
+.run-sheet-content {
+  --run-sheet-ink: var(--ink);
+  --run-sheet-muted: var(--ink-muted);
+  --run-sheet-faint: color-mix(in srgb, var(--ink) 44%, transparent);
+  --run-sheet-hairline: color-mix(in srgb, var(--ink) 12%, transparent);
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  outline: none;
+  color: var(--run-sheet-ink);
+}
+
+/* ---- scrolling block list ------------------------------------------ */
+
+.run-sheet-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.35rem 0 0.5rem;
+}
+
+.run-sheet-list-head {
+  display: flex;
+  align-items: baseline;
+  gap: 0.55rem;
+  padding: 0.7rem 1.1rem 0.55rem;
+  border-bottom: 1px solid var(--run-sheet-hairline);
+}
+
+.run-sheet-plan-meta {
+  margin-left: auto;
+}
+
+.run-sheet-plan-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--run-sheet-ink);
+  font-family: var(--font-body);
+  font-size: 0.95rem;
+  font-weight: 680;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.run-sheet-plan-meta {
+  flex: 0 0 auto;
+  color: var(--run-sheet-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.run-sheet-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Flat rows: no card chrome, just a hairline between items. The current
+   block's only emphasis is a slightly brighter title plus the elapsed
+   progress hairline along its bottom edge. */
+.run-sheet-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.55rem;
+  align-items: center;
+  min-height: 3rem;
+  padding: 0.45rem 1.1rem;
+}
+
+.run-sheet-row + .run-sheet-row {
+  border-top: 1px solid var(--run-sheet-hairline);
+}
+
+.run-sheet-row::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  transform: scaleX(var(--run-sheet-row-progress, 0));
+  transform-origin: left center;
+  background: color-mix(in srgb, var(--ink) 85%, transparent);
+}
+
+.run-sheet-row:not(.is-current)::after {
+  opacity: 0;
+}
+
+.run-sheet-row.is-upcoming::after {
+  opacity: 1;
+  transform: scaleX(1);
+  background: var(--run-sheet-hairline);
+}
+
+.run-sheet-row.is-current {
+  background: color-mix(
+    in srgb,
+    var(--run-sheet-row-accent) 16%,
+    color-mix(in srgb, var(--ink) 3%, transparent)
+  );
+}
+
+.run-sheet-row.is-past {
+  opacity: 0.48;
+}
+
+.run-sheet-row.is-done .run-sheet-row-title {
+  color: var(--run-sheet-muted);
+}
+
+.run-sheet-row.is-done .run-sheet-row-title {
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+  text-decoration-color: color-mix(in srgb, var(--ink) 42%, transparent);
+}
+
+.run-sheet-row.is-skipped {
+  opacity: 0.52;
+}
+
+.run-sheet-row.is-skipped .run-sheet-row-title {
+  text-decoration: line-through;
+}
+
+.run-sheet-row.is-empty .run-sheet-row-title {
+  color: var(--run-sheet-muted);
+  font-style: italic;
+}
+
+.run-sheet-done,
+.run-sheet-done-spacer {
+  width: 1.65rem;
+  height: 1.65rem;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  color: var(--run-sheet-muted);
+  font-size: 0.78rem;
+}
+
+.run-sheet-done {
+  border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent);
+  background: transparent;
+  cursor: pointer;
+}
+
+.run-sheet-done:hover {
+  border-color: color-mix(in srgb, var(--ink) 55%, transparent);
+  color: var(--run-sheet-ink);
+}
+
+.run-sheet-done.is-done {
+  border-color: transparent;
+  background: var(--run-sheet-ink);
+  color: var(--surface);
+}
+
+.run-sheet-done svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.run-sheet-row-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.run-sheet-row-title-line {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  min-width: 0;
+}
+
+.run-sheet-row-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--run-sheet-ink);
+  font-size: 0.92rem;
+  font-weight: 620;
+  line-height: 1.25;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.run-sheet-row-duration {
+  flex: 0 0 auto;
+  color: var(--run-sheet-faint);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.run-sheet-row-meta {
+  display: flex;
+  gap: 0.35rem;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--run-sheet-muted);
+  font-size: 0.72rem;
+  line-height: 1.25;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.run-sheet-row-meta > span + span::before {
+  content: '· ';
+}
+
+/* ---- upcoming alarms (between list and hero) ----------------------- */
+
+.run-sheet-alarms {
+  flex: 0 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--run-sheet-hairline);
+  padding: 0.5rem 0 0.4rem;
+}
+
+.run-sheet-alarms-head {
+  padding: 0 1.1rem 0.3rem;
+  color: var(--run-sheet-faint);
+  font-family: var(--font-body);
+  font-size: 0.68rem;
+  font-weight: 760;
+  letter-spacing: 0.075em;
+  text-transform: uppercase;
+}
+
+.run-sheet-alarms-list {
+  max-height: 7.5rem;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.run-sheet-alarm {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  min-height: 1.7rem;
+  padding: 0.14rem 1.1rem;
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.run-sheet-alarm + .run-sheet-alarm {
+  border-top: 1px solid color-mix(in srgb, var(--ink) 7%, transparent);
+}
+
+.run-sheet-alarm-bell {
+  flex: 0 0 auto;
+  display: inline-flex;
+  color: var(--run-sheet-muted);
+  transform: translateY(0.08rem);
+}
+
+.run-sheet-alarm-bell svg {
+  width: 0.8rem;
+  height: 0.8rem;
+}
+
+.run-sheet-alarm.is-muted .run-sheet-alarm-bell {
+  color: var(--run-sheet-faint);
+}
+
+.run-sheet-alarm-time {
+  flex: 0 0 3.4rem;
+  color: var(--run-sheet-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.run-sheet-alarm-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--run-sheet-ink);
+  font-weight: 580;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.run-sheet-alarm-meta {
+  flex: 0 0 auto;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--run-sheet-faint);
+  font-size: 0.72rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.run-sheet-alarm.is-muted .run-sheet-alarm-title,
+.run-sheet-alarm.is-muted .run-sheet-alarm-time {
+  color: var(--run-sheet-faint);
+  text-decoration: line-through;
+}
+
+/* ---- pinned current-block hero ------------------------------------- */
+
+.run-sheet-hero {
+  flex: 0 0 auto;
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.85rem;
+  align-items: center;
+  padding: 0.75rem 1.1rem 0.8rem;
+  border-top: 1px solid var(--run-sheet-hairline);
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+
+.run-sheet-ring-wrap {
+  --run-tray-ring-size: 5rem;
+  display: inline-flex;
+}
+
+.run-sheet-hero-copy {
+  min-width: 0;
+}
+
+.run-sheet-eyebrow {
+  display: block;
+  margin-bottom: 0.1rem;
+  color: var(--run-sheet-muted);
+  font-size: 0.68rem;
+  font-weight: 760;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.run-sheet-hero-title {
+  overflow: hidden;
+  color: var(--run-sheet-ink);
+  font-family: var(--font-body);
+  font-size: 1.3rem;
+  font-weight: 680;
+  line-height: 1.12;
+  text-overflow: ellipsis;
+}
+
+.run-sheet-hero-meta,
+.run-sheet-hero-range {
+  margin: 0.2rem 0 0;
+  color: var(--run-sheet-muted);
+  font-size: 0.85rem;
+  line-height: 1.3;
+}
+
+.run-sheet-hero-range {
+  color: var(--run-sheet-faint);
+  font-size: 0.75rem;
+}
+
+.run-sheet-hero-bar {
+  grid-column: 1 / -1;
+  padding-top: 0.1rem;
+}
+
+.run-sheet-hero-bar .run-tray-segbar {
+  width: 100%;
+}
+
+/* ---- footer actions ------------------------------------------------ */
+
+.run-sheet-footer {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 0.55rem;
+  padding: 0.7rem 1.1rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--run-sheet-hairline);
+}
+
+.run-sheet-action {
+  min-height: 2.55rem;
+  padding: 0.55rem 0.9rem;
+  border-radius: 999px;
+  cursor: pointer;
+  font-weight: 720;
+}
+
+.run-sheet-action-primary {
+  flex: 1 1 auto;
+  border: 1px solid color-mix(in srgb, var(--ink) 18%, transparent);
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  color: var(--run-sheet-ink);
+}
+
+.run-sheet-action-primary:hover {
+  background: color-mix(in srgb, var(--ink) 16%, transparent);
+}
+
+.run-sheet-action-danger {
+  flex: 0 0 auto;
+  border: 1px solid transparent;
+  background: var(--danger);
+  color: var(--surface);
+}
+
+.run-sheet-action-danger:hover {
+  background: color-mix(in srgb, var(--danger) 85%, var(--ink));
+}
+
+.run-sheet-action:focus-visible,
+.run-sheet-row-main:focus-visible,
+.run-sheet-done:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--ink) 75%, transparent);
+  outline-offset: 2px;
+}
+
+/* ---- responsive ---------------------------------------------------- */
+
+@media (max-width: 719px) {
+  .run-sheet-list-head,
+  .run-sheet-row,
+  .run-sheet-alarm,
+  .run-sheet-alarms-head {
+    padding-inline: calc(1rem + env(safe-area-inset-left, 0px))
+      calc(1rem + env(safe-area-inset-right, 0px));
+  }
+
+  .run-sheet-hero,
+  .run-sheet-footer {
+    padding-inline: calc(1rem + env(safe-area-inset-left, 0px))
+      calc(1rem + env(safe-area-inset-right, 0px));
+  }
+}
+
+@media (max-width: 520px) {
+  .run-sheet-ring-wrap {
+    --run-tray-ring-size: 4.3rem;
+  }
+
+  .run-sheet-hero-title {
+    font-size: 1.12rem;
+  }
+
+}
