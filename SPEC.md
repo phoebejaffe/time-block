@@ -44,7 +44,7 @@ the browser.
 - **Linting:** oxlint.
 - **No CSS framework** — plain hand-written CSS (one global stylesheet) with
   CSS custom properties for a couple of dynamically-controlled layout values
-  (sidebar width, mobile split percentage, calendar zoom).
+  (sidebar width, calendar zoom, run-tray dock height).
 - **No routing library** — the app is a single view; there is no client-side
   router.
 - **Installable (PWA icon):** the HTML shell links a web app manifest and
@@ -76,9 +76,8 @@ components (a sidebar and a calendar view):
   Firestore real-time listener plus a debounced writer.
 - `useNotice` — small toast/snackbar state (success/error/info messages,
   optional "Undo" action button, optional auto-dismiss countdown).
-- `useSidebarWidth`, `useMobileSplit` — persist (to `localStorage`) and
-  expose the user's chosen sidebar width (desktop) or vertical split ratio
-  (mobile) between the plan and the calendar.
+- `useSidebarWidth` — persists (to `localStorage`) and exposes the user's
+  chosen sidebar width on desktop.
 - `useCalendarZoom`, `useTaskStackDrag` — calendar-only interaction helpers
   (pinch/ctrl-scroll zoom of the time grid; visually shifting a whole block
   stack together while one block in it is being dragged).
@@ -91,9 +90,9 @@ Two data domains are kept deliberately separate:
    history of what's been pushed to Google Calendar (so the app can tell
    "Add" from "Update" and detect drift).
 2. **Device-local data** (kept in `localStorage`, never synced): whether the
-   browser remembers the Google session, the sidebar width, and the
-   mobile split percentage. A couple of legacy/local-only keys exist purely
-   as one-time migration sources into Firestore for users who used an
+   browser remembers the Google session, the sidebar width, and whether the
+   mobile calendar sheet is open. A couple of legacy/local-only keys exist
+   purely as one-time migration sources into Firestore for users who used an
    older, pre-sync version of the app (safe to omit in a rebuild).
 
 ## 4. Domain model
@@ -717,12 +716,12 @@ Three states, chosen by session/auth status:
      rounded card shell) filling the rest.
    - A **draggable resize handle** between them.
 
-   The calendar can be tucked away entirely: a floating **◷ Calendar**
-   button is pinned to the bottom-right of the screen (lifting clear of
-   the run tray while a plan runs). Tapping it toggles the calendar pane
-   (and the resize handle) off or back on; while off, the sidebar takes
-   the full body width/height. The state persists per device in
-   `localStorage` (`time-block:calendar-open`).
+   On mobile the calendar can be tucked away entirely: the **◷ Calendar**
+   pill in the plan pane's top bar slides the calendar in as a
+   right-edge sheet floating above the plan list (and back out); the
+   state persists per device in `localStorage`
+   (`time-block:calendar-open`). On desktop the calendar is always
+   shown.
 
 A slim error banner can appear above everything (session errors, sync
 errors, or missing-config warnings) and a toast/notice can appear
@@ -743,16 +742,15 @@ There's a single breakpoint (~720px viewport width):
   - The calendar toolbar's "Week" view option is only offered at this
     width or wider (an already-open week view auto-falls-back to a 3-day
     view if the window narrows below the breakpoint).
-- **Mobile (< breakpoint):** sidebar and calendar are stacked **vertically**
-  (sidebar takes the top portion, calendar the bottom), with sizing driven
-  by a persisted **percentage** split (default ~42%, clamped e.g. 18–72%)
-  adjustable by dragging a **horizontal** resize handle between them.
+- **Mobile (< breakpoint):** the plan list fills the whole pane under a
+  slim fixed top bar carrying the app menu and the **◷ Calendar**
+  toggle. The calendar doesn't share the grid — it's a fixed sheet that
+  slides in from the right edge above the plan pane, so there is no
+  split/resize handle on mobile.
 
-Both the pixel width and the percentage are persisted to `localStorage`
-independently (only one applies at a time depending on viewport, but both
-are remembered so switching device orientation/size doesn't lose either
-preference) and exposed to CSS via custom properties rather than inline
-per-element sizing.
+The sidebar's pixel width is persisted to `localStorage` (desktop only)
+and exposed to CSS via a custom property rather than inline per-element
+sizing.
 
 ### 7.3 Sidebar ("Plan") layout
 
@@ -1324,7 +1322,13 @@ docks at the bottom as the ambient readout:
 3. **Run tray** is a floating card docked bottom-center while a run is
    active — the ambient "something is running" surface, styled after the
    iOS Live Activity (dark card tinted with the group accent in both
-   themes). The card is a text agenda beside a right-hand column: every
+   themes). On mobile (<720px) it docks as a flush bottom sheet instead:
+   full width with a square bottom edge on the bezel, the home-indicator
+   inset folded into the card's bottom padding, and the plan pane runs
+   full height underneath it — a spacer at the end of the plan list
+   (sized off the dock's measured height) lets the last card scroll
+   clear, as it does under the floating tray on desktop. The card is a
+   text agenda beside a right-hand column: every
    row leads with its block's **start time** on a fixed-width muted
    column — the block before the current one (dimmed) above the
    headline, the headline row showing the current block's title

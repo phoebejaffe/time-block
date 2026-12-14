@@ -6,8 +6,10 @@
 /* --run-tray-accent / color-mix.                                      */
 /*                                                                     */
 /* Positioning + width are the parent's job — .run-tray-dock           */
-/* (index.css) owns fixed bottom-center placement, the max-width, and  */
-/* env(safe-area-inset-bottom). .run-tray is just the card: a column  */
+/* (index.css) owns fixed bottom-center placement and the max-width.   */
+/* On mobile (<720px) the dock goes flush: full width at bottom:0 and  */
+/* the card becomes a bottom sheet whose bottom padding swallows the   */
+/* home-indicator inset (below). .run-tray is just the card: a column  */
 /* of [text+ring row] over [full-width progress bar].                  */
 /* ------------------------------------------------------------------ */
 
@@ -373,5 +375,29 @@
 
   .run-tray-queue-row {
     font-size: 0.75rem;
+  }
+}
+
+/* ---- mobile (<720px) — flush bottom sheet ---------------------------
+   The dock drops to bottom:0 at full width (index.css); the card's
+   surface reaches the screen's bottom edge — square bottom corners at
+   the bezel, top corners still rounded, and the safe-area insets folded
+   into the padding so content stays clear of the home indicator and the
+   side bezels in landscape. The compact block keeps its tighter insets. */
+@media (max-width: 719px) {
+  .run-tray {
+    border-bottom: 0;
+    border-radius: calc(var(--radius) + 2px) calc(var(--radius) + 2px) 0 0;
+    padding: 0.8rem calc(0.85rem + env(safe-area-inset-right, 0px))
+      calc(0.8rem + env(safe-area-inset-bottom, 0px))
+      calc(0.85rem + env(safe-area-inset-left, 0px));
+  }
+}
+
+@media (max-width: 560px) {
+  .run-tray {
+    padding: 0.6rem calc(0.65rem + env(safe-area-inset-right, 0px))
+      calc(0.6rem + env(safe-area-inset-bottom, 0px))
+      calc(0.65rem + env(safe-area-inset-left, 0px));
   }
 }

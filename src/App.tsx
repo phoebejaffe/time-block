@@ -194,18 +194,14 @@ export default function App() {
   )
   const appBodyRef = useRef<HTMLDivElement>(null)
   const runDockObs = useRef<ResizeObserver | null>(null)
-  /** Publishes on :root: --run-dock-top (px from viewport bottom to the
-      dock's top edge, including the alarms peek), --run-tray-top (same,
-      to the tray's own top), and --run-peek-h (the peek's collapsed
-      height, kept while expanded) — so floating chrome and the mobile
-      split can clear the tray by an exact gap. */
+  /** Publishes --run-dock-top on :root — px from the viewport bottom to
+      the dock's top edge, including the alarms peek — so the plan-list
+      scroll spacer and floating chrome clear the tray by an exact gap. */
   const runTrayDockRef = useCallback((el: HTMLDivElement | null) => {
     runDockObs.current?.disconnect()
     runDockObs.current = null
     if (!el) {
       document.documentElement.style.removeProperty('--run-dock-top')
-      document.documentElement.style.removeProperty('--run-tray-top')
-      document.documentElement.style.removeProperty('--run-peek-h')
       return
     }
     const publish = () => {
@@ -214,31 +210,6 @@ export default function App() {
         '--run-dock-top',
         `${px.toFixed(1)}px`,
       )
-      const tray = el.querySelector('.run-tray')
-      if (tray) {
-        const trayPx = window.innerHeight - tray.getBoundingClientRect().top
-        document.documentElement.style.setProperty(
-          '--run-tray-top',
-          `${trayPx.toFixed(1)}px`,
-        )
-      }
-      // --run-peek-h is the alarms peek's *collapsed* height. The peek
-      // bar unmounts while expanded, so measure it whenever it is
-      // mounted and keep the last value; zero it when there is no
-      // peek at all.
-      const alarms = el.querySelector('.run-alarms')
-      if (!alarms) {
-        document.documentElement.style.setProperty('--run-peek-h', '0px')
-      } else {
-        const peek = alarms.querySelector('.run-alarms-peek')
-        if (peek) {
-          const peekPx = peek.getBoundingClientRect().height
-          document.documentElement.style.setProperty(
-            '--run-peek-h',
-            `${peekPx.toFixed(1)}px`,
-          )
-        }
-      }
     }
     publish()
     runDockObs.current = new ResizeObserver(publish)

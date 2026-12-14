@@ -232,10 +232,10 @@ body.is-calendar-dragging {
   color: var(--accent);
 }
 
-/* Run tray dock — bottom-center floating container while a plan runs.
-   --run-dock-top (px from viewport bottom to the dock's top edge) is
-   measured in App.tsx; the fallback in each consumer covers the first
-   painted frame. */
+/* Run tray dock — bottom-center floating container while a plan runs
+   (a flush full-width sheet on mobile). --run-dock-top (px from
+   viewport bottom to the dock's top edge) is measured in App.tsx; the
+   fallback in each consumer covers the first painted frame. */
 .run-tray-dock {
   position: fixed;
   left: 50%;
@@ -250,7 +250,9 @@ body.is-calendar-dragging {
 
 /* While the run tray is docked, a spacer at the end of the block-group
    list lets the last card scroll clear of the tray (dock height +
-   a hair). Scoped to .app-body so lab/prototype sidebars are untouched. */
+   a hair). Scoped to .app-body so lab/prototype sidebars are untouched.
+   On mobile the plan pane underlaps the sheet entirely, so this spacer
+   is the only clearance below the last card. */
 .app-executing .app-body .block-groups::after {
   content: '';
   display: block;
@@ -4553,23 +4555,25 @@ body.is-task-reordering .settings-modal-body {
     transform: none;
   }
 
-  /* With a run docked, reserve most of the tray's height plus the
-     alarms peek's collapsed height (--run-peek-h, held constant while
-     the peek is expanded) below the panes; the bottom plan sheet gets
-     ~32px of it back. */
-  .app-executing .app-body {
-    padding-bottom: calc(
-      var(--run-tray-top, var(--run-dock-top, 8.5rem)) +
-        var(--run-peek-h, 0px) + 0.4rem - env(safe-area-inset-bottom, 0px) -
-        32px
-    );
-    transition: padding-bottom 200ms ease;
+  /* While a run is docked the tray is a flush bottom sheet on the
+     screen's bottom edge (card treatment in RunTray.css) and the plan
+     pane runs full height underneath it: drop the shell's bottom
+     safe-area inset so the list really reaches the bezel. The
+     .block-groups::after spacer (base rules, sized off --run-dock-top)
+     scrolls the last card clear of the sheet. */
+  .app.app-executing {
+    padding-bottom: 0;
   }
 
-  /* The plan sheet no longer underlaps the tray, so the scroll
-     spacer at the end of the list is unneeded on mobile. */
-  .app-executing .app-body .block-groups::after {
-    content: none;
+  /* The flush run sheet covers the panes' bottom edge; lift the
+     calendar sheet's scroller clear of it too while a run is docked. */
+  .app-executing .main-panel {
+    padding-bottom: calc(var(--run-dock-top, 8.5rem) + 0.5rem);
+  }
+
+  .run-tray-dock {
+    bottom: 0;
+    width: 100%;
   }
 
   .sidebar-resize {
