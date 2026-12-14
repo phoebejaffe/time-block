@@ -1358,27 +1358,30 @@ and tapping the tray opens a larger **run sheet** with the full block list:
    minutes. Available for the whole run (not disabled by time).
    The **run sheet** is a tall bottom-sheet expansion of the tray in the
    same theme-following Live-Activity costume, but with deliberately
-   neutral chrome (no plan-color tinting). Top to bottom: a slim header ("Running" +
-   close); the scrollable full ordered block list headed by the plan name
-   with the block count and run start–end range beside it; the run's
-   upcoming alarms (read-only, struck through when muted for this run;
-   hidden when none remain or the run is web-owned); the current/up-next
-   hero pinned always-visible at the bottom (larger ring, countdown,
-   completion count, segmented progress bar); and the footer actions.
+   neutral chrome (no plan-color tinting). Top to bottom: the scrollable
+   full ordered block list headed by a green-dot "Running" kicker beside
+   the plan name, with the block count and run start–end range at the
+   right; the run's upcoming alarms (read-only, struck through when muted
+   for this run; hidden when none remain or the run is web-owned); the
+   current/up-next hero pinned always-visible at the bottom (larger ring,
+   countdown, completion count, segmented progress bar); and the footer
+   actions.
    List rows are flat — hairline-separated, no card chrome — and include
    disabled blocks (crossed out as skipped), empty blocks, and
    delay spacers. Each row shows its time range and duration; non-delay,
    non-disabled blocks have the same done/pending toggle as the running
-   group's sidebar card. Rows are live: the current block carries its
-   elapsed progress along its bottom edge, past blocks are muted, and the
-   sheet scrolls the current or next block into view when opened. Tapping
-   a row closes the sheet and opens that block's normal inline editor in
-   the Plan sidebar rather than duplicating the editor inside the sheet.
+   group's sidebar card. Rows are live: the current block is highlighted
+   with a light background tinted from its own block color and carries
+   its elapsed progress along its bottom edge, past blocks are dimmed,
+   and the sheet scrolls the current or next block into view when opened.
+   Tapping a row closes the sheet and opens that block's normal inline
+   editor in the Plan sidebar rather than duplicating the editor inside
+   the sheet.
    The footer keeps **I'm delayed** as the large primary action beside
-   **End run**. Escape, ×, or the scrim closes the sheet back to the
+   **End run**. Escape or the scrim closes the sheet back to the
    ambient tray.
 4. **Alarms**: when the running group has upcoming alarm rules, a small
-   dark-grey **alarms peek bar** rides on the top edge of the run tray —
+   theme-following **alarms peek bar** rides on the top edge of the run tray —
    "N alarms set: <times>" (times via the shared alarm list format,
    today unlabelled). Tapping it expands the bar upward into the run's
    alarm list: one line per alarm (grey time · block · timing · ♪ sound),

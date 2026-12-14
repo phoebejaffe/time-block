@@ -20,6 +20,7 @@
 }
 
 .run-sheet {
+  outline: none;
   --run-sheet-ink: var(--ink);
   --run-sheet-muted: var(--ink-muted);
   --run-sheet-faint: color-mix(in srgb, var(--ink) 44%, transparent);
@@ -64,73 +65,6 @@
   }
 }
 
-/* ---- header ------------------------------------------------------- */
-
-.run-sheet-header {
-  flex: 0 0 auto;
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 2.9rem;
-  padding: 0.55rem 3rem 0.35rem;
-}
-
-.run-sheet-grab {
-  position: absolute;
-  top: 0.42rem;
-  left: 50%;
-  width: 2.4rem;
-  height: 0.28rem;
-  transform: translateX(-50%);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--ink) 24%, transparent);
-}
-
-.run-sheet-kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.34rem;
-  margin-top: 0.45rem;
-  color: var(--run-sheet-muted);
-  font-size: 0.68rem;
-  font-weight: 750;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.run-sheet-live-dot {
-  width: 0.45rem;
-  height: 0.45rem;
-  border-radius: 999px;
-  background: var(--success-ink);
-  box-shadow: 0 0 0 0.18rem var(--success-wash);
-}
-
-.run-sheet-icon-btn {
-  position: absolute;
-  top: 50%;
-  right: 0.85rem;
-  width: 2.1rem;
-  height: 2.1rem;
-  transform: translateY(-50%);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid color-mix(in srgb, var(--ink) 15%, transparent);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--ink) 7%, transparent);
-  color: var(--run-sheet-muted);
-  cursor: pointer;
-  font-size: 1.35rem;
-  line-height: 1;
-}
-
-.run-sheet-icon-btn:hover {
-  background: color-mix(in srgb, var(--ink) 13%, transparent);
-  color: var(--run-sheet-ink);
-}
-
 /* ---- scrolling block list ------------------------------------------ */
 
 .run-sheet-scroll {
@@ -144,10 +78,13 @@
 .run-sheet-list-head {
   display: flex;
   align-items: baseline;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0.35rem 1.1rem 0.55rem;
+  gap: 0.55rem;
+  padding: 0.7rem 1.1rem 0.55rem;
   border-bottom: 1px solid var(--run-sheet-hairline);
+}
+
+.run-sheet-plan-meta {
+  margin-left: auto;
 }
 
 .run-sheet-plan-name {
@@ -529,7 +466,6 @@
 }
 
 .run-sheet-action:focus-visible,
-.run-sheet-icon-btn:focus-visible,
 .run-sheet-row-main:focus-visible,
 .run-sheet-done:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--ink) 75%, transparent);

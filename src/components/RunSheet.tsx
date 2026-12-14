@@ -86,11 +86,11 @@ export function RunSheet({
     [group],
   )
   const clockFmt = resolveClockFormat(clockFormat)
-  const closeRef = useRef<HTMLButtonElement>(null)
+  const sheetRef = useRef<HTMLElement>(null)
   const listRef = useRef<HTMLOListElement>(null)
 
   useEffect(() => {
-    closeRef.current?.focus()
+    sheetRef.current?.focus()
     const row =
       listRef.current?.querySelector('.is-current') ??
       listRef.current?.querySelector('.is-upcoming')
@@ -151,30 +151,19 @@ export function RunSheet({
       }}
     >
       <section
+        ref={sheetRef}
         className="run-sheet"
         role="dialog"
         aria-modal="true"
         aria-label={`Running ${label}`}
+        tabIndex={-1}
       >
-        <header className="run-sheet-header">
-          <span className="run-sheet-grab" aria-hidden="true" />
-          <span className="run-sheet-kicker">
-            <span className="run-sheet-live-dot" aria-hidden="true" />
-            Running
-          </span>
-          <button
-            ref={closeRef}
-            type="button"
-            className="run-sheet-icon-btn"
-            aria-label="Close run details"
-            onClick={onClose}
-          >
-            ×
-          </button>
-        </header>
-
         <div className="run-sheet-scroll">
           <div className="run-sheet-list-head">
+            <span className="run-sheet-kicker">
+              <span className="run-sheet-live-dot" aria-hidden="true" />
+              Running
+            </span>
             <h3 className="run-sheet-plan-name">{label}</h3>
             <span className="run-sheet-plan-meta">
               {resolved.length} block{resolved.length === 1 ? '' : 's'}
