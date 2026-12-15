@@ -104,7 +104,8 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
             copy={
               <p>
                 Start a plan when you&apos;re ready. Check blocks off as you go;
-                add a delay if the day slips behind.
+                add a delay if the day slips behind, and Time Block will help
+                you get back on track.
               </p>
             }
             demo={<RunDemo />}

@@ -7,6 +7,14 @@
   flex-direction: column;
 }
 
+.modal-dialog-help .modal-header h2 {
+  font-size: 1.35rem;
+}
+
+.modal-dialog-help .modal-body.help-modal-body {
+  padding: 0.85rem 1.35rem 1.35rem;
+}
+
 .help-modal-body {
   container-type: inline-size;
 }
@@ -45,7 +53,7 @@
 .help-section-copy h3 {
   margin-top: 0.15rem;
   margin-bottom: 0.65rem;
-  font-size: 1.4rem;
+  font-size: 1.22rem;
 }
 
 .help-section-copy p:first-of-type {
@@ -67,6 +75,14 @@
   display: flex;
   flex-direction: column;
   gap: 0.7rem;
+}
+
+.help-demo.help-demo-run {
+  padding: 0;
+}
+
+.help-demo-run .help-demo-hint {
+  margin: 0 0.8rem 0.65rem;
 }
 
 .help-demo-reset {

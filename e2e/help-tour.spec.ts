@@ -7,24 +7,30 @@ test('help tour prioritizes library blocks and marks shifted calendar events dir
 
   const dialog = page.getByRole('dialog', { name: 'How Time Block works' })
   await expect(dialog.getByRole('heading', { name: 'Start with your block library' })).toBeVisible()
+  await expect(
+    dialog.getByText(/Time Block will help you get back on track/),
+  ).toBeVisible()
+  await expect(dialog.locator('.help-demo-run')).toHaveCSS('padding', '0px')
+  const builder = dialog.locator('.help-plan-build')
+  await expect(builder.getByRole('button', { name: /Ends at/ })).toBeVisible()
+  await expect(builder.getByText('1:15 PM')).toBeVisible()
 
   await dialog.getByRole('button', { name: 'Library block' }).first().click()
-  await page.getByRole('option', { name: /Grocery run/ }).click()
-  await page.getByRole('option', { name: /Post office/ }).click()
+  await page.getByRole('option', { name: /Pack my bag/ }).click()
+  await page.getByRole('option', { name: /Fill water bottle/ }).click()
   await page.getByRole('button', { name: 'Add 2 blocks' }).click()
 
-  const builder = dialog.locator('.help-plan-build')
-  await expect(builder.getByText('Grocery run', { exact: true })).toBeVisible()
-  await expect(builder.getByText('Post office', { exact: true })).toBeVisible()
+  await expect(builder.getByText('Pack my bag', { exact: true })).toBeVisible()
+  await expect(builder.getByText('Fill water bottle', { exact: true })).toBeVisible()
 
   await builder
-    .getByRole('button', { name: 'Grocery run block color, follows plan' })
+    .getByRole('button', { name: 'Pack my bag block color, follows plan' })
     .click()
   await page.getByRole('button', { name: 'Blue' }).click()
-  const groceryEvent = dialog
+  const packEvent = dialog
     .locator('.help-calendar-demo .fc-event[data-task-id]')
-    .filter({ hasText: 'Grocery run' })
-  await expect(groceryEvent).toHaveCSS(
+    .filter({ hasText: 'Pack my bag' })
+  await expect(packEvent).toHaveCSS(
     'background-color',
     'rgb(77, 134, 217)',
   )

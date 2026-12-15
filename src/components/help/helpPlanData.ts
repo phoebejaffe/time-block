@@ -13,20 +13,13 @@ export const DEMO_LIBRARY: BlockLibrary = {
   updatedAt: '2026-12-15T00:00:00.000Z',
   categories: [
     {
-      id: 'help-errands',
-      name: 'Errands',
+      id: 'help-getting-ready',
+      name: 'Getting ready',
       blocks: [
-        createSavedBlock({ id: 'help-drive', title: 'Drive downtown', durationMinutes: 25 }),
-        createSavedBlock({ id: 'help-grocery', title: 'Grocery run', durationMinutes: 45 }),
-        createSavedBlock({ id: 'help-post', title: 'Post office', durationMinutes: 15 }),
-      ],
-    },
-    {
-      id: 'help-chores',
-      name: 'Chores',
-      blocks: [
-        createSavedBlock({ id: 'help-laundry', title: 'Laundry', durationMinutes: 30 }),
-        createSavedBlock({ id: 'help-dishes', title: 'Dishes', durationMinutes: 20 }),
+        createSavedBlock({ id: 'help-pack-bag', title: 'Pack my bag', durationMinutes: 10 }),
+        createSavedBlock({ id: 'help-fill-bottle', title: 'Fill water bottle', durationMinutes: 3 }),
+        createSavedBlock({ id: 'help-keys-wallet', title: 'Find keys and wallet', durationMinutes: 3 }),
+        createSavedBlock({ id: 'help-put-shoes', title: 'Put on shoes', durationMinutes: 2 }),
       ],
     },
   ],
@@ -49,8 +42,8 @@ export function initialGroup(kind: DemoKind): BlockGroup {
   exampleDay.setDate(exampleDay.getDate() + 1)
   return createBlockGroup({
     id: 'help-build-demo',
-    name: 'Errands',
-    anchor: { kind: 'start', at: demoIso(13, 0, exampleDay) },
-    tasks: [createTask({ title: 'Drive downtown', durationMinutes: 25 })],
+    name: 'Get ready for the bus',
+    anchor: { kind: 'end', at: demoIso(13, 15, exampleDay) },
+    tasks: [createTask({ title: 'Get dressed', durationMinutes: 15 })],
   })
 }

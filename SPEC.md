@@ -1227,14 +1227,16 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
   anchor, reordering, editing, and custom-add controls); see blocks as lengths
   on a zoomed-in time grid beside real events (draggable stack); run a plan
   (a live run on the real clock — progress fill, done checks, ending on-time
-  / late strip, and a working "I'm delayed" insertion); and push to Google
+  / late strip, and a working "I'm delayed" insertion that helps the user
+  get back on track); and push to Google
   Calendar (Add → synced checks → duration change marks the changed block and
   later blocks whose times shifted → Update re-syncs). The planner and
   library picker use the production `BlockGroupPanel`; the calendar uses
   `CalendarView`; the run uses `RunSheetContent`; and sync status uses the
   production push fingerprint and task-row indicators. The planner and
-  calendar sections share one example group, including its block edits and
-  colors. Small wrappers seed isolated in-memory examples and callbacks only
+  calendar sections share one example group that ends at 1:15 PM before a
+  1:32 PM bus, with blocks for getting ready to leave and editable colors.
+  Small wrappers seed isolated in-memory examples and callbacks only
   — they never access a signed-in user's plan or call Google. Below the core
   loop, a "More to explore" appendix uses expandable `<details>` sections
   with a concrete example for each advanced topic: reusable plans and pinned
