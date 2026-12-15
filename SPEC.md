@@ -1440,10 +1440,12 @@ element, not two surfaces:
    or changes ownership. Ending a run cancels alarms
    immediately rather than waiting for the normal sync debounce.
 5. **Current block**: while wall-clock now falls inside a non-disabled
-   block's resolved range (`start ≤ now < end`), that row shows a small
-   red ▶ icon before the title, colors the title with the block's calendar
-   color, and carries a 4px strip along its bottom edge in the same color,
-   filled left→right with the block's elapsed fraction, updated live.
+   block's resolved range (`start ≤ now < end`), that row colors the title
+   with a darker variant of the block's calendar color in light appearance
+   or a lighter variant in dark appearance, and carries a 4px strip along
+   its bottom edge — the exact block color in light appearance, the same
+   lighter variant in dark — filled left→right with the block's elapsed
+   fraction, updated live.
    Only the current block carries this strip; past blocks do not keep a
    completed strip.
 6. **Finished toggle**: beside each non-delay block, a clickable pending icon

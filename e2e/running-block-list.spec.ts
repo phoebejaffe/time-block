@@ -16,7 +16,10 @@ test('only the current block shows progress and checked-off blocks recede', asyn
   ).toHaveCount(0)
   await expect(
     page.locator('.task-card-current .task-title-text'),
-  ).toHaveCSS('color', 'rgb(15, 110, 86)')
+  ).toHaveCSS(
+    'color',
+    /^color\(srgb 0\.05058\d* 0\.37098\d* 0\.29003\d*\)$/,
+  )
 
   const first = page.locator('[data-task-id]').first()
   await first.locator('.task-done-btn').click()

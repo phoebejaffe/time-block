@@ -333,9 +333,9 @@ body.is-sidebar-resizing .main-panel {
 /* The current row in a running group carries a 4px progress strip along
    its bottom edge (.task-card-progress, first child, pointer-events off),
    filling left→right with the elapsed fraction (--current-progress, set
-   inline per tick). The strip and title use the block's calendar color
-   (--task-accent, set inline from task.color → group color). The
-   leading ▶ marks the live row without widening the title text. */
+   inline per tick). The strip uses the block's calendar color
+   (--task-accent, set inline from task.color → group color); the title
+   darkens it in light mode for legibility. */
 .task-card-progress {
   position: absolute;
   left: 0;
@@ -346,13 +346,19 @@ body.is-sidebar-resizing .main-panel {
 }
 
 .block-group-running .task-card {
-  --task-strip-fill: var(
+  --task-accent-current: var(
     --task-accent,
     var(--group-accent, var(--accent))
   );
+  --task-strip-fill: var(--task-accent-current);
+  --task-current-title-color: color-mix(
+    in srgb,
+    var(--task-accent-current) 86%,
+    #000
+  );
   --task-strip-track: color-mix(
     in srgb,
-    var(--task-accent, var(--group-accent, var(--accent))) 18%,
+    var(--task-accent-current) 18%,
     transparent
   );
 }
@@ -360,12 +366,13 @@ body.is-sidebar-resizing .main-panel {
 :root[data-theme='dark'] .block-group-running .task-card {
   --task-strip-fill: color-mix(
     in srgb,
-    var(--task-accent, var(--group-accent, var(--accent))) 80%,
+    var(--task-accent-current) 80%,
     #ffffff
   );
+  --task-current-title-color: var(--task-strip-fill);
   --task-strip-track: color-mix(
     in srgb,
-    var(--task-accent, var(--group-accent, var(--accent))) 30%,
+    var(--task-accent-current) 30%,
     transparent
   );
 }
@@ -382,7 +389,7 @@ body.is-sidebar-resizing .main-panel {
 
 /* Color the live row's title with its block accent. */
 .block-group-running .task-card.task-card-current .task-title-text {
-  color: var(--task-strip-fill);
+  color: var(--task-current-title-color);
   font-weight: 550;
 }
 
@@ -3265,18 +3272,6 @@ body.is-task-reordering .settings-modal-body {
   flex-shrink: 0;
   align-self: center;
   margin-left: 0.3rem;
-}
-
-.task-current-icon {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-self: center;
-  margin-right: 0.35em;
-  color: var(--danger);
-}
-
-.task-current-icon svg {
-  display: block;
 }
 
 .task-note-icon {

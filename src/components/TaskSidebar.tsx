@@ -85,7 +85,6 @@ import {
   LocationIcon,
   NoteIcon,
   PendingIcon,
-  PlayingIcon,
   WarningIcon,
 } from './icons'
 import type { NoticeOptions } from '../lib/notice'
@@ -2522,15 +2521,6 @@ export function BlockGroupPanel({
                     }}
                   >
                     <span className="task-title">
-                      {isCurrent && (
-                        <span
-                          className="task-current-icon"
-                          title="Running now"
-                          aria-hidden
-                        >
-                          <PlayingIcon />
-                        </span>
-                      )}
                       <span className="task-title-text">{task.title}</span>
                       <span className="muted task-duration">
                         · {formatDurationMinutes(task.durationMinutes)}

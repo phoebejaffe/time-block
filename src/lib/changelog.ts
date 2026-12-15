@@ -56,7 +56,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-14',
     kind: 'fix',
-    text: 'In a running plan, the current block is easier to spot with a colored title and the only progress strip, while checked-off blocks recede so the list is easier to scan.',
+    text: 'In a running plan, the current block is easier to spot with a readable color-matched title and the only progress strip, while checked-off blocks recede so the list is easier to scan.',
   },
   {
     date: '2026-12-14',
