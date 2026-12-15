@@ -501,7 +501,7 @@
   }
 
   :root[data-platform='web'] .run-tray-compact {
-    --run-tray-compact-gap: 0.9rem;
+    --run-tray-compact-gap: 0.7rem;
     padding-bottom: calc(
       var(--run-tray-compact-y) + env(safe-area-inset-bottom, 0px) + 0.25rem
     );
