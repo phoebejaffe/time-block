@@ -3696,6 +3696,22 @@ body.is-task-reordering .settings-modal-body {
   min-width: min(20rem, calc(100vw - 1.5rem));
 }
 
+.settings-menu-theme {
+  padding: 0.1rem 0 0.35rem;
+}
+
+.settings-menu-theme .segmented {
+  width: 100%;
+  gap: 0.15rem;
+  padding: 0.15rem;
+}
+
+.settings-menu-theme .segmented button {
+  padding: 0.3rem 0.35rem;
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
 .settings-menu-build {
   margin: 0;
   padding: 0.35rem 0.65rem 0.15rem;

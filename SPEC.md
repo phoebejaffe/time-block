@@ -1179,24 +1179,25 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
 ### 7.5 App menu (sidebar header)
 
 An icon-button dropdown (hamburger, labeled "Menu") containing, top to
-bottom: "Block library" (opens that modal), "Archived plans" (opens the
-archive modal), "Settings" (opens the Settings modal, §7.4), — separator — /
-"What's new" (opens the
+bottom: "Block library" (opens that modal), "Settings" (opens the Settings
+modal, §7.4), and a compact Appearance control (System / Light / Dark — the
+same per-device preference as Settings → Interface, applied immediately
+without closing the menu); — separator — / "What's new" (opens the
 changelog modal, with an unread dot when there are new entries),
 "How Time Block works" (opens the help modal), "Share app" (copies
 `https://timeblock.day/` to the clipboard and toasts
 "Link copied."), "Reload app" (clears
 Cache Storage / service workers if any, then navigates to the same URL with
 a cache-busting query so `index.html` and its hashed JS/CSS are fetched
-fresh — plain `location.reload()` is not enough on GitHub Pages / Safari),
-"Privacy policy" and "Terms of service" (external links to the standalone
-`public/privacy.html` and `public/terms.html` pages on the deployed site,
-opened in a new tab — these exist for the OAuth consent screen and App
-Store listing),
-then either "Sign out" or "Sign in" depending on session state, — separator — /
-a small non-interactive line showing the app's build timestamp (for diagnosing
-which deployed version is running). Session diagnostics live under
-Settings → App.
+fresh — plain `location.reload()` is not enough on GitHub Pages / Safari);
+— separator — / "Privacy policy" and "Terms of service" (external links to
+the standalone `public/privacy.html` and `public/terms.html` pages on the
+deployed site, opened in a new tab — these exist for the OAuth consent screen
+and App Store listing), then either "Sign out" or "Sign in" depending on
+session state, — separator — / a small non-interactive line showing the app's
+build timestamp (for diagnosing which deployed version is running). Archived
+plans open from the sidebar footer next to "New plan +" instead. Session
+diagnostics live under Settings → App.
 
 Dropdowns and overflow menus (plan ···, block ···, block library picker, app menu,
 calendar menus, archive/library category menus) all portal to

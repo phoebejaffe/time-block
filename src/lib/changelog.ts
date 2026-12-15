@@ -28,6 +28,12 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-14',
     kind: 'feature',
+    title: 'Change appearance from the app menu',
+    text: 'Choose System, Light, or Dark directly under Settings in the app menu. Your choice applies immediately on that device, and the full appearance setting remains in Settings › Interface.',
+  },
+  {
+    date: '2026-12-14',
+    kind: 'feature',
     title: 'Open the full run from the run bar',
     text: 'Tap the run bar to see a larger live view of your run with every block, progress, done toggles, and quick actions. Tap a block to edit it in your plan. Progress fills smoothly as time passes and jumps straight into place when you edit the plan.',
   },

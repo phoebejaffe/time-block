@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { HowItWorksModal } from './HowItWorksModal'
 import { BlockLibraryModal } from './BlockLibraryModal'
 import { FixedMenuPortal } from './FixedMenuPortal'
@@ -17,6 +17,13 @@ import type { UserSettings } from '../lib/userSettings'
 import { hardReloadApp } from '../lib/hardReload'
 import { openChangelog } from '../lib/changelog'
 import { useFixedMenu } from '../hooks/useFixedMenu'
+import {
+  getThemePreference,
+  setThemePreference,
+  subscribeTheme,
+  THEME_OPTIONS,
+  type ThemePreference,
+} from '../lib/theme'
 
 type SettingsMenuProps = {
   busy?: boolean
@@ -36,7 +43,6 @@ type SettingsMenuProps = {
     update: PlanArchiveUpdate,
     options?: PlanArchiveChangeOptions,
   ) => void
-  onOpenArchivedPlans?: () => void
   onShowNotice?: (text: string, options?: NoticeOptions) => void
   onClearNotice?: () => void
   savedCalendarUsers: SavedCalendarUser[]
@@ -79,7 +85,6 @@ export function SettingsMenu({
   onReplacePlan,
   planArchive,
   onReplacePlanArchive,
-  onOpenArchivedPlans,
   onShowNotice,
   onClearNotice,
   savedCalendarUsers,
@@ -103,6 +108,7 @@ export function SettingsMenu({
     constrainHeight: true,
     onClose: () => setOpen(false),
   })
+  const theme = useSyncExternalStore(subscribeTheme, getThemePreference)
   const buildTime = useMemo(() => formatBuildTime(__BUILD_TIME__), [])
 
   async function shareAppLink() {
@@ -145,19 +151,6 @@ export function SettingsMenu({
         >
           Block library
         </button>
-        {onOpenArchivedPlans && (
-          <button
-            type="button"
-            role="menuitem"
-            className="calendar-menu-item"
-            onClick={() => {
-              setOpen(false)
-              onOpenArchivedPlans()
-            }}
-          >
-            Archived plans
-          </button>
-        )}
         <button
           type="button"
           role="menuitem"
@@ -169,6 +162,26 @@ export function SettingsMenu({
         >
           Settings
         </button>
+        <div className="settings-menu-theme" role="group" aria-label="Appearance">
+          <div className="segmented segmented-3">
+            {THEME_OPTIONS.map((option: ThemePreference) => (
+              <button
+                key={option}
+                type="button"
+                role="menuitemradio"
+                aria-checked={theme === option}
+                className={theme === option ? 'active' : ''}
+                onClick={() => setThemePreference(option)}
+              >
+                {option === 'system'
+                  ? 'System'
+                  : option === 'light'
+                    ? 'Light'
+                    : 'Dark'}
+              </button>
+            ))}
+          </div>
+        </div>
         <div className="calendar-menu-sep" role="separator" />
         <button
           type="button"
@@ -215,6 +228,7 @@ export function SettingsMenu({
         >
           Reload app
         </button>
+        <div className="calendar-menu-sep" role="separator" />
         <a
           role="menuitem"
           className="calendar-menu-item"

@@ -517,7 +517,6 @@ export function TaskSidebar({
               onReplacePlan={onReplacePlan ?? (() => {})}
               planArchive={planArchive}
               onReplacePlanArchive={onReplacePlanArchive}
-              onOpenArchivedPlans={openArchivedPlans}
               onShowNotice={onShowNotice}
               onClearNotice={onClearNotice}
               savedCalendarUsers={savedCalendarUsers}
