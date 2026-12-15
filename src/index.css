@@ -4652,6 +4652,22 @@ body.is-task-reordering .settings-modal-body {
     grid-row: 2;
   }
 
+  .mobile-calendar-dismiss {
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 0px) + var(--mobile-topbar));
+    bottom: env(safe-area-inset-bottom, 0px);
+    left: 0;
+    width: max(12%, calc(100% - 430px));
+    z-index: 45;
+    display: block;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    cursor: default;
+    -webkit-tap-highlight-color: transparent;
+  }
+
   /* The calendar is a sheet that slides in from the right edge and
      floats above the plan pane (like the layers-lab calsheet). It
      stays mounted while closed so the slide out is visible. */

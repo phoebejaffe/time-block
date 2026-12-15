@@ -47,6 +47,11 @@ const RING_SIZE = 48
    so one huge block cannot dominate the bar. */
 const COMPRESSED_SEGMENT_MINUTES = 45
 
+/* Fixed CSS gap between progress segments. The alarm overlay's calc()
+   positions account for these gaps so ticks land exactly on the same
+   compressed scale as the variable-width segments. */
+const SEGMENT_GAP_PX = 1
+
 /**
  * The Live Activity's clock-style ring: a circular sweep filling
  * CLOCKWISE FROM 12 O'CLOCK through the CURRENT BLOCK's elapsed fraction
@@ -158,14 +163,15 @@ export function RunTrayRing({
 }
 
 /**
- * Whole-run segmented progress bar — one segment per non-disabled block,
- * and like the Live Activity's PlanBar, small red tick marks inside each
- * segment at the fractional position where that block's alarms fire
- * (fired = ~50% opacity, pending = solid red — the ring's convention).
- * Blocks over COMPRESSED_SEGMENT_MINUTES get a capped visual width and a
- * centered zigzag break mark, matching the LA's compressed segments.
- * The cell wrapper owns the flex share and stays unclipped so the mark
- * can bleed past the 7px bar; .run-tray-seg inside clips fill + ticks.
+ * Whole-run segmented progress bar — one segment per non-disabled block.
+ * Like the Live Activity's PlanBar, alarm marks are a separate overlay of
+ * vertical lines crossing the bar rather than decorations clipped inside
+ * each block's fill (fired = ~50% opacity, pending = solid red — the
+ * ring's convention). Blocks over COMPRESSED_SEGMENT_MINUTES get a capped
+ * visual width and a centered zigzag break mark, matching the LA's
+ * compressed segments. The cell wrapper owns the flex share and stays
+ * unclipped so the mark can bleed past the 7px bar; .run-tray-seg inside
+ * clips only the track + fill.
  */
 export function RunTraySegments({
   run,
@@ -181,6 +187,76 @@ export function RunTraySegments({
     [group],
   )
   if (run.active.length === 0) return null
+
+  const segments: Array<{
+    task: RunSnapshot['active'][number]
+    startMs: number
+    endMs: number
+    span: number
+    compressed: boolean
+    frac: number
+    share: number
+    shareStart: number
+  }> = []
+  let shareCursor = 0
+  for (const task of run.active) {
+    const startMs = task.start.getTime()
+    const endMs = task.end.getTime()
+    const span = Math.max(1, endMs - startMs)
+    const minutes = span / 60_000
+    const share = Math.max(
+      0.25,
+      Math.min(minutes, COMPRESSED_SEGMENT_MINUTES),
+    )
+    segments.push({
+      task,
+      startMs,
+      endMs,
+      span,
+      compressed: minutes > COMPRESSED_SEGMENT_MINUTES,
+      frac:
+        task.done === true || nowMs >= endMs
+          ? 1
+          : nowMs <= startMs
+            ? 0
+            : (nowMs - startMs) / span,
+      share,
+      shareStart: shareCursor,
+    })
+    shareCursor += share
+  }
+  const totalShares = shareCursor
+
+  /* Positions follow the same compressed scale as the segment widths. The
+     flex segments share the width left after fixed gaps, so convert the
+     scale fraction into a bar-wide percentage plus the small pixel offset
+     that accounts for the gaps preceding this segment. */
+  const alarmTicks = alarms.flatMap((a) => {
+    const segmentIndex = segments.findIndex(
+      (segment, index) =>
+        a.fireAt >= segment.startMs &&
+        (a.fireAt < segment.endMs ||
+          (index === segments.length - 1 && a.fireAt === segment.endMs)),
+    )
+    if (segmentIndex < 0) return []
+    const segment = segments[segmentIndex]!
+    const fractionInSegment = (a.fireAt - segment.startMs) / segment.span
+    const fraction =
+      (segment.shareStart + segment.share * fractionInSegment) / totalShares
+    const gapAdjust =
+      segmentIndex * SEGMENT_GAP_PX -
+      fraction * (segments.length - 1) * SEGMENT_GAP_PX
+    const gapTerm =
+      gapAdjust >= 0 ? `+ ${gapAdjust}px` : `- ${Math.abs(gapAdjust)}px`
+    return [
+      {
+        key: a.key,
+        fireAt: a.fireAt,
+        left: `calc(${fraction * 100}% ${gapTerm})`,
+      },
+    ]
+  })
+
   return (
     <span
       className="run-tray-segbar"
@@ -190,39 +266,19 @@ export function RunTraySegments({
       aria-valuemax={run.active.length}
       aria-valuenow={run.doneCount}
     >
-      {run.active.map((t) => {
-        const startMs = t.start.getTime()
-        const endMs = t.end.getTime()
-        const span = Math.max(1, endMs - startMs)
-        const minutes = span / 60_000
-        const compressed = minutes > COMPRESSED_SEGMENT_MINUTES
-        const frac =
-          t.done === true || nowMs >= endMs
-            ? 1
-            : nowMs <= startMs
-              ? 0
-              : (nowMs - startMs) / span
-        const ticks = alarms.filter(
-          (a) =>
-            a.taskId === t.id && a.fireAt >= startMs && a.fireAt < endMs,
-        )
-        return (
+      {segments.map(
+        ({ task, startMs, endMs, compressed, frac, share }) => (
           <span
-            key={t.id}
+            key={task.id}
             className="run-tray-seg-cell"
-            style={{
-              flexGrow: Math.max(
-                0.25,
-                Math.min(minutes, COMPRESSED_SEGMENT_MINUTES),
-              ),
-            }}
+            style={{ flexGrow: share }}
           >
             <span
               className="run-tray-seg"
               style={
                 {
                   '--run-tray-segc':
-                    t.color ?? group.color ?? DEFAULT_GROUP_COLOR,
+                    task.color ?? group.color ?? DEFAULT_GROUP_COLOR,
                 } as CSSProperties
               }
             >
@@ -231,17 +287,6 @@ export function RunTraySegments({
                 className="run-tray-seg-fill"
                 style={{ transform: `scaleX(${frac})` }}
               />
-              {ticks.map((a) => (
-                <i
-                  key={a.key}
-                  className={`run-tray-seg-tick${
-                    a.fireAt <= nowMs ? ' is-fired' : ''
-                  }`}
-                  style={{
-                    left: `${((a.fireAt - startMs) / span) * 100}%`,
-                  }}
-                />
-              ))}
             </span>
             {compressed && (
               <svg
@@ -260,8 +305,19 @@ export function RunTraySegments({
               </svg>
             )}
           </span>
-        )
-      })}
+        ),
+      )}
+      <span className="run-tray-seg-alarms" aria-hidden="true">
+        {alarmTicks.map((a) => (
+          <i
+            key={a.key}
+            className={`run-tray-seg-tick${
+              a.fireAt <= nowMs ? ' is-fired' : ''
+            }`}
+            style={{ left: a.left }}
+          />
+        ))}
+      </span>
     </span>
   )
 }

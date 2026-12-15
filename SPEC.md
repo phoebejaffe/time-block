@@ -719,8 +719,10 @@ Three states, chosen by session/auth status:
 
    On mobile the calendar can be tucked away entirely: the **◷ Calendar**
    pill in the plan pane's top bar slides the calendar in as a
-   right-edge sheet floating above the plan list (and back out); the
-   state persists per device in `localStorage`
+   right-edge sheet floating above the plan list (and back out). While
+   the sheet is open, tapping the exposed plan pane beside it dismisses
+   it like clicking outside a modal; the open/closed state persists per
+   device in `localStorage`
    (`time-block:calendar-open`). On desktop the calendar is always
    shown.
 
@@ -1333,7 +1335,10 @@ element, not two surfaces:
    width, docking, and surface applies to it too. On mobile (<720px) the
    compact tray docks as a flush bottom bar instead: full width with
    square corners and its bottom edge on the bezel, the home-indicator
-   inset folded into the card's bottom padding. The expanded sheet keeps
+   inset folded into the card's bottom padding. In compact mode the
+   passive segmented progress bar shifts down by that inset so it uses
+   the otherwise-empty bottom padding, while the text agenda and
+   **I'm delayed** chip stay above it. The expanded sheet keeps
    rounded top corners. The plan pane runs full height underneath the
    tray — a spacer at the end of the plan list (sized off the dock's
    measured height) lets the last card scroll clear, as it does under the
@@ -1353,10 +1358,15 @@ element, not two surfaces:
    between blocks) over a quiet grey **I'm delayed** chip that inserts
    the same delay spacer as **I'm delayed**. A full-width **segmented
    progress bar** runs under the text block — one segment per
-   non-disabled block filling with elapsed time in block/group accent,
-   red ticks where run alarms fall inside a block, and Live-Activity
-   compression: segments longer than 45 minutes are allotted a fixed
-   45-minute visual width and carry a zigzag compression mark. The progress
+   non-disabled block, separated by narrow 1px gaps and filling elapsed
+   portions with block/group accent while unreached portions keep a muted
+   but visible tint of that color; separate red vertical lines cross
+   the bar where each run alarm's fire time lands on the whole-run
+   compressed scale (matching the iOS Live Activity rather than clipping
+   marks inside their owning block); and Live-Activity compression applies:
+   segments longer than 45 minutes are
+   allotted a fixed 45-minute visual width and carry a zigzag compression
+   mark. The progress
    bar eases forward as time passes; schedule edits move each segment
    straight to its new position instead of animating from the old one. The
    tray, except the **I'm delayed** chip, is one large open target — tapping

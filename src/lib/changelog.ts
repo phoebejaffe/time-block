@@ -55,6 +55,11 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   },
   {
     date: '2026-12-14',
+    kind: 'fix',
+    text: 'On phones, tapping the plan list beside the open calendar sheet now closes it.',
+  },
+  {
+    date: '2026-12-14',
     kind: 'feature',
     title: 'Bigger Home Screen widgets',
     text: 'Add Time Block as a large or extra-large widget to see a bigger countdown and more upcoming blocks. Extra-large is available on iPad.',

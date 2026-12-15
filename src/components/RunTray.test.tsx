@@ -1,0 +1,86 @@
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { describe, expect, it } from 'vitest'
+import type { RunSnapshot } from '../hooks/useRunSnapshot'
+import type { BlockGroup, ResolvedTask, Task } from '../lib/tasks'
+import { RunTraySegments } from './RunTray'
+
+const actEnvironment = globalThis as {
+  IS_REACT_ACT_ENVIRONMENT?: boolean
+}
+actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
+
+const START = new Date('2026-01-01T09:00:00')
+
+function atMinute(minute: number): Date {
+  return new Date(START.getTime() + minute * 60_000)
+}
+
+function resolved(task: Task, startMinute: number): ResolvedTask {
+  return {
+    ...task,
+    start: atMinute(startMinute),
+    end: atMinute(startMinute + task.durationMinutes),
+  }
+}
+
+describe('RunTraySegments alarm overlay', () => {
+  it('positions alarms by fire time across the bar instead of clipping them inside their block', () => {
+    const first: Task = {
+      id: 'first',
+      title: 'First',
+      durationMinutes: 30,
+    }
+    const second: Task = {
+      id: 'second',
+      title: 'Second',
+      durationMinutes: 30,
+      alarms: [{ id: 'alarm', pin: 'start', offsetMinutes: -5 }],
+    }
+    const group: BlockGroup = {
+      id: 'group',
+      tasks: [first, second],
+      anchor: { kind: 'start', at: START.toISOString() },
+    }
+    const active = [resolved(first, 0), resolved(second, 30)]
+    const run: RunSnapshot = {
+      active,
+      current: active[0]!,
+      next: active[1]!,
+      live: true,
+      finished: false,
+      doneCount: 0,
+      msLeft: 15 * 60_000,
+      progress: 0.5,
+    }
+
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    try {
+      act(() => {
+        root.render(
+          <RunTraySegments
+            group={group}
+            run={run}
+            nowMs={atMinute(15).getTime()}
+          />,
+        )
+      })
+
+      expect(container.querySelector('.run-tray-seg .run-tray-seg-tick')).toBeNull()
+      const ticks = container.querySelectorAll(
+        '.run-tray-seg-alarms > .run-tray-seg-tick',
+      )
+      expect(ticks).toHaveLength(1)
+      /* The alarm belongs to the second block but fires five minutes before
+         it starts, inside the first block's share of the whole-run scale. */
+      expect(ticks[0]!.getAttribute('style')).toContain('left: calc(41.666')
+    } finally {
+      act(() => {
+        root.unmount()
+      })
+      container.remove()
+    }
+  })
+})

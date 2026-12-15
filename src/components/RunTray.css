@@ -238,16 +238,20 @@
 
 /* segmented progress: one segment per block, current fills to
    its elapsed fraction in the block's accent, upcoming = muted track,
-   done = filled; red ticks mark each block's resolved alarm times.
-   Segments are width-capped at 45 visual minutes like the Live
-   Activity's PlanBar; a compressed segment carries a centered zigzag
-   break mark that bleeds past the bar. The cell owns the flex share
-   unclipped; the seg inside it clips fill + ticks to the capsule.    */
+   done = filled. Like the Live Activity's PlanBar, red alarm lines are
+   a separate overlay crossing the bar vertically rather than marks
+   clipped inside each block's fill. Segments are width-capped at 45
+   visual minutes like the Live Activity's PlanBar; a compressed segment
+   carries a centered zigzag break mark that bleeds past the bar. The
+   cell owns the flex share unclipped; the seg inside it clips track +
+   fill to the capsule. */
 
 .run-tray-segbar {
+  position: relative;
   display: flex;
-  gap: 3px;
+  gap: 1px;
   height: 7px;
+  overflow: visible;
 }
 
 .run-tray-seg-cell {
@@ -262,7 +266,7 @@
   overflow: hidden;
   background: color-mix(
     in srgb,
-    var(--run-tray-segc, var(--run-tray-accent)) 14%,
+    var(--run-tray-segc, var(--run-tray-accent)) 25%,
     var(--surface-3)
   );
 }
@@ -279,12 +283,19 @@
   transition: transform 0.4s linear;
 }
 
+.run-tray-seg-alarms {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
 .run-tray-seg-tick {
   position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 2.5px;
-  transform: translateX(-50%);
+  top: 50%;
+  width: 2px;
+  height: 12px;
+  transform: translate(-50%, -50%);
   border-radius: 1px;
   background: #ff5d55;
 }
@@ -481,6 +492,10 @@
     padding: 0.8rem calc(0.85rem + env(safe-area-inset-right, 0px))
       calc(0.8rem + env(safe-area-inset-bottom, 0px))
       calc(0.85rem + env(safe-area-inset-left, 0px));
+  }
+
+  .run-tray-compact .run-tray-barbtn {
+    transform: translateY(env(safe-area-inset-bottom, 0px));
   }
 }
 

@@ -262,10 +262,13 @@ export default function App() {
         : undefined,
     [plan.plan.groups, executingGroupId],
   )
-  const toggleCalendarOpen = () => {
-    const next = !calOpen
+  function setCalendarOpen(next: boolean) {
     setCalOpen(next)
     localStorage.setItem('time-block:calendar-open', next ? '1' : '0')
+  }
+
+  const toggleCalendarOpen = () => {
+    setCalendarOpen(!calOpen)
   }
 
   const runAlarms = useRunAlarms({
@@ -1605,6 +1608,15 @@ export default function App() {
             <SidebarResizeHandle
               bodyRef={appBodyRef}
               onWidthChange={setSidebarWidth}
+            />
+          )}
+
+          {narrowViewport && calOpen && (
+            <button
+              type="button"
+              className="mobile-calendar-dismiss"
+              aria-label="Hide calendar"
+              onClick={() => setCalendarOpen(false)}
             />
           )}
 
