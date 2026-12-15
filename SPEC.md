@@ -805,7 +805,13 @@ Top to bottom:
 1. **Header row** — app name/logo mark, plus a Menu button on the
    far side (an icon-only hamburger-style trigger opening a dropdown; see
    §7.5 for its menu contents).
-2. **A vertical list of full-width "plan" panels**, one per group in the
+2. **A one-time new-user nudge** — a small dismissible card pointing at
+   "How Time Block works" (§7.4), shown until the help modal has been
+   opened once or the card's "×" is tapped. Dismissal is device-local
+   (`localStorage`), not synced — worst case someone sees it once per
+   device. Opening help by any route (menu or nudge) counts as
+   acknowledging it.
+3. **A vertical list of full-width "plan" panels**, one per group in the
    plan (never wrapping into multiple columns, even when the sidebar is
    wide),
    each independently either **expanded** or **collapsed**:
@@ -1065,7 +1071,7 @@ Top to bottom:
        (clickable but styled inert) while the stack exactly matches
        every pushed calendar's fingerprint. While a run is active, an
        **I'm delayed** button also sits above the footer.
-3. **"New plan +"** and **"Archived plans"** at the bottom of the group
+4. **"New plan +"** and **"Archived plans"** at the bottom of the group
    list, side by side. New plan appends a fresh empty group (anchored to
    "ends at" the Settings default time by default). Archived plans opens the archive
    modal (§7.4) so restore is one tap from Home.
@@ -1211,12 +1217,30 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
   Empty archive: "Archive a plan from its ··· menu."
   Closed via header "×", click-outside, or Escape. Plans can be
   drag-reordered within a folder (same touch hold as §7.8).
-- **How Time Block works** (help) — opens with why Time Block exists (visualizing
-  time for ADHD / time blindness), then a short narrative of planning,
-  floating versus pinned occurrence days, block library, execution, calendar,
-  Settings, and layout; opened from the app menu. Its copy is benefit-led,
-  plain, direct, and reassuring: name visible controls and what people can do
-  rather than implementation mechanics.
+- **How Time Block works** (help) — a wide modal teaching the core loop in
+  first-use order, each section pairing benefit-led copy with an interactive
+  miniature demo beside it (alternating sides, stacking on narrow screens):
+  build a list (a working mini-planner — Starts/Ends toggle that preserves
+  the stack's position, scrub-able anchor time, drag-to-reorder, tap-to-edit,
+  custom adds), enter blocks from the library (a working picker with filter,
+  categories, multi-select order badges, and "Add N blocks"), see blocks as
+  lengths on a time grid beside real events (draggable stack), run a plan
+  (a live run on the real clock — progress fill, done checks, ending on-time
+  / late strip, and a working "I'm delayed" insertion), and push to Google
+  Calendar (Add → synced checks → drift icon on edit → Update re-syncs).
+  The demos are self-contained mock components that reuse the app's global
+  class names for fidelity but never touch real plan data. Below the core
+  loop, expandable `<details>` sections cover the advanced features in
+  compact paragraphs: reusable plans and pinned days, empty and disabled
+  blocks, save as default, organizing the block library, archived plans,
+  guests, calendar navigation, Settings, and layout. The intro keeps the
+  why (visualizing time for brains that can't feel it passing) to a single
+  short paragraph. Opened from the app menu — or from the new-user nudge —
+  through a module-level open flag (`openHelp`/`subscribeHelp` in
+  `src/lib/helpModal.ts`, same pattern as the changelog) with a single host
+  in `App.tsx`. Copy follows the benefit-led, plain, direct rules: name
+  visible controls and what people can do rather than implementation
+  mechanics.
 - **What's new** (changelog) — a running list of user-facing changes from
   `CHANGELOG_ENTRIES` (`src/lib/changelog.ts`), newest first. Entries are
   grouped into "Week of …" sections; a week with many entries splits into

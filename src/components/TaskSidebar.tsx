@@ -78,6 +78,7 @@ import { PLAN_COLOR_PRESETS } from '../lib/colors'
 import { isAnyMenuOpen, swallowNextClick } from '../lib/menuDismiss'
 import { FixedMenuPortal } from './FixedMenuPortal'
 import { AnchorDayPicker } from './AnchorDayPicker'
+import { HelpNudge } from './HelpNudge'
 import { BlockColorDot, ColorSwatchGrid } from './ColorSwatchGrid'
 import { SettingsMenu } from './SettingsMenu'
 import { CommitCalendarInvite } from './CommitCalendarInvite'
@@ -552,6 +553,8 @@ export function TaskSidebar({
           </div>
         </div>
       )}
+
+      <HelpNudge />
 
       <div className="block-groups" ref={blockGroupsRef}>
         {groups.map((group, index) => (

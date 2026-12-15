@@ -1,5 +1,4 @@
 import { useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { HowItWorksModal } from './HowItWorksModal'
 import { BlockLibraryModal } from './BlockLibraryModal'
 import { FixedMenuPortal } from './FixedMenuPortal'
 import { SettingsModal } from './SettingsModal'
@@ -16,6 +15,7 @@ import type { GoogleCalendar } from '../lib/calendarApi'
 import type { UserSettings } from '../lib/userSettings'
 import { hardReloadApp } from '../lib/hardReload'
 import { openChangelog } from '../lib/changelog'
+import { openHelp } from '../lib/helpModal'
 import { useFixedMenu } from '../hooks/useFixedMenu'
 import {
   getThemePreference,
@@ -98,7 +98,6 @@ export function SettingsMenu({
   changelogUnread = false,
 }: SettingsMenuProps) {
   const [open, setOpen] = useState(false)
-  const [helpOpen, setHelpOpen] = useState(false)
   const [libraryOpen, setLibraryOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -201,7 +200,7 @@ export function SettingsMenu({
           className="calendar-menu-item"
           onClick={() => {
             setOpen(false)
-            setHelpOpen(true)
+            openHelp()
           }}
         >
           How Time Block works
@@ -281,7 +280,6 @@ export function SettingsMenu({
         <div className="calendar-menu-sep" role="separator" />
         <p className="settings-menu-build">{buildTime}</p>
       </FixedMenuPortal>
-      {helpOpen && <HowItWorksModal onClose={() => setHelpOpen(false)} />}
       {libraryOpen && (
         <BlockLibraryModal
           library={blockLibrary}

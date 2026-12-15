@@ -3,6 +3,7 @@ import { AuthButton } from './components/AuthButton'
 import { AuthSessionDiagnostics } from './components/AuthSessionDiagnostics'
 import { CalendarView } from './components/CalendarView'
 import { ChangelogModal } from './components/ChangelogModal'
+import { HowItWorksModal } from './components/HowItWorksModal'
 import { RunSheetContent } from './components/RunSheet'
 import { RunTray } from './components/RunTray'
 import { RunAlarmsPeek } from './components/RunAlarmsPeek'
@@ -51,6 +52,7 @@ import {
   openChangelog,
   subscribeChangelog,
 } from './lib/changelog'
+import { closeHelp, isHelpOpen, subscribeHelp } from './lib/helpModal'
 import { ensureWriteScope } from './lib/google'
 import { isIOS } from './lib/platform'
 import { hasPushedGroupOnDay } from './lib/pushedEvents'
@@ -156,6 +158,7 @@ export default function App() {
   // when it flips.
   const theme = useSyncExternalStore(subscribeTheme, getThemePreference)
   const changelogOpen = useSyncExternalStore(subscribeChangelog, isChangelogOpen)
+  const helpOpen = useSyncExternalStore(subscribeHelp, isHelpOpen)
   const changelogUnread = isChangelogUnread(userData.changelogSeen)
   // Opening What's new — from the menu or the App-updated toast — stamps
   // the synced seen-fingerprint so the menu dot clears on every device.
@@ -1753,6 +1756,8 @@ export default function App() {
       )}
 
       {changelogOpen && <ChangelogModal onClose={closeChangelog} />}
+
+      {helpOpen && <HowItWorksModal onClose={closeHelp} />}
 
       {notice && <NoticeToast notice={notice} />}
     </div>
