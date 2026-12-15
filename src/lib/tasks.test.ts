@@ -1615,6 +1615,38 @@ describe('execution helpers', () => {
     )
   })
 
+  it('infers tomorrow for an end-anchored template after today\'s occurrence', () => {
+    const shortTasks = [{ id: 'a', title: 'A', durationMinutes: 150 }]
+    const endAnchor: StackAnchor = {
+      kind: 'end',
+      at: new Date(2026, 6, 20, 8, 0, 0).toISOString(),
+    }
+    const occurrence = occurrenceAnchorForNow(
+      shortTasks,
+      endAnchor,
+      new Date(2026, 6, 20, 23, 0, 0),
+    )
+    expect(occurrence.kind).toBe('end')
+    expect(new Date(occurrence.at).getDate()).toBe(21)
+    expect(new Date(occurrence.at).getHours()).toBe(8)
+  })
+
+  it('infers the next start occurrence after today\'s restart window passes', () => {
+    const shortTasks = [{ id: 'a', title: 'A', durationMinutes: 30 }]
+    const startAnchor: StackAnchor = {
+      kind: 'start',
+      at: new Date(2026, 6, 20, 22, 0, 0).toISOString(),
+    }
+    const occurrence = occurrenceAnchorForNow(
+      shortTasks,
+      startAnchor,
+      new Date(2026, 6, 20, 23, 40, 0),
+    )
+    expect(occurrence.kind).toBe('start')
+    expect(new Date(occurrence.at).getDate()).toBe(21)
+    expect(new Date(occurrence.at).getHours()).toBe(22)
+  })
+
   it('keeps a pinned ended occurrence restartable through its grace period', () => {
     const group = {
       id: 'g',

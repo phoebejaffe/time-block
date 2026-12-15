@@ -1085,7 +1085,9 @@ export function isAnchorPinCurrent(
  * Infer which nearby daily occurrence of a reusable clock-time template `now`
  * refers to. Candidates are built on local calendar days rather than trusting
  * the stored date, so a stale concrete date cannot pull a floating plan with
- * it. Long stacks include enough surrounding days to cover their duration.
+ * it. Active, imminent, and recently ended occurrences win within their grace
+ * window; otherwise the next upcoming occurrence is the useful inference.
+ * Long stacks include enough surrounding days to cover their duration.
  */
 function inferOccurrenceAnchorForNow(
   tasks: Task[],
@@ -1104,44 +1106,63 @@ function inferOccurrenceAnchorForNow(
     startDistance: number
     dayDistance: number
   } | null = null
+  let upcoming: {
+    anchor: StackAnchor
+    startMs: number
+    dayDistance: number
+  } | null = null
 
   for (let dayOffset = -durationDays; dayOffset <= durationDays; dayOffset++) {
     const candidate = anchorOnDay(template, addLocalDays(now, dayOffset))
     const bounds = activeStackBounds(tasks, candidate)
     if (!bounds) continue
     if (
-      nowMs < bounds.startMs - OCCURRENCE_INFERENCE_GRACE_MS ||
-      nowMs > bounds.endMs + OCCURRENCE_INFERENCE_GRACE_MS
+      nowMs >= bounds.startMs - OCCURRENCE_INFERENCE_GRACE_MS &&
+      nowMs <= bounds.endMs + OCCURRENCE_INFERENCE_GRACE_MS
     ) {
-      continue
+      const intervalDistance =
+        nowMs < bounds.startMs
+          ? bounds.startMs - nowMs
+          : nowMs > bounds.endMs
+            ? nowMs - bounds.endMs
+            : 0
+      const startDistance = Math.abs(nowMs - bounds.startMs)
+      const next = {
+        anchor: candidate,
+        intervalDistance,
+        startDistance,
+        dayDistance: Math.abs(dayOffset),
+      }
+      if (
+        !best ||
+        next.intervalDistance < best.intervalDistance ||
+        (next.intervalDistance === best.intervalDistance &&
+          next.startDistance < best.startDistance) ||
+        (next.intervalDistance === best.intervalDistance &&
+          next.startDistance === best.startDistance &&
+          next.dayDistance < best.dayDistance)
+      ) {
+        best = next
+      }
     }
-    const intervalDistance =
-      nowMs < bounds.startMs
-        ? bounds.startMs - nowMs
-        : nowMs > bounds.endMs
-          ? nowMs - bounds.endMs
-          : 0
-    const startDistance = Math.abs(nowMs - bounds.startMs)
-    const next = {
-      anchor: candidate,
-      intervalDistance,
-      startDistance,
-      dayDistance: Math.abs(dayOffset),
-    }
-    if (
-      !best ||
-      next.intervalDistance < best.intervalDistance ||
-      (next.intervalDistance === best.intervalDistance &&
-        next.startDistance < best.startDistance) ||
-      (next.intervalDistance === best.intervalDistance &&
-        next.startDistance === best.startDistance &&
-        next.dayDistance < best.dayDistance)
-    ) {
-      best = next
+    if (bounds.startMs > nowMs) {
+      const next = {
+        anchor: candidate,
+        startMs: bounds.startMs,
+        dayDistance: Math.abs(dayOffset),
+      }
+      if (
+        !upcoming ||
+        next.startMs < upcoming.startMs ||
+        (next.startMs === upcoming.startMs &&
+          next.dayDistance < upcoming.dayDistance)
+      ) {
+        upcoming = next
+      }
     }
   }
 
-  return best?.anchor ?? anchorOnDay(template, now)
+  return best?.anchor ?? upcoming?.anchor ?? anchorOnDay(template, now)
 }
 
 /**

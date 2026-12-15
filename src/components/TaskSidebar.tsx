@@ -45,6 +45,7 @@ import {
   isTaskInBlockLibrary,
   groupMatchesCheckpoint,
   localDateKey,
+  occurrenceAnchorForNow,
   optionalColor,
   optionalLocation,
   optionalNote,
@@ -1113,7 +1114,16 @@ export function BlockGroupPanel({
   const clockFmt = resolveClockFormat(clockFormat)
   const { tasks, anchor } = group
   const enabled = isGroupEnabled(group)
-  const anchorPinned = isAnchorPinCurrent(group, new Date())
+  const occurrenceNow = new Date()
+  const anchorPinned = isAnchorPinCurrent(group, occurrenceNow)
+  const occurrenceDisplayAnchor = anchorPinned
+    ? anchor
+    : occurrenceAnchorForNow(
+        tasks,
+        anchor,
+        occurrenceNow,
+        group.intendedEndAt,
+      )
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const [touchDragPreview, setTouchDragPreview] = useState<{
     task: Task
@@ -2257,11 +2267,11 @@ export function BlockGroupPanel({
                 />
               </label>
               <AnchorDayPicker
-                anchor={anchor}
+                anchor={occurrenceDisplayAnchor}
                 pinned={anchorPinned}
                 disabled={busy}
                 onPinDay={(day) =>
-                  onAnchorChange(pinAnchorOnDay(anchor, day))
+                  onAnchorChange(pinAnchorOnDay(occurrenceDisplayAnchor, day))
                 }
                 onUnpin={() => onAnchorChange(unpinAnchor(anchor))}
               />

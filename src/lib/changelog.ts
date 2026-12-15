@@ -29,7 +29,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: '2026-12-14',
     kind: 'feature',
     title: 'Pin a plan to a day',
-    text: 'Tap the small day beside a plan’s start or end time to pin it to a specific date. Starting a run pins its day automatically, and unpinning returns the plan to its usual floating schedule.',
+    text: 'Tap the small day beside a plan’s start or end time to pin it to a specific date. When it isn’t pinned, the chip shows the day Time Block infers for the next occurrence. Starting a run pins its day automatically, and unpinning returns the plan to its usual floating schedule.',
   },
   {
     date: '2026-12-14',

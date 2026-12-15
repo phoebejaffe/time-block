@@ -292,17 +292,23 @@ remains until blocks give it one. After expiry the stored flag may remain in
 the synced document, but the group is treated as floating again and derived
 view copies strip the flag.
 
-When execution starts, the app first infers which nearby occurrence of the
-template wall-clock `now` refers to. It builds candidates on the surrounding
-local calendar days needed to cover the stack duration, considers occurrences
-from one hour before their start through one hour after their end, and chooses
-the nearest match rather than trusting any stale stored date. An early Ends
-anchor may therefore resolve to a start on the previous local day, and a late
-Starts anchor may resolve to an end on the next local day. Execution then
-flips the group to Starts if needed, preserves the resolved stack position,
-and marks the anchor `pinned: true`, so stopping and restarting after
-midnight still targets the original occurrence. The concrete execution
-occurrence is not remapped again at midnight.
+When the app needs the occurrence an unpinned template currently refers to —
+for the sidebar occurrence chip or when execution starts — it infers which
+daily occurrence of that wall clock `now` refers to. It builds candidates
+on the surrounding local calendar days needed to cover the stack duration
+rather than trusting any stale stored date. Active, imminent, and recently
+ended occurrences win: the nearest occurrence from one hour before its start
+through one hour after its end is chosen. If `now` is outside all of those
+windows, inference chooses the next upcoming occurrence. Thus at 23:00 an
+"ends at 08:00" template infers tomorrow morning even when tomorrow's stack
+start is still more than an hour away. This inference does not widen Start
+eligibility, which remains limited to the occurrence window described in
+§7.9. An early Ends anchor may resolve to a start on the previous local day,
+and a late Starts anchor may resolve to an end on the next local day.
+Execution then flips the group to Starts if needed, preserves the resolved
+stack position, and marks the anchor `pinned: true`, so stopping and
+restarting after midnight still targets the original occurrence. The concrete
+execution occurrence is not remapped again at midnight.
 
 Toggling Starts/Ends keeps the resolved stack on the same calendar times
 (§6.3) and preserves the pin. For a stack that crosses local midnight the
@@ -849,9 +855,11 @@ Top to bottom:
        anchor's local time (`HH:mm`, step from Settings); a compact occurrence-day
        chip; and, if the group has
        any tasks, a read-only summary of the whole stack's start–end time
-       range. The chip shows the anchor day's weekday when within six days of
-       today, otherwise its short month/date. An unpinned chip is dashed,
-       non-bold, and muted with no pin icon or close control; clicking it
+       range. The chip shows the current pinned day, or the unpinned plan's
+       now-based inferred occurrence day from §4.5 rather than merely the
+       viewed day's projected copy. It labels that day by weekday when within
+       six days of today, otherwise by short month/date. An unpinned chip is
+       dashed, non-bold, and muted with no pin icon or close control; clicking it
        opens a small **Choose occurrence day** dialog with Today/Tomorrow
        quick choices and a month calendar, then **Pin <date>** confirms the
        selection. A current pinned chip is solid green, semibold,

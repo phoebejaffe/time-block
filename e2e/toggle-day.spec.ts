@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { formatCalendarDay } from '../src/lib/tasks'
+import { formatCalendarDay, shortWeekday } from '../src/lib/tasks'
 
 /**
  * Toggling Starts ↔ Ends on a midnight-crossing plan moves the calendar view
@@ -45,6 +45,27 @@ test.describe('overnight plan anchor toggle', () => {
 
     await page.getByRole('button', { name: 'Next' }).click()
     await expect(page.locator('.task-event')).toHaveCount(2)
+  })
+
+  test('an unpinned end anchor infers tomorrow after today\'s occurrence', async ({
+    page,
+  }) => {
+    const now = new Date()
+    now.setHours(23, 0, 0, 0)
+    await page.clock.install({ time: now })
+    await page.goto('/?e2e=toggle-day')
+
+    const tomorrow = new Date(now)
+    tomorrow.setDate(tomorrow.getDate() + 1)
+
+    await page.getByRole('button', { name: /tap to anchor from end/ }).click()
+    await page.locator('.stack-anchor-row input[type="time"]').fill('08:00')
+    await page.getByRole('button', { name: 'Previous' }).click()
+
+    await expect(page.locator('.anchor-day-chip-inferred')).toBeVisible()
+    await expect(page.locator('.anchor-day-chip-main')).toHaveText(
+      shortWeekday(tomorrow),
+    )
   })
 
   test('a pinned future occurrence does not float on the viewed day', async ({
