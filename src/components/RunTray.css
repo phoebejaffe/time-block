@@ -460,19 +460,21 @@
 }
 
 /* ---- mobile (<720px) — flush bottom sheet ---------------------------
-   The dock drops to bottom:0 at full width (index.css); the card's
-   surface reaches the screen's bottom edge — square bottom corners at
-   the bezel, top corners still rounded, and the safe-area insets folded
-   into the padding so content stays clear of the home indicator and the
-   side bezels in landscape. The compact block keeps its tighter insets. */
+   The dock drops to bottom:0 at full width (index.css); the compact run
+   bar reaches the screen's edges with square corners at the bezel, while
+   the expanded sheet keeps the usual rounded top corners. Safe-area
+   insets fold into the padding so content stays clear of the home
+   indicator and the side bezels in landscape. The compact block keeps
+   its tighter insets. */
 @media (max-width: 719px) {
   .run-tray {
     border-bottom: 0;
-    border-radius: calc(var(--radius) + 2px) calc(var(--radius) + 2px) 0 0;
+    border-radius: 0;
   }
 
   .run-tray.is-expanded {
     height: 92dvh;
+    border-radius: calc(var(--radius) + 2px) calc(var(--radius) + 2px) 0 0;
   }
 
   .run-tray-compact {

@@ -46,6 +46,11 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-14',
     kind: 'fix',
+    text: 'On phones, the run bar now sits flush edge-to-edge without rounded corners.',
+  },
+  {
+    date: '2026-12-14',
+    kind: 'fix',
     text: 'On phones, the calendar sheet’s shadow no longer spills onto the top bar.',
   },
   {

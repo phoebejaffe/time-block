@@ -1330,19 +1330,20 @@ element, not two surfaces:
    light mode, dark in dark mode — with neutral chrome: accent colors
    survive only in the ring sweep and segment fills. The expanded run
    sheet is this same card grown in place, so everything here about
-   width, docking, and surface applies to it too. On mobile (<720px) it
-   docks as a flush bottom sheet instead: full width with a square bottom
-   edge on the bezel, the home-indicator inset folded into the card's
-   bottom padding, and the plan pane runs full height underneath it — a
-   spacer at the end of the plan list (sized off the dock's measured
-   height) lets the last card scroll clear, as it does under the floating
-   tray on desktop. On desktop the calendar reserves matching clearance
-   below the time grid too, so its bottom edge and latest hours stay above
-   the floating tray instead of stopping behind it. The card is a text agenda
-   beside a right-hand column: every row leads with its block's **start
-   time** on a fixed-width muted column — the block before the current
-   one (dimmed) above the
-   headline, the headline row showing the current block's title
+   width, docking, and surface applies to it too. On mobile (<720px) the
+   compact tray docks as a flush bottom bar instead: full width with
+   square corners and its bottom edge on the bezel, the home-indicator
+   inset folded into the card's bottom padding. The expanded sheet keeps
+   rounded top corners. The plan pane runs full height underneath the
+   tray — a spacer at the end of the plan list (sized off the dock's
+   measured height) lets the last card scroll clear, as it does under the
+   floating tray on desktop. On desktop the calendar reserves matching
+   clearance below the time grid too, so its bottom edge and latest hours
+   stay above the floating tray instead of stopping behind it. The card
+   is a text agenda beside a right-hand column: every row leads with its
+   block's **start time** on a fixed-width muted column — the block
+   before the current one (dimmed) above the headline, the headline row
+   showing the current block's title
    (`up next · …` between blocks, `Your plan is complete!` once the
    stack is past), and up to two upcoming blocks with their durations
    below; the right
