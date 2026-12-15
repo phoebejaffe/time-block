@@ -521,6 +521,23 @@ function PanelHarness() {
         >
           {running ? 'End run' : 'Start run'}
         </button>
+        {runningBlockList && (
+          <button
+            type="button"
+            onClick={() =>
+              setGroup((current) => ({
+                ...current,
+                tasks: current.tasks.map((task, index) =>
+                  index === 0
+                    ? { ...task, durationMinutes: task.durationMinutes + 30 }
+                    : task,
+                ),
+              }))
+            }
+          >
+            Extend first block
+          </button>
+        )}
       </div>
       <div className="e2e-harness-panel">
         <BlockGroupPanel {...panelProps} />

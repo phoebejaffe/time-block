@@ -332,17 +332,29 @@ body.is-sidebar-resizing .main-panel {
 
 /* The current row in a running group carries a 4px progress strip along
    its bottom edge (.task-card-progress, first child, pointer-events off),
-   filling left→right with the elapsed fraction (--current-progress, set
-   inline per tick). The strip uses the block's calendar color
-   (--task-accent, set inline from task.color → group color); the title
-   darkens it in light mode for legibility. */
+   filling left→right with the elapsed fraction. Like the run tray's
+   segments, the fill transitions normal time ticks but is keyed by the
+   block's start/end so schedule edits jump straight into place. The strip
+   uses the block's calendar color (--task-accent, set inline from
+   task.color → group color); the title darkens it in light mode for
+   legibility. */
 .task-card-progress {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
   height: 4px;
+  overflow: hidden;
   pointer-events: none;
+  background: var(--task-strip-track);
+}
+
+.task-card-progress-fill {
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+  background: var(--task-strip-fill);
+  transition: transform 0.4s linear;
 }
 
 .block-group-running .task-card {
@@ -374,16 +386,6 @@ body.is-sidebar-resizing .main-panel {
     in srgb,
     var(--task-accent-current) 30%,
     transparent
-  );
-}
-
-.task-card.task-card-current > .task-card-progress {
-  background: linear-gradient(
-    to right,
-    var(--task-strip-fill) 0%,
-    var(--task-strip-fill) calc(var(--current-progress, 0) * 100%),
-    var(--task-strip-track) calc(var(--current-progress, 0) * 100%),
-    var(--task-strip-track) 100%
   );
 }
 
@@ -596,13 +598,14 @@ body.is-sidebar-resizing .main-panel {
   flex: 0 0 auto;
   font-size: 0.85rem;
   margin-inline: -0.12rem;
+  transform: translateY(-1px);
 }
 
 .stack-anchor-time input {
-  width: auto;
-  min-width: 5rem;
+  width: calc(5rem - 0.8em);
   height: 100%;
   box-sizing: border-box;
+  text-align: center;
 }
 
 .stack-anchor-row .task-range {
@@ -963,7 +966,7 @@ body.is-sidebar-resizing .main-panel {
 }
 
 .stack-anchor .stack-anchor-time input {
-  padding: 0.28rem 0.5rem;
+  padding: 0.28rem 0.2rem;
   font-size: 0.75rem;
   line-height: 1.2;
   border-radius: 999px;

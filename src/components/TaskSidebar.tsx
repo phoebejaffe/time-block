@@ -1321,11 +1321,15 @@ export function BlockGroupPanel({
   const intendedEndAtRef = useRef(group.intendedEndAt)
   intendedEndAtRef.current = group.intendedEndAt
   const [nowMs, setNowMs] = useState(() => Date.now())
+  const [wasExecutingPlan, setWasExecutingPlan] = useState(isExecutingPlan)
+  if (wasExecutingPlan !== isExecutingPlan) {
+    setWasExecutingPlan(isExecutingPlan)
+    if (isExecutingPlan) setNowMs(Date.now())
+  }
   const dropLineActive = dragIndex !== null || insertDragSource !== null
 
   useEffect(() => {
     if (!isExecutingPlan) return
-    setNowMs(Date.now())
     // 1s so the current row's elapsed-fraction fill creeps smoothly.
     const id = window.setInterval(() => setNowMs(Date.now()), 1_000)
     return () => window.clearInterval(id)
@@ -2405,18 +2409,8 @@ export function BlockGroupPanel({
                 .filter(Boolean)
                 .join(' ')}
               style={
-                taskAccent != null || currentProgress != null
-                  ? {
-                      ...(taskAccent != null
-                        ? { ['--task-accent' as string]: taskAccent }
-                        : {}),
-                      ...(currentProgress != null
-                        ? {
-                            ['--current-progress' as string]:
-                              String(currentProgress),
-                          }
-                        : {}),
-                    }
+                taskAccent != null
+                  ? { ['--task-accent' as string]: taskAccent }
                   : undefined
               }
             >
@@ -2482,8 +2476,16 @@ export function BlockGroupPanel({
                 />
               ) : (
                 <>
-                  {isCurrent && (
-                    <span className="task-card-progress" aria-hidden />
+                  {isCurrent && resolvedTask != null && (
+                    <span className="task-card-progress" aria-hidden>
+                      <span
+                        key={`${resolvedTask.start.getTime()}-${resolvedTask.end.getTime()}`}
+                        className="task-card-progress-fill"
+                        style={{
+                          transform: `scaleX(${currentProgress ?? 0})`,
+                        }}
+                      />
+                    </span>
                   )}
                   {isExecutingPlan &&
                     (isTaskDelay(task) ? (

@@ -1445,7 +1445,9 @@ element, not two surfaces:
    or a lighter variant in dark appearance, and carries a 4px strip along
    its bottom edge — the exact block color in light appearance, the same
    lighter variant in dark — filled left→right with the block's elapsed
-   fraction, updated live.
+   fraction. Like the run bar's segments, the fill animates smoothly as
+   time passes but jumps straight into place when schedule edits move or
+   resize the block.
    Only the current block carries this strip; past blocks do not keep a
    completed strip.
 6. **Finished toggle**: beside each non-delay block, a clickable pending icon
