@@ -58,20 +58,21 @@ test.describe('mobile task dragging and scrolling', () => {
   })
 
   test('scrolls when swiping from a task title before the hold delay', async ({ page }) => {
-    const panel = page.locator('.e2e-harness-panel')
-    const title = page.locator('[data-task-id]').first().locator('.task-card-main')
-    const box = await title.boundingBox()
-    expect(box).not.toBeNull()
-    await panel.evaluate((element) => {
+    const scrollContainer = page.locator('.block-group .task-list')
+    const title = page.locator('[data-task-id]').nth(8).locator('.task-card-main')
+    await scrollContainer.evaluate((element) => {
       element.scrollTop = 200
     })
-    const before = await panel.evaluate((element) => element.scrollTop)
+    const before = await scrollContainer.evaluate((element) => element.scrollTop)
+    expect(before).toBeGreaterThan(0)
+    const box = await title.boundingBox()
+    expect(box).not.toBeNull()
     const point = { x: box!.x + 12, y: box!.y + 12 }
     await pointer(page, 'down', point)
     await page.waitForTimeout(40)
     await pointer(page, 'move', { x: point.x, y: point.y + 80 })
     await pointer(page, 'up', { x: point.x, y: point.y + 80 })
-    const after = await panel.evaluate((element) => element.scrollTop)
+    const after = await scrollContainer.evaluate((element) => element.scrollTop)
     expect(after).toBeLessThan(before)
     await expect(page.locator('[data-task-id]').first().locator('.task-title-text')).toHaveText('Task 1')
   })
