@@ -3524,7 +3524,7 @@ body.is-task-reordering .settings-modal-body {
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding: 0.85rem;
+  padding: 0;
   overflow: hidden;
   overscroll-behavior: contain;
 }
@@ -3562,11 +3562,11 @@ body.is-task-reordering .settings-modal-body {
 .calendar-shell {
   flex: 1;
   min-height: 0;
-  border-radius: calc(var(--radius) + 2px);
-  border: 1px solid var(--line);
+  border-radius: 0;
+  border: 0;
   background: color-mix(in srgb, var(--surface) 88%, transparent);
-  box-shadow: var(--shadow);
-  padding: 0.7rem 0.7rem 0.55rem;
+  box-shadow: none;
+  padding: 0.35rem 0.5rem 0.25rem;
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -3899,6 +3899,16 @@ body.is-task-reordering .settings-modal-body {
   min-height: 0;
   --cal-zoom: 1;
   touch-action: pan-x pan-y;
+}
+
+@media (min-width: 720px) {
+  .app-executing
+    .calendar-body
+    .fc
+    .fc-view-harness-active
+    > .fc-view {
+    bottom: calc(var(--run-dock-top, 8.5rem) + 0.5rem);
+  }
 }
 
 .calendar-body .fc .fc-timegrid-slot {
@@ -6042,6 +6052,19 @@ body.is-task-reordering .settings-modal-body {
     radial-gradient(1200px 600px at 10% -10%, #16241c 0%, transparent 55%),
     radial-gradient(900px 500px at 100% 0%, #2a2214 0%, transparent 50%),
     linear-gradient(160deg, #17140f 0%, #100d09 100%);
+}
+
+:root[data-theme='dark'] .sidebar-resize {
+  background: color-mix(in srgb, var(--paper-2) 55%, var(--shadow-ink));
+}
+
+:root[data-theme='dark'] .sidebar-resize-grip {
+  background: color-mix(in srgb, var(--ink-muted) 48%, var(--shadow-ink));
+}
+
+:root[data-theme='dark'] .sidebar-resize:hover .sidebar-resize-grip,
+:root[data-theme='dark'] body.is-sidebar-resizing .sidebar-resize-grip {
+  background: color-mix(in srgb, var(--ink-muted) 68%, var(--shadow-ink));
 }
 
 /* The run tray's upward shadow is black-on-black in dark mode — swap it

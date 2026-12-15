@@ -712,8 +712,9 @@ Three states, chosen by session/auth status:
    which ones and to restart the dev server.)
 3. **Main app body** — a two-pane layout:
    - **Sidebar** (the "Plan"/task list) on one side.
-   - **Calendar** (FullCalendar time grid + its own toolbar, inside a
-     rounded card shell) filling the rest.
+   - **Calendar** (FullCalendar time grid + its own toolbar) filling the
+     rest edge-to-edge, without an inset rounded card frame apart from a
+     hairline bottom edge.
    - A **draggable resize handle** between them.
 
    On mobile the calendar can be tucked away entirely: the **◷ Calendar**
@@ -1328,18 +1329,22 @@ element, not two surfaces:
    light mode, dark in dark mode — with neutral chrome: accent colors
    survive only in the ring sweep and segment fills. The expanded run
    sheet is this same card grown in place, so everything here about
-   width, docking, and surface applies to it too. On mobile (<720px) it docks as a flush bottom sheet instead:
-   full width with a square bottom edge on the bezel, the home-indicator
-   inset folded into the card's bottom padding, and the plan pane runs
-   full height underneath it — a spacer at the end of the plan list
-   (sized off the dock's measured height) lets the last card scroll
-   clear, as it does under the floating tray on desktop. The card is a
-   text agenda beside a right-hand column: every
-   row leads with its block's **start time** on a fixed-width muted
-   column — the block before the current one (dimmed) above the
+   width, docking, and surface applies to it too. On mobile (<720px) it
+   docks as a flush bottom sheet instead: full width with a square bottom
+   edge on the bezel, the home-indicator inset folded into the card's
+   bottom padding, and the plan pane runs full height underneath it — a
+   spacer at the end of the plan list (sized off the dock's measured
+   height) lets the last card scroll clear, as it does under the floating
+   tray on desktop. On desktop the calendar reserves matching clearance
+   below the time grid too, so its bottom edge and latest hours stay above
+   the floating tray instead of stopping behind it. The card is a text agenda
+   beside a right-hand column: every row leads with its block's **start
+   time** on a fixed-width muted column — the block before the current
+   one (dimmed) above the
    headline, the headline row showing the current block's title
-   (`up next · …` between blocks, `Wrap up` once the stack is past), and
-   up to two upcoming blocks with their durations below; the right
+   (`up next · …` between blocks, `Your plan is complete!` once the
+   stack is past), and up to two upcoming blocks with their durations
+   below; the right
    column stacks a circular **progress ring** (Live-Activity-style sweep
    of the current block's elapsed fraction starting at 12 o'clock with
    the countdown inside; empty ring counting down to the next block

@@ -336,7 +336,7 @@ export function RunTray({
 
   const titleText =
     run.finished || !current
-      ? 'Wrap up'
+      ? 'Your plan is complete!'
       : run.live
         ? current.title
         : `up next · ${current.title}`

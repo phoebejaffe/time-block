@@ -34,6 +34,12 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-14',
     kind: 'feature',
+    title: 'More room in the calendar',
+    text: 'The calendar now fills its pane without the rounded card frame, keeping just a subtle bottom edge. On desktop, you can scroll late-night hours clear of the run bar, and the sidebar divider is subtler in dark mode.',
+  },
+  {
+    date: '2026-12-14',
+    kind: 'feature',
     title: 'Open the full run from the run bar',
     text: 'Tap the run bar to see a larger live view of your run with every block, progress, done toggles, and quick actions. Tap a block to edit it in your plan. Progress fills smoothly as time passes and jumps straight into place when you edit the plan.',
   },

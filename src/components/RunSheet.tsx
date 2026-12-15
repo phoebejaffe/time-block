@@ -114,7 +114,7 @@ export function RunSheetContent({
   const lastEnd = run.active.at(-1)?.end ?? null
 
   const heroEyebrow = run.finished
-    ? 'Wrap up'
+    ? 'Your plan is complete!'
     : run.live
       ? 'Now'
       : current
