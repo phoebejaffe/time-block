@@ -3,9 +3,9 @@
  *
  * Writing entries: `feature` is a user-facing change — a short bold
  * `title` plus a line or two of `text`. `fix` is a single untitled line
- * under a small "Fixed" heading. Phrase everything for people who don't
- * read commit logs — name the thing they see ("the block editor",
- * "Settings › Running Plans"), not the mechanism. When several commits
+ * under a small "Fixed" heading. Follow the user-facing copy rules in
+ * `AGENTS.md`: lead with the benefit, use plain visible terms, and keep the
+ * tone direct and reassuring. When several commits
  * land on the same feature or fix, fold them into one entry instead of
  * listing every iteration — including bundling a handful of small
  * usability tweaks into one "polish" feature.

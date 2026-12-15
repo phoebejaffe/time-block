@@ -1213,8 +1213,10 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
   drag-reordered within a folder (same touch hold as §7.8).
 - **How Time Block works** (help) — opens with why Time Block exists (visualizing
   time for ADHD / time blindness), then a short narrative of planning,
-  block library, execution, calendar, Settings, and layout; opened from the
-  app menu.
+  floating versus pinned occurrence days, block library, execution, calendar,
+  Settings, and layout; opened from the app menu. Its copy is benefit-led,
+  plain, direct, and reassuring: name visible controls and what people can do
+  rather than implementation mechanics.
 - **What's new** (changelog) — a running list of user-facing changes from
   `CHANGELOG_ENTRIES` (`src/lib/changelog.ts`), newest first. Entries are
   grouped into "Week of …" sections; a week with many entries splits into

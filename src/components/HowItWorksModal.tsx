@@ -58,6 +58,16 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
             whole list packs back from that deadline.
           </p>
           <p>
+            Plans can usually be reused from day to day. For a reusable plan,
+            Time Block makes its best guess about the day and shows it beside
+            the start or end time. When a plan belongs on a specific date, tap
+            that day and choose the date. The pin icon means Time Block will
+            keep the plan there; tap × to make it reusable again. Starting a
+            run pins its day automatically, so an overnight plan stays attached
+            to the evening it began even if you stop and restart after
+            midnight.
+          </p>
+          <p>
             Scrub the time by pressing and dragging on the field (on a phone, a
             quick tap still opens the usual picker). Drag a block&apos;s title to
             reorder. Tap a block—or one of your events on the calendar—to edit
@@ -108,9 +118,9 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
           <h3>Run it</h3>
           <p>
             When you&apos;re ready, <strong>Start plan</strong> appears next to
-            the plan title if the current time is within an hour of that plan on
-            today. That opens a focused view of that one list beside the calendar
-            to help you stay on track.
+            the plan title when the plan is starting soon, underway, or recently
+            finished. That opens a focused view of that one list beside the
+            calendar to help you stay on track.
           </p>
           <p>
             Watch <strong>Start</strong> and <strong>Intended End</strong>, and the
