@@ -27,6 +27,11 @@ export type ChangelogEntry = {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-14',
+    kind: 'fix',
+    text: 'The running plan’s highlight is softer in dark mode.',
+  },
+  {
+    date: '2026-12-14',
     kind: 'feature',
     title: 'Change appearance from the app menu',
     text: 'Choose System, Light, or Dark directly under Settings in the app menu. Your choice applies immediately on that device, and the full appearance setting remains in Settings › Interface.',

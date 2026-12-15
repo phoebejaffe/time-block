@@ -3015,6 +3015,10 @@ body.is-datetime-scrubbing .task-form-duration input {
     0 0 0 1px color-mix(in srgb, var(--group-accent, var(--accent)) 28%, transparent);
 }
 
+:root[data-theme='dark'] .task-sidebar .block-group-running {
+  background: color-mix(in srgb, var(--group-accent, var(--accent)) 10%, var(--group));
+}
+
 .block-group-collapsed-row {
   display: flex;
   align-items: center;
