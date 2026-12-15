@@ -169,8 +169,8 @@ testing.
   current pinned groups and the executing group must keep their concrete
   date instead of being copied onto every viewed day. Calendar commit/delete
   must use the same `resolveViewOccurrenceAnchor` selection so pushing
-  cannot target a different day than execution/rendering. Pins expire two
-  hours after the resolved occurrence end unless the run is still active.
+  cannot target a different day than execution/rendering. Pins expire one
+  hour after the resolved occurrence end unless the run is still active.
 - **The calendar view and the sidebar deliberately see different "preview"
   states during a stack drag.** `App.tsx` derives `calendarGroups` (never
   anchor-shifted — the calendar expresses a live drag purely via DOM

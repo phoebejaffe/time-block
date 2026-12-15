@@ -1019,15 +1019,8 @@ export function resolveStack(
   return resolved
 }
 
-/** Automatic occurrence inference looks one hour beyond either end. */
-export const OCCURRENCE_INFERENCE_GRACE_MS = 60 * 60_000
-
-/**
- * A pinned occurrence stays restartable — and then expires — this long after
- * its currently resolved end. Active runs never expire while `intendedEndAt`
- * is present.
- */
-export const ANCHOR_PIN_RESTART_GRACE_MS = 2 * 60 * 60_000
+/** How long before or after a resolved occurrence it remains current. */
+export const OCCURRENCE_WINDOW_GRACE_MS = 60 * 60_000
 
 /** Remove occurrence pinning, returning the reusable clock-time template. */
 export function unpinAnchor(anchor: StackAnchor): StackAnchor {
@@ -1078,7 +1071,7 @@ export function isAnchorPinCurrent(
   // Empty groups have no end to expire against yet; keep the explicit date
   // so pinning before adding blocks is not silently discarded.
   if (!bounds) return true
-  return now.getTime() <= bounds.endMs + ANCHOR_PIN_RESTART_GRACE_MS
+  return now.getTime() <= bounds.endMs + OCCURRENCE_WINDOW_GRACE_MS
 }
 
 /**
@@ -1117,8 +1110,8 @@ function inferOccurrenceAnchorForNow(
     const bounds = activeStackBounds(tasks, candidate)
     if (!bounds) continue
     if (
-      nowMs >= bounds.startMs - OCCURRENCE_INFERENCE_GRACE_MS &&
-      nowMs <= bounds.endMs + OCCURRENCE_INFERENCE_GRACE_MS
+      nowMs >= bounds.startMs - OCCURRENCE_WINDOW_GRACE_MS &&
+      nowMs <= bounds.endMs + OCCURRENCE_WINDOW_GRACE_MS
     ) {
       const intervalDistance =
         nowMs < bounds.startMs
@@ -1336,9 +1329,9 @@ export function applyGotDelayed(
 
 /**
  * True when wall-clock `now` belongs to this group's current occurrence —
- * from an hour before start through the post-end restart grace. A current
- * pin is authoritative and receives the longer pinned-occurrence grace;
- * otherwise execution infers the nearby occurrence from the clock template.
+ * from an hour before start through an hour after end. A current pin is
+ * authoritative; otherwise execution infers the nearby occurrence from the
+ * clock template.
  */
 export function isGroupExecutableNow(
   group: Pick<BlockGroup, 'tasks' | 'anchor' | 'enabled'> & {
@@ -1347,7 +1340,6 @@ export function isGroupExecutableNow(
   now: Date = new Date(),
 ): boolean {
   if (group.enabled === false || group.tasks.length === 0) return false
-  const pinned = isAnchorPinCurrent(group, now)
   const resolved = resolveStack(
     group.tasks,
     occurrenceAnchorForNow(
@@ -1363,12 +1355,9 @@ export function isGroupExecutableNow(
   const t = now.getTime()
   const stackStart = resolved[0]!.start.getTime()
   const stackEnd = resolved[resolved.length - 1]!.end.getTime()
-  const postEndGrace = pinned
-    ? ANCHOR_PIN_RESTART_GRACE_MS
-    : OCCURRENCE_INFERENCE_GRACE_MS
   return (
-    t >= stackStart - OCCURRENCE_INFERENCE_GRACE_MS &&
-    t <= stackEnd + postEndGrace
+    t >= stackStart - OCCURRENCE_WINDOW_GRACE_MS &&
+    t <= stackEnd + OCCURRENCE_WINDOW_GRACE_MS
   )
 }
 

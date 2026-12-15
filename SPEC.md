@@ -286,7 +286,7 @@ anchor remains a template edit and does not implicitly pin it.
 
 A pin is current while the group has `intendedEndAt` (an active run never
 loses its pin), and otherwise through the occurrence's currently resolved
-end plus two hours. Delaying or editing blocks therefore moves expiry with
+end plus one hour. Delaying or editing blocks therefore moves expiry with
 the occurrence end. An empty group has no end to expire against, so its pin
 remains until blocks give it one. After expiry the stored flag may remain in
 the synced document, but the group is treated as floating again and derived
@@ -1359,10 +1359,9 @@ element, not two surfaces:
 1. **"Start plan"** (planning sidebar, to the right of the group's title
    when expanded) appears on an enabled group when wall-clock now belongs to
    the occurrence selected by §4.5: from one hour before its start through one
-   hour after its end for a floating occurrence, or through the pinned
-   occurrence's two-hour restart grace when a pin is current. While **this**
-   group is executing, the same button reads **End plan** (even when the
-   group is collapsed) and ends the run (§7.9.8).
+   hour after its end, whether the occurrence is floating or pinned. While
+   **this** group is executing, the same button reads **End plan** (even when
+   the group is collapsed) and ends the run (§7.9.8).
    While a **different** group is executing, eligible groups keep their
    **Start plan** button; clicking it first confirms that the current run
    should end ("The "…" run is currently running. End it and start this

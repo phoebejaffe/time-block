@@ -1647,7 +1647,7 @@ describe('execution helpers', () => {
     expect(new Date(occurrence.at).getHours()).toBe(22)
   })
 
-  it('keeps a pinned ended occurrence restartable through its grace period', () => {
+  it('keeps a pinned ended occurrence restartable through the same one-hour grace', () => {
     const group = {
       id: 'g',
       tasks: [{ id: 'a', title: 'A', durationMinutes: 600 }],
@@ -1657,12 +1657,12 @@ describe('execution helpers', () => {
         pinned: true,
       },
     }
-    expect(isAnchorPinCurrent(group, new Date(2026, 6, 19, 9, 59, 0))).toBe(true)
-    expect(isGroupExecutableNow(group, new Date(2026, 6, 19, 9, 59, 0))).toBe(true)
-    expect(isAnchorPinCurrent(group, new Date(2026, 6, 19, 10, 0, 0))).toBe(true)
-    expect(isGroupExecutableNow(group, new Date(2026, 6, 19, 10, 0, 0))).toBe(true)
-    expect(isAnchorPinCurrent(group, new Date(2026, 6, 19, 10, 0, 1))).toBe(false)
-    expect(isGroupExecutableNow(group, new Date(2026, 6, 19, 10, 0, 1))).toBe(false)
+    expect(isAnchorPinCurrent(group, new Date(2026, 6, 19, 8, 59, 0))).toBe(true)
+    expect(isGroupExecutableNow(group, new Date(2026, 6, 19, 8, 59, 0))).toBe(true)
+    expect(isAnchorPinCurrent(group, new Date(2026, 6, 19, 9, 0, 0))).toBe(true)
+    expect(isGroupExecutableNow(group, new Date(2026, 6, 19, 9, 0, 0))).toBe(true)
+    expect(isAnchorPinCurrent(group, new Date(2026, 6, 19, 9, 0, 1))).toBe(false)
+    expect(isGroupExecutableNow(group, new Date(2026, 6, 19, 9, 0, 1))).toBe(false)
   })
 
   it('ignores an expired pin when inferring the next evening occurrence', () => {
