@@ -3973,7 +3973,7 @@ body.is-task-reordering .settings-modal-body {
 
 /*
  * The indicator's `top` comes from `--now-top-px` (set on .calendar-body by
- * CalendarView from measured slot heights). FullCalendar positions these
+ * CalendarView from measured slot-row positions). FullCalendar positions these
  * from slat coords that only refresh when a slat prop changes, so a pure
  * zoom would otherwise leave the line clipped or at a stale position.
  */

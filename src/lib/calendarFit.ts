@@ -173,6 +173,33 @@ export function contentYForMinutes(
 }
 
 /**
+ * Y within measured slat rows, mirroring FullCalendar's slat-coordinate math.
+ * Zoomed table rows can round to slightly different heights, so extrapolating
+ * from the first row drifts by the end of the day.
+ */
+export function measuredContentYForMinutes(
+  minutes: number,
+  slotMinMinutes: number,
+  slotMaxMinutes: number,
+  slotMinutes: number,
+  slotCount: number,
+  measureSlot: (index: number) => { top: number; height: number } | null,
+): number | null {
+  if (slotMinutes <= 0 || slotCount === 0) return null
+  const clamped = Math.min(
+    slotMaxMinutes,
+    Math.max(slotMinMinutes, minutes),
+  )
+  let coverage = (clamped - slotMinMinutes) / slotMinutes
+  coverage = Math.max(0, Math.min(slotCount, coverage))
+  const index = Math.min(Math.floor(coverage), slotCount - 1)
+  const remainder = coverage - index
+  const measured = measureSlot(index)
+  if (!measured || measured.height <= 0) return null
+  return measured.top + measured.height * remainder
+}
+
+/**
  * ScrollTop that puts `[rangeTop, rangeBottom]` in view.
  * Centers the range, unless `nowY` can share the viewport — then extra
  * space is kept on the now-indicator side so that bar stays visible.

@@ -1620,10 +1620,11 @@ whenever the calendar's visible date range changes.
   stretching from the top. The left gutter's time labels keep a constant
   font size at every zoom, and the red now-line stays pinned to the current
   clock time (its position is driven by a `--now-top-px` property recomputed
-  from measured slot heights — FullCalendar's own slot metrics only refresh
-  when a measured dimension changes, so each zoom commit nudges the
-  scroller harness by 1px to force that remeasure). Starting a pinch while a
-  block drag is in progress cancels the drag/discards its pending move.
+  from the measured positions of the individual slot rows — FullCalendar's
+  own slot metrics only refresh when a measured dimension changes, so each
+  zoom commit nudges the scroller harness by 1px to force that remeasure).
+  Starting a pinch while a block drag is in progress cancels the drag/discards
+  its pending move.
 - **Fit enabled plans**: when a plan's enabled flag flips on — toggled on
   in place; a newly created/duplicated/stamped-back plan appearing already
   enabled does **not** refit — the time grid

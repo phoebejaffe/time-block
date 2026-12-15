@@ -44,6 +44,7 @@ import {
   clockMinutes,
   contentYForMinutes,
   enabledPlansTimeRange,
+  measuredContentYForMinutes,
   scrollTopForSlotMinChange,
 } from '../lib/calendarFit'
 import {
@@ -818,18 +819,26 @@ export function CalendarView({
   useLayoutEffect(() => {
     function syncNowTop() {
       const body = calendarBodyRef.current
-      if (!body) return
-      const slot = body.querySelector<HTMLElement>('.fc-timegrid-slot')
-      const slotHeight = slot?.getBoundingClientRect().height ?? 0
-      if (slotHeight <= 0) return
-      const y = contentYForMinutes(
+      const slots = body?.querySelector<HTMLElement>('.fc-timegrid-slots')
+      if (!body || !slots) return
+      const originTop = slots.getBoundingClientRect().top
+      const rows = Array.from(
+        slots.querySelectorAll<HTMLTableRowElement>('tr'),
+      )
+      const y = measuredContentYForMinutes(
         clockMinutes(new Date()),
         slotRange.minMinutes,
         slotRange.maxMinutes,
         CALENDAR_SLOT_MINUTES,
-        slotHeight,
+        rows.length,
+        (index) => {
+          const row = rows[index]
+          if (!row) return null
+          const rect = row.getBoundingClientRect()
+          return { top: rect.top - originTop, height: rect.height }
+        },
       )
-      body.style.setProperty('--now-top-px', `${y}px`)
+      if (y != null) body.style.setProperty('--now-top-px', `${y}px`)
     }
     syncNowTop()
     const id = window.setInterval(syncNowTop, 30_000)

@@ -13,6 +13,7 @@ import {
   enabledPlansTimeRange,
   fitAnimFrame,
   fitScrollTop,
+  measuredContentYForMinutes,
   planFit,
   scrollTopForSlotMinChange,
 } from './calendarFit'
@@ -186,6 +187,44 @@ describe('scrollTopForSlotMinChange', () => {
 
   it('accounts for a simultaneous slot-height change', () => {
     expect(scrollTopForSlotMinChange(480, 0, -60, 15, 20, 10)).toBe(280)
+  })
+})
+
+describe('measuredContentYForMinutes', () => {
+  // Browser table layout rounds short zoomed rows unevenly: the first row can
+  // be shorter than the rows after it, so a first-height extrapolation drifts.
+  const tops = [0, 7.6875, 15.875, 24.0625, 32.25]
+  const heights = [7.6875, 8.1875, 8.1875, 8.1875, 8.1875]
+  const measureSlot = (index: number) => ({
+    top: tops[index]!,
+    height: heights[index]!,
+  })
+
+  it('uses each measured row position instead of assuming uniform rows', () => {
+    expect(
+      measuredContentYForMinutes(30, 0, 75, 15, tops.length, measureSlot),
+    ).toBeCloseTo(15.875)
+    expect(
+      measuredContentYForMinutes(37.5, 0, 75, 15, tops.length, measureSlot),
+    ).toBeCloseTo(19.96875)
+  })
+
+  it('clamps outside times to the measured grid edges', () => {
+    expect(
+      measuredContentYForMinutes(-10, 0, 75, 15, tops.length, measureSlot),
+    ).toBe(0)
+    expect(
+      measuredContentYForMinutes(80, 0, 75, 15, tops.length, measureSlot),
+    ).toBeCloseTo(40.4375)
+  })
+
+  it('returns null without measured rows', () => {
+    expect(
+      measuredContentYForMinutes(30, 0, 75, 15, 0, measureSlot),
+    ).toBeNull()
+    expect(
+      measuredContentYForMinutes(30, 0, 75, 15, tops.length, () => null),
+    ).toBeNull()
   })
 })
 
