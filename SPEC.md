@@ -1218,18 +1218,23 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
   Closed via header "×", click-outside, or Escape. Plans can be
   drag-reordered within a folder (same touch hold as §7.8).
 - **How Time Block works** (help) — a wide modal teaching the core loop in
-  first-use order, each section pairing benefit-led copy with an interactive
-  miniature demo beside it (alternating sides, stacking on narrow screens):
-  build a list (a working mini-planner — Starts/Ends toggle that preserves
-  the stack's position, scrub-able anchor time, drag-to-reorder, tap-to-edit,
-  custom adds), enter blocks from the library (a working picker with filter,
-  categories, multi-select order badges, and "Add N blocks"), see blocks as
-  lengths on a time grid beside real events (draggable stack), run a plan
+  first-use order, with larger explanatory type, concise copy, and extra space between
+  sections. Each section pairs copy with an interactive miniature beside it
+  (alternating sides, stacking on narrow screens): start with the block
+  library as the primary way to build a list (a working picker with filter,
+  categories, multi-select order badges, and "Add N blocks", alongside plan
+  anchor, reordering, editing, and custom-add controls); see blocks as lengths
+  on a zoomed-in time grid beside real events (draggable stack); run a plan
   (a live run on the real clock — progress fill, done checks, ending on-time
-  / late strip, and a working "I'm delayed" insertion), and push to Google
-  Calendar (Add → synced checks → drift icon on edit → Update re-syncs).
-  The demos are self-contained mock components that reuse the app's global
-  class names for fidelity but never touch real plan data. Below the core
+  / late strip, and a working "I'm delayed" insertion); and push to Google
+  Calendar (Add → synced checks → duration change marks the changed block and
+  later blocks whose times shifted → Update re-syncs). The planner and
+  library picker use the production `BlockGroupPanel`; the calendar uses
+  `CalendarView`; the run uses `RunSheetContent`; and sync status uses the
+  production push fingerprint and task-row indicators. The planner and
+  calendar sections share one example group, including its block edits and
+  colors. Small wrappers seed isolated in-memory examples and callbacks only
+  — they never access a signed-in user's plan or call Google. Below the core
   loop, expandable `<details>` sections cover the advanced features in
   compact paragraphs: reusable plans and pinned days, empty and disabled
   blocks, save as default, organizing the block library, archived plans,

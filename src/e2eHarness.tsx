@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { BlockLibraryModal } from './components/BlockLibraryModal'
 import { CalendarView } from './components/CalendarView'
+import { HowItWorksModal } from './components/HowItWorksModal'
 import { RunTray } from './components/RunTray'
 import { BlockGroupPanel, type BlockGroupPanelProps } from './components/TaskSidebar'
 import { SettingsModal } from './components/SettingsModal'
@@ -324,7 +325,15 @@ export function E2eHarness() {
   if (scenario === 'settings') {
     return <SettingsHarness />
   }
+  if (scenario === 'help-tour') {
+    return <HelpTourHarness />
+  }
   return <PanelHarness />
+}
+
+function HelpTourHarness() {
+  const [open, setOpen] = useState(true)
+  return open ? <HowItWorksModal onClose={() => setOpen(false)} /> : null
 }
 
 function RunTrayProgressHarness() {

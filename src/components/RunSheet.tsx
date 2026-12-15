@@ -68,9 +68,12 @@ export function RunSheetContent({
   onGotDelayed,
   onUpdateTask,
   onEditTask,
+  scrollToCurrentOnMount = true,
 }: {
   group: BlockGroup
   clockFormat?: ClockFormat
+  /** Disable the initial row scroll when embedded in another scroll surface. */
+  scrollToCurrentOnMount?: boolean
   /** Upcoming alarms for this run (empty when the run can't fire any). */
   alarms?: RunAlarmView[]
   /** Alarm keys muted for this run on the owner device. */
@@ -92,12 +95,13 @@ export function RunSheetContent({
   const listRef = useRef<HTMLOListElement>(null)
 
   useEffect(() => {
-    rootRef.current?.focus()
+    rootRef.current?.focus({ preventScroll: true })
+    if (!scrollToCurrentOnMount) return
     const row =
       listRef.current?.querySelector('.is-current') ??
       listRef.current?.querySelector('.is-upcoming')
     row?.scrollIntoView({ block: 'center' })
-  }, [])
+  }, [scrollToCurrentOnMount])
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {

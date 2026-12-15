@@ -1,10 +1,9 @@
 import { useEffect } from 'react'
 import { isAnyMenuOpen } from '../lib/menuDismiss'
-import { MiniPlannerDemo } from './help/MiniPlannerDemo'
-import { LibraryPickerDemo } from './help/LibraryPickerDemo'
 import { CalendarStackDemo } from './help/CalendarStackDemo'
 import { RunDemo } from './help/RunDemo'
-import { PushDemo } from './help/PushDemo'
+import { HelpBlockGroupDemo } from './help/HelpBlockGroupDemo'
+import { HelpPlanDemoProvider } from './help/HelpPlanDemoProvider'
 import './help/help.css'
 
 type HowItWorksModalProps = {
@@ -67,72 +66,34 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
             ×
           </button>
         </div>
+        <HelpPlanDemoProvider>
         <div className="modal-body help-modal-body">
           <p>
-            Time Block is for brains that can&apos;t feel time passing. You plan
-            your day as a list of blocks, see the list as real lengths of time
-            next to your actual calendar, and run the plan when the day arrives.
-            Every miniature below is a working demo — poke at them.
+            Plan with blocks, compare them with your calendar, then follow the
+            plan as your day unfolds. Try each demo.
           </p>
 
           <HelpSection
-            title="Build your list"
+            title="Start with your block library"
             copy={
               <>
                 <p>
-                  A plan is a list of blocks — each one something you&apos;re
-                  going to do, and how long it takes. If you have to be out the
-                  door by 8:15, anchor the list with <strong>Ends</strong> and
-                  everything packs backward from the deadline — you&apos;ll know
-                  at a glance whether it all fits. Anchor with{' '}
-                  <strong>Starts</strong> to work forward from a time instead.
-                </p>
-                <p>
-                  Scrub the anchor time by pressing and dragging on it. Tap a
-                  block to edit its title or length, and drag a block to
-                  reorder.
+                  Pick familiar blocks and add them in the order you choose.
+                  Set a start or end time, then adjust the order, details, or
+                  colors. Add a custom block only when you need one.
                 </p>
               </>
             }
-            demo={<MiniPlannerDemo />}
-          />
-
-          <HelpSection
-            title="Skip the typing with library blocks"
-            flip
-            copy={
-              <>
-                <p>
-                  Anything you do often — a commute, laundry, the gym — can
-                  live in your block library instead of being retyped every
-                  day. Tap <strong>Library block</strong>, pick as many as you
-                  want, and they drop into the list in the order you picked
-                  them, times already worked out.
-                </p>
-                <p>
-                  Save a block from its ··· menu while planning, or organize
-                  the library into categories from the app menu.
-                </p>
-              </>
-            }
-            demo={<LibraryPickerDemo />}
+            demo={<HelpBlockGroupDemo kind="build" />}
           />
 
           <HelpSection
             title="See time as space"
             copy={
-              <>
-                <p>
-                  Your blocks render as real lengths on the day grid, right
-                  next to your actual Google Calendar events. &ldquo;I need 55
-                  minutes&rdquo; stops being a number you can&apos;t feel and
-                  becomes a length you can hold up against the 8:32 bus.
-                </p>
-                <p>
-                  Drag any block in the stack to slide the whole plan earlier
-                  or later on the day.
-                </p>
-              </>
+              <p>
+                See the same plan beside real calendar events. Drag the stack to
+                find a time that fits around what&apos;s already scheduled.
+              </p>
             }
             demo={<CalendarStackDemo />}
           />
@@ -141,20 +102,10 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
             title="Run it"
             flip
             copy={
-              <>
-                <p>
-                  When it&apos;s time, <strong>Start plan</strong> opens a
-                  focused view of just this one list. Check blocks off as you
-                  finish them and keep an eye on the ending line up top.
-                </p>
-                <p>
-                  Running behind? <strong>I&apos;m delayed</strong> measures how
-                  far you&apos;ve slipped, inserts it as a delay block, and
-                  shifts everything after it — then trim a later block if you
-                  want to catch back up. If you&apos;re signed in on another
-                  device, you can pick up the same run there.
-                </p>
-              </>
+              <p>
+                Start a plan when you&apos;re ready. Check blocks off as you go;
+                add a delay if the day slips behind.
+              </p>
             }
             demo={<RunDemo />}
           />
@@ -162,20 +113,12 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
           <HelpSection
             title="Push it to Google Calendar"
             copy={
-              <>
-                <p>
-                  <strong>Add to calendar</strong> writes the blocks as real
-                  events on your Google calendar, so they ride along with your
-                  usual reminders and notifications.
-                </p>
-                <p>
-                  Change the plan afterward and a grey calendar icon marks what
-                  drifted — <strong>Update calendar</strong> syncs it again.
-                  Blocks with a green check match what&apos;s on Google.
-                </p>
-              </>
+              <p>
+                Add blocks as Google Calendar events. If you change the plan
+                later, update the calendar to match.
+              </p>
             }
-            demo={<PushDemo />}
+            demo={<HelpBlockGroupDemo kind="push" />}
           />
 
           <div className="help-appendix">
@@ -269,6 +212,7 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
             </details>
           </div>
         </div>
+        </HelpPlanDemoProvider>
       </div>
     </div>
   )

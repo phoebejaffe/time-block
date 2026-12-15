@@ -89,6 +89,8 @@ type CalendarViewProps = {
   onTaskClick: (taskId: string) => void
   busy?: boolean
   calendarsLoading?: boolean
+  /** Fit the initial enabled plan into the grid when rendered standalone. */
+  fitOnMount?: boolean
   /** Synced clock render style; falls back to the device locale. */
   clockFormat?: ClockFormat
   /**
@@ -368,6 +370,7 @@ export function CalendarView({
   onTaskClick,
   busy,
   calendarsLoading = false,
+  fitOnMount = false,
   clockFormat,
   focusDay = null,
   executionAlarmState,
@@ -556,7 +559,7 @@ export function CalendarView({
     setZoomUnanchored,
     pinchingRef,
     calendarHeight,
-    fitOnMount: false,
+    fitOnMount,
     includeNow: isOnToday,
     rangeBaseDay: viewType === 'timeGridDay' ? viewDate : undefined,
   })
@@ -1230,6 +1233,7 @@ export function CalendarView({
           ref={calendarRef}
           plugins={[timeGridPlugin, interactionPlugin]}
           initialView="timeGridDay"
+          initialDate={viewDate}
           headerToolbar={false}
           views={{
             timeGridThreeDay: {

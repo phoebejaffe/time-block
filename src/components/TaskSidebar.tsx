@@ -1000,6 +1000,8 @@ export type BlockGroupPanelProps = {
   onAddFromLibrary: (inputs: Omit<Task, 'id'>[], index?: number) => void
   onAddToLibrary: (task: Task) => void
   onOpenBlockLibrary?: () => void
+  /** Raise portalled menus above a modal when this panel is embedded in one. */
+  menuOverModal?: boolean
   timeStepMinutes?: number
   defaultBlockMinutes?: number
   defaultAlarmSoundId?: string
@@ -1108,6 +1110,7 @@ export function BlockGroupPanel({
   onAddFromLibrary,
   onAddToLibrary,
   onOpenBlockLibrary,
+  menuOverModal = false,
   timeStepMinutes = 5,
   defaultBlockMinutes = 30,
   defaultAlarmSoundId,
@@ -1597,7 +1600,7 @@ export function BlockGroupPanel({
         open={listMenuOpen}
         dropdownRef={listMenu.dropdownRef}
         style={listMenu.style}
-        className="task-new-menu-dropdown"
+        className={`task-new-menu-dropdown${menuOverModal ? ' is-over-modal' : ''}`}
       >
         {enabled && showSaveCheckpoint && (
           <>
@@ -2624,6 +2627,7 @@ export function BlockGroupPanel({
                       color={task.color}
                       groupColor={group.color}
                       disabled={busy}
+                      overModal={menuOverModal}
                       onPick={(color) => {
                         if (color == null) {
                           const { color: _c, ...rest } = task
@@ -2693,6 +2697,7 @@ export function BlockGroupPanel({
                         setListMenuOpen(false)
                         setLibraryOpen(false)
                       }}
+                      menuOverModal={menuOverModal}
                       suppressClickRef={suppressClickRef}
                     />
                   </div>
@@ -2737,7 +2742,7 @@ export function BlockGroupPanel({
                     open={libraryOpen}
                     dropdownRef={libraryMenu.dropdownRef}
                     style={libraryMenu.style}
-                    className="task-new-menu-dropdown block-library-picker"
+                    className={`task-new-menu-dropdown block-library-picker${menuOverModal ? ' is-over-modal' : ''}`}
                     role="listbox"
                     aria-multiselectable
                   >
@@ -2994,6 +2999,7 @@ function TaskBlockMenu({
   onAddToLibrary,
   onRemove,
   onOpen,
+  menuOverModal = false,
   suppressClickRef,
 }: {
   task: Task
@@ -3004,6 +3010,7 @@ function TaskBlockMenu({
   onAddToLibrary: () => void
   onRemove: () => void
   onOpen?: () => void
+  menuOverModal?: boolean
   suppressClickRef: { current: boolean }
 }) {
   const menuRef = useRef<HTMLDivElement>(null)
@@ -3040,7 +3047,7 @@ function TaskBlockMenu({
         open={menuOpen}
         dropdownRef={menu.dropdownRef}
         style={menu.style}
-        className="task-new-menu-dropdown"
+        className={`task-new-menu-dropdown${menuOverModal ? ' is-over-modal' : ''}`}
       >
         <button
           type="button"

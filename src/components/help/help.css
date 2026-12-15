@@ -1,7 +1,4 @@
-/* "How Time Block works" — sectioned layout, interactive demo miniatures,
- * expandable advanced sections, and the new-user nudge. The demos reuse
- * global sidebar class names (task-card, task-list, …) for fidelity; the
- * rules below scope layout overrides to inside the help modal. */
+/* Help modal layout and styles for the small, isolated live app fixtures. */
 
 .modal-dialog-help {
   width: min(58rem, 100%);
@@ -14,14 +11,17 @@
   container-type: inline-size;
 }
 
-/* --- Sections: paragraph beside demo ---------------------------------- */
+.help-modal-body > p {
+  font-size: 1.14rem;
+  line-height: 1.55;
+}
 
 .help-section {
   display: grid;
   grid-template-columns: minmax(0, 11fr) minmax(0, 13fr);
-  gap: 1.1rem;
+  gap: 1.5rem;
   align-items: start;
-  margin-top: 1.4rem;
+  margin-top: 2.1rem;
 }
 
 .help-section-flip > .help-section-copy {
@@ -44,24 +44,29 @@
 
 .help-section-copy h3 {
   margin-top: 0.15rem;
+  margin-bottom: 0.65rem;
+  font-size: 1.4rem;
 }
 
 .help-section-copy p:first-of-type {
-  margin-top: 0.35rem;
+  margin-top: 0.45rem;
 }
 
-/* --- Demo frame -------------------------------------------------------- */
+.help-section-copy p {
+  font-size: 1.12rem;
+  line-height: 1.55;
+}
 
 .help-demo {
   position: relative;
+  min-width: 0;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--surface-2);
-  padding: 0.6rem;
+  padding: 0.8rem;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  min-width: 0;
+  gap: 0.7rem;
 }
 
 .help-demo-reset {
@@ -88,349 +93,50 @@
 .help-demo-hint {
   margin: 0;
   font-size: 0.72rem;
+  line-height: 1.4;
   color: var(--ink-muted);
   text-align: center;
 }
 
-/* Mini sidebar list inside a demo: flatten the sidebar-specific chrome. */
-.help-demo .task-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  max-height: none;
-  overflow: visible;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  overflow: hidden;
+.help-plan-build .block-group-footer {
+  display: none;
 }
 
-.help-demo .task-card {
-  user-select: none;
-  -webkit-user-select: none;
+.help-plan-demo button[aria-label="Plan options"] {
+  display: none;
 }
 
-.help-demo .task-card.is-demo-dragging {
-  opacity: 0.55;
-  z-index: 2;
-}
-
-.help-demo-anchor {
-  display: flex;
-  align-items: center;
+.help-plan-demo .block-group .task-list {
   gap: 0.35rem;
-  flex-wrap: wrap;
-  font-size: 0.85rem;
-}
-
-.help-demo-anchor .stack-anchor-time input {
-  font-size: 0.85rem;
-}
-
-.help-demo-range {
-  font-size: 0.78rem;
-}
-
-/* Inline mini editor rows (tap a block in a demo). */
-.help-demo-editor {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.35rem 0.4rem;
-  flex-wrap: wrap;
-}
-
-.help-demo-editor input[type='text'] {
-  flex: 1 1 6rem;
-  min-width: 0;
-  font: inherit;
-  font-size: 0.85rem;
-  padding: 0.25rem 0.4rem;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--ink);
-}
-
-.help-demo-stepper {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.15rem;
-}
-
-.help-demo-stepper button {
-  width: 1.4rem;
-  height: 1.4rem;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  background: var(--surface);
-  color: var(--ink);
-  font-size: 0.8rem;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.help-demo-stepper button:hover {
-  background: var(--paper-2);
-}
-
-.help-demo-stepper span {
-  min-width: 2.6rem;
-  text-align: center;
-  font-size: 0.8rem;
-  color: var(--ink-muted);
-}
-
-/* Demo add-row triggers, mirroring the sidebar's. */
-.help-demo-addrow {
-  display: flex;
-  gap: 0.4rem;
-  padding: 0.4rem;
-}
-
-/* --- Library picker demo ------------------------------------------------ */
-
-.help-demo-library.is-picker-open {
-  /* Room for the picker overlay — only while it's open, so the closed
-   * demo stays compact. */
-  min-height: 18rem;
-}
-
-.help-demo-library .help-library-demo-body {
-  margin-top: auto;
-}
-
-.help-demo .help-library-picker {
-  /* Overlay the demo's list area without escaping the demo frame — the
-   * real picker is a floating dropdown, the miniature keeps the same feel
-   * but stays inside the box. */
-  position: absolute;
-  top: 0.5rem;
-  left: 0.5rem;
-  right: 0.5rem;
-  bottom: 3.4rem;
-  z-index: 4;
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--menu-bg);
-  box-shadow: var(--shadow);
-  overflow: hidden;
-  font-size: 0.82rem;
-}
-
-.help-library-picker .block-library-picker-list {
-  overflow-y: auto;
-  min-height: 0;
-}
-
-.help-library-picker .block-library-picker-category-name {
-  padding: 0.3rem 0.6rem 0.15rem;
-}
-
-.help-library-picker .block-library-picker-item {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  width: 100%;
-  text-align: left;
   border: 0;
   background: transparent;
-  padding: 0.35rem 0.6rem;
-  font: inherit;
-  color: var(--ink);
-  cursor: pointer;
 }
 
-.help-library-picker .block-library-picker-item:hover,
-.help-library-picker .block-library-picker-item.is-highlighted {
-  background: var(--paper-2);
-}
-
-.help-library-picker .block-library-picker-item.is-selected {
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-}
-
-.help-library-picker .block-library-picker-title {
-  flex: 1;
-  min-width: 0;
-}
-
-.help-library-picker .block-library-picker-order {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.05rem;
-  height: 1.05rem;
-  border-radius: 50%;
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-size: 0.66rem;
-  font-weight: 600;
-}
-
-.help-library-picker .block-library-picker-actions {
-  padding: 0.45rem 0.6rem;
-  border-top: 1px solid var(--line);
-}
-
-.help-library-picker .block-library-picker-filter {
-  padding: 0.45rem 0.6rem 0.25rem;
-}
-
-.help-library-picker .block-library-picker-filter input {
-  width: 100%;
-  font: inherit;
-  padding: 0.3rem 0.45rem;
+.help-plan-demo .block-group .task-card {
+  min-height: 2.8rem;
+  margin: 0;
+  padding-block: 0.55rem;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 7px;
   background: var(--surface);
-  color: var(--ink);
 }
 
-/* --- Calendar grid demo ------------------------------------------------- */
-
-.help-cal-demo {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
+.help-plan-demo .block-group .task-card-new {
+  min-height: 0;
+  border-style: dashed;
+  background: transparent;
 }
 
-.help-cal-grid {
-  position: relative;
-  height: 15rem;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface);
+.help-calendar-demo {
+  height: 27rem;
+  min-height: 27rem;
   overflow: hidden;
-  display: flex;
 }
 
-.help-cal-hours {
-  flex: 0 0 2.6rem;
-  position: relative;
-  border-right: 1px solid var(--line);
-}
-
-.help-cal-hour-label {
-  position: absolute;
-  right: 0.35rem;
-  transform: translateY(-50%);
-  font-size: 0.62rem;
-  color: var(--ink-muted);
-  white-space: nowrap;
-}
-
-.help-cal-lanes {
-  position: relative;
+.help-calendar-demo .calendar-shell {
   flex: 1;
+  min-height: 0;
 }
-
-.help-cal-hour-line {
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 0;
-  border-top: 1px solid var(--line);
-  opacity: 0.6;
-}
-
-.help-cal-event {
-  position: absolute;
-  border-radius: 5px;
-  padding: 0.15rem 0.35rem;
-  font-size: 0.68rem;
-  line-height: 1.15;
-  overflow: hidden;
-  pointer-events: none;
-}
-
-.help-cal-event-google {
-  background: var(--surface-3);
-  border-left: 3px solid var(--ink-muted);
-  color: var(--ink);
-  opacity: 0.85;
-}
-
-.help-cal-stack {
-  position: absolute;
-  left: 0;
-  right: 0;
-  cursor: grab;
-  touch-action: none;
-}
-
-.help-cal-stack.is-dragging {
-  cursor: grabbing;
-  opacity: 0.85;
-  z-index: 2;
-}
-
-.help-cal-block {
-  position: absolute;
-  left: 0;
-  right: 0;
-  border-radius: 5px;
-  padding: 0.15rem 0.35rem;
-  font-size: 0.68rem;
-  line-height: 1.15;
-  overflow: hidden;
-  background: color-mix(in srgb, var(--accent) 88%, black);
-  color: var(--accent-ink);
-  border-left: 3px solid color-mix(in srgb, var(--accent) 55%, black);
-}
-
-.help-cal-block-title {
-  display: block;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  overflow: hidden;
-  font-weight: 600;
-}
-
-.help-cal-block-time {
-  display: block;
-  opacity: 0.85;
-  font-size: 0.62rem;
-}
-
-/* --- Run demo ----------------------------------------------------------- */
-
-.help-run-strip {
-  border-radius: 6px;
-  padding: 0.35rem 0.55rem;
-  font-size: 0.78rem;
-  background: var(--surface-3);
-}
-
-.help-run-strip.is-late {
-  background: var(--warn-wash);
-  color: var(--warn-ink);
-}
-
-.help-run-strip.is-early,
-.help-run-strip.is-on-time {
-  background: var(--success-wash);
-  color: var(--success-ink);
-}
-
-.help-run-actions {
-  display: flex;
-  gap: 0.4rem;
-  justify-content: center;
-}
-
-/* --- Push demo ---------------------------------------------------------- */
-
-.help-push-footer {
-  display: flex;
-  justify-content: flex-end;
-}
-
-/* --- Appendix ------------------------------------------------------------ */
 
 .help-appendix {
   margin-top: 1.6rem;
@@ -458,8 +164,6 @@
 .help-appendix > details > p {
   margin: 0.45rem 0 0.3rem;
 }
-
-/* --- New-user nudge (sidebar) ------------------------------------------- */
 
 .help-nudge {
   display: flex;
