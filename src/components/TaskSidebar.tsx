@@ -2357,12 +2357,6 @@ export function BlockGroupPanel({
           const note = optionalNote(task.note)
           const location = optionalLocation(task.location)
           const isCurrent = currentTaskId === task.id
-          const isPast =
-            isExecutingPlan &&
-            !isCurrent &&
-            resolvedTask != null &&
-            !isTaskDisabled(task) &&
-            resolvedTask.end.getTime() <= nowMs
           const currentProgress =
             isCurrent && resolvedTask != null
               ? Math.min(
@@ -2375,12 +2369,11 @@ export function BlockGroupPanel({
                   ),
                 )
               : null
-          const taskAccent =
-            isCurrent || isPast
-              ? calendarEventColors(
-                  optionalColor(task.color) ?? optionalColor(group.color),
-                ).backgroundColor
-              : null
+          const taskAccent = isCurrent
+            ? calendarEventColors(
+                optionalColor(task.color) ?? optionalColor(group.color),
+              ).backgroundColor
+            : null
 
           function toggleTaskDone() {
             if (consumeReorderClickSuppression(suppressClickRef)) return
@@ -2408,7 +2401,7 @@ export function BlockGroupPanel({
                 isTaskEmpty(task) && !editing ? 'task-card-empty' : '',
                 isTaskDisabled(task) && !editing ? 'task-card-disabled' : '',
                 isCurrent ? 'task-card-current' : '',
-                isPast ? 'task-card-past' : '',
+                task.done ? 'task-card-done' : '',
               ]
                 .filter(Boolean)
                 .join(' ')}
@@ -2490,7 +2483,7 @@ export function BlockGroupPanel({
                 />
               ) : (
                 <>
-                  {(isCurrent || isPast) && (
+                  {isCurrent && (
                     <span className="task-card-progress" aria-hidden />
                   )}
                   {isExecutingPlan &&

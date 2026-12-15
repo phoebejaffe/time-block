@@ -330,11 +330,10 @@ body.is-sidebar-resizing .main-panel {
   overscroll-behavior: contain;
 }
 
-/* Rows in a running group carry a 4px progress strip along their bottom
-   edge (.task-card-progress, first child, pointer-events off): the live
-   block's strip fills left→right with the elapsed fraction
-   (--current-progress, set inline per tick), and ended blocks show a
-   muted full strip. The strip uses the block's calendar color
+/* The current row in a running group carries a 4px progress strip along
+   its bottom edge (.task-card-progress, first child, pointer-events off),
+   filling left→right with the elapsed fraction (--current-progress, set
+   inline per tick). The strip uses the block's calendar color
    (--task-accent, set inline from task.color → group color). The
    leading ▶ marks the live row without widening the title text. */
 .task-card-progress {
@@ -356,11 +355,6 @@ body.is-sidebar-resizing .main-panel {
     var(--task-accent, var(--group-accent, var(--accent))) 18%,
     transparent
   );
-  --task-strip-past: color-mix(
-    in srgb,
-    var(--task-accent, var(--group-accent, var(--accent))) 40%,
-    transparent
-  );
 }
 
 :root[data-theme='dark'] .block-group-running .task-card {
@@ -372,11 +366,6 @@ body.is-sidebar-resizing .main-panel {
   --task-strip-track: color-mix(
     in srgb,
     var(--task-accent, var(--group-accent, var(--accent))) 30%,
-    transparent
-  );
-  --task-strip-past: color-mix(
-    in srgb,
-    var(--task-accent, var(--group-accent, var(--accent))) 50%,
     transparent
   );
 }
@@ -391,18 +380,19 @@ body.is-sidebar-resizing .main-panel {
   );
 }
 
-.task-card.task-card-past > .task-card-progress {
-  background: var(--task-strip-past);
-}
-
-/* Keep marked rows' text at full ink. */
-.block-group-running .task-card.task-card-current .task-title-text,
-.block-group-running .task-card.task-card-past .task-title-text {
-  color: var(--ink);
-}
-
+/* Keep the live row's text at full ink. */
 .block-group-running .task-card.task-card-current .task-title-text {
+  color: var(--ink);
   font-weight: 550;
+}
+
+.task-card-done .task-done-btn,
+.task-card-done .task-title-text,
+.task-card-done .task-duration,
+.task-card-done .task-time,
+.task-card-done .task-color-dot-btn,
+.task-card-done .task-card-icons > .icon-btn {
+  opacity: 0.45;
 }
 
 .muted,

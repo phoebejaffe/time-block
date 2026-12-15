@@ -420,13 +420,21 @@ function SettingsHarness() {
 }
 
 function PanelHarness() {
-  const menuClickThrough =
-    new URLSearchParams(window.location.search).get('e2e') ===
-    'menu-click-through'
+  const scenario = new URLSearchParams(window.location.search).get('e2e')
+  const menuClickThrough = scenario === 'menu-click-through'
+  const runningBlockList = scenario === 'running-block-list'
   const [group, setGroup] = useState<BlockGroup>(() =>
     createBlockGroup({
       id: 'e2e-group',
       name: 'E2E plan',
+      ...(runningBlockList
+        ? {
+            anchor: {
+              kind: 'start' as const,
+              at: new Date(Date.now() - 7 * 60_000).toISOString(),
+            },
+          }
+        : {}),
       tasks: makeTasks().map((task, index) =>
         menuClickThrough
           ? { ...task, title: `Task ${index + 1} with a much longer title` }

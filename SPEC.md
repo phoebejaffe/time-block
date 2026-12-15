@@ -1438,11 +1438,13 @@ element, not two surfaces:
    block's resolved range (`start ≤ now < end`), that row shows a small
    red ▶ icon before the title and a 4px strip along its bottom edge in
    the block's calendar color, filled left→right with the block's
-   elapsed fraction, updated live. Blocks already ended (`end ≤ now`)
-   show a muted full-width strip of their own block color.
+   elapsed fraction, updated live. Only the current block carries this
+   strip; past blocks do not keep a completed strip.
 6. **Finished toggle**: beside each non-delay block, a clickable pending icon
    (circle with three dots) or green check when `done`. Starts pending; click
-   the icon to toggle `done`. Clicking the row title/main area opens the
+   the icon to toggle `done`. Completed rows recede: the toggle, title,
+   duration, time, color picker, and disable button render at reduced
+   opacity. Clicking the row title/main area opens the
    inline editor so duration/title edits stay one tap away.
    Delay spacers omit the control but keep matching empty space so rows
    align; clicking a delay row's title still opens the editor. Cleared with
