@@ -2266,6 +2266,9 @@ export function BlockGroupPanel({
                   onPointerDown={beginAnchorScrub}
                 />
               </label>
+              <span className="muted stack-anchor-on" aria-hidden="true">
+                on
+              </span>
               <AnchorDayPicker
                 anchor={occurrenceDisplayAnchor}
                 pinned={anchorPinned}

@@ -851,9 +851,8 @@ Top to bottom:
        moves it backward; if the flipped anchor lands on a neighboring
        local day, the calendar view moves to that day so the stack and its
        pushed events keep their day); the word "at"; a native time input
-       showing the
-       anchor's local time (`HH:mm`, step from Settings); a compact occurrence-day
-       chip; and, if the group has
+       showing the anchor's local time (`HH:mm`, step from Settings); the
+       word "on"; a compact occurrence-day chip; and, if the group has
        any tasks, a read-only summary of the whole stack's start–end time
        range. The chip shows the current pinned day, or the unpinned plan's
        now-based inferred occurrence day from §4.5 rather than merely the

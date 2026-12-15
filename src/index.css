@@ -595,7 +595,8 @@ body.is-sidebar-resizing .main-panel {
   display: flex;
 }
 
-.stack-anchor-at {
+.stack-anchor-at,
+.stack-anchor-on {
   flex: 0 0 auto;
   font-size: 0.85rem;
   margin-inline: -0.12rem;
