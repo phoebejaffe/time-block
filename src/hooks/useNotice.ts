@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   notice as makeNotice,
   type Notice,
@@ -14,23 +14,13 @@ const AUTO_CLEAR_MS = 5_000
  */
 export function useNotice() {
   const [notice, setNotice] = useState<Notice | null>(null)
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  const clearTimer = useCallback(() => {
-    if (timerRef.current !== null) {
-      clearTimeout(timerRef.current)
-      timerRef.current = null
-    }
-  }, [])
 
   const clear = useCallback(() => {
-    clearTimer()
     setNotice(null)
-  }, [clearTimer])
+  }, [])
 
   const show = useCallback(
     (kind: NoticeKind, text: string, options?: NoticeOptions) => {
-      clearTimer()
       const next = makeNotice(kind, text, options)
       setNotice((prev) => {
         // Keep the same toast instance while updating determinate progress
@@ -40,18 +30,18 @@ export function useNotice() {
         }
         return next
       })
-      if (kind !== 'error' && !options?.persist) {
-        const ms = options?.progressMs ?? AUTO_CLEAR_MS
-        timerRef.current = setTimeout(() => {
-          timerRef.current = null
-          setNotice(null)
-        }, ms)
-      }
     },
-    [clearTimer],
+    [],
   )
 
-  useEffect(() => () => clearTimer(), [clearTimer])
+  useEffect(() => {
+    if (!notice || notice.kind === 'error' || notice.persist) return
+    const ms = notice.progressMs ?? AUTO_CLEAR_MS
+    const timer = setTimeout(() => {
+      setNotice((current) => (current?.id === notice.id ? null : current))
+    }, ms)
+    return () => clearTimeout(timer)
+  }, [notice])
 
   return { notice, show, clear }
 }

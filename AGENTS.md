@@ -320,3 +320,6 @@ the "App updated" toast's action button). Conventions:
 4. Check `git status`/`git diff` for uncommitted work already in the tree
    before assuming the working directory matches the last commit — this
    repo sometimes has in-progress changes from other sessions.
+5. Do not commit changes unless the user explicitly asks. Leave completed
+   work in the working tree for review, and avoid including pre-existing or
+   unrelated changes in a commit.

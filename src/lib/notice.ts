@@ -15,6 +15,8 @@ export type Notice = {
   progressMs?: number
   /** Determinate in-progress bar along the toast bottom edge. */
   progress?: NoticeProgress
+  /** When true, this notice stays until explicitly cleared or replaced. */
+  persist?: boolean
 }
 
 export type NoticeOptions = {
@@ -61,5 +63,6 @@ export function notice(
     onAction: options?.onAction,
     progressMs: options?.progressMs,
     progress: options?.progress,
+    persist: options?.persist,
   }
 }
