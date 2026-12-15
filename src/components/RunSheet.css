@@ -64,6 +64,30 @@
   font-variant-numeric: tabular-nums;
 }
 
+.run-sheet-close {
+  flex: 0 0 auto;
+  align-self: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  margin: -0.35rem -0.35rem -0.35rem 0.1rem;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--ink) 15%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--run-sheet-muted);
+  cursor: pointer;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+.run-sheet-close:hover {
+  background: color-mix(in srgb, var(--ink) 13%, transparent);
+  color: var(--run-sheet-ink);
+}
+
 .run-sheet-list {
   margin: 0;
   padding: 0;
@@ -431,6 +455,7 @@
 }
 
 .run-sheet-action:focus-visible,
+.run-sheet-close:focus-visible,
 .run-sheet-row-main:focus-visible,
 .run-sheet-done:focus-visible {
   outline: 2px solid color-mix(in srgb, var(--ink) 75%, transparent);

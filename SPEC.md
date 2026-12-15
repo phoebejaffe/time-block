@@ -1392,7 +1392,8 @@ element, not two surfaces:
    plan-color tinting). Expanded layout, top to bottom: the scrollable
    full ordered block list headed by a green-dot "Running" kicker beside
    the plan name, with the block count and run start–end range at the
-   right; the run's upcoming alarms (read-only, struck through when muted
+   right, followed by an × close button; the run's upcoming alarms
+   (read-only, struck through when muted
    for this run; hidden when none remain or the run is web-owned — and
    while the sheet is expanded the tray's alarms peek bar hides, since
    the sheet lists them); the current/up-next hero pinned always-visible
@@ -1411,8 +1412,8 @@ element, not two surfaces:
    editor in the Plan sidebar rather than duplicating the editor inside
    the sheet.
    The footer keeps **I'm delayed** as the large primary action beside
-   **End run**. Escape or tapping the scrim shrinks the card back into
-   the ambient tray.
+   **End run**. The × button, Escape, or tapping the scrim shrinks the
+   card back into the ambient tray.
 4. **Alarms**: when the running group has upcoming alarm rules, a small
    theme-following **alarms peek bar** rides on the top edge of the run tray —
    "N alarms set: <times>" (times via the shared alarm list format,

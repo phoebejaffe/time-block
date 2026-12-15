@@ -170,6 +170,14 @@ export function RunSheetContent({
               </>
             )}
           </span>
+          <button
+            type="button"
+            className="run-sheet-close"
+            aria-label="Close run details"
+            onClick={onClose}
+          >
+            ×
+          </button>
         </div>
         <ol className="run-sheet-list" ref={listRef}>
           {resolved.map((task) => {
