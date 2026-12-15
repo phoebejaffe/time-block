@@ -330,12 +330,13 @@ body.is-sidebar-resizing .main-panel {
   overscroll-behavior: contain;
 }
 
-/* The current row in a running group carries a 4px progress strip along
-   its bottom edge (.task-card-progress, first child, pointer-events off),
-   filling left→right with the elapsed fraction (--current-progress, set
-   inline per tick). The strip uses the block's calendar color
-   (--task-accent, set inline from task.color → group color). The
-   leading ▶ marks the live row without widening the title text. */
+/* The current row in a running group carries a 1px accent edge at its
+   left plus a 4px progress strip along its bottom edge
+   (.task-card-progress, first child, pointer-events off), filling
+   left→right with the elapsed fraction (--current-progress, set inline
+   per tick). Both use the block's calendar color (--task-accent, set
+   inline from task.color → group color). The leading ▶ marks the live
+   row without widening the title text. */
 .task-card-progress {
   position: absolute;
   left: 0;
@@ -368,6 +369,10 @@ body.is-sidebar-resizing .main-panel {
     var(--task-accent, var(--group-accent, var(--accent))) 30%,
     transparent
   );
+}
+
+.block-group-running .task-card.task-card-current {
+  box-shadow: inset 1px 0 0 var(--task-strip-fill);
 }
 
 .task-card.task-card-current > .task-card-progress {

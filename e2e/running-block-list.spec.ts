@@ -13,6 +13,12 @@ test('only the current block shows progress and checked-off blocks recede', asyn
   await expect(
     page.locator('[data-task-id]:not(.task-card-current) > .task-card-progress'),
   ).toHaveCount(0)
+  const currentShadow = await page
+    .locator('.task-card-current')
+    .evaluate((element) => getComputedStyle(element).boxShadow)
+  expect(currentShadow).toContain('1px 0px 0px')
+  expect(currentShadow).toContain('inset')
+  expect(currentShadow).not.toContain('rgba(0, 0, 0, 0)')
 
   const first = page.locator('[data-task-id]').first()
   await first.locator('.task-done-btn').click()
