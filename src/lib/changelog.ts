@@ -46,7 +46,12 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-14',
     kind: 'fix',
-    text: 'On phones, the run bar now sits flush edge-to-edge without rounded corners.',
+    text: 'On phones, the run bar now sits flush edge-to-edge without rounded corners, and its progress bar uses the bottom edge space.',
+  },
+  {
+    date: '2026-12-14',
+    kind: 'fix',
+    text: 'The run progress bar now matches the iPhone Live Activity more closely: alarms appear as vertical lines across the bar, blocks sit closer together, and upcoming blocks keep clearer color.',
   },
   {
     date: '2026-12-14',
