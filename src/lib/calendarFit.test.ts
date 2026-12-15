@@ -102,6 +102,40 @@ describe('enabledPlansTimeRange', () => {
     expect(range!.endMinutes).toBeCloseTo(18 * 60 + 45)
   })
 
+  it('measures concrete occurrences on different dates by time of day', () => {
+    const today = createBlockGroup({
+      id: 'today',
+      tasks: [createTask({ title: 'Wake', durationMinutes: 60 })],
+      anchor: { kind: 'start', at: at(8) },
+    })
+    const later = new Date(2026, 6, 24, 18, 0, 0, 0)
+    const future = createBlockGroup({
+      id: 'future',
+      tasks: [createTask({ title: 'Cook', durationMinutes: 45 })],
+      anchor: { kind: 'start', at: later.toISOString(), pinned: true },
+    })
+    const range = enabledPlansTimeRange([today, future])
+    expect(range).not.toBeNull()
+    expect(range!.startMinutes).toBeCloseTo(8 * 60)
+    expect(range!.endMinutes).toBeCloseTo(18 * 60 + 45)
+  })
+
+  it('can measure spillover relative to the logical viewed day', () => {
+    const mondayStart = new Date(2026, 6, 20, 22, 0, 0, 0)
+    const group = createBlockGroup({
+      id: 'overnight',
+      tasks: [createTask({ title: 'Sleep', durationMinutes: 600 })],
+      anchor: { kind: 'start', at: mondayStart.toISOString(), pinned: true },
+    })
+    const range = enabledPlansTimeRange(
+      [group],
+      new Date(2026, 6, 21, 12, 0, 0, 0),
+    )
+    expect(range).not.toBeNull()
+    expect(range!.startMinutes).toBeCloseTo(-2 * 60)
+    expect(range!.endMinutes).toBeCloseTo(8 * 60)
+  })
+
   it('keeps backward stacks relative to the anchor day', () => {
     const group = createBlockGroup({
       tasks: [createTask({ title: 'Late', durationMinutes: 120 })],

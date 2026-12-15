@@ -27,6 +27,22 @@ export type ChangelogEntry = {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-14',
+    kind: 'feature',
+    title: 'Pin a plan to a day',
+    text: 'Tap the small day beside a plan’s start or end time to pin it to a specific date. Starting a run pins its day automatically, and unpinning returns the plan to its usual floating schedule.',
+  },
+  {
+    date: '2026-12-14',
+    kind: 'fix',
+    text: 'Overnight runs now keep their original day when stopped and restarted after midnight, so updating Google Calendar does not create a duplicate set of events for the next day.',
+  },
+  {
+    date: '2026-12-14',
+    kind: 'fix',
+    text: 'The Intended End time now appears during runs so it can be adjusted.',
+  },
+  {
+    date: '2026-12-14',
     kind: 'fix',
     text: 'The running plan’s highlight is softer in dark mode.',
   },

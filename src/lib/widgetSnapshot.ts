@@ -1,10 +1,10 @@
 import {
-  anchorOnDay,
   isGroupEnabled,
   isTaskDelay,
   isTaskDisabled,
   isTaskEmpty,
   resolveStack,
+  resolveViewOccurrenceAnchor,
   DEFAULT_GROUP_COLOR,
   type BlockGroup,
 } from './tasks'
@@ -64,9 +64,9 @@ function blockKind(task: { empty?: boolean; delay?: boolean }): WidgetSnapshotBl
 }
 
 /**
- * Snapshot of "right now": enabled groups resolved onto today's occurrence
- * (`anchorOnDay(anchor, now)`), except the executing group, which keeps its
- * stored anchor — a run past midnight must not re-anchor mid-run.
+ * Snapshot of "right now": enabled floating groups resolved onto today's
+ * occurrence, while current pinned or executing groups keep their concrete
+ * stored occurrence — a run past midnight must not re-anchor mid-run.
  */
 export function buildWidgetSnapshot(
   groups: BlockGroup[],
@@ -82,7 +82,12 @@ export function buildWidgetSnapshot(
       .filter(isGroupEnabled)
       .map((group) => {
         const executing = group.id === executingGroupId
-        const anchor = executing ? group.anchor : anchorOnDay(group.anchor, now)
+        const anchor = resolveViewOccurrenceAnchor(
+          group,
+          now,
+          now,
+          executingGroupId,
+        )
         return {
           id: group.id,
           name: group.name?.trim() || 'Untitled plan',

@@ -17,12 +17,12 @@ import type { GoogleCalendar } from './lib/calendarApi'
 import type { PushedEvent } from './lib/pushedEvents'
 import { usePlan } from './hooks/usePlan'
 import {
-  anchorOnDay,
   createBlockGroup,
   createSavedBlock,
   createTask,
   localDateKey,
   pickViewDate,
+  projectGroupsForViewDay,
   stackDayKey,
   startOfLocalDay,
   type BlockLibrary,
@@ -126,7 +126,10 @@ function OvernightRunHarness() {
             canMoveGroupUp={false}
             canMoveGroupDown={false}
             isExecutingPlan
-            onEndExecution={() => setRunOpen(false)}
+            onEndExecution={() => {
+              plan.clearIntendedEndAt(group.id)
+              setRunOpen(false)
+            }}
             pushedEvents={pushedEvents}
             pushSnapshots={[]}
             editingId={null}
@@ -203,7 +206,7 @@ function ToggleDayHarness() {
   const [viewDate, setViewDate] = useState(() => startOfLocalDay())
   const [focusDay, setFocusDay] = useState<{ day: Date } | null>(null)
 
-  const viewGroup = { ...group, anchor: anchorOnDay(group.anchor, viewDate) }
+  const [viewGroup] = projectGroupsForViewDay([group], viewDate, new Date())
 
   function handleDatesSet(start: Date, end: Date) {
     const preferred = focusDay?.day ?? null
@@ -296,6 +299,7 @@ function ToggleDayHarness() {
           visibleCalendarIds={new Set([OVERNIGHT_CALENDAR.id])}
           onToggleCalendar={noop}
           groups={[viewGroup]}
+          viewDate={viewDate}
           onDatesSet={handleDatesSet}
           onAnchorCommit={noop}
           onTaskClick={noop}

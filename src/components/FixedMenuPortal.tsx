@@ -12,6 +12,7 @@ type FixedMenuPortalProps = {
   className?: string
   role?: string
   children: ReactNode
+  'aria-label'?: string
   'aria-multiselectable'?: boolean
 }
 

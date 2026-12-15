@@ -38,4 +38,33 @@ test.describe('overnight plan anchor toggle', () => {
     await expect(title).toHaveText(formatCalendarDay(today))
     await expect(commit).toHaveText(/Update calendar/)
   })
+
+  test('a floating occurrence follows the viewed day', async ({ page }) => {
+    await page.goto('/?e2e=toggle-day')
+    await expect(page.locator('.task-event')).toHaveCount(2)
+
+    await page.getByRole('button', { name: 'Next' }).click()
+    await expect(page.locator('.task-event')).toHaveCount(2)
+  })
+
+  test('a pinned future occurrence does not float on the viewed day', async ({
+    page,
+  }) => {
+    await page.goto('/?e2e=toggle-day')
+    await expect(page.locator('.task-event').first()).toBeVisible()
+
+    await page.locator('.anchor-day-chip-main').click()
+    await expect(page.locator('.anchor-day-picker')).toBeVisible()
+    await page
+      .locator('.anchor-day-quick')
+      .filter({ hasText: 'Tomorrow' })
+      .click()
+    await page.locator('.anchor-day-picker-actions .btn-primary').click()
+
+    await expect(page.locator('.anchor-day-chip-pinned')).toBeVisible()
+    await expect(page.locator('.task-event')).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Next' }).click()
+    await expect(page.locator('.task-event')).toHaveCount(2)
+  })
 })

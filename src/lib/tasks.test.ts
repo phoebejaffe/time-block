@@ -41,12 +41,17 @@ import {
   endRunAlarmNotice,
   planGotDelayed,
   toggleAnchorPreservingStack,
+  isAnchorPinCurrent,
   isGroupExecutableNow,
+  occurrenceAnchorForNow,
+  pinAnchorOnDay,
+  unpinAnchor,
   executionOwnerAllowsAutoEnd,
   shouldAutoEndExecution,
   getStackDelayOverrun,
   getStackEndStatus,
   prepareGroupForExecution,
+  projectGroupsForViewDay,
   stackDayBoundaryOffsets,
   stackDayKey,
   stackOccupiedLocalDays,
@@ -306,6 +311,41 @@ describe('migratePlan', () => {
       kind: 'start',
       at: '2026-07-18T08:00:00.000Z',
     })
+  })
+
+  it('preserves an explicitly pinned anchor when loading a plan', () => {
+    const plan = migratePlan({
+      groups: [
+        {
+          id: 'g1',
+          tasks: [{ id: '1', title: 'Write', durationMinutes: 25 }],
+          anchor: {
+            kind: 'start',
+            at: '2026-07-18T08:00:00.000Z',
+            pinned: true,
+          },
+        },
+      ],
+    })
+    expect(plan!.groups[0]!.anchor).toEqual({
+      kind: 'start',
+      at: '2026-07-18T08:00:00.000Z',
+      pinned: true,
+    })
+  })
+
+  it('does not re-pin an intentionally unpinned active run while loading a plan', () => {
+    const plan = migratePlan({
+      groups: [
+        {
+          id: 'g1',
+          tasks: [{ id: '1', title: 'Write', durationMinutes: 25 }],
+          anchor: { kind: 'start', at: '2026-07-18T08:00:00.000Z' },
+          intendedEndAt: '2026-07-18T08:25:00.000Z',
+        },
+      ],
+    })
+    expect(plan!.groups[0]!.anchor.pinned).toBeUndefined()
   })
 
   it('preserves block notes and locations when loading a plan', () => {
@@ -1367,6 +1407,7 @@ describe('execution helpers', () => {
     expect(next.anchor).toEqual({
       kind: 'start',
       at: new Date(2026, 6, 17, 23, 0, 0).toISOString(),
+      pinned: true,
     })
     expect(next.intendedEndAt).toBe(
       new Date(2026, 6, 18, 1, 0, 0).toISOString(),
@@ -1477,7 +1518,7 @@ describe('execution helpers', () => {
       { id: 'g', tasks, anchor: endAnchor },
       now,
     )
-    expect(next.anchor).toEqual(startAnchor)
+    expect(next.anchor).toEqual({ ...startAnchor, pinned: true })
     expect(next.intendedEndAt).toBe('2026-07-18T10:30:00.000Z')
   })
 
@@ -1493,6 +1534,7 @@ describe('execution helpers', () => {
     expect(next.anchor).toEqual({
       kind: 'start',
       at: new Date(2026, 6, 18, 9, 0, 0).toISOString(),
+      pinned: true,
     })
     expect(next.intendedEndAt).toBe(
       new Date(2026, 6, 18, 10, 30, 0).toISOString(),
@@ -1517,7 +1559,7 @@ describe('execution helpers', () => {
     const now = new Date(2026, 6, 19, 0, 15, 0)
     expect(isGroupExecutableNow(group, now)).toBe(true)
     const next = prepareGroupForExecution(group, now)
-    expect(next.anchor).toEqual(group.anchor)
+    expect(next.anchor).toEqual({ ...group.anchor, pinned: true })
     expect(next.intendedEndAt).toBe(
       new Date(2026, 6, 19, 0, 30, 0).toISOString(),
     )
@@ -1538,7 +1580,232 @@ describe('execution helpers', () => {
     expect(next.anchor).toEqual({
       kind: 'start',
       at: new Date(2026, 6, 19, 22, 0, 0).toISOString(),
+      pinned: true,
     })
+  })
+
+  it('infers an end-anchored overnight occurrence after midnight', () => {
+    const overnightTasks = [
+      { id: 'a', title: 'A', durationMinutes: 600 },
+    ]
+    const endAnchor: StackAnchor = {
+      kind: 'end',
+      at: new Date(2026, 6, 19, 8, 0, 0).toISOString(),
+    }
+    const now = new Date(2026, 6, 19, 1, 0, 0)
+    const occurrence = occurrenceAnchorForNow(
+      overnightTasks,
+      endAnchor,
+      now,
+    )
+    expect(occurrence.kind).toBe('end')
+    expect(new Date(occurrence.at).getDate()).toBe(19)
+
+    const prepared = prepareGroupForExecution(
+      { id: 'g', tasks: overnightTasks, anchor: endAnchor },
+      now,
+    )
+    expect(prepared.anchor).toEqual({
+      kind: 'start',
+      at: new Date(2026, 6, 18, 22, 0, 0).toISOString(),
+      pinned: true,
+    })
+    expect(prepared.intendedEndAt).toBe(
+      new Date(2026, 6, 19, 8, 0, 0).toISOString(),
+    )
+  })
+
+  it('keeps a pinned ended occurrence restartable through its grace period', () => {
+    const group = {
+      id: 'g',
+      tasks: [{ id: 'a', title: 'A', durationMinutes: 600 }],
+      anchor: {
+        kind: 'start' as const,
+        at: new Date(2026, 6, 18, 22, 0, 0).toISOString(),
+        pinned: true,
+      },
+    }
+    expect(isAnchorPinCurrent(group, new Date(2026, 6, 19, 9, 59, 0))).toBe(true)
+    expect(isGroupExecutableNow(group, new Date(2026, 6, 19, 9, 59, 0))).toBe(true)
+    expect(isAnchorPinCurrent(group, new Date(2026, 6, 19, 10, 0, 0))).toBe(true)
+    expect(isGroupExecutableNow(group, new Date(2026, 6, 19, 10, 0, 0))).toBe(true)
+    expect(isAnchorPinCurrent(group, new Date(2026, 6, 19, 10, 0, 1))).toBe(false)
+    expect(isGroupExecutableNow(group, new Date(2026, 6, 19, 10, 0, 1))).toBe(false)
+  })
+
+  it('ignores an expired pin when inferring the next evening occurrence', () => {
+    const group = {
+      id: 'g',
+      tasks: [{ id: 'a', title: 'A', durationMinutes: 600 }],
+      anchor: {
+        kind: 'start' as const,
+        at: new Date(2026, 6, 18, 22, 0, 0).toISOString(),
+        pinned: true,
+      },
+    }
+    const now = new Date(2026, 6, 19, 21, 30, 0)
+    expect(isGroupExecutableNow(group, now)).toBe(true)
+    const occurrence = occurrenceAnchorForNow(group.tasks, group.anchor, now)
+    expect(occurrence.pinned).toBeUndefined()
+    expect(new Date(occurrence.at).getDate()).toBe(19)
+  })
+
+  it('keeps an empty pinned group current until it has an end to expire against', () => {
+    const group = {
+      id: 'g',
+      tasks: [],
+      anchor: {
+        kind: 'start' as const,
+        at: new Date(2026, 6, 18, 22, 0, 0).toISOString(),
+        pinned: true,
+      },
+    }
+    expect(isAnchorPinCurrent(group, new Date(2026, 6, 24, 12, 0, 0))).toBe(true)
+  })
+
+  it('keeps a manually pinned future occurrence from floating back to today', () => {
+    const template: StackAnchor = {
+      kind: 'start',
+      at: new Date(2026, 6, 18, 22, 0, 0).toISOString(),
+    }
+    const pinned = pinAnchorOnDay(template, new Date(2026, 6, 22, 12, 0, 0))
+    const group = {
+      id: 'g',
+      tasks: [{ id: 'a', title: 'A', durationMinutes: 600 }],
+      anchor: pinned,
+    }
+    expect(new Date(pinned.at).getDate()).toBe(22)
+    expect(new Date(pinned.at).getHours()).toBe(22)
+    expect(isGroupExecutableNow(group, new Date(2026, 6, 19, 21, 30, 0))).toBe(false)
+    expect(isGroupExecutableNow(group, new Date(2026, 6, 22, 21, 30, 0))).toBe(true)
+  })
+
+  it('unpins back to a clock-time template and toggle preserves a pin', () => {
+    const pinned: StackAnchor = {
+      kind: 'start',
+      at: new Date(2026, 6, 18, 22, 0, 0).toISOString(),
+      pinned: true,
+    }
+    expect(unpinAnchor(pinned)).toEqual({
+      kind: 'start',
+      at: pinned.at,
+    })
+    expect(toggleAnchorPreservingStack(pinned, 600)).toEqual({
+      kind: 'end',
+      at: new Date(2026, 6, 19, 8, 0, 0).toISOString(),
+      pinned: true,
+    })
+  })
+
+  it('keeps a pinned live run current beyond the inactive restart grace', () => {
+    const group = {
+      id: 'g',
+      tasks: [{ id: 'a', title: 'A', durationMinutes: 600 }],
+      anchor: {
+        kind: 'start' as const,
+        at: new Date(2026, 6, 18, 22, 0, 0).toISOString(),
+        pinned: true,
+      },
+      intendedEndAt: new Date(2026, 6, 19, 8, 0, 0).toISOString(),
+    }
+    expect(isAnchorPinCurrent(group, new Date(2026, 6, 19, 12, 0, 0))).toBe(true)
+    expect(
+      occurrenceAnchorForNow(
+        group.tasks,
+        group.anchor,
+        new Date(2026, 6, 19, 12, 0, 0),
+        group.intendedEndAt,
+      ),
+    ).toEqual(group.anchor)
+    expect(
+      prepareGroupForExecution(group, new Date(2026, 6, 19, 12, 0, 0)),
+    ).toBe(group)
+    const ended = { ...group }
+    delete (ended as { intendedEndAt?: string }).intendedEndAt
+    expect(isAnchorPinCurrent(ended, new Date(2026, 6, 19, 12, 0, 0))).toBe(false)
+  })
+
+  it('projects floating groups but keeps current pins on their pinned day', () => {
+    const now = new Date(2026, 6, 19, 12, 0, 0)
+    const viewDate = new Date(2026, 6, 20, 12, 0, 0)
+    const pinned = createBlockGroup({
+      id: 'pinned',
+      tasks: [{ id: 'a', title: 'A', durationMinutes: 600 }],
+      anchor: {
+        kind: 'start',
+        at: new Date(2026, 6, 22, 22, 0, 0).toISOString(),
+        pinned: true,
+      },
+    })
+    const floating = createBlockGroup({
+      id: 'floating',
+      tasks: [{ id: 'b', title: 'B', durationMinutes: 30 }],
+      anchor: {
+        kind: 'start',
+        at: new Date(2026, 6, 18, 9, 0, 0).toISOString(),
+      },
+    })
+    const projected = projectGroupsForViewDay(
+      [pinned, floating],
+      viewDate,
+      now,
+    )
+    expect(projected[0]).toBe(pinned)
+    expect(new Date(projected[0]!.anchor.at).getDate()).toBe(22)
+    expect(new Date(projected[1]!.anchor.at).getDate()).toBe(20)
+    expect(projected[1]!.anchor.pinned).toBeUndefined()
+  })
+
+  it('reuses a floating group when projection does not change its anchor', () => {
+    const now = new Date(2026, 6, 19, 12, 0, 0)
+    const group = createBlockGroup({
+      id: 'floating',
+      tasks: [{ id: 'a', title: 'A', durationMinutes: 30 }],
+      anchor: {
+        kind: 'start',
+        at: new Date(2026, 6, 19, 9, 0, 0).toISOString(),
+      },
+    })
+    const [projected] = projectGroupsForViewDay([group], now, now)
+    expect(projected).toBe(group)
+  })
+
+  it('projects and unpins an expired pin', () => {
+    const now = new Date(2026, 6, 19, 12, 0, 0)
+    const viewDate = new Date(2026, 6, 19, 12, 0, 0)
+    const expired = createBlockGroup({
+      id: 'expired',
+      tasks: [{ id: 'a', title: 'A', durationMinutes: 30 }],
+      anchor: {
+        kind: 'start',
+        at: new Date(2026, 6, 18, 9, 0, 0).toISOString(),
+        pinned: true,
+      },
+    })
+    const [projected] = projectGroupsForViewDay([expired], viewDate, now)
+    expect(new Date(projected!.anchor.at).getDate()).toBe(19)
+    expect(projected!.anchor.pinned).toBeUndefined()
+  })
+
+  it('keeps an executing legacy group concrete while projecting other groups', () => {
+    const now = new Date(2026, 6, 19, 0, 15, 0)
+    const viewDate = new Date(2026, 6, 19, 12, 0, 0)
+    const executing = createBlockGroup({
+      id: 'executing',
+      tasks: [{ id: 'a', title: 'A', durationMinutes: 150 }],
+      anchor: {
+        kind: 'start',
+        at: new Date(2026, 6, 18, 22, 0, 0).toISOString(),
+      },
+    })
+    const [projected] = projectGroupsForViewDay(
+      [executing],
+      viewDate,
+      now,
+      'executing',
+    )
+    expect(projected).toBe(executing)
+    expect(new Date(projected!.anchor.at).getDate()).toBe(18)
   })
 
   it('prepareGroupForExecution is a no-op on a live run past midnight', () => {
@@ -1548,6 +1815,7 @@ describe('execution helpers', () => {
       anchor: {
         kind: 'start' as const,
         at: new Date(2026, 6, 18, 22, 0, 0).toISOString(),
+        pinned: true,
       },
       intendedEndAt: new Date(2026, 6, 19, 0, 30, 0).toISOString(),
     }

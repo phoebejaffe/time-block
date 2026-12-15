@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import {
+  anchorOnDay,
   applyGotDelayed,
   createBlockGroup,
   createCheckpoint,
@@ -7,12 +8,14 @@ import {
   defaultAnchor,
   defaultPlan,
   insertTasksAt as insertTasksInList,
+  isAnchorPinCurrent,
   isTaskDelay,
   moveGroupInList,
   prepareGroupForExecution,
   shiftAnchor,
   snapshotTaskFields,
   tasksFromCheckpoint,
+  unpinAnchor,
   type BlockGroup,
   type BlockGroupCheckpoint,
   type Plan,
@@ -88,7 +91,7 @@ export function usePlan(options?: { getDefaultAnchor?: () => StackAnchor }) {
           tasks: source.tasks.map((task) =>
             createTask(snapshotTaskFields(task)),
           ),
-          anchor: { ...source.anchor },
+          anchor: unpinAnchor(source.anchor),
           ...(source.name ? { name: source.name } : {}),
           ...(source.color ? { color: source.color } : {}),
           ...(source.enabled === false ? { enabled: false } : {}),
@@ -373,12 +376,20 @@ export function usePlan(options?: { getDefaultAnchor?: () => StackAnchor }) {
       updatePlan((prev) => ({
         groups: mapGroup(prev.groups, groupId, (g) => {
           if (!g.checkpoint) return g
+          let anchor = g.anchor
+          if (g.checkpoint.anchor) {
+            anchor = { ...g.checkpoint.anchor }
+            if (isAnchorPinCurrent(g)) {
+              anchor = {
+                ...anchorOnDay(anchor, new Date(g.anchor.at)),
+                pinned: true,
+              }
+            }
+          }
           return {
             ...g,
             tasks: tasksFromCheckpoint(g.checkpoint),
-            ...(g.checkpoint.anchor
-              ? { anchor: { ...g.checkpoint.anchor } }
-              : {}),
+            ...(g.checkpoint.anchor ? { anchor } : {}),
           }
         }),
       }))

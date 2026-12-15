@@ -91,6 +91,17 @@ describe('buildWidgetSnapshot', () => {
     expect(kinds).toEqual(['normal', 'empty', 'delay'])
   })
 
+  it('keeps a current pin on its pinned day instead of floating to today', () => {
+    const tomorrow = new Date(TODAY_9AM)
+    tomorrow.setDate(tomorrow.getDate() + 1)
+    const group = createBlockGroup({
+      tasks: baseTasks,
+      anchor: { ...anchorAt(tomorrow), pinned: true },
+    })
+    const snapshot = buildWidgetSnapshot([group], null, NOW)
+    expect(new Date(snapshot.groups[0]!.blocks[0]!.startAt)).toEqual(tomorrow)
+  })
+
   it('keeps the stored anchor for the executing group', () => {
     // A run pinned to yesterday that spans midnight must not re-anchor.
     const yesterday = new Date(TODAY_9AM)

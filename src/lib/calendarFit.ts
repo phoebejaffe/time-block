@@ -61,18 +61,17 @@ export function fitAnimFrame(
  */
 export function enabledPlansTimeRange(
   groups: BlockGroup[],
+  baseDay?: Date,
 ): { startMinutes: number; endMinutes: number } | null {
-  let minMs = Infinity
-  let maxMs = -Infinity
-  let baseDayMs: number | null = null
+  let minMinutes = Infinity
+  let maxMinutes = -Infinity
+  const explicitBaseDayMs = baseDay ? startOfLocalDay(baseDay).getTime() : null
   for (const group of groups) {
     if (!isGroupEnabled(group)) continue
-    if (baseDayMs == null) {
-      const anchor = new Date(group.anchor.at)
-      if (!Number.isNaN(anchor.getTime())) {
-        baseDayMs = startOfLocalDay(anchor).getTime()
-      }
-    }
+    const anchor = new Date(group.anchor.at)
+    if (Number.isNaN(anchor.getTime())) continue
+    const baseDayMs =
+      explicitBaseDayMs ?? startOfLocalDay(anchor).getTime()
     const resolved = resolveStack(group.tasks, group.anchor)
     for (const task of resolved) {
       if (isTaskDisabled(task)) continue
@@ -81,20 +80,16 @@ export function enabledPlansTimeRange(
       if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
         continue
       }
-      if (start < minMs) minMs = start
-      if (end > maxMs) maxMs = end
+      minMinutes = Math.min(minMinutes, (start - baseDayMs) / 60_000)
+      maxMinutes = Math.max(maxMinutes, (end - baseDayMs) / 60_000)
     }
   }
-  if (
-    baseDayMs == null ||
-    !Number.isFinite(minMs) ||
-    maxMs <= minMs
-  ) {
+  if (!Number.isFinite(minMinutes) || maxMinutes <= minMinutes) {
     return null
   }
   return {
-    startMinutes: (minMs - baseDayMs) / 60_000,
-    endMinutes: (maxMs - baseDayMs) / 60_000,
+    startMinutes: minMinutes,
+    endMinutes: maxMinutes,
   }
 }
 

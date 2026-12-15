@@ -192,10 +192,13 @@ type Task = {
 type StackAnchor = {
   kind: 'start' | 'end'
   at: string  // ISO datetime
+  pinned?: boolean  // true: `at`'s date is one concrete occurrence;
+                    // absent: `at` is a reusable wall-clock template
 }
 ```
 
-Defines how a group's tasks are laid out in time (see §4.4).
+Defines how a group's tasks are laid out in time (see §4.4) and whether the
+anchor's date is a floating template or a pinned occurrence day (see §4.5).
 
 ### 4.3 BlockGroup
 
@@ -257,31 +260,62 @@ start/end `Date`s for every task ("resolve the stack"):
 This resolution is pure and recomputed on every render from `tasks` +
 `anchor`; concrete times are never stored per-task.
 
-### 4.5 "Anchor on a given calendar day"
+### 4.5 Floating templates and pinned occurrence days
 
-The anchor's `at` stores a full ISO datetime (including a specific calendar
-date), but the app always *displays* every group's stack on whichever day
-the calendar grid is currently showing — by taking the anchor's clock time
-(hours/min/sec) and re-applying it to the visible day. The stored anchor
-date only changes for real when the user actually edits the time (or drags
-the stack on the calendar) while viewing that day. In other words: the
-calendar view always shows "if this group's tasks happened today [or
-whatever day is in view], here's when," and only committing an edit persists
-that day. Default: a new group uses the Settings default anchor (Starts/Ends
-+ time; factory default is "ends at 9:00am today"). When execution starts, the
-template resolves to a concrete occurrence: if wall-clock now is still within
-an hour of the stored stack (e.g. an overnight plan still running after
-midnight), that stored occurrence is kept; otherwise the clock time is
-remapped onto today's local day once — the same selection "Start plan"
-eligibility uses. An early Ends anchor may resolve to a start on the previous
-local day, and a late Starts anchor may resolve to an end on the next local
-day. The concrete execution occurrence is not remapped again at midnight.
+The anchor's `at` stores a full ISO datetime, but an **unpinned** anchor
+(`pinned` absent) is a reusable wall-clock template: only its clock time is
+semantic. The app displays a floating group's stack on whichever day the
+calendar grid is currently showing by re-applying that clock time to the
+visible day. Editing the time or dragging the stack still persists the
+resulting datetime for compatibility, but the date portion of an unpinned
+anchor does not make the plan specific to that date. Default: a new group
+uses the Settings default anchor (Starts/Ends + time; factory default is
+"ends at 9:00am today").
+
+A **pinned** anchor (`pinned: true`) names one concrete occurrence: the same
+clock time on the pinned local calendar day. While the pin is current, the
+group renders on that occurrence rather than floating onto every viewed day,
+and execution, restart, widget/Live Activity resolution, and Google Calendar
+Add/Update/Delete all use the pinned occurrence. Manual pinning moves the
+anchor's clock time onto the chosen local day; unpinning clears only the
+pin. Unpinning during an active run does not remap that run mid-flight —
+execution itself is concrete — but no pin remains after the run ends. Editing
+a pinned anchor's time or dragging its stack moves that same
+concrete occurrence (including across midnight/days). Editing an unpinned
+anchor remains a template edit and does not implicitly pin it.
+
+A pin is current while the group has `intendedEndAt` (an active run never
+loses its pin), and otherwise through the occurrence's currently resolved
+end plus two hours. Delaying or editing blocks therefore moves expiry with
+the occurrence end. An empty group has no end to expire against, so its pin
+remains until blocks give it one. After expiry the stored flag may remain in
+the synced document, but the group is treated as floating again and derived
+view copies strip the flag.
+
+When execution starts, the app first infers which nearby occurrence of the
+template wall-clock `now` refers to. It builds candidates on the surrounding
+local calendar days needed to cover the stack duration, considers occurrences
+from one hour before their start through one hour after their end, and chooses
+the nearest match rather than trusting any stale stored date. An early Ends
+anchor may therefore resolve to a start on the previous local day, and a late
+Starts anchor may resolve to an end on the next local day. Execution then
+flips the group to Starts if needed, preserves the resolved stack position,
+and marks the anchor `pinned: true`, so stopping and restarting after
+midnight still targets the original occurrence. The concrete execution
+occurrence is not remapped again at midnight.
+
 Toggling Starts/Ends keeps the resolved stack on the same calendar times
-(§6.3), so for a stack that crosses local midnight the flipped anchor lands
-on the neighboring local day — in that case the calendar view follows the
-anchor to its new day (start→end steps a day forward, end→start a day back)
-rather than letting the displayed stack jump a day. Editing the anchor's
-clock time directly does not move the view.
+(§6.3) and preserves the pin. For a stack that crosses local midnight the
+flipped anchor lands on the neighboring local day — in that case the
+calendar view follows the anchor to its new day (start→end steps a day
+forward, end→start a day back) rather than letting the displayed stack jump
+a day. Editing the anchor's clock time directly does not move the view.
+
+Pins are occurrence-specific rather than reusable template data. Duplicating
+a group or restoring an archived plan produces an unpinned floating copy;
+checkpoints store only anchor kind/clock time, not pin state. Reverting a
+pinned group to its checkpoint keeps the current pinned day while adopting
+the checkpoint's blocks, anchor kind, and clock time.
 
 ### 4.6 Block-group checkpoint (save/revert a group's "default" blocks)
 
@@ -328,8 +362,9 @@ day but should be easy to reset).
   While drifted, an inline **Revert** button (with its own icon) appears in
   the group footer — a one-click
   shortcut that replaces the group's tasks wholesale with fresh copies (new
-  ids) rebuilt from the checkpoint and restores the saved anchor when
-  present, without opening the menu.
+  ids) rebuilt from the checkpoint and restores the saved anchor kind/clock
+  time when present — keeping the group's current pinned day if it has one
+  (§4.5) — without opening the menu.
 - Both saving and reverting show an "Undo" toast (§7.6) that restores the
   exact previous state (the prior checkpoint, or the prior task list and
   anchor, respectively) if clicked.
@@ -433,7 +468,8 @@ type ArchivedPlanTask = {
 type ArchivedPlan = {
   id: string
   tasks: ArchivedPlanTask[]
-  anchor: StackAnchor          // kind + clock time; day is remapped on restore
+  anchor: StackAnchor          // kind + clock time, always unpinned;
+                               // day is remapped on restore
   archivedAt: string           // ISO
   name?: string
   color?: string
@@ -810,9 +846,17 @@ Top to bottom:
        local day, the calendar view moves to that day so the stack and its
        pushed events keep their day); the word "at"; a native time input
        showing the
-       anchor's local time (`HH:mm`, step from Settings); and, if the group has
+       anchor's local time (`HH:mm`, step from Settings); a compact occurrence-day
+       chip; and, if the group has
        any tasks, a read-only summary of the whole stack's start–end time
-       range. If the range starts on the local day before the anchor, the
+       range. The chip shows the anchor day's weekday when within six days of
+       today, otherwise its short month/date. An unpinned chip is dashed,
+       italic, and non-bold with no pin icon or close control; clicking it
+       opens a small **Choose occurrence day** dialog with Today/Tomorrow
+       quick choices and a month calendar, then **Pin <date>** confirms the
+       selection. A current pinned chip is solid green, non-italic, semibold,
+       and carries a pin icon plus an × control; × unpins the occurrence
+       (§4.5). If the range starts on the local day before the anchor, the
        start time has an orange superscript `-1` (hover text: "This start
        time is yesterday"); if it ends on the local day after the anchor, the
        end time has an orange superscript `+1` (hover text: "This end time is
@@ -1306,9 +1350,10 @@ expanded **run sheet** with the full block list — tray and sheet are one
 element, not two surfaces:
 
 1. **"Start plan"** (planning sidebar, to the right of the group's title
-   when expanded) appears on an enabled group when wall-clock now is within one
-   hour of that group's stack on today (from an hour before start through an
-   hour after end). While **this**
+   when expanded) appears on an enabled group when wall-clock now belongs to
+   the occurrence selected by §4.5: from one hour before its start through one
+   hour after its end for a floating occurrence, or through the pinned
+   occurrence's two-hour restart grace when a pin is current. While **this**
    group is executing, the same button reads **End plan** (even when the
    group is collapsed) and ends the run (§7.9.8).
    While a **different** group is executing, eligible groups keep their
@@ -1320,13 +1365,13 @@ element, not two surfaces:
    alarm resolution) before the old run is torn down, so a failure
    mid-start leaves the running plan alive instead of dropping to no run.
 2. Entering execution: persist `executingGroupId` plus `executionOwner` on
-   the user sync document as one atomic pair (§8.4); pin the occurrence
-   `now` belongs to — the stored one when `now` is within an hour of its
-   stack (e.g. a plan still running past midnight), otherwise the clock time
-   remapped onto today's local day — and, if needed, flip to
-   `anchor.kind: 'start'` via `toggleAnchorPreservingStack` while preserving
-   that occurrence (including a previous-day start for an early Ends plan);
-   set `intendedEndAt` from the resolved stack end if not already set for
+   the user sync document as one atomic pair (§8.4); infer the occurrence
+   `now` belongs to using the floating/pinned rules in §4.5 (including a
+   previous-day start for an early Ends plan or a still-active overnight
+   occurrence), flip to `anchor.kind: 'start'` via
+   `toggleAnchorPreservingStack` while preserving that occurrence, and mark
+   the anchor `pinned: true`; set `intendedEndAt` from the resolved stack
+   end if not already set for
    this run; turn the group on (`enabled: true`) if it was collapsed; dock
    the **run tray** at the bottom of the screen. The running group's own
    card in the Plan sidebar still carries the detailed run controls below;
@@ -1460,7 +1505,10 @@ element, not two surfaces:
    align; clicking a delay row's title still opens the editor. Cleared with
    `intendedEndAt` when execution ends.
 7. **End time**: the anchor row shows a scrubbable **Intended End** time
-   input beside the anchor while this group is running, and the end-status
+   input beside the anchor while this group is running. When that end falls
+   on a different local day than the pinned start anchor, a small italic,
+   non-bold derived day label appears beside the time input; it is display-only
+   and is not separately pinnable. The end-status
    strip sits below the block list. The status block shows green **Ending on
    time at …**, green **✨ Ending early at … (Xm early)**, or red
    **Ending late at … (Xm late)** — switching **Ending** → **Ended** once
@@ -1468,7 +1516,9 @@ element, not two surfaces:
 8. **End plan** (the running group's title-row button, expanded or
    collapsed) clears
    `executingGroupId`/`executionOwner` and that group's
-   `intendedEndAt` and any task `done` flags; the **run tray** and any
+   `intendedEndAt` and any task `done` flags. The occurrence anchor remains
+   pinned through the restart grace in §4.5 rather than being cleared with
+   the run state; the **run tray** and any
    open run sheet simply undock/close. Ending first confirms via a
    native dialog only when alarms could still be interrupted: the owner
    confirms while enabled future alarms remain ("End this run? Alarms for
@@ -1518,8 +1568,9 @@ Deleting a group requires a native `confirm()` dialog ("Delete this plan?")
 and is blocked (with an info toast: "Keep at least one plan.") if it's the
 only group left; otherwise an Undo toast (~10s) can restore the plan at its
 prior index. Duplicating a group inserts an
-exact copy (fresh ids for the group and every task; tasks/anchor/name
-[unnamed]/color/enabled state/checkpoint are all copied) immediately after
+exact copy (fresh ids for the group and every task; tasks/name
+[unnamed]/color/enabled state/checkpoint are copied, and the anchor keeps
+its kind/clock time but is unpinned as a floating template) immediately after
 the source group. Reordering a group ("Move up"/"Move down" in its overflow
 menu, disabled at the top/bottom of the list respectively) swaps its
 position with the adjacent group — there is no drag-to-reorder for groups.
@@ -1558,9 +1609,10 @@ whenever the calendar's visible date range changes.
   in-app blocks, colored per calendar, with size-dependent CSS classes for
   very short events (≤5 min, ≤10 min, <30 min) so labels still fit.
 - **In-app block events** (one FullCalendar event per task, across all
-  *enabled* groups, positioned via §4.4's stack resolution against the day
-  currently in view, or against the concrete execution
-  occurrence for the running group — including `empty`/spacer tasks, which render with
+  *enabled* groups, positioned via §4.4's stack resolution: floating groups
+  are projected onto the day currently in view, while a current pinned group
+  or concrete execution occurrence stays on its own calendar day instead of
+  being copied onto every viewed day — including `empty`/spacer tasks, which render with
   desaturated/muted colors instead of being omitted, and excluding
   `disabled` tasks entirely): each carries the
   block's `color` falling back to the group's color, saturated ~20% and
@@ -1654,8 +1706,11 @@ whenever the calendar's visible date range changes.
 - **Fit enabled plans**: when a plan's enabled flag flips on — toggled on
   in place; a newly created/duplicated/stamped-back plan appearing already
   enabled does **not** refit — the time grid
-  scrolls so every enabled stack is
-  in view — 0.5s ease-out, **centered** in the time grid. Disabling or
+  scrolls so every enabled stack intersecting the visible calendar range is
+  in view — 0.5s ease-out, **centered** in the time grid. Day view measures
+  overnight spillover relative to the logical viewed day; multi-day views
+  measure each concrete stack relative to its own anchor day so plans on
+  different dates do not look like one multi-day-tall range. Disabling or
   removing a plan, resizing the viewport, and the view crossing in/out of
   today never trigger a fit; edits to an already-enabled plan don't either
   (only the set of enabled plans is watched). If they already
@@ -1822,9 +1877,11 @@ Given a group id and a target calendar id (from the commit modal):
 
 1. Ensure the write scope has been granted (prompting interactively if
    this session hasn't asked yet).
-2. Resolve the group's anchor onto the day currently being viewed (so what
-   gets pushed matches what's on screen), persisting that as the group's
-   real anchor if it differs from what's stored.
+2. Resolve the occurrence to push: a current pinned or executing group uses
+   its concrete stored anchor (§4.5); a floating group resolves onto the day
+   currently being viewed so what gets pushed matches what's on screen. For
+   a floating group, persist that projected anchor as the group's real
+   anchor if it differs from what's stored.
 3. Refuse to proceed (info toast) if the group has zero tasks and nothing
    has ever been pushed for it on this day (nothing to add and nothing to
    update).
@@ -1915,7 +1972,8 @@ failures; non-quota errors (including other 403s) are not retried.
 #### 8.5.2 "Delete from calendar" (per group, per day)
 
 From a group's overflow menu (only enabled once something's tracked for
-that group+day): confirm via a native dialog naming the calendar(s)
+that group+day, where the day is the same pinned-or-projected occurrence
+day used for Add/Update): confirm via a native dialog naming the calendar(s)
 involved, then delete every tracked event for that exact group+day from
 whichever calendar(s) they're actually on (tolerating already-deleted
 events; deletes run concurrently with a bounded pool), untrack them,
@@ -2056,9 +2114,10 @@ can mark alarm fire times like the Live Activity does. It stays off the
 group so the group's wire shape remains identical to the one embedded in
 Live Activity states (whose `fireAt` fields the `la` backend rewrites).
 Older Swift decoders ignore the field, so `version` stays 1. Non-executing
-groups resolve onto today's occurrence (`anchorOnDay(anchor, now)`); the
-executing group keeps its stored anchor so a run past midnight doesn't
-re-anchor. Disabled groups/tasks are omitted. `useNativeBridge` debounce-
+floating groups resolve onto today's occurrence; current pinned groups and
+the executing group keep their concrete stored anchor so a pinned future
+plan or a run past midnight doesn't re-anchor. Disabled groups/tasks are
+omitted. `useNativeBridge` debounce-
 pushes the snapshot to `TimeBlockBridge.pushSnapshot`, which writes
 `widget-snapshot.json` in the App Group container and reloads widget
 timelines. Swift decodes `version: 1`; unknown versions read as absent.

@@ -126,7 +126,7 @@ Domain model + pure logic (no React) lives in `src/lib/`:
 
 | File | Contents |
 | --- | --- |
-| `src/lib/tasks.ts` | `Task`, `BlockAlarm`, `BlockGroup`, `BlockGroupCheckpoint`, `BlockLibrary` types; stack resolution (`resolveStack`); plan/group/task/checkpoint mutators; execution helpers (`prepareGroupForExecution`, `isGroupExecutableNow`, auto-end); date/formatting helpers |
+| `src/lib/tasks.ts` | `Task`, `BlockAlarm`, `BlockGroup`, `BlockGroupCheckpoint`, `BlockLibrary` types; stack resolution (`resolveStack`); floating/pinned occurrence-day helpers; plan/group/task/checkpoint mutators; execution helpers (`prepareGroupForExecution`, `isGroupExecutableNow`, auto-end); date/formatting helpers |
 | `src/lib/blockAlarms.ts` / `src/lib/alarmSounds.ts` / `src/lib/runAlarmScheduler.ts` | Pure alarm resolution/labels/filtering; bundled alarm sound catalog + default/override resolution; serialized owner-device scheduling state machine |
 | `src/lib/iosAlarms.ts` / `src/lib/alarmRunStorage.ts` / `src/lib/deviceIdentity.ts` | iOS run-alarm payloads, AlarmKit/local-notification reconciliation, Delay 5 target selection; owner-local run record; installation/device identity |
 | `src/lib/userSettings.ts` | Synced `UserSettings` (`users/{uid}.settings`): defaults, time step (1/2/5/15 min), undo seconds, auto-end hours, default alarm sound, Live Activity toggle, hidden calendar ids |
@@ -164,6 +164,13 @@ testing.
 - **Stack resolution is pure and derived, never stored.** A group's task
   start/end times are always recomputed from `tasks` + `anchor` via
   `resolveStack` (`src/lib/tasks.ts`) — never persist a resolved time.
+- **Anchor dates are floating templates unless `pinned: true`.** Floating
+  groups are projected onto the viewed day with `projectGroupsForViewDay`;
+  current pinned groups and the executing group must keep their concrete
+  date instead of being copied onto every viewed day. Calendar commit/delete
+  must use the same `resolveViewOccurrenceAnchor` selection so pushing
+  cannot target a different day than execution/rendering. Pins expire two
+  hours after the resolved occurrence end unless the run is still active.
 - **The calendar view and the sidebar deliberately see different "preview"
   states during a stack drag.** `App.tsx` derives `calendarGroups` (never
   anchor-shifted — the calendar expresses a live drag purely via DOM
@@ -184,11 +191,10 @@ testing.
   off while executing; planning Starts/Ends remains available after ending
   execution. Per-block `done` toggles (pending ↔ finished) live only in the
   execution sidebar and clear when execution ends. **`prepareGroupForExecution`**
-  flips to Starts if needed and pins the anchor to the occurrence `now`
-  belongs to — the stored day while `now` is still within the stack's ±1h
-  window (e.g. an overnight run past midnight), else today's local day at the
-  same clock time — the same selection `isGroupExecutableNow` uses, so Start
-  eligibility and auto-end agree. A run auto-ends
+  flips to Starts if needed and marks the anchor `pinned: true` for the
+  occurrence `now` belongs to, using the same inference
+  `isGroupExecutableNow` uses (including overnight previous-day starts), so
+  Start eligibility, stop/restart, and auto-end agree. A run auto-ends
   N hours after the last non-disabled block (N from Settings, default 2).
   Opening or reopening a run expands the group; the execution sidebar never
   renders it collapsed. Loading into an already-active run opens the

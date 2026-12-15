@@ -18,5 +18,62 @@ test.describe('overnight run started just after midnight', () => {
     await expect(runningCard.locator('.task-new-commit')).toHaveText(
       /Update calendar/,
     )
+    await expect(runningCard.locator('.anchor-day-chip-pinned')).toBeVisible()
+  })
+
+  test('keeps the pinned day across end and restart', async ({ page }) => {
+    const now = new Date()
+    now.setHours(0, 15, 0, 0)
+    await page.clock.install({ time: now })
+    await page.goto('/?e2e=overnight-run')
+
+    await page.getByRole('button', { name: 'Start overnight run' }).click()
+    let runningCard = page.locator('.block-group-running')
+    await expect(runningCard).toBeVisible()
+    const pinnedDay = await runningCard
+      .locator('.anchor-day-chip-main')
+      .innerText()
+
+    await runningCard.getByRole('button', { name: 'End plan' }).click()
+    await expect(runningCard).toBeHidden()
+
+    await page.getByRole('button', { name: 'Start overnight run' }).click()
+    runningCard = page.locator('.block-group-running')
+    await expect(runningCard).toBeVisible()
+    await expect(runningCard.locator('.anchor-day-chip-pinned')).toBeVisible()
+    await expect(runningCard.locator('.anchor-day-chip-main')).toHaveText(
+      pinnedDay,
+    )
+    await expect(runningCard.locator('.task-new-commit')).toHaveText(
+      /Update calendar/,
+    )
+  })
+
+  test('unpins and repins the occurrence day from the chip picker', async ({
+    page,
+  }) => {
+    const now = new Date()
+    now.setHours(0, 15, 0, 0)
+    await page.clock.install({ time: now })
+    await page.goto('/?e2e=overnight-run')
+
+    await page.getByRole('button', { name: 'Start overnight run' }).click()
+    const runningCard = page.locator('.block-group-running')
+    await expect(runningCard.locator('.anchor-day-chip-pinned')).toBeVisible()
+
+    await runningCard.locator('.anchor-day-unpin').click()
+    await expect(runningCard.locator('.anchor-day-chip-inferred')).toBeVisible()
+    await expect(runningCard.locator('.anchor-day-unpin')).toHaveCount(0)
+
+    await runningCard.locator('.anchor-day-chip-main').click()
+    await expect(page.locator('.anchor-day-picker')).toBeVisible()
+    await page
+      .locator('.anchor-day-quick')
+      .filter({ hasText: 'Tomorrow' })
+      .click()
+    await page.locator('.anchor-day-picker-actions .btn-primary').click()
+
+    await expect(runningCard.locator('.anchor-day-chip-pinned')).toBeVisible()
+    await expect(runningCard.locator('.anchor-day-unpin')).toBeVisible()
   })
 })

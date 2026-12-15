@@ -30,11 +30,13 @@ import {
   DEFAULT_GROUP_COLOR,
   createSavedBlock,
   formatDurationMinutes,
+  formatOccurrenceDayLabel,
   fromLocalTimeValue,
   getStackEndStatus,
   calendarEventColors,
   groupEventColors,
   groupSidebarAccentColor,
+  isAnchorPinCurrent,
   isGroupEnabled,
   isGroupExecutableNow,
   isTaskDelay,
@@ -42,9 +44,11 @@ import {
   isTaskEmpty,
   isTaskInBlockLibrary,
   groupMatchesCheckpoint,
+  localDateKey,
   optionalColor,
   optionalLocation,
   optionalNote,
+  pinAnchorOnDay,
   resolveSavedBlocksFromKeys,
   resolveStack,
   snapshotTaskFields,
@@ -55,6 +59,7 @@ import {
   toggleAnchorPreservingStack,
   toLocalTimeValue,
   touchBlockLibrary,
+  unpinAnchor,
 } from '../lib/tasks'
 import {
   calendarCommitLabel,
@@ -71,6 +76,7 @@ import { useFixedMenu } from '../hooks/useFixedMenu'
 import { PLAN_COLOR_PRESETS } from '../lib/colors'
 import { isAnyMenuOpen, swallowNextClick } from '../lib/menuDismiss'
 import { FixedMenuPortal } from './FixedMenuPortal'
+import { AnchorDayPicker } from './AnchorDayPicker'
 import { BlockColorDot, ColorSwatchGrid } from './ColorSwatchGrid'
 import { SettingsMenu } from './SettingsMenu'
 import { CommitCalendarInvite } from './CommitCalendarInvite'
@@ -582,7 +588,11 @@ export function TaskSidebar({
               executingGroupId === group.id ? onEndExecution : undefined
             }
             canExecutePlan={
-              executingGroupId === group.id || isGroupExecutableNow(group)
+              executingGroupId === group.id ||
+              isGroupExecutableNow(
+                plan?.groups.find((candidate) => candidate.id === group.id) ??
+                  group,
+              )
             }
             isExecutingPlan={executingGroupId === group.id}
             onIntendedEndChange={
@@ -1103,6 +1113,7 @@ export function BlockGroupPanel({
   const clockFmt = resolveClockFormat(clockFormat)
   const { tasks, anchor } = group
   const enabled = isGroupEnabled(group)
+  const anchorPinned = isAnchorPinCurrent(group, new Date())
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const [touchDragPreview, setTouchDragPreview] = useState<{
     task: Task
@@ -2245,6 +2256,15 @@ export function BlockGroupPanel({
                   onPointerDown={beginAnchorScrub}
                 />
               </label>
+              <AnchorDayPicker
+                anchor={anchor}
+                pinned={anchorPinned}
+                disabled={busy}
+                onPinDay={(day) =>
+                  onAnchorChange(pinAnchorOnDay(anchor, day))
+                }
+                onUnpin={() => onAnchorChange(unpinAnchor(anchor))}
+              />
               {stackSummary && (
                 <span className="task-range muted">{stackSummary}</span>
               )}
@@ -2278,6 +2298,15 @@ export function BlockGroupPanel({
                       onPointerDown={beginIntendedEndScrub}
                     />
                   </label>
+                  {localDateKey(group.intendedEndAt) !==
+                    localDateKey(anchor.at) && (
+                    <span
+                      className="anchor-day-derived"
+                      title="Derived from the start day"
+                    >
+                      {formatOccurrenceDayLabel(new Date(group.intendedEndAt))}
+                    </span>
+                  )}
                 </>
               )}
             </>

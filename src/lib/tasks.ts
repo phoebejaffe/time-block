@@ -9,6 +9,12 @@ export type { CalendarGuest }
 export type StackAnchor = {
   kind: 'start' | 'end'
   at: string // ISO datetime
+  /**
+   * When true, the date portion of `at` identifies one concrete occurrence.
+   * When absent, `at` is a reusable wall-clock template and its date portion
+   * is ignored outside the view that projected it onto a day.
+   */
+  pinned?: boolean
 }
 
 /**
@@ -631,7 +637,7 @@ export function toggleAnchorPreservingStack(
   } else {
     at.setMinutes(at.getMinutes() - minutes)
   }
-  return { kind: nextKind, at: at.toISOString() }
+  return { ...anchor, kind: nextKind, at: at.toISOString() }
 }
 
 function pad(n: number): string {
@@ -701,6 +707,7 @@ function normalizeAnchor(raw: unknown): StackAnchor {
     return {
       kind: (raw as StackAnchor).kind,
       at: (raw as StackAnchor).at,
+      ...((raw as StackAnchor).pinned === true ? { pinned: true } : {}),
     }
   }
   return defaultAnchor()
@@ -1012,26 +1019,184 @@ export function resolveStack(
   return resolved
 }
 
-function occurrenceAnchorForNow(
+/** Automatic occurrence inference looks one hour beyond either end. */
+export const OCCURRENCE_INFERENCE_GRACE_MS = 60 * 60_000
+
+/**
+ * A pinned occurrence stays restartable — and then expires — this long after
+ * its currently resolved end. Active runs never expire while `intendedEndAt`
+ * is present.
+ */
+export const ANCHOR_PIN_RESTART_GRACE_MS = 2 * 60 * 60_000
+
+/** Remove occurrence pinning, returning the reusable clock-time template. */
+export function unpinAnchor(anchor: StackAnchor): StackAnchor {
+  if (anchor.pinned !== true) return { kind: anchor.kind, at: anchor.at }
+  const { pinned: _pinned, ...template } = anchor
+  return template
+}
+
+/** Move the anchor's clock time onto `day` and mark that occurrence explicit. */
+export function pinAnchorOnDay(anchor: StackAnchor, day: Date): StackAnchor {
+  return { ...anchorOnDay(anchor, day), pinned: true }
+}
+
+function activeStackBounds(
+  tasks: Task[],
+  anchor: StackAnchor,
+): { startMs: number; endMs: number } | null {
+  const active = resolveStack(tasks, anchor).filter(
+    (task) => !isTaskDisabled(task),
+  )
+  if (active.length === 0) return null
+  return {
+    startMs: active[0]!.start.getTime(),
+    endMs: active[active.length - 1]!.end.getTime(),
+  }
+}
+
+function addLocalDays(date: Date, days: number): Date {
+  const next = new Date(date)
+  next.setDate(next.getDate() + days)
+  return next
+}
+
+/**
+ * Whether the anchor's pin still represents the relevant occurrence. Future
+ * pins stay valid until their occurrence would have ended plus the restart
+ * grace; a live run stays pinned for as long as it carries `intendedEndAt`.
+ */
+export function isAnchorPinCurrent(
+  group: Pick<BlockGroup, 'tasks' | 'anchor'> & {
+    intendedEndAt?: string
+  },
+  now: Date = new Date(),
+): boolean {
+  if (group.anchor.pinned !== true) return false
+  if (group.intendedEndAt) return true
+  const bounds = activeStackBounds(group.tasks, group.anchor)
+  // Empty groups have no end to expire against yet; keep the explicit date
+  // so pinning before adding blocks is not silently discarded.
+  if (!bounds) return true
+  return now.getTime() <= bounds.endMs + ANCHOR_PIN_RESTART_GRACE_MS
+}
+
+/**
+ * Infer which nearby daily occurrence of a reusable clock-time template `now`
+ * refers to. Candidates are built on local calendar days rather than trusting
+ * the stored date, so a stale concrete date cannot pull a floating plan with
+ * it. Long stacks include enough surrounding days to cover their duration.
+ */
+function inferOccurrenceAnchorForNow(
   tasks: Task[],
   anchor: StackAnchor,
   now: Date,
 ): StackAnchor {
-  const active = resolveStack(tasks, anchor).filter(
-    (task) => !isTaskDisabled(task),
+  const template = unpinAnchor(anchor)
+  const durationDays = Math.max(
+    1,
+    Math.ceil(stackDurationMinutes(tasks) / (24 * 60)),
   )
   const nowMs = now.getTime()
-  const start = active[0]?.start.getTime() ?? NaN
-  const end = active.at(-1)?.end.getTime() ?? NaN
+  let best: {
+    anchor: StackAnchor
+    intervalDistance: number
+    startDistance: number
+    dayDistance: number
+  } | null = null
+
+  for (let dayOffset = -durationDays; dayOffset <= durationDays; dayOffset++) {
+    const candidate = anchorOnDay(template, addLocalDays(now, dayOffset))
+    const bounds = activeStackBounds(tasks, candidate)
+    if (!bounds) continue
+    if (
+      nowMs < bounds.startMs - OCCURRENCE_INFERENCE_GRACE_MS ||
+      nowMs > bounds.endMs + OCCURRENCE_INFERENCE_GRACE_MS
+    ) {
+      continue
+    }
+    const intervalDistance =
+      nowMs < bounds.startMs
+        ? bounds.startMs - nowMs
+        : nowMs > bounds.endMs
+          ? nowMs - bounds.endMs
+          : 0
+    const startDistance = Math.abs(nowMs - bounds.startMs)
+    const next = {
+      anchor: candidate,
+      intervalDistance,
+      startDistance,
+      dayDistance: Math.abs(dayOffset),
+    }
+    if (
+      !best ||
+      next.intervalDistance < best.intervalDistance ||
+      (next.intervalDistance === best.intervalDistance &&
+        next.startDistance < best.startDistance) ||
+      (next.intervalDistance === best.intervalDistance &&
+        next.startDistance === best.startDistance &&
+        next.dayDistance < best.dayDistance)
+    ) {
+      best = next
+    }
+  }
+
+  return best?.anchor ?? anchorOnDay(template, now)
+}
+
+/**
+ * Resolve the occurrence execution should use right now. A current pin is
+ * authoritative; otherwise infer from the reusable clock time and `now`.
+ */
+export function occurrenceAnchorForNow(
+  tasks: Task[],
+  anchor: StackAnchor,
+  now: Date,
+  intendedEndAt?: string,
+): StackAnchor {
   if (
-    Number.isFinite(start) &&
-    Number.isFinite(end) &&
-    nowMs >= start - 60 * 60_000 &&
-    nowMs <= end + 60 * 60_000
+    anchor.pinned === true &&
+    isAnchorPinCurrent({ tasks, anchor, intendedEndAt }, now)
   ) {
     return anchor
   }
-  return anchorOnDay(anchor, now)
+  return inferOccurrenceAnchorForNow(tasks, anchor, now)
+}
+
+export function resolveViewOccurrenceAnchor(
+  group: BlockGroup,
+  viewDate: Date,
+  now: Date = new Date(),
+  executingGroupId?: string | null,
+): StackAnchor {
+  if (
+    group.id === executingGroupId ||
+    isAnchorPinCurrent(group, now)
+  ) {
+    return group.anchor
+  }
+  const projected = anchorOnDay(unpinAnchor(group.anchor), viewDate)
+  return group.anchor.pinned !== true && projected.at === group.anchor.at
+    ? group.anchor
+    : projected
+}
+
+export function projectGroupsForViewDay(
+  groups: BlockGroup[],
+  viewDate: Date,
+  now: Date = new Date(),
+  executingGroupId?: string | null,
+): BlockGroup[] {
+  return groups.map((group) => {
+    const anchor = resolveViewOccurrenceAnchor(
+      group,
+      viewDate,
+      now,
+      executingGroupId,
+    )
+    if (anchor === group.anchor) return group
+    return { ...group, anchor }
+  })
 }
 
 export function shiftAnchor(anchor: StackAnchor, deltaMs: number): StackAnchor {
@@ -1149,18 +1314,27 @@ export function applyGotDelayed(
 }
 
 /**
- * True when wall-clock `now` is within one hour of this group's stack on
- * today's day (from an hour before start through an hour after end) —
- * eligibility for "Start".
+ * True when wall-clock `now` belongs to this group's current occurrence —
+ * from an hour before start through the post-end restart grace. A current
+ * pin is authoritative and receives the longer pinned-occurrence grace;
+ * otherwise execution infers the nearby occurrence from the clock template.
  */
 export function isGroupExecutableNow(
-  group: Pick<BlockGroup, 'tasks' | 'anchor' | 'enabled'>,
+  group: Pick<BlockGroup, 'tasks' | 'anchor' | 'enabled'> & {
+    intendedEndAt?: string
+  },
   now: Date = new Date(),
 ): boolean {
   if (group.enabled === false || group.tasks.length === 0) return false
+  const pinned = isAnchorPinCurrent(group, now)
   const resolved = resolveStack(
     group.tasks,
-    occurrenceAnchorForNow(group.tasks, group.anchor, now),
+    occurrenceAnchorForNow(
+      group.tasks,
+      group.anchor,
+      now,
+      group.intendedEndAt,
+    ),
   ).filter(
     (task) => !isTaskDisabled(task),
   )
@@ -1168,8 +1342,13 @@ export function isGroupExecutableNow(
   const t = now.getTime()
   const stackStart = resolved[0]!.start.getTime()
   const stackEnd = resolved[resolved.length - 1]!.end.getTime()
-  const hourMs = 60 * 60_000
-  return t >= stackStart - hourMs && t <= stackEnd + hourMs
+  const postEndGrace = pinned
+    ? ANCHOR_PIN_RESTART_GRACE_MS
+    : OCCURRENCE_INFERENCE_GRACE_MS
+  return (
+    t >= stackStart - OCCURRENCE_INFERENCE_GRACE_MS &&
+    t <= stackEnd + postEndGrace
+  )
 }
 
 /** How long after the last active block a forgotten run is ended (default). */
@@ -1343,11 +1522,9 @@ export function getStackDelayOverrun(
 
 /**
  * Flip a group to start-anchored (preserving stack position), pin it to the
- * occurrence `now` belongs to — the stored one while `now` is still inside
- * its ±1h window (e.g. an overnight run past midnight), otherwise the clock
- * time remapped onto `now`'s local day, matching `isGroupExecutableNow`'s
- * notion of "now" — and capture `intendedEndAt` from the resolved end when
- * not already set.
+ * occurrence `now` belongs to, and capture `intendedEndAt` from the resolved
+ * end when not already set. The explicit pin is what keeps a stop → restart
+ * after midnight attached to the same overnight occurrence.
  */
 export function prepareGroupForExecution(
   group: BlockGroup,
@@ -1356,13 +1533,21 @@ export function prepareGroupForExecution(
   const totalMinutes = stackDurationMinutes(group.tasks)
   // Resolve the occurrence first. Flipping an early Ends anchor after
   // remapping would otherwise move its previous-day start onto tomorrow.
-  const occurrenceAnchor = occurrenceAnchorForNow(group.tasks, group.anchor, now)
-  const anchor =
+  const occurrenceAnchor = occurrenceAnchorForNow(
+    group.tasks,
+    group.anchor,
+    now,
+    group.intendedEndAt,
+  )
+  const occurrenceStartAnchor =
     occurrenceAnchor.kind === 'start'
       ? occurrenceAnchor
       : toggleAnchorPreservingStack(occurrenceAnchor, totalMinutes)
+  const anchor = { ...occurrenceStartAnchor, pinned: true }
   if (group.intendedEndAt) {
-    return group.anchor.kind === 'start' && group.anchor.at === anchor.at
+    return group.anchor.kind === 'start' &&
+      group.anchor.at === anchor.at &&
+      group.anchor.pinned === true
       ? group
       : { ...group, anchor }
   }
@@ -1498,6 +1683,23 @@ const SHORT_WEEKDAYS = ['Sun', 'Mon', 'Tues', 'Wed', 'Thurs', 'Fri', 'Sat'] as c
 
 export function shortWeekday(date: Date): string {
   return SHORT_WEEKDAYS[date.getDay()]!
+}
+
+function utcDayNumber(date: Date): number {
+  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) /
+    (24 * 60 * 60_000)
+}
+
+/** Compact occurrence-day chip label: weekday near now, otherwise month/day. */
+export function formatOccurrenceDayLabel(
+  date: Date,
+  now: Date = new Date(),
+): string {
+  const day = startOfLocalDay(date)
+  const diff = utcDayNumber(day) - utcDayNumber(startOfLocalDay(now))
+  if (Math.abs(diff) <= 6) return shortWeekday(day)
+  const month = new Intl.DateTimeFormat(undefined, { month: 'short' }).format(day)
+  return `${month} ${day.getDate()}`
 }
 
 export function formatLocalDate(isoOrDate: string | Date): string {

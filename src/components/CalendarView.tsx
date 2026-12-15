@@ -77,6 +77,7 @@ type CalendarViewProps = {
   visibleCalendarIds: Set<string>
   onToggleCalendar: (calendarId: string) => void
   groups: BlockGroup[]
+  viewDate: Date
   onDatesSet: (start: Date, end: Date) => void
   /** Commit a new stack anchor for a group (same path as editing start/end). */
   onAnchorCommit: (groupId: string, anchor: StackAnchor) => void
@@ -360,6 +361,7 @@ export function CalendarView({
   visibleCalendarIds,
   onToggleCalendar,
   groups,
+  viewDate,
   onDatesSet,
   onAnchorCommit,
   onStackShiftPreview,
@@ -481,6 +483,9 @@ export function CalendarView({
   // change when the view moves between days.
   const [datesSetTick, setDatesSetTick] = useState(0)
   const viewRangeRef = useRef<{ start: Date; end: Date } | null>(null)
+  const [viewRange, setViewRange] = useState<{ start: Date; end: Date } | null>(
+    null,
+  )
   const [showAllDay, setShowAllDay] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [calendarsOpen, setCalendarsOpen] = useState(false)
@@ -532,8 +537,20 @@ export function CalendarView({
     },
   })
 
+  const visiblePlanGroups = useMemo(() => {
+    if (!viewRange) return groups
+    return groups.filter((group) =>
+      resolveStack(group.tasks, group.anchor).some(
+        (task) =>
+          !isTaskDisabled(task) &&
+          task.start < viewRange.end &&
+          task.end > viewRange.start,
+      ),
+    )
+  }, [groups, viewRange])
+
   useFitEnabledPlans({
-    groups,
+    groups: visiblePlanGroups,
     bodyRef: calendarBodyRef,
     zoom,
     setZoomUnanchored,
@@ -541,6 +558,7 @@ export function CalendarView({
     calendarHeight,
     fitOnMount: false,
     includeNow: isOnToday,
+    rangeBaseDay: viewType === 'timeGridDay' ? viewDate : undefined,
   })
 
   /**
@@ -793,25 +811,24 @@ export function CalendarView({
     return () => cancelAnimationFrame(frame)
   }, [resolvedTaskEvents])
 
-  const logicalViewDay = useCallback((): Date => {
-    const anchor = groups.find(isGroupEnabled)?.anchor.at
-    if (anchor) {
-      const date = new Date(anchor)
-      if (!Number.isNaN(date.getTime())) return startOfLocalDay(date)
-    }
-    const rangeStart = viewRangeRef.current?.start
-    if (rangeStart) return rangeStart
-    return startOfLocalDay()
-  }, [groups])
+  const logicalViewDay = useCallback(
+    (): Date => startOfLocalDay(viewDate),
+    [viewDate],
+  )
 
   const slotRange = useMemo(() => {
-    const bounds = calendarSlotBounds(enabledPlansTimeRange(groups))
+    const bounds = calendarSlotBounds(
+      enabledPlansTimeRange(
+        visiblePlanGroups,
+        viewType === 'timeGridDay' ? viewDate : undefined,
+      ),
+    )
     return {
       ...bounds,
       min: formatSlotMinutes(bounds.minMinutes),
       max: formatSlotMinutes(bounds.maxMinutes),
     }
-  }, [groups])
+  }, [visiblePlanGroups, viewDate, viewType])
 
   // `--now-top-px` owns the now-indicator's `top` (index.css overrides FC's
   // inline style): it pins the line to `now` in measured slot coordinates so
@@ -1093,6 +1110,7 @@ export function CalendarView({
     const rangeStart = arg.view.currentStart
     const rangeEnd = arg.view.currentEnd
     viewRangeRef.current = { start: rangeStart, end: rangeEnd }
+    setViewRange({ start: rangeStart, end: rangeEnd })
     setDatesSetTick((t) => t + 1)
     if (
       type === 'timeGridDay' ||

@@ -74,7 +74,6 @@ import {
   type UserSettings,
 } from './lib/userSettings'
 import {
-  anchorOnDay,
   applyTaskEditPreview,
   endRunAlarmNotice,
   executionAutoEndAt,
@@ -84,6 +83,8 @@ import {
   localDateKey,
   pickViewDate,
   prepareGroupForExecution,
+  projectGroupsForViewDay,
+  resolveViewOccurrenceAnchor,
   shiftAnchor,
   stackDayKey,
   shouldAutoEndExecution,
@@ -95,6 +96,15 @@ import {
 } from './lib/tasks'
 
 const LAST_SEEN_BUILD_TIME_KEY = 'time-block:last-seen-build-time'
+
+function useOccurrenceNowMs(): number {
+  const [nowMs, setNowMs] = useState(() => Date.now())
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 30_000)
+    return () => window.clearInterval(id)
+  }, [])
+  return nowMs
+}
 
 export default function App() {
   const { notice, show, clear } = useNotice()
@@ -221,15 +231,18 @@ export default function App() {
   const bodyStyle = sidebarStyle
 
   const busy = session.busy || calendars.busy || commitBusy
+  const executingGroupId = userData.executingGroupId
+  const occurrenceNowMs = useOccurrenceNowMs()
 
-  /** Anchors remapped onto the calendar's visible day (no drag preview). */
   const viewDayGroups = useMemo(
     () =>
-      plan.plan.groups.map((group) => ({
-        ...group,
-        anchor: anchorOnDay(group.anchor, viewDate),
-      })),
-    [plan.plan.groups, viewDate],
+      projectGroupsForViewDay(
+        plan.plan.groups,
+        viewDate,
+        new Date(occurrenceNowMs),
+        executingGroupId,
+      ),
+    [plan.plan.groups, viewDate, executingGroupId, occurrenceNowMs],
   )
 
   /** Sidebar + task-edit preview (includes live stack drag). */
@@ -254,7 +267,6 @@ export default function App() {
     [viewDayGroups, taskEditPreview],
   )
 
-  const executingGroupId = userData.executingGroupId
   const executingGroup = useMemo(
     () =>
       executingGroupId
@@ -1112,10 +1124,12 @@ export default function App() {
       show('info', "You're offline — reconnect to sync to Google Calendar.")
       return false
     }
-    const anchor =
-      executingGroupId === groupId
-        ? group.anchor
-        : anchorOnDay(group.anchor, viewDate)
+    const anchor = resolveViewOccurrenceAnchor(
+      group,
+      viewDate,
+      new Date(occurrenceNowMs),
+      executingGroupId,
+    )
     const dayKey = stackDayKey(group.tasks, anchor)
     const isUpdate = hasPushedGroupOnDay(userData.pushedEvents, groupId, dayKey)
     if (calendarIds.length === 0 && !isUpdate) {
@@ -1133,7 +1147,6 @@ export default function App() {
     clear()
     try {
       await ensureWriteScope()
-      // Persist the viewed day so the plan matches what we sync.
       if (group.anchor.at !== anchor.at) {
         plan.setAnchor(groupId, anchor)
       }
@@ -1226,10 +1239,12 @@ export default function App() {
       show('info', "You're offline — reconnect to manage calendar events.")
       return
     }
-    const anchor =
-      executingGroupId === groupId
-        ? group.anchor
-        : anchorOnDay(group.anchor, viewDate)
+    const anchor = resolveViewOccurrenceAnchor(
+      group,
+      viewDate,
+      new Date(occurrenceNowMs),
+      executingGroupId,
+    )
     const dayKey = stackDayKey(group.tasks, anchor)
     if (!hasPushedGroupOnDay(userData.pushedEvents, groupId, dayKey)) return
     const calendarNames = calendarNamesForPushedGroupDay(
@@ -1557,6 +1572,7 @@ export default function App() {
             onRevertToCheckpoint={handleRevertToCheckpoint}
             onExecutePlan={handleBeginExecution}
             onEndExecution={handleEndExecution}
+            onIntendedEndChange={plan.setIntendedEndAt}
             executingGroupId={executingGroupId}
             onAddGroup={handleAddGroup}
             onSetGroupEnabled={plan.setGroupEnabled}
@@ -1627,6 +1643,7 @@ export default function App() {
               visibleCalendarIds={calendars.visibleIds}
               onToggleCalendar={calendars.toggleCalendar}
               groups={calendarGroups}
+              viewDate={viewDate}
               onDatesSet={handleDatesSet}
               onAnchorCommit={handleCalendarAnchorCommit}
               onStackShiftPreview={(groupId, deltaMs) => {

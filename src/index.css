@@ -583,6 +583,7 @@ body.is-sidebar-resizing .main-panel {
 
 .stack-anchor-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.4rem;
   min-width: 0;
@@ -606,6 +607,98 @@ body.is-sidebar-resizing .main-panel {
   height: 100%;
   box-sizing: border-box;
   text-align: center;
+}
+
+.anchor-day-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 1.58rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 0.68rem;
+  line-height: 1;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+.anchor-day-chip-main,
+.anchor-day-unpin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.anchor-day-chip-main {
+  gap: 0.18rem;
+  padding: 0 0.42rem;
+  border-radius: 999px;
+}
+
+.anchor-day-chip-main svg {
+  width: 0.68rem;
+  height: 0.68rem;
+  flex: 0 0 auto;
+}
+
+.anchor-day-chip-pinned {
+  border-color: var(--success-line);
+  background: var(--success-wash);
+  color: var(--success-ink);
+  font-weight: 600;
+}
+
+.anchor-day-chip-pinned .anchor-day-chip-main {
+  padding-left: 0.34rem;
+}
+
+.anchor-day-chip-pinned .anchor-day-unpin {
+  width: 1rem;
+  margin-left: -0.18rem;
+  padding: 0 0.22rem 0 0;
+  border-radius: 0 999px 999px 0;
+  font-size: 0.82rem;
+  opacity: 0.72;
+}
+
+.anchor-day-chip-inferred {
+  border-style: dashed;
+  background: transparent;
+  color: var(--ink-muted);
+  font-style: italic;
+  font-weight: 400;
+}
+
+.anchor-day-chip-main:hover:not(:disabled),
+.anchor-day-unpin:hover:not(:disabled) {
+  filter: brightness(0.92);
+}
+
+.anchor-day-chip-main:focus-visible,
+.anchor-day-unpin:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.anchor-day-chip-main:disabled,
+.anchor-day-unpin:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.anchor-day-derived {
+  color: var(--ink-muted);
+  font-size: 0.68rem;
+  font-style: italic;
+  font-weight: 400;
+  line-height: 1;
+  white-space: nowrap;
 }
 
 .stack-anchor-row .task-range {
@@ -2232,6 +2325,154 @@ body.is-datetime-scrubbing .task-form-duration input {
 
 .task-new-menu-dropdown-fixed.is-over-modal {
   z-index: var(--z-modal-dropdown);
+}
+
+.anchor-day-picker {
+  padding: 0.55rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.anchor-day-picker-title {
+  margin: 0 0 0.45rem;
+  color: var(--ink);
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
+.anchor-day-quick-list {
+  display: grid;
+  gap: 0.2rem;
+  margin-bottom: 0.55rem;
+}
+
+.anchor-day-quick {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.7rem;
+  width: 100%;
+  margin: 0;
+  padding: 0.4rem 0.48rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.76rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.anchor-day-quick:hover {
+  background: var(--paper-2);
+}
+
+.anchor-day-quick:focus-visible,
+.anchor-day-calendar-nav:focus-visible,
+.anchor-day-date:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.anchor-day-quick-date {
+  color: var(--ink-muted);
+  font-size: 0.68rem;
+  white-space: nowrap;
+}
+
+.anchor-day-calendar {
+  padding-top: 0.55rem;
+  border-top: 1px solid var(--line);
+}
+
+.anchor-day-calendar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.3rem;
+  color: var(--ink);
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.anchor-day-calendar-nav {
+  width: 1.45rem;
+  height: 1.45rem;
+  margin: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-muted);
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.anchor-day-calendar-nav:hover {
+  background: var(--paper-2);
+  color: var(--ink);
+}
+
+.anchor-day-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 0.12rem;
+}
+
+.anchor-day-weekday {
+  padding: 0.16rem 0;
+  color: var(--ink-muted);
+  font-size: 0.59rem;
+  font-weight: 650;
+  text-align: center;
+}
+
+.anchor-day-date {
+  min-width: 0;
+  margin: 0;
+  padding: 0.25rem 0;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.68rem;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+}
+
+.anchor-day-date:hover {
+  background: var(--paper-2);
+}
+
+.anchor-day-date.is-other-month {
+  color: var(--ink-muted);
+  opacity: 0.48;
+}
+
+.anchor-day-date.is-today {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.anchor-day-date.is-selected {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 650;
+}
+
+.anchor-day-picker-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.35rem;
+  margin-top: 0.55rem;
+}
+
+.anchor-day-picker-actions .btn {
+  font-size: 0.72rem;
 }
 
 .block-library-block-menu {

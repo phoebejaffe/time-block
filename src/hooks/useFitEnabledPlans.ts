@@ -111,6 +111,7 @@ type UseFitEnabledPlansOptions = {
   fitOnMount?: boolean
   /** Now-bar bias only when today's column is on screen. */
   includeNow?: boolean
+  rangeBaseDay?: Date
 }
 
 /**
@@ -129,6 +130,7 @@ export function useFitEnabledPlans({
   calendarHeight,
   fitOnMount = false,
   includeNow = false,
+  rangeBaseDay,
 }: UseFitEnabledPlansOptions) {
   const fingerprint = enabledPlansFingerprint(groups)
   const skippedInitialRef = useRef(false)
@@ -142,6 +144,8 @@ export function useFitEnabledPlans({
   setZoomRef.current = setZoomUnanchored
   const includeNowRef = useRef(includeNow)
   includeNowRef.current = includeNow
+  const rangeBaseDayRef = useRef(rangeBaseDay)
+  rangeBaseDayRef.current = rangeBaseDay
   const pinchingRefStable = pinchingRef
   // Enabled ids already accounted for; null until the first measurable pass.
   const seenEnabledIdsRef = useRef<Set<string> | null>(null)
@@ -227,7 +231,10 @@ export function useFitEnabledPlans({
         return 'done'
       }
 
-      const range = enabledPlansTimeRange(groupsNow.current)
+      const range = enabledPlansTimeRange(
+        groupsNow.current,
+        rangeBaseDayRef.current,
+      )
       if (!range) {
         consume()
         return 'done'
