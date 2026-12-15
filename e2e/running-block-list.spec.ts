@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test'
 test('only the current block shows progress and checked-off blocks recede', async ({
   page,
 }) => {
+  await page.emulateMedia({ colorScheme: 'light' })
   await page.goto('/?e2e=running-block-list')
   await page.getByRole('button', { name: 'Start run' }).click()
 
@@ -13,12 +14,9 @@ test('only the current block shows progress and checked-off blocks recede', asyn
   await expect(
     page.locator('[data-task-id]:not(.task-card-current) > .task-card-progress'),
   ).toHaveCount(0)
-  const currentShadow = await page
-    .locator('.task-card-current')
-    .evaluate((element) => getComputedStyle(element).boxShadow)
-  expect(currentShadow).toContain('1px 0px 0px')
-  expect(currentShadow).toContain('inset')
-  expect(currentShadow).not.toContain('rgba(0, 0, 0, 0)')
+  await expect(
+    page.locator('.task-card-current .task-title-text'),
+  ).toHaveCSS('color', 'rgb(15, 110, 86)')
 
   const first = page.locator('[data-task-id]').first()
   await first.locator('.task-done-btn').click()

@@ -1441,11 +1441,11 @@ element, not two surfaces:
    immediately rather than waiting for the normal sync debounce.
 5. **Current block**: while wall-clock now falls inside a non-disabled
    block's resolved range (`start ≤ now < end`), that row shows a small
-   red ▶ icon before the title, a 1px left edge in the block's calendar
-   color, and a 4px strip along its bottom edge in the same color, filled
-   left→right with the block's elapsed fraction, updated live. Only the
-   current block carries this strip; past blocks do not keep a completed
-   strip.
+   red ▶ icon before the title, colors the title with the block's calendar
+   color, and carries a 4px strip along its bottom edge in the same color,
+   filled left→right with the block's elapsed fraction, updated live.
+   Only the current block carries this strip; past blocks do not keep a
+   completed strip.
 6. **Finished toggle**: beside each non-delay block, a clickable pending icon
    (circle with three dots) or green check when `done`. Starts pending; click
    the icon to toggle `done`. Completed rows recede: the toggle, title,
