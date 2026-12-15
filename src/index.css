@@ -671,7 +671,6 @@ body.is-sidebar-resizing .main-panel {
   border-style: dashed;
   background: transparent;
   color: var(--ink-muted);
-  font-style: italic;
   font-weight: 400;
 }
 

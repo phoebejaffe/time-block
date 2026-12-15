@@ -851,10 +851,10 @@ Top to bottom:
        any tasks, a read-only summary of the whole stack's start–end time
        range. The chip shows the anchor day's weekday when within six days of
        today, otherwise its short month/date. An unpinned chip is dashed,
-       italic, and non-bold with no pin icon or close control; clicking it
+       non-bold, and muted with no pin icon or close control; clicking it
        opens a small **Choose occurrence day** dialog with Today/Tomorrow
        quick choices and a month calendar, then **Pin <date>** confirms the
-       selection. A current pinned chip is solid green, non-italic, semibold,
+       selection. A current pinned chip is solid green, semibold,
        and carries a pin icon plus an × control; × unpins the occurrence
        (§4.5). If the range starts on the local day before the anchor, the
        start time has an orange superscript `-1` (hover text: "This start
