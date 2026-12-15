@@ -5,9 +5,11 @@ import App from './App.tsx'
 import { E2eHarness } from './e2eHarness'
 import { PrototypeLab } from './components/lab/PrototypeLab'
 import { seedTheme, seedFontScale } from './lib/theme'
+import { seedPlatform } from './lib/platform'
 
 seedTheme()
 seedFontScale()
+seedPlatform()
 
 // Drop the cache-bust param from "Reload app" so it doesn't linger in the URL.
 const bootUrl = new URL(window.location.href)

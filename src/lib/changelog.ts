@@ -46,7 +46,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-14',
     kind: 'fix',
-    text: 'On phones, the run bar now sits flush edge-to-edge without rounded corners, and its progress bar uses the bottom edge space.',
+    text: 'On phones, the run bar now sits flush edge-to-edge without rounded corners, with the plan progress strip placed for each shell: near the bottom inset in the iPhone app and with extra breathing room on mobile web.',
   },
   {
     date: '2026-12-14',

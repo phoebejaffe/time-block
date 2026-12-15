@@ -1334,11 +1334,13 @@ element, not two surfaces:
    sheet is this same card grown in place, so everything here about
    width, docking, and surface applies to it too. On mobile (<720px) the
    compact tray docks as a flush bottom bar instead: full width with
-   square corners and its bottom edge on the bezel, the home-indicator
-   inset folded into the card's bottom padding. In compact mode the
-   passive segmented progress bar shifts down by that inset so it uses
-   the otherwise-empty bottom padding, while the text agenda and
-   **I'm delayed** chip stay above it. The expanded sheet keeps
+   square corners and its bottom edge on the bezel. Ordinary mobile web
+   keeps the segmented progress bar low, with extra breathing room above
+   and below it. In the native iOS shell, where the bottom inset is needed
+   for the rounded screen corners and home-indicator area, compact mode
+   bottom-anchors that passive progress bar within the card's full-width
+   content padding and shortens the card so the text agenda and
+   **I'm delayed** chip end just above it. The expanded sheet keeps
    rounded top corners. The plan pane runs full height underneath the
    tray — a spacer at the end of the plan list (sized off the dock's
    measured height) lets the last card scroll clear, as it does under the

@@ -8,10 +8,11 @@
 /*                                                                     */
 /* Positioning + width are the parent's job — .run-tray-dock           */
 /* (index.css) owns fixed bottom-center placement and the max-width.   */
-/* On mobile (<720px) the dock goes flush: full width at bottom:0 and  */
-/* the card becomes a bottom sheet whose bottom padding swallows the   */
-/* home-indicator inset (below). .run-tray is just the card: a column  */
-/* of [text+ring row] over [full-width progress bar].                  */
+/* On mobile (<720px) the dock goes flush: full width at bottom:0. On  */
+/* native iOS the compact card lifts the progress bar into the lower   */
+/* inset; mobile web instead keeps the bar low with a little air       */
+/* around it. .run-tray is just the card: a column of [text+ring row]  */
+/* over [full-width progress bar].                                     */
 /* ------------------------------------------------------------------ */
 
 .run-tray {
@@ -21,6 +22,7 @@
   --run-tray-muted: var(--ink-muted);
   --run-tray-line: color-mix(in srgb, var(--ink) 18%, transparent);
   --run-tray-ring-size: 64px;
+  --run-tray-bar-height: 7px;
   width: 100%;
   margin-inline: auto;
   border-radius: calc(var(--radius) + 2px);
@@ -54,10 +56,11 @@
 }
 
 .run-tray-compact {
+  --run-tray-compact-gap: 0.45rem;
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 0.45rem;
+  gap: var(--run-tray-compact-gap);
   padding: 0.8rem 0.85rem;
 }
 
@@ -250,7 +253,7 @@
   position: relative;
   display: flex;
   gap: 1px;
-  height: 7px;
+  height: var(--run-tray-bar-height);
   overflow: visible;
 }
 
@@ -449,7 +452,7 @@
   }
 
   .run-tray-compact {
-    gap: 0.35rem;
+    --run-tray-compact-gap: 0.35rem;
     padding: 0.6rem 0.65rem;
   }
 
@@ -473,10 +476,10 @@
 /* ---- mobile (<720px) — flush bottom sheet ---------------------------
    The dock drops to bottom:0 at full width (index.css); the compact run
    bar reaches the screen's edges with square corners at the bezel, while
-   the expanded sheet keeps the usual rounded top corners. Safe-area
-   insets fold into the padding so content stays clear of the home
-   indicator and the side bezels in landscape. The compact block keeps
-   its tighter insets. */
+   the expanded sheet keeps the usual rounded top corners. Ordinary mobile
+   web keeps the progress strip low with extra air above and below; native
+   iOS instead lifts the strip into the lower inset and shortens the
+   compact card. The compact block keeps its tighter insets. */
 @media (max-width: 719px) {
   .run-tray {
     border-bottom: 0;
@@ -489,20 +492,49 @@
   }
 
   .run-tray-compact {
-    padding: 0.8rem calc(0.85rem + env(safe-area-inset-right, 0px))
-      calc(0.8rem + env(safe-area-inset-bottom, 0px))
-      calc(0.85rem + env(safe-area-inset-left, 0px));
+    --run-tray-compact-x: 0.85rem;
+    --run-tray-compact-y: 0.8rem;
+    padding: var(--run-tray-compact-y)
+      calc(var(--run-tray-compact-x) + env(safe-area-inset-right, 0px))
+      calc(var(--run-tray-compact-y) + env(safe-area-inset-bottom, 0px))
+      calc(var(--run-tray-compact-x) + env(safe-area-inset-left, 0px));
   }
 
-  .run-tray-compact .run-tray-barbtn {
-    transform: translateY(env(safe-area-inset-bottom, 0px));
+  :root[data-platform='web'] .run-tray-compact {
+    --run-tray-compact-gap: 0.9rem;
+    padding-bottom: calc(
+      var(--run-tray-compact-y) + env(safe-area-inset-bottom, 0px) + 0.25rem
+    );
+  }
+
+  :root[data-platform='ios'] .run-tray-compact {
+    --run-tray-bar-bottom-space: calc(
+      var(--run-tray-compact-y) + var(--run-tray-bar-height) +
+        var(--run-tray-bar-height) + 4px
+    );
+    padding-bottom: calc(
+      var(--run-tray-compact-y) + var(--run-tray-bar-height) +
+        var(--run-tray-bar-height) + var(--run-tray-bar-height) +
+        var(--run-tray-bar-height) + 0.5rem
+    );
+  }
+
+  :root[data-platform='ios'] .run-tray-compact .run-tray-barbtn {
+    position: absolute;
+    right: calc(
+      var(--run-tray-compact-x) + env(safe-area-inset-right, 0px)
+    );
+    bottom: var(--run-tray-bar-bottom-space);
+    left: calc(
+      var(--run-tray-compact-x) + env(safe-area-inset-left, 0px)
+    );
+    width: auto;
   }
 }
 
 @media (max-width: 560px) {
   .run-tray-compact {
-    padding: 0.6rem calc(0.65rem + env(safe-area-inset-right, 0px))
-      calc(0.6rem + env(safe-area-inset-bottom, 0px))
-      calc(0.65rem + env(safe-area-inset-left, 0px));
+    --run-tray-compact-x: 0.65rem;
+    --run-tray-compact-y: 0.6rem;
   }
 }
