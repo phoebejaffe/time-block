@@ -4666,6 +4666,8 @@ body.is-task-reordering .settings-modal-body {
     border-left: 1px solid var(--line);
     background: var(--panel);
     box-shadow: -10px 0 32px rgba(0, 0, 0, 0.28);
+    /* Keep the sideways shadow out of the fixed top bar. */
+    clip-path: inset(0 0 0 -4rem);
     transform: translateX(105%);
     transition: transform 0.28s ease;
   }

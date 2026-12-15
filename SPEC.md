@@ -747,7 +747,8 @@ There's a single breakpoint (~720px viewport width):
   slim fixed top bar carrying the app menu and the **◷ Calendar**
   toggle. The calendar doesn't share the grid — it's a fixed sheet that
   slides in from the right edge above the plan pane, so there is no
-  split/resize handle on mobile.
+  split/resize handle on mobile. Its side shadow stays below the fixed
+  top bar.
 
 The sidebar's pixel width is persisted to `localStorage` (desktop only)
 and exposed to CSS via a custom property rather than inline per-element

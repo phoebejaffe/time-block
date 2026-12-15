@@ -45,6 +45,11 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   },
   {
     date: '2026-12-14',
+    kind: 'fix',
+    text: 'On phones, the calendar sheet’s shadow no longer spills onto the top bar.',
+  },
+  {
+    date: '2026-12-14',
     kind: 'feature',
     title: 'Bigger Home Screen widgets',
     text: 'Add Time Block as a large or extra-large widget to see a bigger countdown and more upcoming blocks. Extra-large is available on iPad.',
