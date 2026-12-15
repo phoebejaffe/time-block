@@ -29,7 +29,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: '2026-12-15',
     kind: 'feature',
     title: 'A hands-on guide to Time Block',
-    text: '“How Time Block works” is now a hands-on tour using the same planner, calendar, run, and sync controls as the app. Start with blocks from your library, see how they fit beside your calendar, then follow a plan and sync it. The advanced sections include practical examples too.',
+    text: 'Follow a library-first plan from the calendar to a live run, with interactive examples for pinned days, empty blocks, saved defaults, and library categories. The guide also explains iPhone block alarms and previews the Lock Screen Live Activity.',
   },
   {
     date: '2026-12-14',

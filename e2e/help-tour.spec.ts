@@ -62,10 +62,30 @@ test('advanced help sections reveal concrete examples', async ({ page }) => {
     .getByRole('dialog', { name: 'How Time Block works' })
     .locator('.help-appendix')
   const sections = appendix.locator('details')
-  await expect(sections).toHaveCount(9)
-  await expect(appendix.locator('.help-example')).toHaveCount(9)
+  await expect(sections).toHaveCount(10)
+  await expect(appendix.locator('.help-example')).toHaveCount(10)
 
   const firstSection = sections.first()
   await firstSection.locator('summary').click()
   await expect(firstSection.locator('.help-example')).toBeVisible()
+  await expect(firstSection.locator('.help-plan-advanced')).toBeVisible()
+
+  const emptySection = sections.nth(1)
+  await emptySection.locator('summary').click()
+  await expect(emptySection.getByText('Lunch break', { exact: true })).toBeVisible()
+  await expect(emptySection.getByText('Laundry', { exact: true })).toBeVisible()
+
+  const checkpointSection = sections.nth(2)
+  await checkpointSection.locator('summary').click()
+  await expect(
+    checkpointSection.getByRole('button', { name: 'Revert' }),
+  ).toBeVisible()
+
+  const iphoneSection = sections.nth(8)
+  await iphoneSection.locator('summary').click()
+  await expect(
+    iphoneSection.getByLabel(
+      'Example Time Block Lock Screen Live Activity with an upcoming alarm marker',
+    ),
+  ).toBeVisible()
 })

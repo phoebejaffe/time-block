@@ -1,19 +1,27 @@
 import { useContext, useState } from 'react'
 import {
+  createCheckpoint,
   createSavedBlock,
   createTask,
   isTaskDisabled,
   resolveStack,
   stackDayKey,
+  tasksFromCheckpoint,
   type Task,
 } from '../../lib/tasks'
+import { DEFAULT_ALARM_SOUND_ID } from '../../lib/alarmSounds'
 import {
   stackPushFingerprint,
   type PushSnapshot,
   type PushedEvent,
 } from '../../lib/pushedEvents'
 import { HelpPlanContext } from './helpPlanContext'
-import { DEMO_LIBRARY, initialGroup, type DemoKind } from './helpPlanData'
+import {
+  DEMO_LIBRARY,
+  initialGroup,
+  type AdvancedDemoScenario,
+  type DemoKind,
+} from './helpPlanData'
 import { BlockGroupPanel } from '../TaskSidebar'
 import { DemoHint, DemoResetButton } from './demoBits'
 
@@ -21,9 +29,15 @@ const noop = () => {}
 const DEMO_CALENDAR_ID = 'help-demo-calendar'
 
 /** Render the real plan editor and library picker against isolated demo data. */
-export function HelpBlockGroupDemo({ kind }: { kind: DemoKind }) {
+export function HelpBlockGroupDemo({
+  kind,
+  scenario,
+}: {
+  kind: DemoKind
+  scenario?: AdvancedDemoScenario
+}) {
   const sharedPlan = useContext(HelpPlanContext)
-  const [localGroup, setLocalGroup] = useState(() => initialGroup(kind))
+  const [localGroup, setLocalGroup] = useState(() => initialGroup(kind, scenario))
   const group = kind === 'build' && sharedPlan ? sharedPlan.group : localGroup
   const setGroup = kind === 'build' && sharedPlan
     ? sharedPlan.setGroup
@@ -35,7 +49,7 @@ export function HelpBlockGroupDemo({ kind }: { kind: DemoKind }) {
 
   function reset() {
     if (kind === 'build' && sharedPlan) sharedPlan.reset()
-    else setLocalGroup(initialGroup(kind))
+    else setLocalGroup(initialGroup(kind, scenario))
     setEditingId(null)
     setBlockLibrary(DEMO_LIBRARY)
     setPushedEvents([])
@@ -149,7 +163,16 @@ export function HelpBlockGroupDemo({ kind }: { kind: DemoKind }) {
   }
 
   return (
-    <div className={`help-demo help-plan-demo help-plan-${kind}`}>
+    <div
+      className={[
+        'help-demo',
+        'help-plan-demo',
+        `help-plan-${kind}`,
+        scenario ? `help-scenario-${scenario}` : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+    >
       <DemoResetButton onReset={reset} />
       <BlockGroupPanel
         group={group}
@@ -178,8 +201,22 @@ export function HelpBlockGroupDemo({ kind }: { kind: DemoKind }) {
         onArchiveGroup={noop}
         onMoveGroupUp={noop}
         onMoveGroupDown={noop}
-        onSaveCheckpoint={noop}
-        onRevertToCheckpoint={noop}
+        onSaveCheckpoint={() =>
+          setGroup((current) => ({
+            ...current,
+            checkpoint: createCheckpoint(current.tasks, current.anchor),
+          }))
+        }
+        onRevertToCheckpoint={() =>
+          setGroup((current) => {
+            if (!current.checkpoint) return current
+            return {
+              ...current,
+              tasks: tasksFromCheckpoint(current.checkpoint),
+              anchor: current.checkpoint.anchor ?? current.anchor,
+            }
+          })
+        }
         onSetGroupEnabled={(enabled) =>
           setGroup((current) => ({ ...current, enabled }))
         }
@@ -196,6 +233,7 @@ export function HelpBlockGroupDemo({ kind }: { kind: DemoKind }) {
         menuOverModal
         timeStepMinutes={5}
         defaultBlockMinutes={30}
+        defaultAlarmSoundId={DEFAULT_ALARM_SOUND_ID}
       />
       {kind === 'build' && (
         <DemoHint>

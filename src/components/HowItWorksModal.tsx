@@ -1,6 +1,7 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { isAnyMenuOpen } from '../lib/menuDismiss'
 import { CalendarStackDemo } from './help/CalendarStackDemo'
+import { HelpLiveActivityPreview } from './help/HelpLiveActivityPreview'
 import { RunDemo } from './help/RunDemo'
 import { HelpBlockGroupDemo } from './help/HelpBlockGroupDemo'
 import { HelpPlanDemoProvider } from './help/HelpPlanDemoProvider'
@@ -29,6 +30,28 @@ function HelpSection({
       </div>
       {demo}
     </section>
+  )
+}
+
+function HelpDetails({
+  title,
+  children,
+  demo,
+}: {
+  title: string
+  children: React.ReactNode
+  demo?: React.ReactNode
+}) {
+  const [open, setOpen] = useState(false)
+
+  return (
+    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>{title}</summary>
+      <div className="help-detail-content">
+        {children}
+        {open && demo}
+      </div>
+    </details>
   )
 }
 
@@ -124,8 +147,10 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
 
           <div className="help-appendix">
             <h3 className="help-appendix-title">More to explore</h3>
-            <details>
-              <summary>Reusable plans and pinned days</summary>
+            <HelpDetails
+              title="Reusable plans and pinned days"
+              demo={<HelpBlockGroupDemo kind="advanced" scenario="pinned" />}
+            >
               <p>
                 Most plans repeat from day to day, so Time Block treats the
                 anchor as a reusable time and makes its best guess about which
@@ -140,9 +165,11 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
                 <strong>Example:</strong> Keep a bedtime routine reusable, then
                 pin one copy to Saturday.
               </p>
-            </details>
-            <details>
-              <summary>Empty and disabled blocks</summary>
+            </HelpDetails>
+            <HelpDetails
+              title="Empty and disabled blocks"
+              demo={<HelpBlockGroupDemo kind="advanced" scenario="spacers" />}
+            >
               <p>
                 Need a gap that isn&apos;t a real task — lunch, a buffer? Mark
                 a block empty from its editor&apos;s ··· menu and it holds time
@@ -154,9 +181,11 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
                 <strong>Example:</strong> Leave 30 minutes for lunch without
                 making a calendar event, or disable laundry just for today.
               </p>
-            </details>
-            <details>
-              <summary>Save as default</summary>
+            </HelpDetails>
+            <HelpDetails
+              title="Save as default"
+              demo={<HelpBlockGroupDemo kind="advanced" scenario="checkpoint" />}
+            >
               <p>
                 Once a list is right, <strong>Save as default</strong> in the
                 plan ··· menu snapshots it. After a day of one-off changes,{' '}
@@ -167,9 +196,11 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
                 <strong>Example:</strong> Save your usual morning routine,
                 change it for tomorrow, then choose <strong>Revert</strong>.
               </p>
-            </details>
-            <details>
-              <summary>Organizing the block library</summary>
+            </HelpDetails>
+            <HelpDetails
+              title="Organizing the block library"
+              demo={<HelpBlockGroupDemo kind="advanced" scenario="library" />}
+            >
               <p>
                 Open <strong>Block library</strong> from the app menu to group
                 blocks into categories, edit their titles, lengths, notes, and
@@ -180,9 +211,8 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
                 <strong>Example:</strong> Keep “Grocery run” and “Post office”
                 together under Errands.
               </p>
-            </details>
-            <details>
-              <summary>Archived plans</summary>
+            </HelpDetails>
+            <HelpDetails title="Archived plans">
               <p>
                 Park a plan you don&apos;t need right now — exam week, a trip —
                 with <strong>Archive</strong> in its ··· menu. It waits in{' '}
@@ -194,9 +224,8 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
                 <strong>Example:</strong> Archive an exam-week plan, then
                 duplicate it when finals return.
               </p>
-            </details>
-            <details>
-              <summary>Sharing plans with guests</summary>
+            </HelpDetails>
+            <HelpDetails title="Sharing plans with guests">
               <p>
                 When you Add or Update, you can pick several calendars at once
                 and tap <strong>+ Invite users</strong> on a calendar row to
@@ -207,9 +236,11 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
                 <strong>Example:</strong> Add your partner as a guest on a
                 shared dinner plan.
               </p>
-            </details>
-            <details>
-              <summary>Getting around the calendar</summary>
+            </HelpDetails>
+            <HelpDetails
+              title="Getting around the calendar"
+              demo={<CalendarStackDemo />}
+            >
               <p>
                 Pinch or ⌘/Ctrl-scroll to zoom the grid. Use ‹ › to change
                 days, <strong>Today</strong> to jump back, and the calendar ···
@@ -220,9 +251,8 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
                 <strong>Example:</strong> Switch to 3 Day to plan Friday through
                 Sunday, then zoom into one day.
               </p>
-            </details>
-            <details>
-              <summary>Settings</summary>
+            </HelpDetails>
+            <HelpDetails title="Settings">
               <p>
                 Open <strong>Settings</strong> from the app menu — everything
                 syncs across your devices. Defaults for new plans, the time and
@@ -235,9 +265,36 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
                 <strong>Example:</strong> Set new blocks to 15-minute steps and
                 switch to dark appearance.
               </p>
-            </details>
-            <details>
-              <summary>Layout</summary>
+            </HelpDetails>
+            <HelpDetails
+              title="On iPhone: alarms and Lock Screen preview"
+              demo={
+                <div className="help-iphone-examples">
+                  <HelpBlockGroupDemo kind="advanced" scenario="iphone" />
+                  <HelpLiveActivityPreview />
+                </div>
+              }
+            >
+              <p>
+                Your plans and block library sync between iPhone and web. Add a
+                cue to a block for its start, halfway point, or end; when you
+                start the plan on iPhone, Time Block schedules the alarms
+                there. Only the iPhone that starts a run schedules them;
+                starting on web or desktop does not trigger phone alarms. Your
+                iPhone asks for permission when a run first needs an alarm.
+              </p>
+              <p>
+                In Settings › App, turn on{' '}
+                <strong>Show Live Activity while a plan runs</strong> to keep
+                the current block, countdown, next steps, and alarm marks on
+                your Lock Screen.
+              </p>
+              <p className="help-example">
+                <strong>Example:</strong> Set “Time to leave” for the end of
+                Get dressed, then start that plan on your iPhone.
+              </p>
+            </HelpDetails>
+            <HelpDetails title="Layout">
               <p>
                 On a computer, drag the divider between the sidebar and the
                 calendar. On a phone, drag the bar between the plan and the
@@ -247,7 +304,7 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
                 <strong>Example:</strong> Widen the sidebar when long block
                 names are hard to scan.
               </p>
-            </details>
+            </HelpDetails>
           </div>
         </div>
         </HelpPlanDemoProvider>

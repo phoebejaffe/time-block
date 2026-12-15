@@ -1241,7 +1241,15 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
   loop, a "More to explore" appendix uses expandable `<details>` sections
   with a concrete example for each advanced topic: reusable plans and pinned
   days, empty and disabled blocks, save as default, organizing the block
-  library, archived plans, guests, calendar navigation, Settings, and layout.
+  library, archived plans, guests, calendar navigation, Settings, iPhone
+  alarms and Live Activity, and layout.
+  The pinned-day, empty/disabled, default, and library examples mount the
+  production `BlockGroupPanel` against isolated in-memory fixtures; calendar
+  navigation reuses `CalendarView`. The iPhone section pairs a block with a
+  run alarm and an illustrative Lock Screen Live Activity card. It explains
+  that alarms run only on the iPhone that starts the plan and that Live
+  Activity must be enabled in Settings. Archive, guest, Settings, and layout
+  examples remain copy-led rather than embedding account-connected screens.
   The intro explains why visualizing time helps in a single short paragraph.
   Opened from the app menu — or from the new-user nudge —
   through a module-level open flag (`openHelp`/`subscribeHelp` in
