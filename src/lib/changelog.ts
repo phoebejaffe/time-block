@@ -46,6 +46,11 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-14',
     kind: 'fix',
+    text: 'The Library block picker now stays clear of the iPhone notch, home indicator, keyboard, and run bar.',
+  },
+  {
+    date: '2026-12-14',
+    kind: 'fix',
     text: 'In a running plan, only the current block now shows a progress strip, and checked-off blocks recede so the list is easier to scan.',
   },
   {

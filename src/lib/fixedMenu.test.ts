@@ -82,4 +82,72 @@ describe('layoutFixedMenu', () => {
     expect(layout.top).toBeLessThan(trigger.top)
     expect(layout.width).toBeUndefined()
   })
+
+  it('keeps an upward constrained menu inside a raised visible top bound', () => {
+    const trigger = triggerAt(40, 500, 160)
+    const layout = layoutFixedMenu({
+      trigger,
+      dropdown: { width: 200, height: 700 },
+      viewport: { ...viewport, top: 59, bottom: 766 },
+      align: 'start',
+      constrainHeight: true,
+    })
+    expect(layout.top).toBe(59 + FIXED_MENU_PAD)
+    expect(layout.maxHeight).toBe(427)
+  })
+
+  it('caps a downward constrained menu at the visible bottom bound', () => {
+    const trigger = triggerAt(40, 200, 160)
+    const layout = layoutFixedMenu({
+      trigger,
+      dropdown: { width: 200, height: 700 },
+      viewport: { ...viewport, bottom: 500 },
+      align: 'start',
+      constrainHeight: true,
+    })
+    expect(layout.maxHeight).toBe(262)
+    expect(layout.top + layout.maxHeight!).toBe(500 - FIXED_MENU_PAD)
+  })
+
+  it('caps a constrained menu clear of a horizontally overlapping bottom obstacle', () => {
+    const trigger = triggerAt(40, 40, 160)
+    const layout = layoutFixedMenu({
+      trigger,
+      dropdown: { width: 200, height: 900 },
+      viewport,
+      align: 'start',
+      constrainHeight: true,
+      bottomObstacle: { top: 300, left: 0, right: 1000 },
+    })
+    expect(layout.maxHeight).toBeLessThanOrEqual(222)
+    expect(layout.top + layout.maxHeight!).toBeLessThanOrEqual(
+      300 - FIXED_MENU_PAD,
+    )
+  })
+
+  it('ignores a bottom obstacle the menu does not horizontally overlap', () => {
+    const trigger = triggerAt(700, 40, 160)
+    const layout = layoutFixedMenu({
+      trigger,
+      dropdown: { width: 200, height: 900 },
+      viewport,
+      align: 'start',
+      constrainHeight: true,
+      bottomObstacle: { top: 300, left: 0, right: 100 },
+    })
+    expect(layout.maxHeight).toBe(584)
+  })
+
+  it('uses shrunken visual-viewport bounds while the keyboard is open', () => {
+    const trigger = triggerAt(20, 350, 160)
+    const layout = layoutFixedMenu({
+      trigger,
+      dropdown: { width: 200, height: 600 },
+      viewport: { width: 390, height: 844, top: 180, bottom: 500 },
+      align: 'start',
+      constrainHeight: true,
+    })
+    expect(layout.top).toBe(180 + FIXED_MENU_PAD)
+    expect(layout.maxHeight).toBe(156)
+  })
 })

@@ -1206,8 +1206,13 @@ diagnostics live under Settings → App.
 Dropdowns and overflow menus (plan ···, block ···, block library picker, app menu,
 calendar menus, archive/library category menus) all portal to
 `document.body` so they are not clipped by sidebar or modal overflow; they
-flip above or below the trigger (6px gap) and clamp to the viewport,
-scrolling inside the panel if the menu is taller than the remaining space.
+flip above or below the trigger (6px gap) and clamp inside the currently
+visible viewport, inset by the device safe area. The visible viewport is
+re-measured as the iOS software keyboard opens, closes, or shifts the visible
+area. While a run tray is docked, menus that horizontally overlap it treat the
+tray's top edge as the bottom of the usable viewport rather than sliding
+underneath, scrolling inside the panel if the menu is taller than the
+remaining space.
 Compact overflow menus share one panel chrome (radius, padding, 12.5rem min
 width, 0.9rem items); the block-library picker and calendars panel are the
 wider variant. They close on

@@ -19,6 +19,17 @@ export type FixedMenuSize = {
 export type FixedMenuViewport = {
   width: number
   height: number
+  /** Visible bounds in layout-viewport coordinates; width/height are the fallback. */
+  top?: number
+  bottom?: number
+  left?: number
+  right?: number
+}
+
+export type FixedMenuBottomObstacle = {
+  top: number
+  left: number
+  right: number
 }
 
 export type FixedMenuInput = {
@@ -31,6 +42,8 @@ export type FixedMenuInput = {
   minWidth?: number
   maxWidth?: number
   matchTriggerWidth?: boolean
+  /** A bottom-anchored rect (the run dock) the menu must not overlap. */
+  bottomObstacle?: FixedMenuBottomObstacle
 }
 
 export type FixedMenuLayout = {
@@ -40,57 +53,95 @@ export type FixedMenuLayout = {
   maxHeight?: number
 }
 
+type FixedMenuBounds = {
+  top: number
+  bottom: number
+  left: number
+  right: number
+}
+
 function clamp(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, value))
 }
 
-function resolvedWidth(input: FixedMenuInput): number {
-  const { trigger, dropdown, viewport, minWidth, maxWidth, matchTriggerWidth } =
-    input
+function boundsFor(viewport: FixedMenuViewport): FixedMenuBounds {
+  return {
+    top: viewport.top ?? 0,
+    bottom: viewport.bottom ?? viewport.height,
+    left: viewport.left ?? 0,
+    right: viewport.right ?? viewport.width,
+  }
+}
+
+function resolvedWidth(input: FixedMenuInput, bounds: FixedMenuBounds): number {
+  const { trigger, dropdown, minWidth, maxWidth, matchTriggerWidth } = input
   let width = matchTriggerWidth ? trigger.width : dropdown.width
   if (minWidth != null) width = Math.max(width, minWidth)
   if (maxWidth != null) width = Math.min(width, maxWidth)
-  return Math.min(width, Math.max(0, viewport.width - FIXED_MENU_PAD * 2))
+  const available = bounds.right - bounds.left - FIXED_MENU_PAD * 2
+  return Math.min(width, Math.max(0, available))
 }
 
 function alignedLeft(
   trigger: FixedMenuBox,
   width: number,
-  viewport: FixedMenuViewport,
+  bounds: FixedMenuBounds,
   align: FixedMenuAlign,
 ): number {
   const left = align === 'end' ? trigger.right - width : trigger.left
-  return clamp(left, FIXED_MENU_PAD, viewport.width - width - FIXED_MENU_PAD)
+  return clamp(
+    left,
+    bounds.left + FIXED_MENU_PAD,
+    bounds.right - width - FIXED_MENU_PAD,
+  )
+}
+
+function bottomBoundFor(
+  input: FixedMenuInput,
+  bounds: FixedMenuBounds,
+  menuLeft: number,
+  menuWidth: number,
+): number {
+  const obstacle = input.bottomObstacle
+  if (!obstacle) return bounds.bottom
+  const overlapsHorizontally =
+    menuLeft < obstacle.right && menuLeft + menuWidth > obstacle.left
+  return overlapsHorizontally
+    ? Math.min(bounds.bottom, obstacle.top)
+    : bounds.bottom
 }
 
 /**
  * Viewport-fixed coordinates for a portaled dropdown, flipping above/below
- * the trigger and clamping so the panel stays on-screen.
+ * the trigger and clamping so the panel stays in the visible viewport.
  */
 export function layoutFixedMenu(input: FixedMenuInput): FixedMenuLayout {
   const gap = FIXED_MENU_GAP
   const pad = FIXED_MENU_PAD
   const align = input.align ?? 'end'
-  const { trigger, dropdown, viewport } = input
+  const { trigger, dropdown } = input
+  const bounds = boundsFor(input.viewport)
   const setsWidth =
     input.matchTriggerWidth ||
     input.minWidth != null ||
     input.maxWidth != null
-  const width = resolvedWidth(input)
-  const spaceBelow = viewport.height - trigger.bottom - pad
-  const spaceAbove = trigger.top - pad
+  const width = resolvedWidth(input, bounds)
+  const left = alignedLeft(trigger, width, bounds, align)
+  const bottomBound = bottomBoundFor(input, bounds, left, width)
+  const spaceBelow = bottomBound - trigger.bottom - pad
+  const spaceAbove = trigger.top - bounds.top - pad
 
   if (input.constrainHeight) {
     const openDown = spaceBelow >= spaceAbove
     const available = (openDown ? spaceBelow : spaceAbove) - gap
-    const viewportCap = viewport.height * 0.75 - pad * 2
-    const maxHeight = Math.max(160, Math.min(available, viewportCap))
+    const viewportCap = (bottomBound - bounds.top) * 0.75 - pad * 2
+    const maxHeight = Math.max(0, Math.min(available, viewportCap))
     const height = Math.min(dropdown.height, maxHeight)
     let top = openDown ? trigger.bottom + gap : trigger.top - height - gap
-    top = clamp(top, pad, viewport.height - pad - Math.min(height, maxHeight))
+    top = clamp(top, bounds.top + pad, bottomBound - pad - height)
     return {
       top,
-      left: alignedLeft(trigger, width, viewport, align),
+      left,
       ...(setsWidth ? { width } : {}),
       maxHeight,
     }
@@ -101,10 +152,10 @@ export function layoutFixedMenu(input: FixedMenuInput): FixedMenuLayout {
     spaceAbove >= height + gap &&
     (spaceAbove >= spaceBelow || spaceBelow < height + gap)
   let top = openUp ? trigger.top - height - gap : trigger.bottom + gap
-  top = clamp(top, pad, viewport.height - pad - height)
+  top = clamp(top, bounds.top + pad, bottomBound - pad - height)
   return {
     top,
-    left: alignedLeft(trigger, width, viewport, align),
+    left,
     ...(setsWidth ? { width } : {}),
   }
 }
