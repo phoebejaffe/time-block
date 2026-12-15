@@ -48,3 +48,18 @@ test('help tour prioritizes library blocks and marks shifted calendar events dir
     pushDemo.getByRole('button', { name: 'Update calendar' }),
   ).toBeEnabled()
 })
+
+test('advanced help sections reveal concrete examples', async ({ page }) => {
+  await page.goto('/?e2e=help-tour')
+
+  const appendix = page
+    .getByRole('dialog', { name: 'How Time Block works' })
+    .locator('.help-appendix')
+  const sections = appendix.locator('details')
+  await expect(sections).toHaveCount(9)
+  await expect(appendix.locator('.help-example')).toHaveCount(9)
+
+  const firstSection = sections.first()
+  await firstSection.locator('summary').click()
+  await expect(firstSection.locator('.help-example')).toBeVisible()
+})

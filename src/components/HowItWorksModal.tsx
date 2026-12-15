@@ -122,6 +122,7 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
           />
 
           <div className="help-appendix">
+            <h3 className="help-appendix-title">More to explore</h3>
             <details>
               <summary>Reusable plans and pinned days</summary>
               <p>
@@ -134,6 +135,10 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
                 an overnight plan stays attached to the evening it began even
                 if you stop and restart after midnight.
               </p>
+              <p className="help-example">
+                <strong>Example:</strong> Keep a bedtime routine reusable, then
+                pin one copy to Saturday.
+              </p>
             </details>
             <details>
               <summary>Empty and disabled blocks</summary>
@@ -144,6 +149,10 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
                 you&apos;re skipping today: it crosses out and drops out of the
                 layout without leaving the list.
               </p>
+              <p className="help-example">
+                <strong>Example:</strong> Leave 30 minutes for lunch without
+                making a calendar event, or disable laundry just for today.
+              </p>
             </details>
             <details>
               <summary>Save as default</summary>
@@ -153,6 +162,10 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
                 <strong>Revert</strong> puts the default back. Once you have
                 one, the menu label becomes <strong>Update default</strong>.
               </p>
+              <p className="help-example">
+                <strong>Example:</strong> Save your usual morning routine,
+                change it for tomorrow, then choose <strong>Revert</strong>.
+              </p>
             </details>
             <details>
               <summary>Organizing the block library</summary>
@@ -161,6 +174,10 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
                 blocks into categories, edit their titles, lengths, notes, and
                 locations, or reorder them. You can also add the block
                 you&apos;re editing straight from its row ··· menu.
+              </p>
+              <p className="help-example">
+                <strong>Example:</strong> Keep “Grocery run” and “Post office”
+                together under Errands.
               </p>
             </details>
             <details>
@@ -172,6 +189,10 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
                 and <strong>Duplicate plan</strong> stamps a fresh copy back
                 onto Home anytime.
               </p>
+              <p className="help-example">
+                <strong>Example:</strong> Archive an exam-week plan, then
+                duplicate it when finals return.
+              </p>
             </details>
             <details>
               <summary>Sharing plans with guests</summary>
@@ -181,6 +202,10 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
                 attach guests — no invitation email is ever sent. People you
                 invite often can live in Saved users in Settings.
               </p>
+              <p className="help-example">
+                <strong>Example:</strong> Add your partner as a guest on a
+                shared dinner plan.
+              </p>
             </details>
             <details>
               <summary>Getting around the calendar</summary>
@@ -189,6 +214,10 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
                 days, <strong>Today</strong> to jump back, and the calendar ···
                 menu for Day / 3 Day / Week, which calendars to show, and
                 all-day events.
+              </p>
+              <p className="help-example">
+                <strong>Example:</strong> Switch to 3 Day to plan Friday through
+                Sunday, then zoom into one day.
               </p>
             </details>
             <details>
@@ -201,6 +230,10 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
                 hidden calendars, appearance, and export or import of your
                 plans and block library.
               </p>
+              <p className="help-example">
+                <strong>Example:</strong> Set new blocks to 15-minute steps and
+                switch to dark appearance.
+              </p>
             </details>
             <details>
               <summary>Layout</summary>
@@ -208,6 +241,10 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
                 On a computer, drag the divider between the sidebar and the
                 calendar. On a phone, drag the bar between the plan and the
                 calendar to give one side more room.
+              </p>
+              <p className="help-example">
+                <strong>Example:</strong> Widen the sidebar when long block
+                names are hard to scan.
               </p>
             </details>
           </div>

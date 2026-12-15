@@ -144,6 +144,11 @@
   padding-top: 0.4rem;
 }
 
+.help-appendix-title {
+  margin: 0.3rem 0 0.5rem;
+  font-size: 1.08rem;
+}
+
 .help-appendix > details {
   border-bottom: 1px solid var(--line);
   padding: 0.45rem 0.1rem;
@@ -157,12 +162,30 @@
   padding: 0.15rem 0;
 }
 
+.help-appendix > details > summary::marker {
+  color: var(--ink-muted);
+}
+
 .help-appendix > details > summary:hover {
   color: var(--accent);
 }
 
 .help-appendix > details > p {
   margin: 0.45rem 0 0.3rem;
+}
+
+.help-appendix > details > .help-example {
+  margin: 0.5rem 0 0.25rem;
+  border-left: 2px solid var(--line);
+  padding: 0.2rem 0.55rem;
+  color: var(--ink-muted);
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.help-example strong {
+  color: var(--ink);
+  font-weight: 600;
 }
 
 .help-nudge {

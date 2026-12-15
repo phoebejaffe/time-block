@@ -29,7 +29,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: '2026-12-15',
     kind: 'feature',
     title: 'A hands-on guide to Time Block',
-    text: '“How Time Block works” is now a hands-on tour using the same planner, calendar, run, and sync controls as the app. Start with blocks from your library, see how they fit beside your calendar, then follow a plan and sync it to Google Calendar.',
+    text: '“How Time Block works” is now a hands-on tour using the same planner, calendar, run, and sync controls as the app. Start with blocks from your library, see how they fit beside your calendar, then follow a plan and sync it. The advanced sections include practical examples too.',
   },
   {
     date: '2026-12-14',

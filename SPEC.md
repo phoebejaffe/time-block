@@ -1218,9 +1218,10 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
   Closed via header "×", click-outside, or Escape. Plans can be
   drag-reordered within a folder (same touch hold as §7.8).
 - **How Time Block works** (help) — a wide modal teaching the core loop in
-  first-use order, with larger explanatory type, concise copy, and extra space between
-  sections. Each section pairs copy with an interactive miniature beside it
-  (alternating sides, stacking on narrow screens): start with the block
+  first-use order, with larger explanatory type, concise copy, and extra
+  space between sections. Each section pairs copy with an interactive
+  miniature beside it (alternating sides, stacking on narrow screens): start
+  with the block
   library as the primary way to build a list (a working picker with filter,
   categories, multi-select order badges, and "Add N blocks", alongside plan
   anchor, reordering, editing, and custom-add controls); see blocks as lengths
@@ -1235,12 +1236,12 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
   calendar sections share one example group, including its block edits and
   colors. Small wrappers seed isolated in-memory examples and callbacks only
   — they never access a signed-in user's plan or call Google. Below the core
-  loop, expandable `<details>` sections cover the advanced features in
-  compact paragraphs: reusable plans and pinned days, empty and disabled
-  blocks, save as default, organizing the block library, archived plans,
-  guests, calendar navigation, Settings, and layout. The intro keeps the
-  why (visualizing time for brains that can't feel it passing) to a single
-  short paragraph. Opened from the app menu — or from the new-user nudge —
+  loop, a "More to explore" appendix uses expandable `<details>` sections
+  with a concrete example for each advanced topic: reusable plans and pinned
+  days, empty and disabled blocks, save as default, organizing the block
+  library, archived plans, guests, calendar navigation, Settings, and layout.
+  The intro explains why visualizing time helps in a single short paragraph.
+  Opened from the app menu — or from the new-user nudge —
   through a module-level open flag (`openHelp`/`subscribeHelp` in
   `src/lib/helpModal.ts`, same pattern as the changelog) with a single host
   in `App.tsx`. Copy follows the benefit-led, plain, direct rules: name
