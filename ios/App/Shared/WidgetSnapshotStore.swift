@@ -201,7 +201,7 @@ enum WidgetSnapshotStore {
 }
 
 struct PendingAction: Codable {
-    var type: String // "done" | "delay" | "delay5" (widget/LA/alarm FIFO; "skip" arrives via notification events)
+    var type: String // "done" | "delay" | "delay5" | "openRun" (widget/LA/alarm FIFO; "skip" arrives via notification events)
     var groupId: String
     var taskId: String?
     var alarmFireAt: String?

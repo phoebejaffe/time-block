@@ -3,12 +3,13 @@ import type { WidgetSnapshot, WidgetSnapshotAlarm } from './widgetSnapshot'
 import type { LaPushRegistration } from './laPush'
 
 /**
- * Actions enqueued by native surfaces the JS app doesn't own — interactive
- * widget buttons, Live Activity buttons. Notification actions arrive through
+ * Actions enqueued by native surfaces the JS app doesn't own — widget
+ * buttons and Live Activity launches. Notification actions arrive through
  * @capacitor/local-notifications' own event channel instead.
  */
 export type PendingAction = {
-  type: 'done' | 'delay' | 'delay5' | 'skip'
+  type: 'done' | 'delay' | 'delay5' | 'skip' | 'openRun'
+  /** Empty for openRun when the native snapshot was unavailable at tap time. */
   groupId: string
   taskId?: string
   /** Fire time when the action came from a run alarm. */

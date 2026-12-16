@@ -184,6 +184,9 @@ export default function App() {
   /** Day the calendar was asked to show; biases viewDate while in range. */
   const [focusDay, setFocusDay] = useState<{ day: Date } | null>(null)
   const [runSheetOpen, setRunSheetOpen] = useState(false)
+  /** Live Activity tap waiting for synced execution state; '' accepts the
+      current run when native couldn't capture its group id. */
+  const [runOpenRequest, setRunOpenRequest] = useState<string | null>(null)
   // Calendar visibility: the plan is the primary surface; the calendar is a
   // summoned container, persisted per device.
   const [calOpen, setCalOpen] = useState(
@@ -441,6 +444,10 @@ export default function App() {
           type: action.type,
           ageSeconds: Math.round((Date.now() - actionAtMs) / 1000),
         })
+        return
+      }
+      if (action.type === 'openRun') {
+        setRunOpenRequest(action.groupId)
         return
       }
       const group = plan.plan.groups.find((g) => g.id === action.groupId)
@@ -1362,6 +1369,21 @@ export default function App() {
   const showLoadingGate =
     (session.signedIn && (!session.ready || userData.loading)) ||
     sessionRestoring
+
+  // A Live Activity tap can drain before Firestore's execution state lands.
+  // Hold only the navigation request here; once state is ready, open the
+  // sheet when the tapped run is still the run that's actually executing.
+  useEffect(() => {
+    if (runOpenRequest == null || showLoadingGate) return
+    if (
+      executingGroupId &&
+      executingGroup &&
+      (!runOpenRequest || runOpenRequest === executingGroupId)
+    ) {
+      setRunSheetOpen(true)
+    }
+    setRunOpenRequest(null)
+  }, [runOpenRequest, showLoadingGate, executingGroupId, executingGroup])
 
   // Expand the running group once per run when the app opens to an active
   // run — the run tray is the ambient surface from then on.

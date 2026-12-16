@@ -27,6 +27,12 @@ export type ChangelogEntry = {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-16',
+    kind: 'feature',
+    title: 'Open a run from the Live Activity',
+    text: 'Tap your Live Activity on the Lock Screen or Dynamic Island to open Time Block directly to the running plan’s full live view.',
+  },
+  {
+    date: '2026-12-16',
     kind: 'fix',
     text: 'Custom colors no longer apply halfway through picking. Choose a color in the picker, then use Done in the swatch row; Cancel keeps the previous color.',
   },

@@ -2188,18 +2188,25 @@ Native surfaces can't run plan logic, so AppIntent actions
 (`MarkDoneIntent`, `DelayBlockIntent` — iOS 18 `openAppWhenRun`
 AppIntents; the widget no longer renders buttons for them but the system
 still exposes them to Shortcuts) append `{type, groupId, taskId?}` to `pending-actions.json`
-in the App Group and open the app. `MarkDoneIntent` also mutates the
+in the App Group and open the app. A Live Activity tap carries no deep-link
+URL; `SceneDelegate` recognizes its `NSUserActivityTypeLiveActivity` launch
+(both cold-launch connection options and warm `continue` delivery) and
+enqueues `openRun`, capturing the snapshot's executing group id when one is
+available. `MarkDoneIntent` also mutates the
 snapshot and any running Activity state optimistically, so Done visibly
 applies even when the app never comes to the foreground. The bridge drains
-the FIFO on mount, on `appStateChange`, and on a 4s poll — an action
-enqueued while the app is already foreground produces no state change;
-`App.tsx` dispatches:
+the FIFO on mount, on `appStateChange`, and on a 4s poll — the poll covers
+actions enqueued while the app is already foreground, which produce no
+`appStateChange` event; `App.tsx` dispatches:
 
 - `done` → mark the block `done`
 - `delay` → same path as the in-app "I'm delayed" (insert delay spacer)
 - `skip` → mark the block `disabled`
 - `delay5` → extend the active or just-ended current block by 5 minutes and
   reconcile dependent run alarms (§12.7)
+- `openRun` → once synced execution state is ready, open the expanded run
+  sheet when the captured group id is empty (snapshot unavailable) or still
+  matches the executing group; a mismatched or ended run drops the request
 
 Notification actions arrive through the LocalNotifications event channel
 directly and dispatch the same way. Every action is age-bounded before it
@@ -2254,7 +2261,9 @@ two systems cannot cancel or duplicate each other (§12.7).
   so the widget rolls onto the next block without needing the app open.
 - **Live Activity** (`TimeBlockActivityAttributes`): started when execution
   begins (`pushType: .token`), updated on each snapshot push while running,
-  ended when execution ends. The synced **Show Live Activity while a plan
+  ended when execution ends. Tapping the activity launches the app into
+  the running plan's expanded run sheet through the `openRun` pending
+  action (§12.4). The synced **Show Live Activity while a plan
   runs** setting is on by default to preserve behavior; turning it off
   prevents starts/updates and retires any existing activity. Failed starts retry up to 4× (end→request is
   serialized so stale activities can't hit the system limit); an update
