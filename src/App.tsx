@@ -35,7 +35,6 @@ import {
 import { logDiagnostic } from './lib/appDiagnostics'
 import {
   foregroundAlarmOccurrenceKey,
-  formatAlarmTimeList,
   resolveBlockAlarms,
 } from './lib/blockAlarms'
 import {
@@ -794,7 +793,6 @@ export default function App() {
     const upcomingRunAlarms = resolvedRunAlarms.filter(
       (alarm) => alarm.fireAt > now.getTime(),
     )
-    const pastAlarmCount = resolvedRunAlarms.length - upcomingRunAlarms.length
     let identity: DeviceIdentity
     try {
       identity = await getDeviceIdentity()
@@ -830,14 +828,6 @@ export default function App() {
     const alarmNotes: string[] = []
     if (upcomingRunAlarms.length > 0) {
       if (identity.platform === 'ios') {
-        const times = formatAlarmTimeList(
-          upcomingRunAlarms.slice(0, 4).map((alarm) => alarm.fireAt),
-          userData.settings.clockFormat,
-        )
-        const extra = Math.max(0, upcomingRunAlarms.length - 4)
-        alarmNotes.push(
-          `${upcomingRunAlarms.length} alarm${upcomingRunAlarms.length === 1 ? '' : 's'} will fire: ${times}${extra > 0 ? `, +${extra} more` : ''}.`,
-        )
         const caps = await TimeBlockBridge.getAlarmCapabilities().catch(
           () => null,
         )
@@ -851,15 +841,8 @@ export default function App() {
           )
         }
       } else {
-        alarmNotes.push(
-          `${upcomingRunAlarms.length} alarm${upcomingRunAlarms.length === 1 ? '' : 's'} configured, but runs started on the web don't schedule alarms.`,
-        )
+        alarmNotes.push('Alarms won’t run on this device.')
       }
-    }
-    if (pastAlarmCount > 0) {
-      alarmNotes.push(
-        `${pastAlarmCount} alarm${pastAlarmCount === 1 ? ' is' : 's are'} already in the past and won't fire.`,
-      )
     }
     if (alarmNotes.length > 0) {
       show('info', alarmNotes.join(' '))

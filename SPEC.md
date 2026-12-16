@@ -1145,8 +1145,8 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
     a synced **Clock format** (12-hour / 24-hour / Compact "9:00p, 9:05a" — each
     option shows a rendered example beneath its label in the picker;
     unset follows the device locale — it drives block start/end times,
-    calendar axis and event time labels, collapsed alarm summaries, and
-    the run-alarm toast; native Live Activity/widget times render per
+    calendar axis and event time labels, and collapsed alarm summaries;
+    native Live Activity/widget times render per
     iOS); time & duration step (1, 2, 5, or 15 minutes for scrubbing /
     inputs); a **Text size** slider (five stops — 85%, 92%, 100%, 108%,
     115% — default 100% in the middle) that scales text across the app by
@@ -2491,14 +2491,12 @@ destroyed instance before inputs are republished. Past fire times are ignored fo
 new scheduling; disabled and done blocks are suppressed (§4.10). Because
 delay spacers shift `resolveStack`, “I’m delayed” automatically moves later
 alarms rather than leaving stale times. When a run begins, alarms that
-resolve into the past on the prepared stack are never armed — the app
-instead shows a toast (resolved against `prepareGroupForExecution`'s
-geometry) that previews the upcoming alarms: on iOS, "N alarms will fire:
-9:00, 9:30, +2 more" — same day-collapsed format as the execution summary —
-plus a permission warning when alarm delivery is
-unavailable or denied; on the web, a note that the configured alarms won't
-schedule because web-started runs arm none in v1. The same toast reports
-how many alarms are already in the past and won't fire.
+resolve into the past on the prepared stack are never armed. The app does
+not confirm alarms that will play normally. If upcoming configured alarms
+cannot play on the current device, it shows a simple warning instead:
+"Alarms won’t run on this device." on the web, where started runs arm none
+in v1; on iOS, a permission warning when alarm delivery is unavailable or
+denied.
 
 - **iOS 26+:** use AlarmKit, exposed through the bridge methods
   `getAlarmCapabilities()`, `requestAlarmAuthorization()`,

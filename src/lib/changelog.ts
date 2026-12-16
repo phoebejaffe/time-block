@@ -27,6 +27,11 @@ export type ChangelogEntry = {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-16',
+    kind: 'fix',
+    text: 'Starting a run no longer shows a counted summary of alarms that will play normally; you only see a warning if alarms won’t run on this device.',
+  },
+  {
+    date: '2026-12-16',
     kind: 'feature',
     title: 'Open a run from the Live Activity',
     text: 'Tap your Live Activity on the Lock Screen or Dynamic Island to open Time Block directly to the running plan’s full live view.',
