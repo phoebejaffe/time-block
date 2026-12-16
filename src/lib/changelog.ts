@@ -26,6 +26,11 @@ export type ChangelogEntry = {
 /** Newest first. */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: '2026-12-16',
+    kind: 'fix',
+    text: 'Custom colors no longer apply halfway through picking. Choose a color in the picker, then use Done in the swatch row; Cancel keeps the previous color.',
+  },
+  {
     date: '2026-12-15',
     kind: 'feature',
     title: 'A slimmer run bar',

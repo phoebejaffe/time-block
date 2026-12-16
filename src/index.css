@@ -430,6 +430,7 @@ body.is-sidebar-resizing .main-panel {
 
 .task-form-colors .color-swatch-grid {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.3rem;
   padding: 0;
@@ -4109,6 +4110,41 @@ body.is-task-reordering .settings-modal-body {
   height: 100%;
   opacity: 0;
   cursor: pointer;
+}
+
+.color-swatch-custom:focus-within {
+  box-shadow:
+    0 0 0 2px var(--paper),
+    0 0 0 3.5px var(--accent);
+}
+
+.color-custom-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding-top: 0.1rem;
+}
+
+.color-custom-preview {
+  flex: 0 0 auto;
+  width: 0.95rem;
+  height: 0.95rem;
+  border: 2px solid transparent;
+  border-radius: 999px;
+}
+
+.color-custom-cancel {
+  margin-left: auto;
+}
+
+.color-custom-actions .btn {
+  padding: 0.22rem 0.48rem;
+  font-size: 0.76rem;
+}
+
+.task-form-colors .color-custom-actions {
+  flex: 0 0 14.2rem;
 }
 
 .task-color-dot-btn {

@@ -897,7 +897,11 @@ Top to bottom:
        an outlined ring in the plan's accent while the block inherits; it
        opens a popover swatch grid (preset block colors, a dashed "Plan
        color" reset swatch, and a "Custom" swatch wrapping the native color
-       input — picking any of them closes the popover). The same swatch grid
+       input — picking a preset or reset closes the popover immediately;
+       choosing a custom color only stages it while the native picker is in
+       use and reveals **Cancel** / **Done** in the grid, with **Done**
+       applying the color and closing the popover and **Cancel** or dismissing
+       the popover discarding it). The same swatch grid
        appears in the plan ··· menu ("Plan color", plan-level presets, a
        dashed "Default color" reset) and in the archived-plan ··· menu and
        block-library rows (block-level presets, "Inherit plan color" reset).
@@ -946,7 +950,8 @@ Top to bottom:
        color-swatch strip right-aligned on the duration row (the preset
        block colors plus a "Plan color" reset well and a custom-color
        disc — the chosen swatch is the block's `color`, defaulting to
-       inherit), and a bottom action row
+       inherit; custom colors apply only after the swatch row's **Done**
+       confirmation), and a bottom action row
        holding a dashed **Add alarm** chip beside a right-aligned
        ··· overflow menu plus a **Done** button — wrapping when
        the editor is narrow. The menu holds **Add note** /
