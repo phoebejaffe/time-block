@@ -209,6 +209,14 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         for activity: Activity<TimeBlockActivityAttributes>, tokenHex: String
     ) {
         guard nativePublishedTokens[activity.id] != tokenHex else { return }
+        let activeRun = WidgetSnapshotStore.readSnapshot()?.groups.first {
+            $0.id == activity.content.state.group.id && $0.executing
+        }
+        guard activeRun != nil else {
+            WidgetSnapshotStore.diag(
+                "LA \(activity.id) native publish skipped no matching explicitly running plan")
+            return
+        }
         guard let endpoint = laEndpoint else {
             WidgetSnapshotStore.diag(
                 "LA \(activity.id) native publish skipped no-endpoint")
@@ -1234,6 +1242,8 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
     private var pendingStartCalls: [CAPPluginCall] = []
     @available(iOS 16.2, *)
     private var pendingStartState: TimeBlockActivityAttributes.ContentState?
+    @available(iOS 16.2, *)
+    private var startGeneration = 0
     // Activities whose first update hasn't landed yet. An iOS bug bricks an
     // activity's update-render channel for life when its FIRST update
     // arrives while the app isn't .active, so updates to these are dropped
@@ -1290,6 +1300,7 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         pendingStartState = state
         pendingStartCalls.append(call)
         guard startCoordinator == nil else { return }
+        let generation = startGeneration
         startCoordinator = Task { @MainActor in
             // Request as soon as the app isn't .background: a seam
             // replacement while Notification Center is up (.inactive)
@@ -1298,7 +1309,10 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
             var fresh: Activity<TimeBlockActivityAttributes>?
             var requestedState: TimeBlockActivityAttributes.ContentState?
             var lastError: Error?
-            while fresh == nil, let state = pendingStartState {
+            while !Task.isCancelled,
+                  generation == self.startGeneration,
+                  fresh == nil,
+                  let state = pendingStartState {
                 if UIApplication.shared.applicationState == .background {
                     await waitForActive()
                     continue
@@ -1321,6 +1335,12 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
                     }
                     await waitForActive()
                 }
+            }
+            guard generation == self.startGeneration, !Task.isCancelled else {
+                if let fresh {
+                    await fresh.end(nil, dismissalPolicy: .immediate)
+                }
+                return
             }
             let calls = pendingStartCalls
             pendingStartCalls = []
@@ -1346,6 +1366,10 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
                     WidgetSnapshotStore.diag("LA \(fresh.id) apns state \(json)")
                 }
                 await waitForActive()
+                guard generation == self.startGeneration, !Task.isCancelled else {
+                    await fresh.end(nil, dismissalPolicy: .immediate)
+                    return
+                }
                 WidgetSnapshotStore.diag("primed activity \(fresh.id)")
                 await fresh.update(
                     ActivityContent(
@@ -1433,12 +1457,34 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
 
     @objc func endLiveActivity(_ call: CAPPluginCall) {
         #if canImport(ActivityKit)
-        if #available(iOS 16.2, *) { endLiveActivityNow() }
+        if #available(iOS 16.2, *) {
+            Task { @MainActor in
+                await self.endLiveActivityNow()
+                call.resolve()
+            }
+            return
+        }
         #endif
         call.resolve()
     }
 
     #if canImport(ActivityKit)
+    @available(iOS 16.2, *)
+    @MainActor private func cancelPendingStart() {
+        startGeneration += 1
+        startCoordinator?.cancel()
+        startCoordinator = nil
+        let calls = pendingStartCalls
+        pendingStartCalls = []
+        pendingStartState = nil
+        calls.forEach {
+            $0.reject(
+                "Live Activity start canceled because no plan is running",
+                nil,
+                nil)
+        }
+    }
+
     @available(iOS 16.2, *)
     private func endAllNow() async {
         for activity in activities {
@@ -1447,8 +1493,12 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
     }
 
     @available(iOS 16.2, *)
-    private func endLiveActivityNow() {
-        Task { await endAllNow() }
+    @MainActor private func endLiveActivityNow() async {
+        cancelPendingStart()
+        let retiring = activities
+        for activity in retiring {
+            await activity.end(nil, dismissalPolicy: .immediate)
+        }
     }
     #endif
 }

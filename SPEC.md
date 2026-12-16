@@ -2261,9 +2261,16 @@ two systems cannot cancel or duplicate each other (§12.7).
   so the widget rolls onto the next block without needing the app open.
 - **Live Activity** (`TimeBlockActivityAttributes`): started when execution
   begins (`pushType: .token`), updated on each snapshot push while running,
-  ended when execution ends. Tapping the activity launches the app into
-  the running plan's expanded run sheet through the `openRun` pending
-  action (§12.4). The synced **Show Live Activity while a plan
+  ended when execution ends. Only an explicitly started, synced executing
+  group authorizes one: after synced execution state loads on iOS, any
+  persisted Live Activity is retired if no group is running, and a pending
+  native ActivityKit start is canceled when execution ends. Native token
+  registration for background seam pushes is accepted only when the matching
+  group is still marked executing in the shared widget snapshot. Push-started
+  successors are continuations of that explicit run, not new plan starts.
+  Tapping the activity launches the app into the running plan's expanded
+  run sheet through the `openRun` pending action (§12.4).
+  The synced **Show Live Activity while a plan
   runs** setting is on by default to preserve behavior; turning it off
   prevents starts/updates and retires any existing activity. Failed starts retry up to 4× (end→request is
   serialized so stale activities can't hit the system limit); an update

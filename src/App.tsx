@@ -306,6 +306,8 @@ export default function App() {
   })
   const executionLiveActivityEnabled =
     userData.settings.executionLiveActivityEnabled
+  const nativeExecutionStateReady =
+    session.ready && (!session.signedIn || !userData.loading)
   const liveActivityAlarms = useMemo(
     () =>
       runAlarms.isOwner
@@ -429,6 +431,7 @@ export default function App() {
     groups: plan.plan.groups,
     executingGroupId,
     signedIn: session.signedIn,
+    executionStateReady: nativeExecutionStateReady,
     executionLiveActivityEnabled,
     upcomingAlarms: liveActivityAlarms,
     onAction: (action) => {

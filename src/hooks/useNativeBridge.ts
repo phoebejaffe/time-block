@@ -45,6 +45,7 @@ export function useNativeBridge({
   groups,
   executingGroupId,
   signedIn,
+  executionStateReady,
   onAction,
   executionLiveActivityEnabled = true,
   upcomingAlarms = [],
@@ -52,6 +53,8 @@ export function useNativeBridge({
   groups: BlockGroup[]
   executingGroupId: string | null
   signedIn: boolean
+  /** Wait until synced execution state is loaded before retiring persisted activities. */
+  executionStateReady: boolean
   onAction: (action: PendingAction) => void
   /** Settings toggle; false prevents starts/updates and retires any existing activity. */
   executionLiveActivityEnabled?: boolean
@@ -77,6 +80,7 @@ export function useNativeBridge({
   const laDeadActivityIds = useRef(new Set<string>())
   const laSeenTokens = useRef(new Map<string, string>())
   const laEndedForDisabledSetting = useRef(false)
+  const noExecutionReconciled = useRef(false)
   const boundaryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const publishRetryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [laRetryTick, setLaRetryTick] = useState(0)
@@ -84,6 +88,7 @@ export function useNativeBridge({
   // debounce — it exists to coalesce content churn, not to stall arming.
   const laImmediate = useRef(false)
   const prevExecGroupId = useRef<string | null>(null)
+  const prevExecutionStateReady = useRef(false)
   // laDirty = an LA-affecting change hasn't reached the seam-push backend —
   // content awaiting its publish, retried by re-ticking the push effect.
   const laDirty = useRef(false)
@@ -241,13 +246,16 @@ export function useNativeBridge({
   // cancelAllBlockNotifications for syncBlockNotifications below.
 
   useEffect(() => {
-    if (!isIOS()) return
+    if (!isIOS() || !executionStateReady) return
     // Edges (run start/end, token events, app resume) run immediately — the
     // debounce only coalesces content churn like mid-run edits and the
     // heartbeat repush.
     const execEdge = executingGroupId !== prevExecGroupId.current
     prevExecGroupId.current = executingGroupId
-    const immediate = laImmediate.current || execEdge
+    const readyEdge =
+      executionStateReady && !prevExecutionStateReady.current
+    prevExecutionStateReady.current = executionStateReady
+    const immediate = laImmediate.current || execEdge || readyEdge
     laImmediate.current = false
     // Built at entry rather than inside the debounce so the pending-publish
     // spinner reflects the change now, not when the timer fires.
@@ -284,16 +292,26 @@ export function useNativeBridge({
     const timer = setTimeout(
       () => {
       const now = new Date()
+      const retireIfIdle = () => {
+        if (executingRef.current) return
+        if (
+          noExecutionReconciled.current &&
+          !liveActivityGroupId.current &&
+          !laLastActivityId.current
+        ) {
+          return
+        }
+        noExecutionReconciled.current = true
+        liveActivityGroupId.current = null
+        laSignature.current = null
+        laAttributes.current = null
+        void TimeBlockBridge.endLiveActivity().catch(warn('endLiveActivity'))
+        publishEnd()
+      }
       if (!signedIn) {
         void TimeBlockBridge.pushSnapshot({ snapshot: '' }).catch(warn('pushSnapshot'))
         void cancelAllBlockNotifications().catch(warn('cancelAllBlockNotifications'))
-        if (liveActivityGroupId.current) {
-          liveActivityGroupId.current = null
-          laSignature.current = null
-          laAttributes.current = null
-          void TimeBlockBridge.endLiveActivity().catch(warn('endLiveActivity'))
-          publishEnd()
-        }
+        retireIfIdle()
         return
       }
       void TimeBlockBridge.pushSnapshot({
@@ -338,12 +356,14 @@ export function useNativeBridge({
         liveActivityGroupId.current = null
         laSignature.current = null
         laAttributes.current = null
+        noExecutionReconciled.current = !executing
         if (!laEndedForDisabledSetting.current) {
           laEndedForDisabledSetting.current = true
           void TimeBlockBridge.endLiveActivity().catch(warn('endLiveActivity'))
           publishEnd()
         }
       } else if (executing) {
+        noExecutionReconciled.current = false
         const activity = serializeActivity(executing, now, upcomingAlarms)
         // When the rendered content changes, replace the activity instead
         // of updating it: iOS can permanently brick an activity's
@@ -498,12 +518,12 @@ export function useNativeBridge({
         ) {
           logDiagnostic('la', 'publish-deferred', { reason: 'no-registration' })
         }
-      } else if (liveActivityGroupId.current) {
-        liveActivityGroupId.current = null
-        laSignature.current = null
-        laAttributes.current = null
-        void TimeBlockBridge.endLiveActivity().catch(warn('endLiveActivity'))
-        publishEnd()
+      } else {
+        // ActivityKit activities persist across app launches, but these refs
+        // do not. Reconcile native state after synced execution state loads
+        // so an orphaned Live Activity cannot outlive its explicitly started
+        // run or re-register itself for background pushes.
+        retireIfIdle()
       }
 
       // Repush just past the next block boundary so the signature check
@@ -529,5 +549,5 @@ export function useNativeBridge({
       clearTimeout(timer)
       if (boundaryTimer.current) clearTimeout(boundaryTimer.current)
     }
-  }, [groups, executingGroupId, signedIn, executionLiveActivityEnabled, upcomingAlarms, laRetryTick])
+  }, [groups, executingGroupId, signedIn, executionStateReady, executionLiveActivityEnabled, upcomingAlarms, laRetryTick])
 }

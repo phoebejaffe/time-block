@@ -65,6 +65,12 @@ extension into the pbxproj.
   a seam changes the render without changing the payload; `startLiveActivity`
   requests fresh *then* retires the old). `localStorage.tbSeamPush='0'`
   forces the legacy path for debugging.
+- **Execution is the authority for Live Activities.** After synced execution
+  state loads, the JS bridge retires persisted activities when no run exists;
+  native token observers only register an activity for seam pushes when the
+  shared widget snapshot still marks its matching group as executing. Ending
+  a run also cancels a foreground-gated pending native start, so it cannot
+  appear after the user has ended the run.
 - **Still-true platform quirks:** `Activity.request` throws
   "Target is not foreground" while `.background`; the plugin requests
   whenever the app isn't backgrounded, but holds the priming update until
