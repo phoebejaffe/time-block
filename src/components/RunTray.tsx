@@ -19,10 +19,9 @@ import './RunTray.css'
 /* card docked at the bottom of the app while a plan executes. Ports   */
 /* the approved lab redesign2 Shell D1 tray onto real plan data: the   */
 /* current/next block line, a segmented whole-run progress bar with    */
-/* red alarm ticks, a quiet "I'm delayed" chip, and the clockwise      */
-/* block ring countdown. The card opens the expanded run sheet; the    */
-/* delay chip stays separate. The parent renders the tray only while a */
-/* group executes and owns fixed positioning (.run-tray-dock).         */
+/* red alarm ticks, and the clockwise block ring countdown. The card   */
+/* opens the expanded run sheet. The parent renders the tray only      */
+/* while a group executes and owns fixed positioning (.run-tray-dock). */
 /* ------------------------------------------------------------------ */
 
 function pad2(n: number): string {
@@ -324,17 +323,15 @@ export function RunTraySegments({
 
 /**
  * Floating run remote — bottom-docked card shown while `group` executes.
- * Click anywhere except the "I'm delayed" chip to open the run sheet; the chip
- * calls the real got-delayed insertion. Layout mirrors the Live
- * Activity: a text column (title + range line, block queue, segmented
- * progress bar) left, block ring right.
+ * Click anywhere on the compact card to open the run sheet. Layout mirrors
+ * the Live Activity: a text column (title + range line, block queue,
+ * segmented progress bar) left, block ring right.
  */
 export function RunTray({
   group,
   expanded = false,
   sheetContent = null,
   onOpen,
-  onGotDelayed,
 }: {
   group: BlockGroup
   /** Expanded mode: the card grows in place into the full run sheet. */
@@ -343,8 +340,6 @@ export function RunTray({
   sheetContent?: ReactNode
   /** Card tap — opens the expanded run sheet. */
   onOpen: () => void
-  /** "I'm delayed" chip — inserts the elapsed-sized delay spacer. */
-  onGotDelayed: () => void
 }) {
   const nowMs = useNowMs()
   const run = useRunSnapshot(group, nowMs)
@@ -397,10 +392,9 @@ export function RunTray({
         ? current.title
         : `up next · ${current.title}`
 
-
   /* Queue rows — the LA's agenda rows in chronological order: the dimmed
-     block before `current` renders ABOVE the headline row, then up to two
-     blocks after it below. When finished there is no current, so the last
+     block before `current` renders ABOVE the headline row, then the next
+     block after it below. When finished there is no current, so the last
      block shows as prev. */
   const currentIdx = current ? run.active.indexOf(current) : -1
   const prevBlock =
@@ -410,7 +404,7 @@ export function RunTray({
         ? (run.active.at(-1) ?? null)
         : null
   const nextBlocks = current
-    ? run.active.slice(currentIdx + 1, currentIdx + 3)
+    ? run.active.slice(currentIdx + 1, currentIdx + 2)
     : []
   const nextRows = nextBlocks.map((b) => ({
     key: b.id,
@@ -420,19 +414,6 @@ export function RunTray({
       ? `${b.title} (${formatDurationMinutes(b.durationMinutes)})`
       : `${b.title} · ${formatDurationMinutes(b.durationMinutes)}`,
   }))
-
-  const chips = (
-    <span className="run-tray-chips">
-      <button
-        type="button"
-        className="run-tray-chip"
-        title="Got delayed — insert a spacer sized to how long this block has already run"
-        onClick={onGotDelayed}
-      >
-        I'm delayed
-      </button>
-    </span>
-  )
 
   return (
     <div
@@ -457,48 +438,45 @@ export function RunTray({
             aria-label="Open the running plan details"
           />
           <div className="run-tray-top">
-        <div className="run-tray-mid">
-          {prevBlock && (
-            <span className="run-tray-queue-row is-done">
-              <span className="run-tray-rowtime">
-                {fmtClock(prevBlock.start)}
-              </span>
-              <span className="run-tray-queue-label">
-                {isTaskDelay(prevBlock)
-                  ? `${prevBlock.title} (${formatDurationMinutes(prevBlock.durationMinutes)})`
-                  : prevBlock.title}
-              </span>
-            </span>
-          )}
-          <span className="run-tray-hit">
-            <span className="run-tray-linerow">
-              <span className="run-tray-rowtime">
-                {current ? fmtClock(current.start) : ''}
-              </span>
-              <b className="run-tray-title">{titleText}</b>
-            </span>
-          </span>
-          <span className="run-tray-queue">
-            {nextRows.map((r) => (
-              <span
-                key={r.key}
-                className={`run-tray-queue-row${r.done ? ' is-done' : ''}`}
-              >
-                <span className="run-tray-rowtime">
-                  {fmtClock(r.start)}
+            <div className="run-tray-mid">
+              {prevBlock && (
+                <span className="run-tray-queue-row is-done">
+                  <span className="run-tray-rowtime">
+                    {fmtClock(prevBlock.start)}
+                  </span>
+                  <span className="run-tray-queue-label">
+                    {isTaskDelay(prevBlock)
+                      ? `${prevBlock.title} (${formatDurationMinutes(prevBlock.durationMinutes)})`
+                      : prevBlock.title}
+                  </span>
                 </span>
-                <span className="run-tray-queue-label">{r.text}</span>
+              )}
+              <span className="run-tray-hit">
+                <span className="run-tray-linerow">
+                  <span className="run-tray-rowtime">
+                    {current ? fmtClock(current.start) : ''}
+                  </span>
+                  <b className="run-tray-title">{titleText}</b>
+                </span>
               </span>
-            ))}
-          </span>
-        </div>
-        <span className="run-tray-side">
-          <span className="run-tray-ringbtn">
-            <RunTrayRing group={group} run={run} nowMs={nowMs} />
-          </span>
-          {chips}
-        </span>
-      </div>
+              <span className="run-tray-queue">
+                {nextRows.map((r) => (
+                  <span
+                    key={r.key}
+                    className={`run-tray-queue-row${r.done ? ' is-done' : ''}`}
+                  >
+                    <span className="run-tray-rowtime">
+                      {fmtClock(r.start)}
+                    </span>
+                    <span className="run-tray-queue-label">{r.text}</span>
+                  </span>
+                ))}
+              </span>
+            </div>
+            <span className="run-tray-ringbtn">
+              <RunTrayRing group={group} run={run} nowMs={nowMs} />
+            </span>
+          </div>
           <div className="run-tray-barbtn">
             <RunTraySegments group={group} run={run} nowMs={nowMs} />
           </div>

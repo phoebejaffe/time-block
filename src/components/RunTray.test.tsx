@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { describe, expect, it } from 'vitest'
 import type { RunSnapshot } from '../hooks/useRunSnapshot'
 import type { BlockGroup, ResolvedTask, Task } from '../lib/tasks'
-import { RunTraySegments } from './RunTray'
+import { RunTray, RunTraySegments } from './RunTray'
 
 const actEnvironment = globalThis as {
   IS_REACT_ACT_ENVIRONMENT?: boolean
@@ -23,6 +23,48 @@ function resolved(task: Task, startMinute: number): ResolvedTask {
     end: atMinute(startMinute + task.durationMinutes),
   }
 }
+
+describe('RunTray compact agenda', () => {
+  it('shows only the next upcoming block and no delayed action', () => {
+    const start = new Date(Date.now() - 10 * 60_000)
+    const tasks: Task[] = ['Current', 'Next', 'Hidden one', 'Hidden two'].map(
+      (title, index) => ({
+        id: `task-${index}`,
+        title,
+        durationMinutes: 30,
+      }),
+    )
+    const group: BlockGroup = {
+      id: 'group',
+      tasks,
+      anchor: { kind: 'start', at: start.toISOString() },
+    }
+
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    try {
+      act(() => {
+        root.render(<RunTray group={group} onOpen={() => {}} />)
+      })
+
+      const upcomingRows = container.querySelectorAll(
+        '.run-tray-queue .run-tray-queue-row',
+      )
+      expect(upcomingRows).toHaveLength(1)
+      expect(upcomingRows[0]!.textContent).toContain('Next')
+      expect(container.textContent).not.toContain('Hidden one')
+      expect(container.textContent).not.toContain('Hidden two')
+      expect(container.textContent).not.toContain("I'm delayed")
+      expect(container.textContent).not.toContain('I’m delayed')
+    } finally {
+      act(() => {
+        root.unmount()
+      })
+      container.remove()
+    }
+  })
+})
 
 describe('RunTraySegments alarm overlay', () => {
   it('positions alarms by fire time across the bar instead of clipping them inside their block', () => {

@@ -7,6 +7,14 @@ test('run-tray progress animates with time but jumps after schedule edits', asyn
   await page.goto('/?e2e=run-tray-progress')
   await page.clock.pauseAt(await page.evaluate(() => Date.now()))
 
+  const upcomingRows = page.locator('.run-tray-queue .run-tray-queue-row')
+  await expect(upcomingRows).toHaveCount(1)
+  await expect(upcomingRows.first()).toContainText('Next block')
+  await expect(page.locator('.run-tray')).not.toContainText('Later block')
+  await expect(
+    page.locator('.run-tray').getByRole('button', { name: /delayed/i }),
+  ).toHaveCount(0)
+
   await page.evaluate(() => {
     const testWindow = window as Window & { progressTransitions?: number }
     testWindow.progressTransitions = 0

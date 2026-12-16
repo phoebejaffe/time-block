@@ -44,7 +44,6 @@ import {
   isTaskEmpty,
   isTaskInBlockLibrary,
   groupMatchesCheckpoint,
-  localDateKey,
   occurrenceAnchorForNow,
   optionalColor,
   optionalLocation,
@@ -87,6 +86,7 @@ import { TaskFieldsForm } from './TaskFieldsForm'
 import {
   AlarmCountBadge,
   BlockIcon,
+  DelayedIcon,
   DisableBlockIcon,
   FinishedCheckIcon,
   LibraryIcon,
@@ -198,6 +198,7 @@ type TaskSidebarProps = {
   onMoveGroup: (groupId: string, direction: 'up' | 'down') => void
   onSaveCheckpoint: (groupId: string) => void
   onRevertToCheckpoint: (groupId: string) => void
+  onGotDelayed?: (groupId: string) => void
   onExecutePlan?: (groupId: string) => void
   /** When provided, the running group's button reads "End plan" and calls this. */
   onEndExecution?: () => void
@@ -289,6 +290,7 @@ export function TaskSidebar({
   onMoveGroup,
   onSaveCheckpoint,
   onRevertToCheckpoint,
+  onGotDelayed,
   onExecutePlan,
   onEndExecution,
   onIntendedEndChange,
@@ -585,6 +587,9 @@ export function TaskSidebar({
             onMoveGroupDown={() => onMoveGroup(group.id, 'down')}
             onSaveCheckpoint={() => onSaveCheckpoint(group.id)}
             onRevertToCheckpoint={() => onRevertToCheckpoint(group.id)}
+            onGotDelayed={
+              onGotDelayed ? () => onGotDelayed(group.id) : undefined
+            }
             onExecutePlan={
               onExecutePlan ? () => onExecutePlan(group.id) : undefined
             }
@@ -977,6 +982,7 @@ export type BlockGroupPanelProps = {
   onMoveGroupDown: () => void
   onSaveCheckpoint: () => void
   onRevertToCheckpoint: () => void
+  onGotDelayed?: () => void
   onExecutePlan?: () => void
   /** When provided while executing, the start button becomes "End plan". */
   onEndExecution?: () => void
@@ -1095,6 +1101,7 @@ export function BlockGroupPanel({
   onMoveGroupDown,
   onSaveCheckpoint,
   onRevertToCheckpoint,
+  onGotDelayed,
   onExecutePlan,
   onEndExecution,
   canExecutePlan = false,
@@ -2309,10 +2316,15 @@ export function BlockGroupPanel({
               {stackSummary && (
                 <span className="task-range muted">{stackSummary}</span>
               )}
-              {isExecutingPlan && group.intendedEndAt && onIntendedEndChange && (
-                <>
-                  <span className="execution-times-gap" aria-hidden="true" />
-                  <span className="execution-started-label">Intended End</span>
+            </>
+          )}
+        </div>
+        {isExecutingPlan &&
+          (onGotDelayed || (group.intendedEndAt && onIntendedEndChange)) && (
+            <div className="execution-intended-row">
+              {group.intendedEndAt && onIntendedEndChange && (
+                <div className="execution-intended-end">
+                  <span className="execution-intended-label">Intended End</span>
                   <label className="stack-anchor-time execution-delay-intended">
                     <span className="sr-only">Intended end time</span>
                     <input
@@ -2339,20 +2351,28 @@ export function BlockGroupPanel({
                       onPointerDown={beginIntendedEndScrub}
                     />
                   </label>
-                  {localDateKey(group.intendedEndAt) !==
-                    localDateKey(anchor.at) && (
-                    <span
-                      className="anchor-day-derived"
-                      title="Derived from the start day"
-                    >
-                      {formatOccurrenceDayLabel(new Date(group.intendedEndAt))}
-                    </span>
-                  )}
-                </>
+                  <span
+                    className="anchor-day-derived"
+                    title="Derived from the start day"
+                  >
+                    on {formatOccurrenceDayLabel(new Date(group.intendedEndAt))}
+                  </span>
+                </div>
               )}
-            </>
+              {onGotDelayed && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm execution-delayed-btn"
+                  disabled={busy}
+                  title="Insert an empty delay so later blocks shift later"
+                  onClick={onGotDelayed}
+                >
+                  I’m delayed
+                  <DelayedIcon />
+                </button>
+              )}
+            </div>
           )}
-        </div>
         {isExecutingPlan && resolved.length > 0 && (
           <div
             className={[
@@ -2385,6 +2405,9 @@ export function BlockGroupPanel({
               </span>
             ) : endStatus?.kind === 'on-time' ? (
               <span className="execution-ending-copy">
+                <span className="execution-on-time-check" aria-hidden="true">
+                  ✅
+                </span>{' '}
                 {endingVerb} on time at{' '}
                 <strong>{formatClockTime(endStatus.actualEnd, clockFmt)}</strong>
               </span>

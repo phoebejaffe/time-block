@@ -28,6 +28,12 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-15',
     kind: 'feature',
+    title: 'A slimmer run bar',
+    text: 'The compact run bar now shows only the next upcoming block, leaving more room for the calendar. I’m delayed sits beside the running plan’s Intended End controls as a quiet grey chip, and remains available in the full run view. On-time runs now show a green check in the end status.',
+  },
+  {
+    date: '2026-12-15',
+    kind: 'feature',
     title: 'A hands-on guide to Time Block',
     text: 'Follow a library-first plan from the calendar to a live run, with interactive examples for pinned days, empty blocks, saved defaults, and library categories. The guide also explains iPhone block alarms and previews the Lock Screen Live Activity.',
   },

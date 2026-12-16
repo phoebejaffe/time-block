@@ -18,11 +18,13 @@ import type { GoogleCalendar } from './lib/calendarApi'
 import type { PushedEvent } from './lib/pushedEvents'
 import { usePlan } from './hooks/usePlan'
 import {
+  applyGotDelayed,
   createBlockGroup,
   createSavedBlock,
   createTask,
   localDateKey,
   pickViewDate,
+  prepareGroupForExecution,
   projectGroupsForViewDay,
   stackDayKey,
   startOfLocalDay,
@@ -349,6 +351,16 @@ function RunTrayProgressHarness() {
           title: 'Focus block',
           durationMinutes: 60,
         }),
+        createTask({
+          id: 'next',
+          title: 'Next block',
+          durationMinutes: 20,
+        }),
+        createTask({
+          id: 'later',
+          title: 'Later block',
+          durationMinutes: 20,
+        }),
       ],
     })
   })
@@ -373,7 +385,6 @@ function RunTrayProgressHarness() {
       <RunTray
         group={group}
         onOpen={noop}
-        onGotDelayed={noop}
       />
     </div>
   )
@@ -461,6 +472,16 @@ function PanelHarness() {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [moveDownCount, setMoveDownCount] = useState(0)
 
+  function toggleRunning() {
+    const next = !running
+    setRunning(next)
+    setGroup((current) => {
+      if (next) return prepareGroupForExecution(current, new Date())
+      const { intendedEndAt: _intendedEndAt, ...rest } = current
+      return rest
+    })
+  }
+
   const panelProps: BlockGroupPanelProps = {
     group,
     collapsedLabel: 'E2E plan',
@@ -469,6 +490,10 @@ function PanelHarness() {
     canMoveGroupDown: menuClickThrough,
     isExecutingPlan: running,
     onEndExecution: () => setRunning(false),
+    onGotDelayed: () =>
+      setGroup((current) => applyGotDelayed(current, new Date(), true)),
+    onIntendedEndChange: (intendedEndAt) =>
+      setGroup((current) => ({ ...current, intendedEndAt })),
     pushedEvents: [],
     pushSnapshots: [],
     editingId,
@@ -530,7 +555,7 @@ function PanelHarness() {
         </button>
         <button
           type="button"
-          onClick={() => setRunning((current) => !current)}
+          onClick={toggleRunning}
         >
           {running ? 'End run' : 'Start run'}
         </button>

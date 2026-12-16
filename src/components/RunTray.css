@@ -82,8 +82,7 @@
 }
 
 /* Whole-card open target. The visible content stays pointer-transparent so
-   clicks land here; the delay chip re-enables its own hit target and remains
-   the only nested control. This avoids button-inside-button markup. */
+   clicks land here. This avoids button-inside-button markup. */
 .run-tray-open-hit {
   position: absolute;
   inset: 0;
@@ -111,10 +110,6 @@
   position: relative;
   z-index: 1;
   pointer-events: none;
-}
-
-.run-tray-chip {
-  pointer-events: auto;
 }
 
 /* ---- top row: text column (flex 1) + ring -------------------------- */
@@ -146,12 +141,6 @@
   text-align: left;
   color: inherit;
   padding: 0;
-}
-
-.run-tray-chip:focus-visible {
-  outline: 2px solid
-    color-mix(in srgb, var(--run-tray-accent) 55%, #ffffff);
-  outline-offset: 2px;
 }
 
 /* line 1 — the current/up-next headline row                              */
@@ -188,10 +177,9 @@
   font-size: 0.8rem;
 }
 
-/* the queue — prev block dimmed with a ✓ plus up to two upcoming
-   blocks, like the Live Activity's agenda rows. Rows are
-   tabIndex=-1 buttons that open the run sheet; the "I'm delayed"
-   chip lives in the left column under the ring (.run-tray-side).  */
+/* the queue — prev block dimmed with a ✓ plus the next upcoming
+   block, like the Live Activity's agenda rows. Rows are
+   tabIndex=-1 buttons that open the run sheet. */
 
 .run-tray-queue {
   display: flex;
@@ -337,51 +325,10 @@
   stroke-width: 1.2;
 }
 
-/* the ⏱ Late chip — pinned to the right end of the last queue row */
-
-.run-tray-chips {
-  flex-shrink: 0;
-  margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.22rem;
-}
-
-/* small, quiet delay chip — not the hero button */
-/* quiet grey delay chip — warning amber only on hover */
-.run-tray-chip {
-  font: inherit;
-  font-size: 0.66rem;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-  padding: 0.15rem 0.45rem;
-  border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent);
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
-  color: var(--run-tray-muted);
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.run-tray-chip:hover {
-  border-color: color-mix(in srgb, var(--ink) 40%, transparent);
-  background: color-mix(in srgb, var(--ink) 16%, transparent);
-  color: var(--run-tray-ink);
-}
-
 /* ---- the BlockRing (right side) ------------------------------------- */
 /* SVG ring: sweep fills clockwise from 12 o'clock through the current   */
 /* block's elapsed fraction; empty track counts down between blocks;    */
 /* red radial ticks mark alarms inside the current block.               */
-
-/* left column — ring with the "I'm delayed" chip stacked beneath it */
-.run-tray-side {
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.35rem;
-}
 
 .run-tray-ringbtn {
   flex-shrink: 0;

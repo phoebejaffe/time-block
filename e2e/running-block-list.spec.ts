@@ -37,6 +37,47 @@ test('only the current block shows progress and checked-off blocks recede', asyn
   }
 })
 
+test('the delayed action shares a row with the intended end', async ({
+  page,
+}) => {
+  await page.goto('/?e2e=running-block-list')
+  await page.getByRole('button', { name: 'Start run' }).click()
+
+  const row = page.locator('.execution-intended-row')
+  const delayed = row.getByRole('button', { name: /delayed/i })
+  const intendedEnd = row.locator('.execution-intended-end')
+  await expect(delayed).toBeVisible()
+  await expect(intendedEnd).toBeVisible()
+  await expect(intendedEnd).toContainText('Intended End')
+  const intendedDay = intendedEnd.locator('.anchor-day-derived')
+  await expect(intendedDay).toHaveText(
+    /^on (Sun|Mon|Tues|Wed|Thurs|Fri|Sat)$/,
+  )
+  await expect(intendedDay).toHaveCSS('font-style', 'normal')
+
+  const endStatus = page.locator('.execution-end-row-ok')
+  await expect(endStatus).toContainText('Ending on time at')
+  await expect(endStatus.locator('.execution-on-time-check')).toHaveText('✅')
+
+  const rowBox = await row.boundingBox()
+  const delayedBox = await delayed.boundingBox()
+  const intendedEndBox = await intendedEnd.boundingBox()
+  expect(rowBox).not.toBeNull()
+  expect(delayedBox).not.toBeNull()
+  expect(intendedEndBox).not.toBeNull()
+  if (!rowBox || !delayedBox || !intendedEndBox) {
+    throw new Error('Expected the execution row geometry to be measurable')
+  }
+  expect(intendedEndBox.x).toBeLessThan(delayedBox.x)
+  expect(Math.abs(delayedBox.y - intendedEndBox.y)).toBeLessThan(4)
+  expect(
+    Math.abs(delayedBox.x + delayedBox.width - (rowBox.x + rowBox.width)),
+  ).toBeLessThan(2)
+
+  await delayed.click()
+  await expect(page.locator('.task-card', { hasText: 'Delay' })).toHaveCount(1)
+})
+
 test('current block progress animates with time but jumps after schedule edits', async ({
   page,
 }) => {

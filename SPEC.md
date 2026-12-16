@@ -1077,8 +1077,7 @@ Top to bottom:
        calendars — a "re-push me" cue for renamed/retimed/reordered
        blocks — and renders as a dimmed, "soft-disabled" ghost
        (clickable but styled inert) while the stack exactly matches
-       every pushed calendar's fingerprint. While a run is active, an
-       **I'm delayed** button also sits above the footer.
+       every pushed calendar's fingerprint.
 4. **"New plan +"** and **"Archived plans"** at the bottom of the group
    list, side by side. New plan appends a fresh empty group (anchored to
    "ends at" the Settings default time by default). Archived plans opens the archive
@@ -1445,8 +1444,8 @@ element, not two surfaces:
    and below it. In the native iOS shell, where the bottom inset is needed
    for the rounded screen corners and home-indicator area, compact mode
    bottom-anchors that passive progress bar within the card's full-width
-   content padding and shortens the card so the text agenda and
-   **I'm delayed** chip end just above it. The expanded sheet keeps
+   content padding and shortens the card so the text agenda and progress
+   ring end just above it. The expanded sheet keeps
    rounded top corners. The plan pane runs full height underneath the
    tray — a spacer at the end of the plan list (sized off the dock's
    measured height) lets the last card scroll clear, as it does under the
@@ -1458,13 +1457,12 @@ element, not two surfaces:
    before the current one (dimmed) above the headline, the headline row
    showing the current block's title
    (`up next · …` between blocks, `Your plan is complete!` once the
-   stack is past), and up to two upcoming blocks with their durations
+   stack is past), and the next upcoming block with its duration
    below; the right
-   column stacks a circular **progress ring** (Live-Activity-style sweep
+   column carries a circular **progress ring** (Live-Activity-style sweep
    of the current block's elapsed fraction starting at 12 o'clock with
    the countdown inside; empty ring counting down to the next block
-   between blocks) over a quiet grey **I'm delayed** chip that inserts
-   the same delay spacer as **I'm delayed**. A full-width **segmented
+   between blocks). A full-width **segmented
    progress bar** runs under the text block — one segment per
    non-disabled block, separated by narrow 1px gaps and filling elapsed
    portions with block/group accent while unreached portions keep a muted
@@ -1477,11 +1475,11 @@ element, not two surfaces:
    mark. The progress
    bar eases forward as time passes; schedule edits move each segment
    straight to its new position instead of animating from the old one. The
-   tray, except the **I'm delayed** chip, is one large open target — tapping
+   tray is one large open target — tapping
    or clicking it expands the card into the **run sheet** while leaving the
    run active.
-   **"I’m delayed"** (the tray chip and the run sheet's primary action)
-   inserts an empty spacer titled
+   **"I’m delayed"** (the running sidebar card's row action and the run
+   sheet's primary action) inserts an empty spacer titled
    "Delay" with `delay: true`. When wall-clock now is inside a block, insert
    immediately before that block (or before the previous active block when
    still within 5 minutes of the current block's start), sized to the elapsed
@@ -1560,15 +1558,16 @@ element, not two surfaces:
    Delay spacers omit the control but keep matching empty space so rows
    align; clicking a delay row's title still opens the editor. Cleared with
    `intendedEndAt` when execution ends.
-7. **End time**: the anchor row shows a scrubbable **Intended End** time
-   input beside the anchor while this group is running. When that end falls
-   on a different local day than the pinned start anchor, a small italic,
-   non-bold derived day label appears beside the time input; it is display-only
-   and is not separately pinnable. The end-status
-   strip sits below the block list. The status block shows green **Ending on
-   time at …**, green **✨ Ending early at … (Xm early)**, or red
-   **Ending late at … (Xm late)** — switching **Ending** → **Ended** once
-   wall-clock now is at or past the stack's actual end.
+7. **End time and delay**: while this group is running, a row under the
+   anchor row keeps the scrubbable **Intended End** time input on the left
+   and right-aligns **I'm delayed** as a quiet grey chip. The time input is
+   followed by a small, muted display-only derived day label in the form
+   **on Wed** (or the month/day when farther away); it is not separately
+   pinnable. The end-status strip sits below that row, above the block list.
+   The status block shows
+   green **✅ Ending on time at …**, green **✨ Ending early at … (Xm early)**,
+   or red **Ending late at … (Xm late)** — switching **Ending** → **Ended**
+   once wall-clock now is at or past the stack's actual end.
 8. **End plan** (the running group's title-row button, expanded or
    collapsed) clears
    `executingGroupId`/`executionOwner` and that group's
