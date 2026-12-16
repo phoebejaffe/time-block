@@ -159,8 +159,9 @@ type Task = {
   the title "Delay".
 - A **disabled** task (`disabled: true`) stays in the group's ordered list
   (and in checkpoints) but consumes no stack time — later blocks close the
-  gap. It is crossed out in the sidebar, omitted from the in-app calendar
-  overlay, and skipped/removed on Google Calendar sync like an empty
+  gap. It is crossed out and recessed onto a muted grey row background in
+  the sidebar, omitted from the in-app calendar overlay, and
+  skipped/removed on Google Calendar sync like an empty
   spacer. Toggle via the disable icon on the block row (§7.3).
 - **`done`** marks a block finished during execution (§7.9). It starts unset
   (pending). It is not part of checkpoints and does not affect calendar push.
@@ -927,7 +928,8 @@ Top to bottom:
        then opens the block library modal scrolled to the new block, which
        is highlighted in green for 4 seconds then fades over 2 seconds. The
        disable control (bell-with-X) toggles `disabled` —
-       strikethrough title, omitted from stack layout/calendar/push (§4.1);
+       strikethrough title on a muted grey row background, omitted from
+       stack layout/calendar/push (§4.1);
        disabled (non-interactive) on delay spacers.
        Tasks with `empty: true` render in a visually muted/reduced style
        when not being edited. Clicking anywhere on a row's main area

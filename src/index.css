@@ -3441,6 +3441,10 @@ body.is-task-reordering .settings-modal-body {
   opacity: 0.45;
 }
 
+.task-card.task-card-disabled {
+  background-color: var(--surface-3);
+}
+
 .task-card-disabled .task-title-text,
 .task-card-disabled .task-duration {
   text-decoration: line-through;
