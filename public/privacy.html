@@ -83,7 +83,7 @@
       <a class="brand" href="./"><img src="./favicon.svg" alt="" /> Time Block</a>
 
       <h1>Privacy policy</h1>
-      <p class="updated">Last updated: November 27, 2026</p>
+      <p class="updated">Last updated: December 16, 2026</p>
 
       <p>
         Time Block is a small independent time-blocking app: you sign in with
@@ -121,10 +121,12 @@
       <h3>Google Calendar data</h3>
       <ul>
         <li>
-          <strong>Read access</strong> (<code>calendar.readonly</code>): the
-          app reads your calendar list and events so it can draw them next to
-          your plans. This data travels between your browser/device and
-          Google — it is displayed in the app, not stored on our side.
+          <strong>Read access</strong> (<code>calendar.events.readonly</code>
+          and <code>calendar.calendarlist.readonly</code>, two narrow
+          read-only scopes): the app reads your calendar list and events so
+          it can draw them next to your plans. This data travels between your
+          browser/device and Google — it is displayed in the app, not stored
+          on our side.
         </li>
         <li>
           <strong>Write access</strong> (<code>calendar.events</code>,
@@ -145,8 +147,10 @@
         (default plan blocks, time step, undo windows, auto-end, hidden and
         visible calendars, target calendar), contact names and emails you
         enter as guests, a record of the calendar events the app created for
-        each plan and day, which plan is currently running, a monthly run
-        counter, and a supporter flag.
+        each plan and day, which plan is currently running and which device
+        is running it, a monthly run counter, and a supporter flag. Alarm
+        sounds you upload yourself are stored as audio files in Firebase
+        Cloud Storage under your account.
       </p>
 
       <h3>On-device data</h3>
@@ -155,7 +159,26 @@
         (browser storage, or the app's storage on iOS). On iOS, a snapshot of
         your current and next block is written to an on-device App Group so
         the widget and Live Activity can show it, and block alerts are
-        scheduled as local notifications. This stays on the device.
+        scheduled as local notifications. The widget snapshot, notifications,
+        and preferences stay on the device — with one exception, next.
+      </p>
+
+      <h3>Live Activities and push notifications (iOS)</h3>
+      <p>
+        A Live Activity keeps updating on the Lock Screen and in the Dynamic
+        Island even when the app is closed — and iOS only reliably redraws it
+        when a push arrives. So while a plan is running with Live Activities
+        enabled, the app publishes the running plan's current state (group
+        name, block titles and times, upcoming alarm times) plus a device
+        push token to a small Time Block backend, which stores it temporarily
+        in Firestore and relays update pushes through Apple Push Notification
+        service at each block boundary. This operational data is deleted
+        automatically: the plan state when the run ends or shortly after, and
+        device push tokens after 90 days of disuse. Apple, as the push
+        transport, necessarily processes these updates under
+        <a href="https://www.apple.com/legal/privacy/">Apple's privacy policy</a>.
+        If you turn Live Activities off in Settings, none of this leaves your
+        device.
       </p>
 
       <h3>Voluntary correspondence</h3>
@@ -167,10 +190,34 @@
       <h3>What we don't collect</h3>
       <p>
         No analytics, no usage tracking, no ad pixels, no third-party
-        cookies. We don't log your IP address for tracking. The web app loads
-        fonts from Google Fonts; Google sees that request like any web
-        request, under
+        cookies. We don't use your IP address for tracking or profiling —
+        though, like almost every hosted service, our infrastructure does
+        keep operational logs for a limited time (see Service logs, below).
+        The web app loads fonts from Google Fonts; Google sees that request
+        like any web request, under
         <a href="https://policies.google.com/privacy">Google's privacy policy</a>.
+      </p>
+
+      <h3>Service logs</h3>
+      <p>
+        Time Block has no analytics of its own, but running a hosted service
+        produces operational logs, some of which the platform generates
+        automatically: Google Cloud request logs (which include client IP
+        addresses and request URLs) and diagnostic lines from the backend
+        functions (which can include account or device identifiers and
+        push-delivery statuses). These live in Google Cloud Logging and are
+        retained for up to 30 days. Google also keeps platform-level audit
+        logs for up to 400 days under its own retention rules, which we can't
+        shorten. We use logs only to operate, secure, and debug the service —
+        never for advertising, tracking, or profiling — and they aren't
+        shared with anyone besides Google as the infrastructure provider,
+        except if legally required.
+      </p>
+
+      <h3>Children's privacy</h3>
+      <p>
+        Time Block is not directed at children under 13, and we don't
+        knowingly collect personal information from them.
       </p>
 
       <h2 id="google-data">How we use Google user data</h2>
@@ -206,13 +253,23 @@
       <ul>
         <li>
           <strong>Google</strong> — sign-in and the Calendar API (under
-          Google's terms), Firebase Authentication and Cloud Firestore (where
-          your synced data lives), a small stateless Google Cloud Function
-          that performs the OAuth token exchange and stores nothing, and
+          Google's terms); Firebase Authentication, Cloud Firestore (where
+          your synced data lives), and Firebase Cloud Storage (where your
+          uploaded alarm sounds live); the small Google Cloud backend
+          functions that perform the OAuth token exchange and relay Live
+          Activity pushes; Cloud Tasks and Cloud Logging behind them; and
           Google Fonts.
         </li>
         <li>
-          <strong>GitHub Pages</strong> — hosts the web app and this page.
+          <strong>Apple</strong> — if you use the iOS app: Apple Push
+          Notification service carries Live Activity updates (which include
+          block titles and times) to your devices, and the app is distributed
+          through the App Store.
+        </li>
+        <li>
+          <strong>GitHub Pages</strong> — hosts the web app and this page;
+          like any web host, GitHub processes requests to these pages under
+          its own privacy statement.
         </li>
         <li>
           <strong>A payment provider</strong> — if an optional supporter
@@ -238,8 +295,10 @@
         </li>
         <li>
           <strong>Deletion:</strong> you can delete your synced data by
-          asking us (see contact below). Events the app created stay on your
-          Google Calendar and can be deleted there.
+          asking us (see contact below) — that covers your plans, library,
+          archive, settings, uploaded sounds, and any operational Live
+          Activity data tied to your account. Events the app created stay on
+          your Google Calendar and can be deleted there.
         </li>
         <li>
           <strong>Revocation:</strong> you can revoke Time Block's access to
@@ -253,9 +312,18 @@
       <h2 id="retention">Data retention</h2>
       <p>
         We keep your synced data while your account is active. If you ask us
-        to delete it, we'll remove it from Firestore within 30 days.
+        to delete it, we'll remove it from Firestore and Cloud Storage within
+        30 days. Backup and disaster-recovery copies maintained by Google
+        Cloud may persist for a short additional period before rotating out.
         Uninstalling the app or clearing browser storage removes only the
         on-device copy — ask us to remove the synced copy too.
+      </p>
+      <p>
+        Some data expires on its own: Live Activity operational data (plan
+        state snapshots and push tokens) is deleted when a run ends or
+        shortly after — device push tokens after about 90 days of
+        disuse — and operational service logs rotate out within 30 days (see
+        Service logs, above).
       </p>
 
       <h2 id="security">How we secure your data</h2>
@@ -282,10 +350,14 @@
       </p>
       <p>
         Questions, requests, or concerns — including data deletion requests —
-        are welcome on the
+        are welcome by email at
+        <a href="mailto:privacy@timeblock.day">privacy@timeblock.day</a>.
+        Because email is private, it's the better channel for deletion
+        requests; the
         <a href="https://github.com/phoebejaffe/time-block/issues"
           >GitHub issue tracker</a
-        >.
+        >
+        is fine for everything else.
       </p>
 
       <p class="footer">

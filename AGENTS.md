@@ -279,6 +279,14 @@ testing.
 - **Branch-stack view (`gt ls`)** → `AGENTS.local.md` (gitignored,
   machine-local)
 
+## Privacy policy and terms
+
+When a change affects what data is collected, synced, stored, transmitted,
+retained, or deleted — or which service providers process it — update
+`public/privacy.html` in the same change. Update `public/terms.html` when
+user rights, deletion instructions, or service commitments change, and
+refresh the "Last updated" date on either page when editing it.
+
 ## User-facing copy
 
 Use these rules for copy people read in the app, including **What's new**
