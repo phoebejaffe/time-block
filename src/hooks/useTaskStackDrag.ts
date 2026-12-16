@@ -22,6 +22,7 @@ export type StackDragVisual = {
 
 type StackDragState = {
   taskId: string
+  eventId: string
   groupId: string
   /** Horizontal placement of the subject harness (FC uses % left/right). */
   harnessLeft: string
@@ -112,6 +113,7 @@ export function useTaskStackDrag({
     if (mirror) {
       mirror.dataset.groupId = drag.groupId
       mirror.dataset.taskId = drag.taskId
+      mirror.dataset.eventId = drag.eventId
       // FC forces mirrors to left:0/right:0 (full column). Restore the
       // subject's horizontal size so it matches the rest of the stack.
       const mirrorHarness = mirror.closest<HTMLElement>(
@@ -136,7 +138,7 @@ export function useTaskStackDrag({
         // follow the stack shift. Only real task blocks skip the subject.
         if (
           !el.classList.contains(TASK_ALARM_LINE_CLASS) &&
-          el.dataset.taskId === drag.taskId
+          el.dataset.eventId === drag.eventId
         ) {
           return
         }
@@ -164,13 +166,15 @@ export function useTaskStackDrag({
 
   function handleEventDragStart(arg: EventDragStartArg) {
     const taskId = arg.event.extendedProps.taskId as string | undefined
+    const eventId = arg.event.extendedProps.eventId as string | undefined
     const groupId = arg.event.extendedProps.groupId as string | undefined
-    if (!taskId || !groupId) return
+    if (!taskId || !eventId || !groupId) return
 
     const harness = arg.el.closest<HTMLElement>('.fc-timegrid-event-harness')
     arg.el.dataset.groupId = groupId
     stackDragRef.current = {
       taskId,
+      eventId,
       groupId,
       harnessLeft: harness?.style.left || '0%',
       harnessRight: harness?.style.right || '0%',

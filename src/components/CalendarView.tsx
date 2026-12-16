@@ -48,6 +48,11 @@ import {
   scrollTopForSlotMinChange,
 } from '../lib/calendarFit'
 import {
+  DAY_VIEW_OVERFLOW_DAYS,
+  resolveCalendarDayOccurrences,
+  wallClockMinutesFromDay,
+} from '../lib/calendarOccurrences'
+import {
   TASK_ALARM_LINE_CLASS,
   TASK_STACK_CLASS,
   useTaskStackDrag,
@@ -78,7 +83,12 @@ type CalendarViewProps = {
   onToggleCalendar: (calendarId: string) => void
   groups: BlockGroup[]
   viewDate: Date
-  onDatesSet: (start: Date, end: Date) => void
+  onDatesSet: (
+    start: Date,
+    end: Date,
+    activeStart: Date,
+    activeEnd: Date,
+  ) => void
   /** Commit a new stack anchor for a group (same path as editing start/end). */
   onAnchorCommit: (groupId: string, anchor: StackAnchor) => void
   /** Live stack time shift while dragging (null group/delta when drag ends). */
@@ -110,6 +120,7 @@ type CalendarViewProps = {
 }
 
 type ResolvedTaskEvent = {
+  eventId: string
   taskId: string
   groupId: string
   title: string
@@ -122,37 +133,45 @@ type ResolvedTaskEvent = {
   planAccent: string
 }
 
-/** Lay out visible groups once; calendar UI reads times from here. */
-function buildResolvedTaskEvents(groups: BlockGroup[]): ResolvedTaskEvent[] {
-  return groups
-    .filter((group) => isGroupEnabled(group))
-    .flatMap((group) =>
-      resolveStack(group.tasks, group.anchor)
-        .filter((task) => !isTaskDisabled(task))
-        .map((task) => {
-          const color = task.color ?? group.color
-          const empty = isTaskEmpty(task)
-          const groupColors = groupEventColors(group.color)
-          return {
-            taskId: task.id,
-            groupId: group.id,
-            title: task.title,
-            start: task.start,
-            end: task.end,
-            ...(empty ? { empty: true } : {}),
-            ...(color ? { color } : {}),
-            planAccent: empty
-              ? desaturateEventColors(groupColors, 0.5).backgroundColor
-              : groupColors.backgroundColor,
-          }
-        }),
-    )
+type TaskEventSource = {
+  /** Unique per rendered occurrence; floating templates can have several. */
+  key: string
+  group: BlockGroup
+}
+
+/** Lay out visible occurrence instances once; calendar UI reads times from here. */
+function buildResolvedTaskEvents(
+  sources: TaskEventSource[],
+): ResolvedTaskEvent[] {
+  return sources.flatMap((source) => {
+    const group = source.group
+    return resolveStack(group.tasks, group.anchor)
+      .filter((task) => !isTaskDisabled(task))
+      .map((task) => {
+        const color = task.color ?? group.color
+        const empty = isTaskEmpty(task)
+        const groupColors = groupEventColors(group.color)
+        return {
+          eventId: `${source.key}:${task.id}`,
+          taskId: task.id,
+          groupId: group.id,
+          title: task.title,
+          start: task.start,
+          end: task.end,
+          ...(empty ? { empty: true } : {}),
+          ...(color ? { color } : {}),
+          planAccent: empty
+            ? desaturateEventColors(groupColors, 0.5).backgroundColor
+            : groupColors.backgroundColor,
+        }
+      })
+  })
 }
 
 function resolvedTaskEventMap(
   events: ResolvedTaskEvent[],
 ): Map<string, ResolvedTaskEvent> {
-  return new Map(events.map((event) => [event.taskId, event]))
+  return new Map(events.map((event) => [event.eventId, event]))
 }
 
 /** Tighter layout for short events: <30 min, with compact labels by duration. */
@@ -200,20 +219,11 @@ function fullCalendarTimeFormat(clockFormat: ClockFormat) {
 function localDayOffset(date: Date, baseDay: Date): number {
   const dateDay = startOfLocalDay(date)
   const base = startOfLocalDay(baseDay)
-  const cursor = new Date(base)
-  let offset = 0
-  while (cursor.getTime() < dateDay.getTime() && offset < 2) {
-    cursor.setDate(cursor.getDate() + 1)
-    offset += 1
-  }
-  if (cursor.getTime() === dateDay.getTime()) return offset
-  cursor.setTime(base.getTime())
-  offset = 0
-  while (cursor.getTime() > dateDay.getTime() && offset > -2) {
-    cursor.setDate(cursor.getDate() - 1)
-    offset -= 1
-  }
-  return cursor.getTime() === dateDay.getTime() ? offset : 0
+  return (
+    (Date.UTC(dateDay.getFullYear(), dateDay.getMonth(), dateDay.getDate()) -
+      Date.UTC(base.getFullYear(), base.getMonth(), base.getDate())) /
+    86_400_000
+  )
 }
 
 function formatSlotMinutes(minutes: number): string {
@@ -392,6 +402,7 @@ export function CalendarView({
   const centeredNowRef = useRef(false)
   /** Pixel height — `height="100%"` breaks after the OAuth gate; numeric height sticks across re-renders. */
   const [calendarHeight, setCalendarHeight] = useState(0)
+  const [viewType, setViewType] = useState<CalendarViewType>('timeGridDay')
   const dragOriginStartRef = useRef<number | null>(null)
   /** First FC span.start during a drag — cancels useEventCenter jump. */
   const dragSpanOriginRef = useRef<number | null>(null)
@@ -400,6 +411,7 @@ export function CalendarView({
   const dragOriginAnchorRef = useRef<StackAnchor | null>(null)
   const dragGroupIdRef = useRef<string | null>(null)
   const dragTaskIdRef = useRef<string | null>(null)
+  const dragEventIdRef = useRef<string | null>(null)
   const pendingDeltaRef = useRef<number | null>(null)
   const dragFinalizedRef = useRef(false)
   /** Pinch started mid-drag — discard any pending stack move on drop. */
@@ -433,9 +445,42 @@ export function CalendarView({
     window.setTimeout(syncCalendarHeight, 400)
   }
 
+  const viewDay = useMemo(() => startOfLocalDay(viewDate), [viewDate])
+  const dayOccurrenceLayout = useMemo(
+    () =>
+      viewType === 'timeGridDay'
+        ? resolveCalendarDayOccurrences(
+            groups,
+            viewDay,
+            DAY_VIEW_OVERFLOW_DAYS,
+            executionAlarmState?.groupId,
+          )
+        : null,
+    [groups, viewDay, viewType, executionAlarmState?.groupId],
+  )
+  const taskEventSources = useMemo((): TaskEventSource[] => {
+    if (dayOccurrenceLayout) {
+      return dayOccurrenceLayout.occurrences.map((occurrence) => ({
+        key: occurrence.key,
+        group: occurrence.occurrenceGroup,
+      }))
+    }
+    return groups
+      .filter((group) => isGroupEnabled(group))
+      .map((group) => ({ key: `${group.id}:primary`, group }))
+  }, [dayOccurrenceLayout, groups])
+
+  const dayRenderedGroups = useMemo(() => {
+    if (!dayOccurrenceLayout) return groups
+    const renderedIds = new Set(
+      dayOccurrenceLayout.occurrences.map((occurrence) => occurrence.group.id),
+    )
+    return groups.filter((group) => renderedIds.has(group.id))
+  }, [dayOccurrenceLayout, groups])
+
   const resolvedTaskEvents = useMemo(
-    () => buildResolvedTaskEvents(groups),
-    [groups],
+    () => buildResolvedTaskEvents(taskEventSources),
+    [taskEventSources],
   )
   /**
    * Resolved fire times for visible enabled groups. Same resolveStack
@@ -457,7 +502,8 @@ export function CalendarView({
     )
     const executingGroupId = executionAlarmState?.groupId ?? null
 
-    for (const group of groups) {
+    for (const source of taskEventSources) {
+      const group = source.group
       if (!isGroupEnabled(group)) continue
       for (const alarm of resolveBlockAlarms(group)) {
         const inExecution =
@@ -473,14 +519,13 @@ export function CalendarView({
       }
     }
     return axis
-  }, [groups, executionAlarmState])
+  }, [taskEventSources, executionAlarmState])
 
   const resolvedTaskEventsRef = useRef(resolvedTaskEvents)
   resolvedTaskEventsRef.current = resolvedTaskEvents
 
   const [narrow, setNarrow] = useState(false)
   const [title, setTitle] = useState('')
-  const [viewType, setViewType] = useState<CalendarViewType>('timeGridDay')
   // Bumped on every datesSet so the slat-row pass (axis markers, adjacent
   // day classes) re-runs on day navigation — the rest of its deps don't
   // change when the view moves between days.
@@ -553,7 +598,7 @@ export function CalendarView({
   }, [groups, viewRange])
 
   useFitEnabledPlans({
-    groups: visiblePlanGroups,
+    groups: viewType === 'timeGridDay' ? dayRenderedGroups : visiblePlanGroups,
     bodyRef: calendarBodyRef,
     zoom,
     setZoomUnanchored,
@@ -562,6 +607,11 @@ export function CalendarView({
     fitOnMount,
     includeNow: isOnToday,
     rangeBaseDay: viewType === 'timeGridDay' ? viewDate : undefined,
+    occupiedTimeRange:
+      viewType === 'timeGridDay'
+        ? (dayOccurrenceLayout?.range ?? null)
+        : undefined,
+    maxOverflowDays: DAY_VIEW_OVERFLOW_DAYS,
   })
 
   /**
@@ -574,17 +624,17 @@ export function CalendarView({
     const resolvedByTaskId = resolvedTaskEventsRef.current
     if (!shell || resolvedByTaskId.length === 0) return
 
-    const timesByTaskId = resolvedTaskEventMap(resolvedByTaskId)
+    const timesByEventId = resolvedTaskEventMap(resolvedByTaskId)
     const deltaMs = pendingDeltaRef.current
     const previewGroupId = dragGroupIdRef.current
 
     shell.querySelectorAll<HTMLElement>(`.${TASK_STACK_CLASS}`).forEach((el) => {
       const elGroupId = el.dataset.groupId
-      const taskId =
-        el.dataset.taskId ??
-        (el.classList.contains('fc-event-mirror') ? dragTaskIdRef.current : null)
-      if (!taskId) return
-      const resolved = timesByTaskId.get(taskId)
+      const eventId =
+        el.dataset.eventId ??
+        (el.classList.contains('fc-event-mirror') ? dragEventIdRef.current : null)
+      if (!eventId) return
+      const resolved = timesByEventId.get(eventId)
       if (!resolved) return
 
       const startMs = resolved.start.getTime()
@@ -630,6 +680,7 @@ export function CalendarView({
     mirrorNudgeMsRef.current = 0
     dragGroupIdRef.current = null
     dragTaskIdRef.current = null
+    dragEventIdRef.current = null
     discardDragRef.current = false
     setCalendarDragging(false)
 
@@ -647,6 +698,7 @@ export function CalendarView({
     setCalendarDragging(true)
     const groupId = arg.event.extendedProps.groupId as string | undefined
     const taskId = arg.event.extendedProps.taskId as string | undefined
+    const eventId = arg.event.extendedProps.eventId as string | undefined
     const group = groups.find((g) => g.id === groupId)
     dragFinalizedRef.current = false
     discardDragRef.current = false
@@ -656,6 +708,7 @@ export function CalendarView({
     dragOriginAnchorRef.current = group?.anchor ?? null
     dragGroupIdRef.current = groupId ?? null
     dragTaskIdRef.current = taskId ?? null
+    dragEventIdRef.current = eventId ?? null
     pendingDeltaRef.current = null
     handleEventDragStart(arg)
   }
@@ -797,7 +850,7 @@ export function CalendarView({
     const api = calendarRef.current?.getApi()
     if (api) {
       for (const task of resolvedTaskEvents) {
-        const event = api.getEventById(`task:${task.taskId}`)
+        const event = api.getEventById(`task:${task.eventId}`)
         if (!event?.start || !event.end) continue
         if (
           event.start.getTime() !== task.start.getTime() ||
@@ -814,24 +867,23 @@ export function CalendarView({
     return () => cancelAnimationFrame(frame)
   }, [resolvedTaskEvents])
 
-  const logicalViewDay = useCallback(
-    (): Date => startOfLocalDay(viewDate),
-    [viewDate],
-  )
+  const logicalViewDay = useCallback((): Date => viewDay, [viewDay])
 
   const slotRange = useMemo(() => {
+    const occupiedRange =
+      viewType === 'timeGridDay'
+        ? (dayOccurrenceLayout?.range ?? null)
+        : enabledPlansTimeRange(visiblePlanGroups)
     const bounds = calendarSlotBounds(
-      enabledPlansTimeRange(
-        visiblePlanGroups,
-        viewType === 'timeGridDay' ? viewDate : undefined,
-      ),
+      occupiedRange,
+      DAY_VIEW_OVERFLOW_DAYS,
     )
     return {
       ...bounds,
       min: formatSlotMinutes(bounds.minMinutes),
       max: formatSlotMinutes(bounds.maxMinutes),
     }
-  }, [visiblePlanGroups, viewDate, viewType])
+  }, [dayOccurrenceLayout, visiblePlanGroups, viewType])
 
   // `--now-top-px` owns the now-indicator's `top` (index.css overrides FC's
   // inline style): it pins the line to `now` in measured slot coordinates so
@@ -845,8 +897,12 @@ export function CalendarView({
       const rows = Array.from(
         slots.querySelectorAll<HTMLTableRowElement>('tr'),
       )
+      const nowMinutes = wallClockMinutesFromDay(
+        new Date(),
+        logicalViewDay(),
+      )
       const y = measuredContentYForMinutes(
-        clockMinutes(new Date()),
+        nowMinutes,
         slotRange.minMinutes,
         slotRange.maxMinutes,
         CALENDAR_SLOT_MINUTES,
@@ -869,6 +925,7 @@ export function CalendarView({
     slotRange.minMinutes,
     slotRange.maxMinutes,
     datesSetTick,
+    logicalViewDay,
   ])
 
   // First layout: center the now-indicator instead of keeping the fixed
@@ -994,7 +1051,8 @@ export function CalendarView({
         .forEach((el) => el.remove())
       if (!onPlanDay) return
       for (const alarm of axisAlarms) {
-        const offset = (alarm.fireAt - dayStartMs) / 60_000 - minutes
+        const offset =
+          wallClockMinutesFromDay(alarm.fireAt, logicalViewDay()) - minutes
         if (offset < 0 || offset >= CALENDAR_SLOT_MINUTES) continue
         const marker = document.createElement('div')
         marker.className = `axis-alarm-marker ${TASK_ALARM_LINE_CLASS}${alarm.fired ? ' is-faded' : ''}`
@@ -1012,13 +1070,13 @@ export function CalendarView({
 
   function handleSlotLabelClassNames(arg: SlotLabelContentArg): string[] {
     const offset = localDayOffset(arg.date, logicalViewDay())
-    if (offset === -1) {
+    if (offset < 0) {
       return [
         'calendar-adjacent-slot-label-cell',
         'calendar-previous-day-slot-label-cell',
       ]
     }
-    if (offset === 1) {
+    if (offset > 0) {
       return [
         'calendar-adjacent-slot-label-cell',
         'calendar-next-day-slot-label-cell',
@@ -1029,10 +1087,10 @@ export function CalendarView({
 
   function handleSlotLabelDidMount(arg: SlotLabelMountArg) {
     const offset = localDayOffset(arg.date, logicalViewDay())
-    if (offset === -1 || offset === 1) {
+    if (offset !== 0) {
       arg.el.classList.add('calendar-adjacent-slot-label-cell')
       arg.el.classList.add(
-        offset === -1
+        offset < 0
           ? 'calendar-previous-day-slot-label-cell'
           : 'calendar-next-day-slot-label-cell',
       )
@@ -1045,7 +1103,7 @@ export function CalendarView({
     // Render through the app's clock formatter so the gutter matches every
     // other time the app displays (e.g. "9:00 AM" in 12h, not FC's "9 AM").
     const label = formatClockTime(arg.date, clockFmt)
-    if (offset !== -1 && offset !== 1) return label
+    if (offset === 0) return label
 
     return (
       <span
@@ -1081,7 +1139,7 @@ export function CalendarView({
       const base = calendarEventColors(task.color)
       const colors = task.empty ? desaturateEventColors(base, 0.5) : base
       return {
-        id: `task:${task.taskId}`,
+        id: `task:${task.eventId}`,
         title: task.title,
         start: task.start.toISOString(),
         end: task.end.toISOString(),
@@ -1099,6 +1157,7 @@ export function CalendarView({
         ],
         extendedProps: {
           source: 'task',
+          eventId: task.eventId,
           taskId: task.taskId,
           groupId: task.groupId,
         },
@@ -1132,7 +1191,7 @@ export function CalendarView({
         pickViewDate(rangeStart, rangeEnd, now, focusDay?.day),
       ),
     )
-    onDatesSet(rangeStart, rangeEnd)
+    onDatesSet(rangeStart, rangeEnd, arg.start, arg.end)
     scheduleCalendarHeightSync()
   }
 
@@ -1156,9 +1215,9 @@ export function CalendarView({
   function handleEventContent(arg: EventContentArg) {
     if (arg.event.extendedProps.source !== 'task') return true
 
-    const taskId = arg.event.extendedProps.taskId as string | undefined
-    const resolved = taskId
-      ? resolvedTaskEventsRef.current.find((task) => task.taskId === taskId)
+    const eventId = arg.event.extendedProps.eventId as string | undefined
+    const resolved = eventId
+      ? resolvedTaskEventsRef.current.find((task) => task.eventId === eventId)
       : undefined
     const start = resolved?.start ?? arg.event.start
     const timeText = start ? formatTaskEventTime(start, clockFmt) : ''
@@ -1258,7 +1317,7 @@ export function CalendarView({
               '.fc-event[data-task-id]',
             )) {
               const accent = resolvedTaskEventsRef.current.find(
-                (task) => task.taskId === el.dataset.taskId,
+                (task) => task.eventId === el.dataset.eventId,
               )?.planAccent
               if (accent) {
                 el.style.setProperty('--task-event-plan-accent', accent)
@@ -1276,9 +1335,11 @@ export function CalendarView({
           eventDidMount={(info) => {
             const groupId = info.event.extendedProps.groupId
             const taskId = info.event.extendedProps.taskId
-            if (typeof taskId === 'string') {
+            const eventId = info.event.extendedProps.eventId
+            if (typeof eventId === 'string') {
+              info.el.dataset.eventId = eventId
               const accent = resolvedTaskEventsRef.current.find(
-                (task) => task.taskId === taskId,
+                (task) => task.eventId === eventId,
               )?.planAccent
               if (accent) {
                 info.el.style.setProperty('--task-event-plan-accent', accent)
@@ -1290,7 +1351,7 @@ export function CalendarView({
             if (typeof taskId === 'string') {
               info.el.dataset.taskId = taskId
               const resolved = resolvedTaskEventsRef.current.find(
-                (task) => task.taskId === taskId,
+                (task) => task.eventId === eventId,
               )
               if (resolved) {
                 info.el.dataset.startMs = String(resolved.start.getTime())

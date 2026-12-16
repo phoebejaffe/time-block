@@ -55,14 +55,39 @@ test.describe('now-indicator zoom', () => {
         now.getMinutes() +
         now.getSeconds() / 60 +
         now.getMilliseconds() / 60_000
-      const slotIndex = Math.floor(minutes / 15)
+      const activeRange = document.querySelector(
+        '[data-testid="active-range"]',
+      )?.textContent
+      const activeStartMs = Date.parse(activeRange?.split('|')[0] ?? '')
+      if (!Number.isFinite(activeStartMs)) throw new Error('missing active range')
+      const dayStart = new Date(now)
+      dayStart.setHours(0, 0, 0, 0)
+      const wallMinutes = (date: Date, baseDay: Date) => {
+        const dayOffset =
+          (Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) -
+            Date.UTC(
+              baseDay.getFullYear(),
+              baseDay.getMonth(),
+              baseDay.getDate(),
+            )) /
+          86_400_000
+        return (
+          dayOffset * 24 * 60 +
+          date.getHours() * 60 +
+          date.getMinutes() +
+          date.getSeconds() / 60 +
+          date.getMilliseconds() / 60_000
+        )
+      }
+      const slotMinMinutes = wallMinutes(new Date(activeStartMs), dayStart)
+      const slotIndex = Math.floor((minutes - slotMinMinutes) / 15)
       const row = rows[slotIndex]
       if (!row) throw new Error(`missing slot row ${slotIndex}`)
       const rowRect = row.getBoundingClientRect()
       const expectedY =
         rowRect.top -
         slotsTop +
-        rowRect.height * (minutes / 15 - slotIndex)
+        rowRect.height * ((minutes - slotMinMinutes) / 15 - slotIndex)
       const actualY = line.getBoundingClientRect().top - slotsTop
       return Math.abs(actualY - expectedY)
     })

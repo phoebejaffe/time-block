@@ -95,6 +95,7 @@ export function enabledPlansTimeRange(
 
 export function calendarSlotBounds(
   range: { startMinutes: number; endMinutes: number } | null,
+  maxOverflowDays = 1,
 ): { minMinutes: number; maxMinutes: number } {
   if (!range) {
     return {
@@ -104,14 +105,14 @@ export function calendarSlotBounds(
   }
   return {
     minMinutes: Math.max(
-      -24 * 60,
+      -maxOverflowDays * 24 * 60,
       Math.min(
         CALENDAR_SLOT_MIN_MINUTES,
         Math.floor(range.startMinutes / 60) * 60,
       ),
     ),
     maxMinutes: Math.min(
-      48 * 60,
+      (maxOverflowDays + 1) * 24 * 60,
       Math.max(
         CALENDAR_SLOT_MAX_MINUTES,
         Math.ceil(range.endMinutes / 60) * 60,

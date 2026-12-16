@@ -626,15 +626,15 @@ export default function App() {
     [],
   )
 
-  function handleDatesSet(start: Date, end: Date) {
-    // The time grid may expose one adjacent day through slotMin/slotMax;
-    // fetch Google events for that spillover even though FullCalendar's view
-    // range itself remains day/week bounded.
-    const eventsStart = new Date(start)
-    eventsStart.setDate(eventsStart.getDate() - 1)
-    const eventsEnd = new Date(end)
-    eventsEnd.setDate(eventsEnd.getDate() + 1)
-    calendars.setDates(eventsStart, eventsEnd)
+  function handleDatesSet(
+    start: Date,
+    end: Date,
+    activeStart: Date,
+    activeEnd: Date,
+  ) {
+    // FullCalendar's active range already includes whatever adjacent-day
+    // spillover the time grid exposes through slotMin/slotMax.
+    calendars.setDates(activeStart, activeEnd)
     const preferred = focusDay?.day ?? null
     const next = pickViewDate(start, end, new Date(), preferred)
     setViewDate((prev) =>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { BlockLibraryModal } from './components/BlockLibraryModal'
 import { CalendarView } from './components/CalendarView'
 import { HowItWorksModal } from './components/HowItWorksModal'
@@ -14,7 +14,7 @@ import {
   defaultUserSettings,
   type UserSettings,
 } from './lib/userSettings'
-import type { GoogleCalendar } from './lib/calendarApi'
+import type { CalendarEvent, GoogleCalendar } from './lib/calendarApi'
 import type { PushedEvent } from './lib/pushedEvents'
 import { usePlan } from './hooks/usePlan'
 import {
@@ -63,6 +63,29 @@ const OVERNIGHT_CALENDAR: GoogleCalendar = {
   foregroundColor: '#ffffff',
   primary: true,
   accessRole: 'owner',
+}
+
+function timedGoogleEvent(
+  id: string,
+  title: string,
+  start: Date,
+  end: Date,
+): CalendarEvent {
+  return {
+    id,
+    calendarId: OVERNIGHT_CALENDAR.id,
+    title,
+    start: start.toISOString(),
+    end: end.toISOString(),
+    allDay: false,
+    backgroundColor: OVERNIGHT_CALENDAR.backgroundColor ?? '#4285f4',
+    borderColor: OVERNIGHT_CALENDAR.backgroundColor ?? '#4285f4',
+    editable: false,
+    extendedProps: {
+      source: 'google',
+      calendarId: OVERNIGHT_CALENDAR.id,
+    },
+  }
 }
 
 /**
@@ -208,10 +231,45 @@ function ToggleDayHarness() {
   const [pushedEvents] = useState<PushedEvent[]>(seededPushed)
   const [viewDate, setViewDate] = useState(() => startOfLocalDay())
   const [focusDay, setFocusDay] = useState<{ day: Date } | null>(null)
+  const [activeRange, setActiveRange] = useState('')
+  const googleEvents = useMemo(() => {
+    const nextDay = startOfLocalDay()
+    nextDay.setDate(nextDay.getDate() + 1)
+    const visibleStart = new Date(nextDay)
+    visibleStart.setHours(0, 15, 0, 0)
+    const visibleEnd = new Date(nextDay)
+    visibleEnd.setHours(0, 45, 0, 0)
+    const outsideStart = new Date(nextDay)
+    outsideStart.setHours(2, 0, 0, 0)
+    const outsideEnd = new Date(nextDay)
+    outsideEnd.setHours(2, 30, 0, 0)
+    return [
+      timedGoogleEvent(
+        'e2e-google-next-day-visible',
+        'Next-day calendar event',
+        visibleStart,
+        visibleEnd,
+      ),
+      timedGoogleEvent(
+        'e2e-google-next-day-outside',
+        'Outside overflow calendar event',
+        outsideStart,
+        outsideEnd,
+      ),
+    ]
+  }, [])
 
   const [viewGroup] = projectGroupsForViewDay([group], viewDate, new Date())
 
-  function handleDatesSet(start: Date, end: Date) {
+  function handleDatesSet(
+    start: Date,
+    end: Date,
+    activeStart?: Date,
+    activeEnd?: Date,
+  ) {
+    if (activeStart && activeEnd) {
+      setActiveRange(`${activeStart.toISOString()}|${activeEnd.toISOString()}`)
+    }
     const preferred = focusDay?.day ?? null
     const next = pickViewDate(start, end, new Date(), preferred)
     setViewDate((prev) =>
@@ -292,19 +350,37 @@ function ToggleDayHarness() {
 
   return (
     <div className="e2e-harness e2e-harness-split">
+      <output data-testid="active-range" style={{ display: 'none' }}>
+        {activeRange}
+      </output>
       <div className="e2e-harness-panel">
+        <button
+          type="button"
+          onClick={() =>
+            setGroup((current) => ({
+              ...current,
+              enabled: current.enabled === false,
+            }))
+          }
+        >
+          Toggle overnight plan enabled
+        </button>
         <BlockGroupPanel {...panelProps} />
       </div>
       <main className="main-panel">
         <CalendarView
-          googleEvents={[]}
+          googleEvents={googleEvents}
           calendars={[OVERNIGHT_CALENDAR]}
           visibleCalendarIds={new Set([OVERNIGHT_CALENDAR.id])}
           onToggleCalendar={noop}
           groups={[viewGroup]}
           viewDate={viewDate}
           onDatesSet={handleDatesSet}
-          onAnchorCommit={noop}
+          onAnchorCommit={(groupId, anchor) =>
+            setGroup((current) =>
+              current.id === groupId ? { ...current, anchor } : current,
+            )
+          }
           onTaskClick={noop}
           focusDay={focusDay}
         />

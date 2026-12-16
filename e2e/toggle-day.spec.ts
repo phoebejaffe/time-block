@@ -1,5 +1,14 @@
 import { expect, test } from '@playwright/test'
+import { wallClockMinutesFromDay } from '../src/lib/calendarOccurrences'
 import { formatCalendarDay, shortWeekday } from '../src/lib/tasks'
+
+function wallClockDurationMinutes(startMs: number, endMs: number): number {
+  const start = new Date(startMs)
+  return (
+    wallClockMinutesFromDay(endMs, start) -
+    wallClockMinutesFromDay(start, start)
+  )
+}
 
 /**
  * Toggling Starts ↔ Ends on a midnight-crossing plan moves the calendar view
@@ -39,12 +48,191 @@ test.describe('overnight plan anchor toggle', () => {
     await expect(commit).toHaveText(/Update calendar/)
   })
 
-  test('a floating occurrence follows the viewed day', async ({ page }) => {
+  test('a floating overnight occurrence appears on both viewed days', async ({
+    page,
+  }) => {
     await page.goto('/?e2e=toggle-day')
-    await expect(page.locator('.task-event')).toHaveCount(2)
+    await expect(page.locator('.task-event')).toHaveCount(4)
 
     await page.getByRole('button', { name: 'Next' }).click()
-    await expect(page.locator('.task-event')).toHaveCount(2)
+    await expect(page.locator('.task-event')).toHaveCount(4)
+
+    const today = new Date().getDate()
+    const tomorrow = new Date()
+    tomorrow.setDate(tomorrow.getDate() + 1)
+    const instances = await page.locator('.task-event').evaluateAll((els) =>
+      els.map((el) => ({
+        taskId: el instanceof HTMLElement ? el.dataset.taskId : undefined,
+        startMs: Number(
+          el instanceof HTMLElement ? el.dataset.startMs : Number.NaN,
+        ),
+      })),
+    )
+    const firstTaskInstances = instances.filter(
+      (instance) => instance.taskId === instances[0]?.taskId,
+    )
+    expect(firstTaskInstances).toHaveLength(2)
+    expect(
+      firstTaskInstances
+        .map((instance) => new Date(instance.startMs).getDate())
+        .sort((a, b) => a - b),
+    ).toEqual([today, tomorrow.getDate()].sort((a, b) => a - b))
+    expect(
+      new Set(
+        firstTaskInstances.map((instance) => {
+          const start = new Date(instance.startMs)
+          return `${start.getHours()}:${start.getMinutes()}`
+        }),
+      ).size,
+    ).toBe(1)
+  })
+
+  test('dragging one rendered occurrence commits the whole floating plan once', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1100, height: 700 })
+    await page.goto('/?e2e=toggle-day')
+    await page.addStyleTag({
+      content: '.e2e-harness { width: 1100px !important; }',
+    })
+    await page.evaluate(() => window.dispatchEvent(new Event('resize')))
+
+    const windEvents = page.locator('.task-event', { hasText: 'Wind down' })
+    await expect(windEvents).toHaveCount(2)
+    const starts = await windEvents.evaluateAll((els) =>
+      els.map((el) =>
+        Number(el instanceof HTMLElement ? el.dataset.startMs : 0),
+      ),
+    )
+    const target = windEvents.nth(starts.indexOf(Math.max(...starts)))
+    await target.scrollIntoViewIfNeeded()
+    const box = await target.boundingBox()
+    if (!box) throw new Error('missing draggable event box')
+    const rowHeight = await page
+      .locator('.fc-timegrid-slots tr')
+      .first()
+      .evaluate((el) => el.getBoundingClientRect().height)
+
+    const startX = box.x + box.width / 2
+    const startY = box.y + Math.min(20, box.height / 2)
+    await page.mouse.move(startX, startY)
+    await page.mouse.down()
+    await page.waitForTimeout(450)
+    await page.mouse.move(startX, startY + rowHeight * 2 + rowHeight / 6, {
+      steps: 8,
+    })
+    await page.mouse.up()
+
+    await expect(
+      page.locator('.stack-anchor-row input[type="time"]'),
+    ).toHaveValue('22:30')
+    await expect(page.locator('.task-event')).toHaveCount(4)
+  })
+
+  test('shows Google events inside plan-opened overflow only', async ({
+    page,
+  }) => {
+    await page.goto('/?e2e=toggle-day')
+
+    await expect(page.getByText('Next-day calendar event')).toHaveCount(1)
+    await expect(page.getByText('Outside overflow calendar event')).toHaveCount(
+      0,
+    )
+
+    const [activeStart, activeEnd] = (
+      await page.getByTestId('active-range').innerText()
+    )
+      .split('|')
+      .map((iso) => Date.parse(iso))
+    const dayStart = new Date()
+    dayStart.setHours(0, 0, 0, 0)
+    expect(wallClockMinutesFromDay(activeStart, dayStart)).toBe(-120)
+    expect(wallClockMinutesFromDay(activeEnd, dayStart)).toBe(25 * 60)
+  })
+
+  test('the now line continues into next-day overflow', async ({ page }) => {
+    const now = new Date()
+    now.setHours(0, 15, 0, 0)
+    await page.clock.install({ time: now })
+    await page.goto('/?e2e=toggle-day')
+
+    await page.getByRole('button', { name: 'Previous' }).click()
+    await expect(page.locator('.fc-timegrid-now-indicator-line')).toHaveCount(1)
+
+    const errorPx = await page.evaluate(() => {
+      const slots = document.querySelector('.fc-timegrid-slots')
+      const line = document.querySelector('.fc-timegrid-now-indicator-line')
+      if (!slots || !line) throw new Error('missing time grid or now line')
+      const activeRange = document.querySelector(
+        '[data-testid="active-range"]',
+      )?.textContent
+      const activeStartMs = Date.parse(activeRange?.split('|')[0] ?? '')
+      if (!Number.isFinite(activeStartMs)) throw new Error('missing active range')
+      const rows = Array.from(slots.querySelectorAll('tr'))
+      const slotsTop = slots.getBoundingClientRect().top
+      const wallMinutes = (date: Date, baseDay: Date) => {
+        const base = new Date(baseDay)
+        base.setHours(0, 0, 0, 0)
+        const dayOffset =
+          (Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) -
+            Date.UTC(base.getFullYear(), base.getMonth(), base.getDate())) /
+          86_400_000
+        return (
+          dayOffset * 24 * 60 +
+          date.getHours() * 60 +
+          date.getMinutes() +
+          date.getSeconds() / 60 +
+          date.getMilliseconds() / 60_000
+        )
+      }
+      const activeStart = new Date(activeStartMs)
+      const elapsedMinutes =
+        wallMinutes(new Date(), activeStart) -
+        wallMinutes(activeStart, activeStart)
+      const slotIndex = Math.floor(elapsedMinutes / 15)
+      const row = rows[slotIndex]
+      if (!row) throw new Error(`missing slot row ${slotIndex}`)
+      const rowRect = row.getBoundingClientRect()
+      const expectedY =
+        rowRect.top -
+        slotsTop +
+        rowRect.height * (elapsedMinutes / 15 - slotIndex)
+      return Math.abs(line.getBoundingClientRect().top - slotsTop - expectedY)
+    })
+    expect(errorPx).toBeLessThan(1)
+  })
+
+  test('active event-fetch range follows overflow as plans enable and disable', async ({
+    page,
+  }) => {
+    await page.goto('/?e2e=toggle-day')
+    const readActiveHours = async () => {
+      const [start, end] = (
+        await page.getByTestId('active-range').innerText()
+      )
+        .split('|')
+        .map((iso) => Date.parse(iso))
+      return wallClockDurationMinutes(start, end) / 60
+    }
+
+    await expect(page.locator('.task-event')).toHaveCount(4)
+    expect(await readActiveHours()).toBe(27)
+
+    await page
+      .getByRole('button', { name: 'Toggle overnight plan enabled' })
+      .click()
+    await expect(page.locator('.task-event')).toHaveCount(0)
+    await expect
+      .poll(() => readActiveHours())
+      .toBe(24)
+
+    await page
+      .getByRole('button', { name: 'Toggle overnight plan enabled' })
+      .click()
+    await expect(page.locator('.task-event')).toHaveCount(4)
+    await expect
+      .poll(() => readActiveHours())
+      .toBe(27)
   })
 
   test('an unpinned end anchor infers tomorrow after today\'s occurrence', async ({
@@ -87,5 +275,20 @@ test.describe('overnight plan anchor toggle', () => {
 
     await page.getByRole('button', { name: 'Next' }).click()
     await expect(page.locator('.task-event')).toHaveCount(2)
+
+    // The concrete occurrence also reaches backward into the following day's
+    // previous-evening overflow instead of disappearing after midnight.
+    await page.getByRole('button', { name: 'Next' }).click()
+    await expect(page.locator('.task-event')).toHaveCount(2)
+    const startDays = await page.locator('.task-event').evaluateAll((els) =>
+      els.map((el) =>
+        new Date(
+          Number(el instanceof HTMLElement ? el.dataset.startMs : 0),
+        ).getDate(),
+      ),
+    )
+    const tomorrowDate = new Date()
+    tomorrowDate.setDate(tomorrowDate.getDate() + 1)
+    expect(new Set(startDays)).toEqual(new Set([tomorrowDate.getDate()]))
   })
 })

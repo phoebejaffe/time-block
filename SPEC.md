@@ -267,11 +267,17 @@ The anchor's `at` stores a full ISO datetime, but an **unpinned** anchor
 (`pinned` absent) is a reusable wall-clock template: only its clock time is
 semantic. The app displays a floating group's stack on whichever day the
 calendar grid is currently showing by re-applying that clock time to the
-visible day. Editing the time or dragging the stack still persists the
-resulting datetime for compatibility, but the date portion of an unpinned
-anchor does not make the plan specific to that date. Default: a new group
-uses the Settings default anchor (Starts/Ends + time; factory default is
-"ends at 9:00am today").
+visible day. One Day-view refinement follows from overnight spillover
+(§8.3): the continuous time grid resolves every daily wall-clock occurrence
+intersecting that timeline, so an overnight floating template can appear both
+as the tail of the occurrence that began on the previous day and as the
+occurrence beginning on the viewed day. That repetition is presentation-only;
+the sidebar, editing, execution inference, and push bookkeeping still use the
+single projected occurrence for the viewed day. Editing the time or dragging
+the stack still persists the resulting datetime for compatibility, but the
+date portion of an unpinned anchor does not make the plan specific to that
+date. Default: a new group uses the Settings default anchor (Starts/Ends +
+time; factory default is "ends at 9:00am today").
 
 A **pinned** anchor (`pinned: true`) names one concrete occurrence: the same
 clock time on the pinned local calendar day. While the pin is current, the
@@ -1746,12 +1752,32 @@ whenever the calendar's visible date range changes.
   is just another way to change the anchor.
 - **Clicking** a block (rather than dragging it) does not open the editor;
   it scrolls the matching sidebar block into view and highlights it for
-  three seconds. The time grid renders midnight through midnight by default
-  and extends by up to one adjacent day when a block stack crosses midnight;
-  prepending earlier hours compensates `scrollTop` so the visible clock time
-  does not jump. The full left time-label area for previous-/next-day slots,
-  including unlabeled quarter-hour rows, has a light orange background;
-  labeled rows are orange and include a small direction indicator.
+  three seconds. In Day view the time grid is a continuous vertical timeline
+  centered on the logical viewed day rather than a hard midnight-to-midnight
+  clip. It renders midnight through midnight by default; enabled Time Block
+  blocks — not Google Calendar events — determine how far that timeline
+  extends before or after the day. An occurrence intersecting the logical day
+  renders in full through the overflow (clipped only at the overflow
+  horizon), so a Monday-night → Tuesday-morning plan continues below midnight
+  on Monday and extends backward above midnight on Tuesday. Floating
+  templates resolve as daily wall-clock occurrences for this rendering and
+  can therefore show both the previous day's tail and the viewed day's later
+  occurrence; pinned and executing groups remain single concrete occurrences.
+  If widening the timeline reveals another enabled occurrence inside the
+  overflow, that occurrence also renders and can widen it further, bounded by
+  the configured horizon. The current horizon is one adjacent day in either
+  direction, but the calculation is parameterized by an overflow day count
+  rather than hard-coding ±1 so it can support multi-day overflow later.
+  Overflow endpoints round outward to whole-hour slot boundaries, matching the
+  time grid's hourly labels. Timed Google Calendar events never widen the
+  range themselves, but events
+  intersecting the opened range render in the overflow; the Google events
+  fetch uses FullCalendar's exact active range (including slot overflow)
+  rather than a fixed ±1-day padding. Prepending earlier hours compensates
+  `scrollTop` so the visible clock time does not jump. The full left
+  time-label area for previous-/next-day slots, including unlabeled
+  quarter-hour rows, has a light orange background; labeled rows are orange
+  and include a small direction indicator.
 - **Zoom**: pinch gesture (touch) or Ctrl/Cmd + mouse-wheel scroll changes a
   vertical zoom factor (clamped 0.3×–2.5×) applied to the calendar's
   row heights via a CSS custom property. Zoom is anchored to the pointer
@@ -1759,7 +1785,8 @@ whenever the calendar's visible date range changes.
   time-grid scroller so content under that point stays put instead of
   stretching from the top. The left gutter's time labels keep a constant
   font size at every zoom, and the red now-line stays pinned to the current
-  clock time (its position is driven by a `--now-top-px` property recomputed
+  absolute time on the viewed day's continuous timeline, including overflow
+  (its position is driven by a `--now-top-px` property recomputed
   from the measured positions of the individual slot rows — FullCalendar's
   own slot metrics only refresh when a measured dimension changes, so each
   zoom commit nudges the scroller harness by 1px to force that remeasure).

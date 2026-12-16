@@ -172,6 +172,15 @@ describe('enabledPlansTimeRange', () => {
     ).toEqual({ minMinutes: -24 * 60, maxMinutes: 48 * 60 })
   })
 
+  it('accepts a wider overflow horizon without hard-coding one day', () => {
+    expect(
+      calendarSlotBounds({ startMinutes: -3000, endMinutes: 5000 }, 3),
+    ).toEqual({ minMinutes: -3000, maxMinutes: 5040 })
+    expect(
+      calendarSlotBounds({ startMinutes: -5000, endMinutes: 7000 }, 3),
+    ).toEqual({ minMinutes: -3 * 24 * 60, maxMinutes: 4 * 24 * 60 })
+  })
+
   it('fingerprint changes only when a group is enabled or disabled', () => {
     const group = createBlockGroup({
       id: 'g1',

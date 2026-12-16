@@ -112,6 +112,10 @@ type UseFitEnabledPlansOptions = {
   /** Now-bar bias only when today's column is on screen. */
   includeNow?: boolean
   rangeBaseDay?: Date
+  /** Precomputed occupied range; undefined means derive it from `groups`. */
+  occupiedTimeRange?: { startMinutes: number; endMinutes: number } | null
+  /** How many adjacent days the slot timeline may expose. */
+  maxOverflowDays?: number
 }
 
 /**
@@ -131,6 +135,8 @@ export function useFitEnabledPlans({
   fitOnMount = false,
   includeNow = false,
   rangeBaseDay,
+  occupiedTimeRange,
+  maxOverflowDays,
 }: UseFitEnabledPlansOptions) {
   const fingerprint = enabledPlansFingerprint(groups)
   const skippedInitialRef = useRef(false)
@@ -146,6 +152,8 @@ export function useFitEnabledPlans({
   includeNowRef.current = includeNow
   const rangeBaseDayRef = useRef(rangeBaseDay)
   rangeBaseDayRef.current = rangeBaseDay
+  const occupiedTimeRangeRef = useRef(occupiedTimeRange)
+  occupiedTimeRangeRef.current = occupiedTimeRange
   const pinchingRefStable = pinchingRef
   // Enabled ids already accounted for; null until the first measurable pass.
   const seenEnabledIdsRef = useRef<Set<string> | null>(null)
@@ -231,17 +239,20 @@ export function useFitEnabledPlans({
         return 'done'
       }
 
-      const range = enabledPlansTimeRange(
-        groupsNow.current,
-        rangeBaseDayRef.current,
-      )
+      const range =
+        occupiedTimeRangeRef.current !== undefined
+          ? occupiedTimeRangeRef.current
+          : enabledPlansTimeRange(
+              groupsNow.current,
+              rangeBaseDayRef.current,
+            )
       if (!range) {
         consume()
         return 'done'
       }
       const slotH = slotHeightPx(scroller)
       if (slotH <= 0) return 'retry'
-      const slotBounds = calendarSlotBounds(range)
+      const slotBounds = calendarSlotBounds(range, maxOverflowDays)
 
       const fromZoom = zoomNow.current
       const fit = planFit({
@@ -304,5 +315,6 @@ export function useFitEnabledPlans({
     fitOnMount,
     bodyRef,
     pinchingRefStable,
+    maxOverflowDays,
   ])
 }
