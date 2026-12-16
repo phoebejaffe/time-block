@@ -3451,7 +3451,7 @@ body.is-task-reordering .settings-modal-body {
 }
 
 .task-card-disabled .task-card-main {
-  opacity: 0.55;
+  opacity: 0.45;
 }
 
 .task-card-disabled .task-done-btn,
