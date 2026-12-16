@@ -2168,13 +2168,13 @@ widget extension and Live Activity: `{version, generatedAt, upcomingAlarms?,
 groups[]}` where each group is `{id, name, color, executing, blocks[]}` and
 each block is `{id, title, startAt, endAt, kind: normal|empty|delay, done,
 color?}` — absolute resolved times, so Swift never reimplements stack logic.
-The optional root-level `upcomingAlarms` (`{key, fireAt, blockTitle}[]`,
-past entries included) carries the alarm-owning device's enabled run alarms
-whenever a group is executing — the same entries the Live Activity's
-optional `upcomingAlarms` state carries — so the widget's plan bar and ring
-can mark alarm fire times like the Live Activity does. It stays off the
-group so the group's wire shape remains identical to the one embedded in
-Live Activity states (whose `fireAt` fields the `la` backend rewrites).
+The optional root-level `upcomingAlarms` (`{key, taskId, fireAt,
+blockTitle}[]`, past entries included) carries the alarm-owning device's
+enabled run alarms whenever a group is executing — the same entries the
+Live Activity's optional `upcomingAlarms` state carries — so the widget's
+plan bar and ring can mark alarm fire times like the Live Activity does.
+It stays off the group so the group's wire shape remains identical to the
+one embedded in Live Activity states (whose `fireAt` fields the `la` backend rewrites).
 Older Swift decoders ignore the field, so `version` stays 1. Non-executing
 floating groups resolve onto today's occurrence; current pinned groups and
 the executing group keep their concrete stored anchor so a pinned future
@@ -2279,8 +2279,9 @@ two systems cannot cancel or duplicate each other (§12.7).
   that finds zero live activities (dismissed/expired) triggers a restart.
   Content state bakes the whole group, so current-block + countdown derive
   from `Date()` vs. block times. On the alarm-owning iOS device it can also
-  carry optional `upcomingAlarms` entries (`key`, absolute `fireAt`, and
-  block title) for the owner's enabled run alarms — past entries included so
+  carry optional `upcomingAlarms` entries (`key`, owning-block `taskId`,
+  absolute `fireAt`, and block title) for the owner's enabled run alarms —
+  past entries included so
   the UI can dim marks whose fire time already passed — letting the lock
   screen/expanded Dynamic Island show the next one or two alarms without
   displacing the current-block countdown/actions. The field is optional so
@@ -2404,9 +2405,13 @@ two systems cannot cancel or duplicate each other (§12.7).
   block interval contains the fire time, and dropped when it falls outside
   every block. Ticks whose `fireAt` already passed render at half opacity
   (`Color.red.opacity(0.5)`); upcoming ones are full red. The block
-  progress ring likewise marks alarms firing inside the current block with
-  a red radial tick at the matching sweep angle, dimmed the same way once
-  its fire time passes.
+  progress ring likewise marks the current block's own alarms firing
+  inside it — including exactly at its end, the ring's full-turn position —
+  with a red radial tick at the matching sweep angle, dimmed the same way
+  once its fire time passes. Payloads written before `taskId` existed fall
+  back to fire-time containment. Ring ticks are one explicit vector path
+  rather than rotated/offset overlay layers, which the archived Live
+  Activity renderer can silently drop.
   The expanded Dynamic Island
   left-aligns the plan name beside the camera, places the current row and
   up to two next rows at the left and a smaller clock-style ring with the

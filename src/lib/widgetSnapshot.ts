@@ -17,6 +17,8 @@ import {
  */
 export type WidgetSnapshotAlarm = {
   key: string
+  /** Id of the block whose rule produced the alarm. */
+  taskId: string
   /** Absolute alarm fire time. */
   fireAt: string
   /** Title of the block the alarm belongs to. */

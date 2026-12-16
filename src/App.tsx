@@ -312,6 +312,7 @@ export default function App() {
       runAlarms.isOwner
         ? runAlarms.enabledAllAlarms.map((alarm) => ({
             key: alarm.key,
+            taskId: alarm.taskId,
             fireAt: new Date(alarm.fireAt).toISOString(),
             blockTitle: alarm.taskTitle,
           }))

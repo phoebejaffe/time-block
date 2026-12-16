@@ -224,6 +224,9 @@ struct PendingAction: Codable {
 /// Activity's `upcomingAlarms` — identical wire shape in both payloads.
 struct WidgetSnapshotAlarm: Codable, Hashable {
     var key: String
+    /// Owning block id. Optional so states written by older app bundles
+    /// still decode; the ring falls back to fire-time containment for those.
+    var taskId: String?
     var fireAt: Date
     var blockTitle: String
 }

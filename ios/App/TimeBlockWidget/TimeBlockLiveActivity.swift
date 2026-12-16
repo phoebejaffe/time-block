@@ -400,6 +400,59 @@ struct PlanBar: View {
     }
 }
 
+/// Radial alarm ticks drawn directly into the ring's square. Live
+/// Activities archive their view tree for an out-of-process renderer, where
+/// rotated/offset overlay layers can silently drop; a plain Shape leaves no
+/// positioning to layout. The exact block end is included — it is the ring's
+/// full-turn position, where end-pinned alarms fire.
+private struct RingAlarmTicksShape: Shape {
+    let alarms: [WidgetSnapshotAlarm]
+    let block: WidgetSnapshot.Block
+    let fired: Bool
+    let now: Date
+
+    func path(in rect: CGRect) -> Path {
+        let duration = block.endAt.timeIntervalSince(block.startAt)
+        guard duration > 0 else { return Path() }
+        let side = min(rect.width, rect.height)
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        let radius = side / 2
+        let tickLength = max(3, side * 0.12)
+        let tickWidth = max(1.5, side * 0.03)
+        var path = Path()
+        for alarm in alarms {
+            // Boundary fire times are ambiguous by position alone (one
+            // block's end is the next block's start), so new payloads carry
+            // the owning block id. Older payloads fall back to containment.
+            guard alarm.taskId == nil || alarm.taskId == block.id else { continue }
+            guard (alarm.fireAt <= now) == fired else { continue }
+            let fraction = alarm.fireAt.timeIntervalSince(block.startAt) / duration
+            guard fraction >= 0 && fraction <= 1 else { continue }
+            let angle = CGFloat(2 * .pi * fraction)
+            // Clockwise from 12 o'clock. `radial` points from the center
+            // toward the tick; `tangent` gives the tick its width.
+            let radial = CGVector(dx: sin(angle), dy: -cos(angle))
+            let tangent = CGVector(dx: cos(angle), dy: sin(angle))
+            let innerRadius = radius - tickLength
+            let inner = CGPoint(
+                x: center.x + radial.dx * innerRadius,
+                y: center.y + radial.dy * innerRadius)
+            let outer = CGPoint(
+                x: center.x + radial.dx * radius,
+                y: center.y + radial.dy * radius)
+            let halfWidth = CGVector(
+                dx: tangent.dx * tickWidth / 2,
+                dy: tangent.dy * tickWidth / 2)
+            path.move(to: CGPoint(x: inner.x - halfWidth.dx, y: inner.y - halfWidth.dy))
+            path.addLine(to: CGPoint(x: outer.x - halfWidth.dx, y: outer.y - halfWidth.dy))
+            path.addLine(to: CGPoint(x: outer.x + halfWidth.dx, y: outer.y + halfWidth.dy))
+            path.addLine(to: CGPoint(x: inner.x + halfWidth.dx, y: inner.y + halfWidth.dy))
+            path.closeSubpath()
+        }
+        return path
+    }
+}
+
 /// Clock-style fill of the current block's elapsed time. `ProgressView(timerInterval:)`
 /// is the only Live Activity primitive that animates on its own — that's what
 /// drives the rotational fill. Between blocks the ring stays empty and the
@@ -412,8 +465,6 @@ struct BlockRing: View {
 
     var body: some View {
         let now = Date()
-        let tickLength = max(3, diameter * 0.12)
-        let tickWidth = max(1.5, diameter * 0.03)
         return Group {
             if let current = currentBlock(surface) {
                 ZStack {
@@ -428,20 +479,18 @@ struct BlockRing: View {
                     .progressViewStyle(.circular)
                     .tint(Color(hex: current.color ?? surface.groupColor)
                         ?? accent(surface))
-                    // Radial red ticks for alarms firing inside this block —
-                    // angle matches the ring's elapsed sweep (0° at top).
-                    ForEach(ringAlarms(current, surface), id: \.key) { alarm in
-                        ZStack {
-                            Rectangle()
-                                .fill(alarm.fireAt <= now
-                                    ? Color.red.opacity(0.5)
-                                    : Color.red)
-                                .frame(width: tickWidth, height: tickLength)
-                                .offset(y: -(diameter / 2 - tickLength / 2))
-                        }
-                        .frame(width: diameter, height: diameter)
-                        .rotationEffect(.radians(ringAngle(alarm, in: current)))
-                    }
+                    RingAlarmTicksShape(
+                        alarms: surface.upcomingAlarms ?? [],
+                        block: current,
+                        fired: false,
+                        now: now)
+                        .fill(Color.red)
+                    RingAlarmTicksShape(
+                        alarms: surface.upcomingAlarms ?? [],
+                        block: current,
+                        fired: true,
+                        now: now)
+                        .fill(Color.red.opacity(0.5))
                     if showsTimer {
                         // timerInterval text clamps at 0:00 — unlike .timer, it never
                         // counts UP past the boundary when the view can't re-render.
@@ -461,28 +510,6 @@ struct BlockRing: View {
                 .frame(width: diameter, height: diameter)
             }
         }
-    }
-
-    /// Alarms firing inside the current block — the only ones that have a
-    /// position on the ring.
-    private func ringAlarms(
-        _ block: WidgetSnapshot.Block,
-        _ surface: PlanSurface,
-    ) -> [WidgetSnapshotAlarm] {
-        (surface.upcomingAlarms ?? []).filter {
-            $0.fireAt >= block.startAt && $0.fireAt < block.endAt
-        }
-    }
-
-    /// Radians clockwise from 12 o'clock, matching the circular
-    /// ProgressView's elapsed sweep.
-    private func ringAngle(
-        _ alarm: WidgetSnapshotAlarm,
-        in block: WidgetSnapshot.Block,
-    ) -> Double {
-        let duration = block.endAt.timeIntervalSince(block.startAt)
-        guard duration > 0 else { return 0 }
-        return 2 * .pi * alarm.fireAt.timeIntervalSince(block.startAt) / duration
     }
 
     private func pieTimer(_ interval: ClosedRange<Date>) -> some View {

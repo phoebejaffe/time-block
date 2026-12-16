@@ -118,6 +118,7 @@ describe('buildWidgetSnapshot', () => {
     const alarms = [
       {
         key: 'a:0',
+        taskId: 'a',
         fireAt: new Date(TODAY_9AM.getTime() + 10 * 60_000).toISOString(),
         blockTitle: 'Email',
       },

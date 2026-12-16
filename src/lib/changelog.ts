@@ -28,6 +28,11 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-16',
     kind: 'fix',
+    text: 'Alarm ticks now appear on the Live Activity’s circular block progress, including alarms set for the exact end of a block.',
+  },
+  {
+    date: '2026-12-16',
+    kind: 'fix',
     text: 'Starting a run no longer shows a counted summary of alarms that will play normally; you only see a warning if alarms won’t run on this device.',
   },
   {
