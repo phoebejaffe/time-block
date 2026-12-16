@@ -87,6 +87,45 @@ test.describe('overnight plan anchor toggle', () => {
     ).toBe(1)
   })
 
+  test('only overflow gutter labels are marked as adjacent days', async ({
+    page,
+  }) => {
+    await page.goto('/?e2e=toggle-day')
+    await expect(page.locator('.fc-timegrid-slots tr')).toHaveCount(108)
+
+    const classesAt = async (rowIndex: number) =>
+      page
+        .locator('.fc-timegrid-slots tr')
+        .nth(rowIndex)
+        .locator('td')
+        .first()
+        .evaluate((el) => [...el.classList].sort())
+
+    // The timeline opens two hours before the logical day and half an hour
+    // after it (rounded to 1am). Rows are 15 minutes.
+    expect(await classesAt(0)).toContain(
+      'calendar-previous-day-slot-label-cell',
+    )
+    expect(await classesAt(8)).not.toContain(
+      'calendar-adjacent-slot-label-cell',
+    )
+    expect(await classesAt(96)).not.toContain(
+      'calendar-adjacent-slot-label-cell',
+    )
+    expect(await classesAt(104)).toContain('calendar-next-day-slot-label-cell')
+
+    const iconCountAt = async (rowIndex: number) =>
+      page
+        .locator('.fc-timegrid-slots tr')
+        .nth(rowIndex)
+        .locator('.calendar-adjacent-slot-icon')
+        .count()
+    expect(await iconCountAt(0)).toBe(1)
+    expect(await iconCountAt(8)).toBe(0)
+    expect(await iconCountAt(96)).toBe(0)
+    expect(await iconCountAt(104)).toBe(1)
+  })
+
   test('dragging one rendered occurrence commits the whole floating plan once', async ({
     page,
   }) => {

@@ -216,14 +216,13 @@ function fullCalendarTimeFormat(clockFormat: ClockFormat) {
   }
 }
 
-function localDayOffset(date: Date, baseDay: Date): number {
-  const dateDay = startOfLocalDay(date)
-  const base = startOfLocalDay(baseDay)
-  return (
-    (Date.UTC(dateDay.getFullYear(), dateDay.getMonth(), dateDay.getDate()) -
-      Date.UTC(base.getFullYear(), base.getMonth(), base.getDate())) /
-    86_400_000
-  )
+function slotLabelDayDirection(arg: SlotLabelContentArg): -1 | 0 | 1 {
+  // FullCalendar's slot-label `date` is anchored at epoch day zero; `time` is
+  // the actual duration on the continuous slot timeline.
+  const minutes = arg.time.days * 24 * 60 + arg.time.milliseconds / 60_000
+  if (minutes < 0) return -1
+  if (minutes >= 24 * 60) return 1
+  return 0
 }
 
 function formatSlotMinutes(minutes: number): string {
@@ -1069,14 +1068,14 @@ export function CalendarView({
   }, [groups, axisAlarms, calendarHeight, slotRange.maxMinutes, slotRange.minMinutes, zoom, viewType, logicalViewDay, datesSetTick])
 
   function handleSlotLabelClassNames(arg: SlotLabelContentArg): string[] {
-    const offset = localDayOffset(arg.date, logicalViewDay())
-    if (offset < 0) {
+    const direction = slotLabelDayDirection(arg)
+    if (direction < 0) {
       return [
         'calendar-adjacent-slot-label-cell',
         'calendar-previous-day-slot-label-cell',
       ]
     }
-    if (offset > 0) {
+    if (direction > 0) {
       return [
         'calendar-adjacent-slot-label-cell',
         'calendar-next-day-slot-label-cell',
@@ -1086,11 +1085,11 @@ export function CalendarView({
   }
 
   function handleSlotLabelDidMount(arg: SlotLabelMountArg) {
-    const offset = localDayOffset(arg.date, logicalViewDay())
-    if (offset !== 0) {
+    const direction = slotLabelDayDirection(arg)
+    if (direction !== 0) {
       arg.el.classList.add('calendar-adjacent-slot-label-cell')
       arg.el.classList.add(
-        offset < 0
+        direction < 0
           ? 'calendar-previous-day-slot-label-cell'
           : 'calendar-next-day-slot-label-cell',
       )
@@ -1098,21 +1097,20 @@ export function CalendarView({
   }
 
   function handleSlotLabelContent(arg: SlotLabelContentArg) {
-    const baseDay = logicalViewDay()
-    const offset = localDayOffset(arg.date, baseDay)
+    const direction = slotLabelDayDirection(arg)
     // Render through the app's clock formatter so the gutter matches every
     // other time the app displays (e.g. "9:00 AM" in 12h, not FC's "9 AM").
     const label = formatClockTime(arg.date, clockFmt)
-    if (offset === 0) return label
+    if (direction === 0) return label
 
     return (
       <span
         className="calendar-adjacent-slot-label"
-        title={offset < 0 ? 'Previous day' : 'Next day'}
+        title={direction < 0 ? 'Previous day' : 'Next day'}
       >
         <span>{label}</span>
         <span className="calendar-adjacent-slot-icon" aria-hidden>
-          {offset < 0 ? '↙' : '↗'}
+          {direction < 0 ? '↙' : '↗'}
         </span>
       </span>
     )
