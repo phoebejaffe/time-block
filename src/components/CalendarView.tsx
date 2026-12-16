@@ -1108,10 +1108,7 @@ export function CalendarView({
         className="calendar-adjacent-slot-label"
         title={direction < 0 ? 'Previous day' : 'Next day'}
       >
-        <span>{label}</span>
-        <span className="calendar-adjacent-slot-icon" aria-hidden>
-          {direction < 0 ? '↙' : '↗'}
-        </span>
+        {label}
       </span>
     )
   }

@@ -120,10 +120,28 @@ test.describe('overnight plan anchor toggle', () => {
         .nth(rowIndex)
         .locator('.calendar-adjacent-slot-icon')
         .count()
-    expect(await iconCountAt(0)).toBe(1)
+    expect(await iconCountAt(0)).toBe(0)
     expect(await iconCountAt(8)).toBe(0)
     expect(await iconCountAt(96)).toBe(0)
-    expect(await iconCountAt(104)).toBe(1)
+    expect(await iconCountAt(104)).toBe(0)
+
+    const colorsAt = async (rowIndex: number) =>
+      page
+        .locator('.fc-timegrid-slots tr')
+        .nth(rowIndex)
+        .locator('td')
+        .first()
+        .evaluate((el) => {
+          const label = el.querySelector('.calendar-adjacent-slot-label')
+          return {
+            background: getComputedStyle(el).backgroundColor,
+            text: label ? getComputedStyle(label).color : '',
+          }
+        })
+    const previousColors = await colorsAt(0)
+    const nextColors = await colorsAt(104)
+    expect(previousColors.background).not.toBe(nextColors.background)
+    expect(previousColors.text).not.toBe(nextColors.text)
   })
 
   test('dragging one rendered occurrence commits the whole floating plan once', async ({

@@ -4198,20 +4198,20 @@ body.is-task-reordering .settings-modal-body {
   font-size: 0.75em;
 }
 
-.calendar-body .fc .fc-timegrid-slot-label.calendar-adjacent-slot-label-cell {
+.calendar-body .fc .fc-timegrid-slot-label.calendar-previous-day-slot-label-cell {
   background: color-mix(in srgb, var(--warn) 20%, transparent);
 }
 
+.calendar-body .fc .fc-timegrid-slot-label.calendar-next-day-slot-label-cell {
+  background: color-mix(in srgb, var(--info) 16%, transparent);
+}
+
 .calendar-adjacent-slot-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.2rem;
   color: var(--warn-ink);
 }
 
-.calendar-adjacent-slot-icon {
-  font-size: 0.7rem;
-  line-height: 1;
+.calendar-next-day-slot-label-cell .calendar-adjacent-slot-label {
+  color: var(--info);
 }
 
 .calendar-body .fc .fc-timegrid-slot-label {

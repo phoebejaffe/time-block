@@ -34,7 +34,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: '2026-12-16',
     kind: 'feature',
     title: 'Overnight plans stay on both days',
-    text: 'In Day view, an enabled overnight plan now continues through midnight. Scroll past the end or beginning of the day to follow it, and timed Google Calendar events appear inside the extra hours the plan opens.',
+    text: 'In Day view, an enabled overnight plan now continues through midnight. Scroll past the end or beginning of the day to follow it, and timed Google Calendar events appear inside the extra hours the plan opens. Previous-day overflow is tinted orange and next-day overflow blue.',
   },
   {
     date: '2026-12-16',

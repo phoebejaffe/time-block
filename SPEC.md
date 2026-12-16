@@ -1770,14 +1770,14 @@ whenever the calendar's visible date range changes.
   rather than hard-coding ±1 so it can support multi-day overflow later.
   Overflow endpoints round outward to whole-hour slot boundaries, matching the
   time grid's hourly labels. Timed Google Calendar events never widen the
-  range themselves, but events
-  intersecting the opened range render in the overflow; the Google events
-  fetch uses FullCalendar's exact active range (including slot overflow)
-  rather than a fixed ±1-day padding. Prepending earlier hours compensates
-  `scrollTop` so the visible clock time does not jump. The full left
-  time-label area for previous-/next-day slots, including unlabeled
-  quarter-hour rows, has a light orange background; labeled rows are orange
-  and include a small direction indicator.
+  range themselves, but events intersecting the opened range render in the
+  overflow; the Google events fetch uses FullCalendar's exact active range
+  (including slot overflow) rather than a fixed ±1-day padding. Prepending
+  earlier hours compensates `scrollTop` so the visible clock time does not
+  jump. The full left time-label area for overflow slots, including unlabeled
+  quarter-hour rows, is tinted light orange for previous-day hours and light
+  blue for next-day hours; labeled overflow rows use matching orange or blue
+  text. Unlabeled half-hour rows retain a subtle direction watermark.
 - **Zoom**: pinch gesture (touch) or Ctrl/Cmd + mouse-wheel scroll changes a
   vertical zoom factor (clamped 0.3×–2.5×) applied to the calendar's
   row heights via a CSS custom property. Zoom is anchored to the pointer
