@@ -52,7 +52,7 @@ import {
   getStackEndStatus,
   prepareGroupForExecution,
   projectGroupsForViewDay,
-  stackDayBoundaryOffsets,
+  stackBoundaryDayOffsets,
   stackDayKey,
   stackOccupiedLocalDays,
   type BlockLibrary,
@@ -1912,22 +1912,68 @@ describe('execution helpers', () => {
     ).toBeNull()
   })
 
-  it('marks stack boundaries that cross the anchor day', () => {
+  it('marks stack boundary day offsets relative to the reference day', () => {
     const lateStart = new Date(2026, 6, 18, 23, 0, 0)
+    const overnight = {
+      tasks: [{ id: 'a', title: 'Late', durationMinutes: 120 }],
+      anchor: { kind: 'start' as const, at: lateStart.toISOString() },
+    }
+    // While the run is still on its start day, the end is tomorrow (+1).
     expect(
-      stackDayBoundaryOffsets({
-        tasks: [{ id: 'a', title: 'Late', durationMinutes: 120 }],
-        anchor: { kind: 'start', at: lateStart.toISOString() },
-      }),
-    ).toEqual({ startPreviousDay: false, endNextDay: true })
+      stackBoundaryDayOffsets(overnight, new Date(2026, 6, 18, 23, 30, 0)),
+    ).toEqual({ start: 0, end: 1 })
+    // After midnight the end is this morning — the start moves to yesterday.
+    expect(
+      stackBoundaryDayOffsets(overnight, new Date(2026, 6, 19, 0, 30, 0)),
+    ).toEqual({ start: -1, end: 0 })
 
     const earlyEnd = new Date(2026, 6, 19, 1, 0, 0)
     expect(
-      stackDayBoundaryOffsets({
-        tasks: [{ id: 'a', title: 'Early', durationMinutes: 120 }],
-        anchor: { kind: 'end', at: earlyEnd.toISOString() },
-      }),
-    ).toEqual({ startPreviousDay: true, endNextDay: false })
+      stackBoundaryDayOffsets(
+        {
+          tasks: [{ id: 'a', title: 'Early', durationMinutes: 120 }],
+          anchor: { kind: 'end' as const, at: earlyEnd.toISOString() },
+        },
+        new Date(2026, 6, 19, 12, 0, 0),
+      ),
+    ).toEqual({ start: -1, end: 0 })
+
+    // A same-day stack carries no offsets.
+    const midday = new Date(2026, 6, 19, 12, 0, 0)
+    expect(
+      stackBoundaryDayOffsets(
+        {
+          tasks: [{ id: 'a', title: 'Midday', durationMinutes: 60 }],
+          anchor: { kind: 'start' as const, at: midday.toISOString() },
+        },
+        new Date(2026, 6, 19, 13, 0, 0),
+      ),
+    ).toEqual({ start: 0, end: 0 })
+
+    // Offsets grow past ±1 for occurrences several days from the reference.
+    const future = new Date(2026, 6, 21, 23, 0, 0)
+    expect(
+      stackBoundaryDayOffsets(
+        {
+          tasks: [{ id: 'a', title: 'Future', durationMinutes: 120 }],
+          anchor: { kind: 'start' as const, at: future.toISOString() },
+        },
+        new Date(2026, 6, 18, 12, 0, 0),
+      ),
+    ).toEqual({ start: 3, end: 4 })
+
+    // No active tasks means no offsets at all.
+    expect(
+      stackBoundaryDayOffsets(
+        {
+          tasks: [
+            { id: 'a', title: 'Off', durationMinutes: 60, disabled: true },
+          ],
+          anchor: { kind: 'start' as const, at: midday.toISOString() },
+        },
+        new Date(2026, 6, 19, 13, 0, 0),
+      ),
+    ).toBeNull()
   })
 
   it('stackOccupiedLocalDays covers every local day the stack touches', () => {

@@ -1581,22 +1581,26 @@ export function startOfLocalDay(date: Date = new Date()): Date {
   return d
 }
 
-/** Whether the active stack crosses the anchor's local calendar day boundary. */
-export function stackDayBoundaryOffsets(
+/**
+ * Whole-local-day offsets of the active stack's first start and last end
+ * relative to a reference day (usually today): 0 means the time falls on the
+ * reference day itself, +1 the day after it, -1 the day before it, and so on.
+ * Null when the stack has no active tasks.
+ */
+export function stackBoundaryDayOffsets(
   group: Pick<BlockGroup, 'tasks' | 'anchor'>,
-): { startPreviousDay: boolean; endNextDay: boolean } {
+  referenceDay: Date,
+): { start: number; end: number } | null {
   const active = resolveStack(group.tasks, group.anchor).filter(
     (task) => !isTaskDisabled(task),
   )
-  if (active.length === 0) {
-    return { startPreviousDay: false, endNextDay: false }
-  }
-  const anchorDay = startOfLocalDay(new Date(group.anchor.at)).getTime()
+  if (active.length === 0) return null
+  const ref = startOfLocalDay(referenceDay)
   return {
-    startPreviousDay:
-      startOfLocalDay(active[0]!.start).getTime() < anchorDay,
-    endNextDay:
-      startOfLocalDay(active[active.length - 1]!.end).getTime() > anchorDay,
+    start: utcDayNumber(startOfLocalDay(active[0]!.start)) - utcDayNumber(ref),
+    end:
+      utcDayNumber(startOfLocalDay(active[active.length - 1]!.end)) -
+      utcDayNumber(ref),
   }
 }
 

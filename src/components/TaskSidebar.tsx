@@ -53,7 +53,7 @@ import {
   resolveSavedBlocksFromKeys,
   resolveStack,
   snapshotTaskFields,
-  stackDayBoundaryOffsets,
+  stackBoundaryDayOffsets,
   stackDayKey,
   stackDurationMinutes,
   stepLocalTime,
@@ -1503,30 +1503,45 @@ export function BlockGroupPanel({
     () => resolved.filter((task) => !isTaskDisabled(task)),
     [resolved],
   )
-  const stackBoundaryOffsets = stackDayBoundaryOffsets({ tasks, anchor })
+  const stackBoundaryOffsets = stackBoundaryDayOffsets(
+    { tasks, anchor: occurrenceDisplayAnchor },
+    occurrenceNow,
+  )
+  const dayOffsetTitle = (offset: number) =>
+    offset === 1
+      ? 'tomorrow'
+      : offset === -1
+        ? 'yesterday'
+        : offset > 1
+          ? `${offset} days after today`
+          : `${-offset} days before today`
   const stackSummary =
-    activeResolved.length === 0 ? null : (
+    activeResolved.length === 0 || !stackBoundaryOffsets ? null : (
       <>
         <span>
           {formatClockTime(activeResolved[0]!.start, clockFmt)}
-          {stackBoundaryOffsets.startPreviousDay && (
+          {stackBoundaryOffsets.start !== 0 && (
             <sup
               className="task-range-day-offset"
-              title="This start time is yesterday"
+              title={`This start time is ${dayOffsetTitle(stackBoundaryOffsets.start)}`}
             >
-              -1
+              {stackBoundaryOffsets.start > 0
+                ? `+${stackBoundaryOffsets.start}`
+                : stackBoundaryOffsets.start}
             </sup>
           )}
         </span>{' '}
         –{' '}
         <span>
           {formatClockTime(activeResolved[activeResolved.length - 1]!.end, clockFmt)}
-          {stackBoundaryOffsets.endNextDay && (
+          {stackBoundaryOffsets.end !== 0 && (
             <span
               className="task-range-day-offset"
-              title="This end time is tomorrow"
+              title={`This end time is ${dayOffsetTitle(stackBoundaryOffsets.end)}`}
             >
-              +1
+              {stackBoundaryOffsets.end > 0
+                ? `+${stackBoundaryOffsets.end}`
+                : stackBoundaryOffsets.end}
             </span>
           )}
         </span>
@@ -2231,12 +2246,19 @@ export function BlockGroupPanel({
                 <button
                   type="button"
                   className="active"
-                  disabled={busy}
+                  disabled={busy || isExecutingPlan}
                   aria-pressed={anchor.kind === 'end'}
                   aria-label={
-                    anchor.kind === 'end'
-                      ? 'Ends at selected time; tap to anchor from start'
-                      : 'Starts at selected time; tap to anchor from end'
+                    isExecutingPlan
+                      ? 'Starts at selected time; anchoring is locked while the plan is running'
+                      : anchor.kind === 'end'
+                        ? 'Ends at selected time; tap to anchor from start'
+                        : 'Starts at selected time; tap to anchor from end'
+                  }
+                  title={
+                    isExecutingPlan
+                      ? 'Starts anchoring is locked while the plan is running'
+                      : undefined
                   }
                   onClick={() =>
                     onAnchorChange(

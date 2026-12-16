@@ -1975,6 +1975,11 @@ body.is-datetime-scrubbing .task-form-duration input {
   box-shadow: 0 1px 2px color-mix(in srgb, var(--shadow-ink) 8%, transparent);
 }
 
+.segmented button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .segmented.segmented-sm {
   flex-shrink: 0;
   width: auto;

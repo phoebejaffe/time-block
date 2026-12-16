@@ -21,6 +21,30 @@ test.describe('overnight run started just after midnight', () => {
     await expect(runningCard.locator('.anchor-day-chip-pinned')).toBeVisible()
   })
 
+  test('locks the anchor toggle and marks the summary relative to today', async ({
+    page,
+  }) => {
+    const now = new Date()
+    now.setHours(0, 15, 0, 0)
+    await page.clock.install({ time: now })
+    await page.goto('/?e2e=overnight-run')
+
+    await page.getByRole('button', { name: 'Start overnight run' }).click()
+    const runningCard = page.locator('.block-group-running')
+    await expect(runningCard).toBeVisible()
+
+    // Starts anchoring stays locked for the whole run.
+    await expect(
+      runningCard.getByRole('button', { name: /anchoring is locked/ }),
+    ).toBeDisabled()
+
+    // The run started yesterday evening and ends this morning: only the start
+    // carries a day offset, pointing back at yesterday.
+    const offsets = runningCard.locator('.task-range .task-range-day-offset')
+    await expect(offsets).toHaveCount(1)
+    await expect(offsets.first()).toHaveText('-1')
+  })
+
   test('keeps the pinned day across end and restart', async ({ page }) => {
     const now = new Date()
     now.setHours(0, 15, 0, 0)

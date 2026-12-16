@@ -856,7 +856,10 @@ Top to bottom:
        times — start→end moves `at` forward by the duration; end→start
        moves it backward; if the flipped anchor lands on a neighboring
        local day, the calendar view moves to that day so the stack and its
-       pushed events keep their day); the word "at"; a native time input
+       pushed events keep their day). The toggle is disabled while the
+       group is running — execution anchors on Starts (§7.9) and the kind
+       can't change back to Ends until the run ends; the word "at"; a
+       native time input
        showing the anchor's local time (`HH:mm`, step from Settings); the
        word "on"; a compact occurrence-day chip; and, if the group has
        any tasks, a read-only summary of the whole stack's start–end time
@@ -869,11 +872,16 @@ Top to bottom:
        quick choices and a month calendar, then **Pin <date>** confirms the
        selection. A current pinned chip is solid green, semibold,
        and carries a pin icon plus an × control; × unpins the occurrence
-       (§4.5). If the range starts on the local day before the anchor, the
-       start time has an orange superscript `-1` (hover text: "This start
-       time is yesterday"); if it ends on the local day after the anchor, the
-       end time has an orange superscript `+1` (hover text: "This end time is
-       tomorrow").
+       (§4.5). The summary's day offsets are relative to today, not the
+       anchor day: a start or end time falling on a different local day than
+       today carries an orange superscript signed day count (`-1` for
+       yesterday, `+1` for tomorrow, larger counts for occurrences further
+       out), resolved against the same occurrence the chip represents — the
+       pinned day for a current pin, otherwise the now-based inferred
+       occurrence. Hover text names the offset ("This start time is
+       yesterday", "This end time is 3 days after today"). Times falling on
+       today itself carry no marker, so an overnight run's end loses its
+       `+1` at midnight while its start gains a `-1`.
      - **Task list**: one row per task, each showing (in order): the task's
        title, truncated with an ellipsis if it doesn't fit rather than
        pushing anything else out of the row; then its duration ("· N min");
