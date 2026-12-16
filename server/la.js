@@ -484,6 +484,9 @@ async function handleSchedule(req, res) {
   if (ended) {
     const snap = await ref.get()
     const d = snap.data()
+    console.log(
+      `end request ${activityId} auth=${auth} uid=${uid} found=${snap.exists && d?.uid === uid}`,
+    )
     if (snap.exists && d.uid === uid) {
       // End-push clears the card immediately — ended activities' frames
       // otherwise linger on surfaces as zombies. Pending seam tasks see

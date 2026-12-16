@@ -98,6 +98,10 @@ import {
 
 const LAST_SEEN_BUILD_TIME_KEY = 'time-block:last-seen-build-time'
 
+function shortLogId(value: string | null | undefined): string | null {
+  return value ? value.slice(0, 8) : null
+}
+
 function useOccurrenceNowMs(): number {
   const [nowMs, setNowMs] = useState(() => Date.now())
   useEffect(() => {
@@ -788,12 +792,37 @@ export default function App() {
     // Everything fallible happens before the old run is torn down — if
     // prep fails we return early and the running plan stays alive.
     const now = new Date()
-    const resolvedRunAlarms = group
-      ? resolveBlockAlarms(prepareGroupForExecution(group, now))
+    const preparedRunGroup = group
+      ? prepareGroupForExecution(group, now)
+      : undefined
+    const resolvedRunAlarms = preparedRunGroup
+      ? resolveBlockAlarms(preparedRunGroup)
       : []
     const upcomingRunAlarms = resolvedRunAlarms.filter(
       (alarm) => alarm.fireAt > now.getTime(),
     )
+    if (group && preparedRunGroup) {
+      logDiagnostic('plan', 'execution-anchor-prepared', {
+        groupId,
+        from: group.anchor,
+        to: preparedRunGroup.anchor,
+        now: now.toISOString(),
+      })
+      const anomalous = resolvedRunAlarms.filter(
+        (alarm) => alarm.fireAt - now.getTime() > 30 * 24 * 60 * 60 * 1000,
+      )
+      if (anomalous.length > 0) {
+        logDiagnostic('alarm', 'anomalous-fire-date', {
+          groupId,
+          context: 'run-start',
+          alarms: anomalous.slice(0, 24).map((alarm) => ({
+            key: alarm.key,
+            fireAt: new Date(alarm.fireAt).toISOString(),
+            title: alarm.taskTitle,
+          })),
+        })
+      }
+    }
     let identity: DeviceIdentity
     try {
       identity = await getDeviceIdentity()
@@ -865,6 +894,17 @@ export default function App() {
     logDiagnostic('alarm', 'run-ended', {
       groupId: executingGroupId,
       via: options.confirmAlarms === false ? 'auto-end' : 'button',
+      isOwner: runAlarms.isOwner,
+      owner: userData.executionOwner
+        ? {
+            deviceId: shortLogId(userData.executionOwner.deviceId),
+            platform: userData.executionOwner.platform,
+            label: userData.executionOwner.label,
+            startedAt: userData.executionOwner.startedAt,
+          }
+        : null,
+      enabledUpcomingCount: runAlarms.enabledUpcomingAlarms.length,
+      upcomingCount: runAlarms.upcomingAlarms.length,
     })
     runAlarms.cancelNow()
     if (executingGroupId) {

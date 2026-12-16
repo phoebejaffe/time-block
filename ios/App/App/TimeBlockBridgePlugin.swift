@@ -1496,6 +1496,8 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
     @MainActor private func endLiveActivityNow() async {
         cancelPendingStart()
         let retiring = activities
+        WidgetSnapshotStore.diag(
+            "la-native-end count=\(retiring.count) ids=\(retiring.map { String($0.id.prefix(8)) }.joined(separator: ","))")
         for activity in retiring {
             await activity.end(nil, dismissalPolicy: .immediate)
         }

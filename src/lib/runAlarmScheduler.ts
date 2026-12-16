@@ -121,6 +121,20 @@ function schedulingOwner(owner: ExecutionOwner | null) {
   }
 }
 
+function shortLogId(value: string | null | undefined): string | null {
+  return value ? value.slice(0, 8) : null
+}
+
+function executionOwnerLogDetails(owner: ExecutionOwner | null) {
+  if (!owner) return null
+  return {
+    deviceId: shortLogId(owner.deviceId),
+    platform: owner.platform,
+    label: owner.label,
+    startedAt: owner.startedAt,
+  }
+}
+
 function inputFingerprint(input: RunAlarmSchedulerInput): string {
   return JSON.stringify({
     group: input.group,
@@ -175,6 +189,7 @@ export class RunAlarmScheduler {
   private clockInterval: ReturnType<typeof setInterval> | null = null
   private fireTimer: ReturnType<typeof setTimeout> | null = null
   private passedLogKeys = new Set<string>()
+  private diagnosticOnceKeys = new Set<string>()
   private lastLifecycleState: string | null = null
   private readonly onForeground = () => {
     const visible = document.visibilityState === 'visible'
@@ -387,6 +402,8 @@ export class RunAlarmScheduler {
         ...alarmLogDetails(alarm),
         secondsSinceFire: Math.round((this.nowMs - alarm.fireAt) / 1000),
         disabledForRun: disabled.has(alarm.key),
+        visible: document.visibilityState === 'visible',
+        delivery: this.delivery,
       })
     }
   }
@@ -429,6 +446,81 @@ export class RunAlarmScheduler {
         this.record.startedAt === executionOwner.startedAt &&
         this.ownerDeviceMatches(),
     )
+  }
+
+  private ownershipSkipReasons(): string[] {
+    const reasons: string[] = []
+    const owner = this.effectiveExecutionOwner()
+    const record = this.record
+    if (!this.nativeIOS) reasons.push('not-native-ios')
+    if (this.nativeIOS && !this.identityReady) reasons.push('identity-not-ready')
+    if (!this.input.ownershipReady) reasons.push('ownership-not-ready')
+    if (!this.input.signedIn) reasons.push('not-signed-in')
+    if (this.input.syncLoading) reasons.push('sync-loading')
+    if (!this.input.executingGroupId) reasons.push('no-executing-group')
+    if (this.input.executingGroupId && !owner) reasons.push('missing-owner')
+    if (this.input.executingGroupId && owner) {
+      if (!record) reasons.push('missing-local-record')
+      if (record && record.groupId !== this.input.executingGroupId) {
+        reasons.push('group-mismatch')
+      }
+      if (record && record.ownerDeviceId !== owner.deviceId) {
+        reasons.push('owner-device-mismatch')
+      }
+      if (record && record.startedAt !== owner.startedAt) {
+        reasons.push('startedAt-mismatch')
+      }
+      if (owner.platform !== 'ios') reasons.push('owner-platform-not-ios')
+      if (!this.ownerDeviceMatches()) reasons.push('owner-device-not-local')
+    }
+    return reasons
+  }
+
+  private logDiagnosticOnce(
+    event: string,
+    key: string,
+    details: Record<string, unknown>,
+  ): void {
+    const fingerprint = `${event}:${key}`
+    if (this.diagnosticOnceKeys.has(fingerprint)) return
+    this.diagnosticOnceKeys.add(fingerprint)
+    logDiagnostic('alarm', event, details)
+  }
+
+  private logNonOwnerExecution(context: string): void {
+    const { executingGroupId, executionOwner, signedIn, ownershipReady } = this.input
+    if (!executingGroupId || !signedIn || !ownershipReady || this.computeIsOwner()) return
+    const reasons = this.ownershipSkipReasons()
+    const ownerDetails = executionOwnerLogDetails(executionOwner)
+    const key = JSON.stringify({ executingGroupId, ownerDetails, reasons, context })
+    const group = this.input.group
+    const upcomingCount = group
+      ? resolveBlockAlarms(group, {
+          nowMs: this.nowMs,
+          includePast: false,
+          defaultSoundId: this.input.defaultSoundId,
+        }).length
+      : null
+    this.logDiagnosticOnce('nonowner-executing', key, {
+      context,
+      groupId: executingGroupId,
+      owner: ownerDetails,
+      localRecord: this.record
+        ? {
+            groupId: this.record.groupId,
+            ownerDeviceId: shortLogId(this.record.ownerDeviceId),
+            startedAt: this.record.startedAt,
+          }
+        : null,
+      reasons,
+      hasGroup: Boolean(group),
+      upcomingCount,
+    })
+    this.logDiagnosticOnce('reconcile-skipped', key, {
+      context,
+      groupId: executingGroupId,
+      reasons,
+    })
   }
 
   /**
@@ -576,10 +668,35 @@ export class RunAlarmScheduler {
       if (this.ownershipIsOnlyUnknown()) {
         this.restoreOwnership()
       } else {
+        const record = this.record
+        const reasons = this.ownershipSkipReasons()
+        this.logDiagnosticOnce(
+          'ownership-mismatch',
+          JSON.stringify({
+            groupId: this.input.executingGroupId,
+            owner: executionOwnerLogDetails(this.effectiveExecutionOwner()),
+            record,
+            reasons,
+          }),
+          {
+            groupId: this.input.executingGroupId,
+            owner: executionOwnerLogDetails(this.effectiveExecutionOwner()),
+            localRecord: record
+              ? {
+                  groupId: record.groupId,
+                  ownerDeviceId: shortLogId(record.ownerDeviceId),
+                  startedAt: record.startedAt,
+                }
+              : null,
+            reasons,
+          },
+        )
         this.clearLocalRun('ownership-no-longer-matches')
       }
       return
     }
+
+    this.logNonOwnerExecution('reconcile')
 
     // A rebuilt owner hasn't echoed back through sync yet — keep republishing
     // on each ownership pass until the field lands (bounded, idempotent).
@@ -738,12 +855,38 @@ export class RunAlarmScheduler {
         return
       }
 
+      const resolveNowMs = Date.now()
       const desired = resolveBlockAlarms(group, {
-        nowMs: Date.now(),
+        nowMs: resolveNowMs,
         includePast: false,
         disabledAlarmKeys: [...this.effectiveDisabledKeys()],
         defaultSoundId,
       })
+      const allForSummary = resolveBlockAlarms(group, {
+        nowMs: resolveNowMs,
+        includePast: true,
+        disabledAlarmKeys: [...this.effectiveDisabledKeys()],
+        defaultSoundId,
+      })
+      const configuredCount = resolveBlockAlarms(group, {
+        nowMs: resolveNowMs,
+        includePast: true,
+        defaultSoundId,
+      }).length
+      const anomalous = desired.filter(
+        (alarm) => alarm.fireAt - resolveNowMs > 30 * 24 * 60 * 60 * 1000,
+      )
+      if (anomalous.length > 0) {
+        this.logDiagnosticOnce(
+          'anomalous-fire-date',
+          JSON.stringify(anomalous.map((alarm) => [alarm.key, alarm.fireAt])),
+          {
+            groupId: group.id,
+            now: new Date(resolveNowMs).toISOString(),
+            alarms: alarmListLogDetails(anomalous),
+          },
+        )
+      }
       if (desired.length === 0) {
         await syncEmptyRunAlarmSurfaces()
         if (this.operationIsCurrent(generation)) {
@@ -756,6 +899,13 @@ export class RunAlarmScheduler {
 
       logDiagnostic('alarm', 'reconcile-start', {
         desiredCount: desired.length,
+        configuredCount,
+        omittedPastCount: allForSummary.length - desired.length,
+        disabledForRunCount: this.effectiveDisabledKeys().size,
+        firstFireAt: desired[0] ? new Date(desired[0].fireAt).toISOString() : null,
+        lastFireAt: desired.at(-1)
+          ? new Date(desired.at(-1)!.fireAt).toISOString()
+          : null,
         desired: alarmListLogDetails(desired),
       })
       const nextDelivery = await this.prepareCapabilities()

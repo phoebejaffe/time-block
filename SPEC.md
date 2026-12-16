@@ -2631,9 +2631,16 @@ Alarm scheduling uses a persistent local diagnostics log rather than relying
 on transient console output. Native AlarmKit reconciliation records the
 desired future set, existing system alarm ids/states/fire dates, reuse,
 cancel, due-preservation, scheduling errors, and post-sync verification. The
-TypeScript scheduler records run arming/clearing, permission/capability
-decisions, reconciliation inputs/results, foreground/background transitions,
-fallback-notification diffs, and observed fire-time crossings. Entries live
+TypeScript scheduler records run arming/clearing, execution start/end intent
+and execution-bearing Firestore write begin/success/failure, synced execution
+transitions, ownership mismatches and explicit non-owner/reconcile-skip
+reasons, permission/capability decisions, reconciliation inputs/results
+(including configured/upcoming/past-omitted counts and anomalous far-future
+fire dates), foreground/background transitions, fallback-notification diffs,
+and observed fire-time crossings. Live Activity diagnostics likewise record
+token registration and seam publish begin/success/failure plus end/retire
+request begin/success/failure; the seam-push backend logs every end request,
+including requests whose registration document is already absent. Entries live
 in the shared app-group `Library/Caches/timeblock-diagnostics.log` (older
 root-level `diag.log` contents are migrated there because `devicectl` cannot
 copy files at the app-group root), are trimmed to a bounded recent history,

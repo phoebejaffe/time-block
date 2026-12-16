@@ -64,6 +64,7 @@ import {
   type CustomSoundMap,
 } from '../lib/customSounds'
 import { changelogFingerprint } from '../lib/changelog'
+import { logDiagnostic } from '../lib/appDiagnostics'
 
 /** Wait for a pause in edits before pushing — most edits arrive in bursts. */
 const PUSH_DEBOUNCE_MS = 2_000
@@ -122,6 +123,30 @@ function syncFieldMap(s: {
     billing: s.billing,
     customSounds: s.customSounds,
     changelogSeen: s.changelogSeen,
+  }
+}
+
+function shortLogId(value: string | null | undefined): string | null {
+  return value ? value.slice(0, 8) : null
+}
+
+function ownerLogDetails(owner: ExecutionOwner | null) {
+  if (!owner) return null
+  return {
+    deviceId: shortLogId(owner.deviceId),
+    platform: owner.platform,
+    label: owner.label,
+    startedAt: owner.startedAt,
+  }
+}
+
+function executionLogDetails(
+  groupId: string | null,
+  owner: ExecutionOwner | null,
+) {
+  return {
+    groupId,
+    owner: ownerLogDetails(owner),
   }
 }
 
@@ -374,6 +399,21 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
         nextExecutingGroupId && remote.executionOwner
           ? (remote.executionOwner as ExecutionOwner)
           : null
+      const previousExecution = executionLogDetails(
+        stateRef.current.executingGroupId,
+        stateRef.current.executionOwner,
+      )
+      const nextExecution = executionLogDetails(
+        nextExecutingGroupId,
+        nextExecutionOwner,
+      )
+      if (JSON.stringify(previousExecution) !== JSON.stringify(nextExecution)) {
+        logDiagnostic('sync', 'execution-remote', {
+          from: previousExecution,
+          to: nextExecution,
+          remoteUpdatedAt: remote.updatedAt,
+        })
+      }
       stateRef.current.executingGroupId = nextExecutingGroupId
       stateRef.current.executionOwner = nextExecutionOwner
       setExecutingGroupIdState(nextExecutingGroupId)
@@ -477,7 +517,40 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     }
     if (written.length === 0 && deleted.length === 0) return
     const updatedAt = new Date().toISOString()
-    await saveUserState(uid, { updatedAt, ...changed })
+    const executionWrite =
+      written.includes('executingGroupId') ||
+      written.includes('executionOwner') ||
+      deleted.includes('executingGroupId') ||
+      deleted.includes('executionOwner')
+    if (executionWrite) {
+      logDiagnostic('sync', 'push-begin', {
+        written,
+        deleted,
+        execution: executionLogDetails(
+          stateRef.current.executingGroupId,
+          stateRef.current.executionOwner,
+        ),
+      })
+    }
+    const startedAtMs = Date.now()
+    try {
+      await saveUserState(uid, { updatedAt, ...changed })
+    } catch (err) {
+      logDiagnostic('sync', 'push-fail', {
+        written,
+        deleted,
+        executionWrite,
+        error: err instanceof Error ? err.message : String(err),
+      })
+      throw err
+    }
+    if (executionWrite) {
+      logDiagnostic('sync', 'push-ok', {
+        written,
+        deleted,
+        latencyMs: Date.now() - startedAtMs,
+      })
+    }
     for (const key of written) {
       baseline.set(key, JSON.stringify(fields[key] ?? null))
     }
@@ -761,6 +834,14 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
 
   /** Atomically start/replace the synced run state — the id and owner never drift apart. */
   const setExecution = useCallback((groupId: string, owner: ExecutionOwner) => {
+    logDiagnostic('sync', 'execution-start-intent', {
+      groupId,
+      owner: ownerLogDetails(owner),
+      replacing: executionLogDetails(
+        stateRef.current.executingGroupId,
+        stateRef.current.executionOwner,
+      ),
+    })
     stateRef.current.executingGroupId = groupId
     stateRef.current.executionOwner = owner
     setExecutingGroupIdState(groupId)
@@ -769,6 +850,12 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
 
   /** Atomically end/clear the synced run state. */
   const clearExecution = useCallback(() => {
+    logDiagnostic('sync', 'execution-end-intent', {
+      ending: executionLogDetails(
+        stateRef.current.executingGroupId,
+        stateRef.current.executionOwner,
+      ),
+    })
     stateRef.current.executingGroupId = null
     stateRef.current.executionOwner = null
     setExecutingGroupIdState(null)

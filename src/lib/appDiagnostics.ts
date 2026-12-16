@@ -54,7 +54,16 @@ export function logDiagnostic(
     appendLocal(line)
     return
   }
-  void TimeBlockBridge.appendDiag({ line }).catch(() => appendLocal(line))
+  try {
+    const appendDiag = TimeBlockBridge.appendDiag
+    if (typeof appendDiag !== 'function') {
+      appendLocal(line)
+      return
+    }
+    void appendDiag({ line }).catch(() => appendLocal(line))
+  } catch {
+    appendLocal(line)
+  }
 }
 
 export async function readDiagnostics(): Promise<string> {

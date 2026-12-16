@@ -104,7 +104,17 @@ export function useNativeBridge({
     laPublishedGroup.current = null
     laDirty.current = false
     laDirtyJson.current = null
-    void endLiveActivityPush(id).catch(() => {})
+    logDiagnostic('la', 'end-begin', { id: id.slice(0, 8) })
+    void endLiveActivityPush(id)
+      .then(() => {
+        logDiagnostic('la', 'end-ok', { id: id.slice(0, 8) })
+      })
+      .catch((err) => {
+        logDiagnostic('la', 'end-fail', {
+          id: id.slice(0, 8),
+          err: err instanceof Error ? err.message : String(err),
+        })
+      })
   }
 
   useEffect(() => {
@@ -305,6 +315,10 @@ export function useNativeBridge({
         liveActivityGroupId.current = null
         laSignature.current = null
         laAttributes.current = null
+        logDiagnostic('la', 'retire-idle', {
+          hadRegistration: Boolean(laLastActivityId.current),
+          signedIn,
+        })
         void TimeBlockBridge.endLiveActivity().catch(warn('endLiveActivity'))
         publishEnd()
       }
@@ -516,7 +530,12 @@ export function useNativeBridge({
           !laPushRegistration.current &&
           groupJson !== laPublishedGroup.current
         ) {
-          logDiagnostic('la', 'publish-deferred', { reason: 'no-registration' })
+          logDiagnostic('la', 'publish-deferred', {
+            reason: 'no-registration',
+            groupId: executing.id,
+            upcomingAlarmCount: upcomingAlarms.length,
+            executionStateReady,
+          })
         }
       } else {
         // ActivityKit activities persist across app launches, but these refs
