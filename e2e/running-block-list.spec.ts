@@ -81,8 +81,11 @@ test('the delayed action shares a row with the intended end', async ({
 test('current block progress animates with time but jumps after schedule edits', async ({
   page,
 }) => {
-  await page.clock.install({ time: new Date() })
   await page.goto('/?e2e=running-block-list')
+  // Pause only after the harness mounts — pausing fake timers mid-boot
+  // stalls the lazy harness import and the page never renders.
+  await expect(page.locator('.e2e-harness')).toHaveCount(1)
+  await page.clock.install({ time: await page.evaluate(() => Date.now()) })
   await page.clock.pauseAt(await page.evaluate(() => Date.now()))
 
   await page.evaluate(() => {
