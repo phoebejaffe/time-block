@@ -2260,24 +2260,38 @@ A refresh failure is classified, never fatal:
 
 `src/lib/widgetSnapshot.ts` builds the serialized contract shared with the
 widget extension and Live Activity: `{version, generatedAt, upcomingAlarms?,
-groups[]}` where each group is `{id, name, color, executing, blocks[]}` and
-each block is `{id, title, startAt, endAt, kind: normal|empty|delay, done,
-color?}` — absolute resolved times, so Swift never reimplements stack logic.
+occurrences?, groups[]}` where each group is `{id, name, color, executing,
+blocks[]}` and each block is `{id, title, startAt, endAt, kind:
+normal|empty|delay, done, color?}` — absolute resolved times, so Swift never
+reimplements stack logic. `occurrences` is passive-widget rollover data keyed
+by group id: `{currentExpiresAt, futureOccurrences[]}`, with each future
+occurrence `{expiresAt, blocks[]}`.
 The optional root-level `upcomingAlarms` (`{key, taskId, fireAt,
 blockTitle}[]`, past entries included) carries the alarm-owning device's
 enabled run alarms whenever a group is executing — the same entries the
 Live Activity's optional `upcomingAlarms` state carries — so the widget's
 plan bar and ring can mark alarm fire times like the Live Activity does.
-It stays off the group so the group's wire shape remains identical to the
-one embedded in Live Activity states (whose `fireAt` fields the `la` backend rewrites).
+It stays off the group, as does the keyed rollover data, so the group's
+wire shape remains identical to the one embedded in Live Activity states
+(whose `fireAt` fields the `la` backend rewrites).
 Older Swift decoders ignore the field, so `version` stays 1. Non-executing
-floating groups resolve onto today's occurrence; current pinned groups and
-the executing group keep their concrete stored anchor so a pinned future
-plan or a run past midnight doesn't re-anchor. Disabled groups/tasks are
-omitted. `useNativeBridge`
-debounce-pushes the snapshot to `TimeBlockBridge.pushSnapshot`, which writes
-`widget-snapshot.json` in the App Group container and reloads widget
-timelines. Swift decodes `version: 1`; unknown versions read as absent.
+groups bake the occurrence that inference selects at snapshot time into
+`blocks`; their keyed `currentExpiresAt` is the first instant inference would
+roll away from it, and `futureOccurrences` contains up to seven following
+daily occurrences. Each `expiresAt` is the first instant the app's inference
+would select the next baked occurrence, including earlier transitions for
+overlapping long stacks and expired pins. The passive widget adds those
+instants to its WidgetKit timeline beside block boundaries, selects the
+current `blocks` before the first expiry, then selects the first baked future
+occurrence whose expiry is still in the future, so unpinned plans can roll
+forward while the app remains closed. Executing groups omit rollover data and
+keep only their concrete stored occurrence so a run past midnight doesn't
+re-anchor. Disabled groups/tasks are omitted.
+`useNativeBridge` debounce-pushes the snapshot to
+`TimeBlockBridge.pushSnapshot`, which writes `widget-snapshot.json` in the
+App Group container and reloads widget timelines. Swift decodes `version: 1`;
+unknown versions read as absent. Snapshots written before this additive
+rollover data existed keep their previous single-occurrence behavior.
 
 ### 12.4 Pending actions
 

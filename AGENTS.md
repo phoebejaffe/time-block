@@ -141,7 +141,7 @@ Domain model + pure logic (no React) lives in `src/lib/`:
 | `src/lib/pushedEvents.ts` | `PushedEvent`/`PushSnapshot` tracking — what's been pushed to Google, for idempotent "Add"/"Update" and drift detection |
 | `src/lib/google.ts` | Session facade: web = GIS/`gapi` + OAuth exchange + refresh/scope logic; iOS branches to `googleIos.ts`; degraded-session classification |
 | `src/lib/googleIos.ts` / `src/lib/platform.ts` | iOS native Google sign-in backend (capgo social-login plugin); platform detection |
-| `src/lib/widgetSnapshot.ts` | v1 snapshot contract for the widget/Live Activity — resolved absolute block times |
+| `src/lib/widgetSnapshot.ts` | v1 snapshot contract for the widget/Live Activity — resolved absolute block and passive-widget occurrence rollover times |
 | `src/lib/nativeBridge.ts` / `src/hooks/useNativeBridge.ts` | `TimeBlockBridge` Capacitor plugin wrapper; pushes snapshots, drives Live Activity + notifications, drains the native pending-action queue |
 | `src/lib/blockNotifications.ts` / `src/lib/iosNotifications.ts` | Desired block alerts (pure) + LocalNotifications reconcile/action wiring |
 | `src/lib/billing.ts` | Runs-per-month meter + `pro` entitlement + storefront-gated checkout link (soft prompt only) |

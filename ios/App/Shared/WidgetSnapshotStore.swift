@@ -239,6 +239,10 @@ struct WidgetSnapshot: Codable, Hashable {
     /// not on a group — so groups stay byte-identical to the ones embedded
     /// in Live Activity states.
     var upcomingAlarms: [WidgetSnapshotAlarm]?
+    /// Passive-widget rollover series keyed by group id. Kept off the group
+    /// so executing groups embedded in Live Activity states keep the original
+    /// v1 group wire shape.
+    var occurrences: [String: OccurrenceSeries]?
     var groups: [Group]
 
     struct Group: Codable, Hashable {
@@ -246,6 +250,20 @@ struct WidgetSnapshot: Codable, Hashable {
         var name: String
         var color: String
         var executing: Bool
+        var blocks: [Block]
+    }
+
+    struct OccurrenceSeries: Codable, Hashable {
+        /// First instant at which the group's top-level `blocks` stop being
+        /// the inferred current occurrence.
+        var currentExpiresAt: Date
+        /// Ordered future occurrence instances, each selected when the prior
+        /// occurrence expires.
+        var futureOccurrences: [Occurrence]
+    }
+
+    struct Occurrence: Codable, Hashable {
+        var expiresAt: Date
         var blocks: [Block]
     }
 
