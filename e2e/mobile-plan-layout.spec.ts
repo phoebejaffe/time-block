@@ -155,6 +155,11 @@ test('tapping the compact bar opens the run sheet as a top overlay', async ({
   await expect(dock).toContainText('Launch block 4')
   await expect(dock).not.toContainText('Launch block 5')
   await expect(dock).not.toContainText('of 14 complete')
+  const currentSummary = dock.locator('.run-sheet-summary-current')
+  await expect(currentSummary.locator('.run-sheet-eyebrow')).toHaveCount(0)
+  await expect(currentSummary.locator('.run-sheet-hero-meta')).toHaveCount(0)
+  await expect(currentSummary.locator('.run-sheet-summary-time')).not.toBeEmpty()
+  await expect(currentSummary).toContainText('Launch block 2')
 
   const geometry = await dock.evaluate((el) => {
     const rect = el.getBoundingClientRect()

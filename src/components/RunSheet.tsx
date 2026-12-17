@@ -372,9 +372,14 @@ export function RunSheetContent({
                 </div>
               )}
               <div className="run-sheet-summary-current">
-                <span className="run-sheet-eyebrow">{heroEyebrow}</span>
+                {current ? (
+                  <span className="run-sheet-summary-time">
+                    {formatClockTime(current.start, clockFmt)}
+                  </span>
+                ) : (
+                  <span className="run-sheet-summary-time" aria-hidden="true" />
+                )}
                 <h3 className="run-sheet-hero-title">{heroTitle}</h3>
-                <p className="run-sheet-hero-meta">{heroMeta}</p>
               </div>
               {upcomingBlocks.map((task) => (
                 <div className="run-sheet-summary-row" key={task.id}>

@@ -182,7 +182,19 @@
 
 .run-sheet-summary-current {
   min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
   margin: 0.12rem 0;
+}
+
+.run-sheet-summary-current .run-sheet-summary-time {
+  color: var(--run-sheet-muted);
+  font-size: 0.74rem;
+}
+
+.run-sheet-summary-current .run-sheet-hero-title {
+  min-width: 0;
 }
 
 .run-sheet-list {

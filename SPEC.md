@@ -1553,8 +1553,10 @@ block list on desktop, or a compact agenda summary on mobile:
    name first, then the block count and run range — with the × close
    button at the right. The hero pairs a larger circular block countdown
    with a compact agenda: one previous block above and the next two
-   upcoming blocks below, both muted and smaller, while the current or
-   up-next block remains bold. The completion count is omitted; the
+   upcoming blocks below, both muted and smaller. The current or up-next
+   block remains bold and leads with its start time in the same left-hand
+   time column; because the ring carries the live countdown, the sheet omits
+   the state eyebrow, textual time-left/end meta, and completion count. The
    segmented whole-plan bar, upcoming alarms, and footer actions remain.
    Desktop list rows are flat — hairline-separated, no card chrome — and
    include disabled blocks (crossed out as skipped), empty blocks, and

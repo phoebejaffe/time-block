@@ -93,9 +93,13 @@ describe('RunSheetContent', () => {
 
       expect(container.querySelector('.run-sheet-list')).toBeNull()
       expect(container.textContent).not.toContain('of 5 complete')
+      const currentRow = container.querySelector('.run-sheet-summary-current')
+      expect(currentRow?.textContent).toContain('Block 2')
+      expect(currentRow?.querySelector('.run-sheet-eyebrow')).toBeNull()
+      expect(currentRow?.querySelector('.run-sheet-hero-meta')).toBeNull()
       expect(
-        container.querySelector('.run-sheet-summary-current')?.textContent,
-      ).toContain('Block 2')
+        currentRow?.querySelector('.run-sheet-summary-time')?.textContent,
+      ).toMatch(/\d{1,2}:\d{2}/)
 
       const rows = Array.from(
         container.querySelectorAll('.run-sheet-summary-row'),
