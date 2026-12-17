@@ -2511,11 +2511,42 @@ two systems cannot cancel or duplicate each other (§12.7).
   boundary-free publish cannot recreate a missing push doc — that would
   otherwise briefly resurrect the completed card before the deferred
   end-check. A later edit with future seams can still recreate it normally.
+  Both outboxes budget their retries: a definitive server non-acceptance
+  (`endedAccepted: false` on a successful response) usually means the target
+  doc is already gone — the end's goal state is reached and retrying changes
+  nothing — so after 6 such rejections the entry is dropped (the publish/end
+  race the retries exist for closes in seconds). Transport and auth failures
+  are not counted and retry indefinitely on recovery.
+- **Zombie reaper:** a Live Activity that doesn't belong to the current run
+  lineage can never receive a truthful update again — it can only linger as
+  a frozen stale card. The plugin therefore ends such activities itself
+  instead of merely skipping their registration. The judgment uses the
+  shared widget snapshot: an activity whose `executionRunId` differs from
+  the snapshot's root-level `executionRunId` (both present) is a zombie even
+  when the group matches — same plan, dead run instance; when either side
+  predates run ids, the fallback is group-level matching against the
+  executing group, and anything unjudgable (no snapshot) survives —
+  misreaping a live activity is worse than a zombie surviving. Reaping ends
+  the activity locally and queues a server-side end — run-scoped when the
+  activity carries a run id, since its run is definitionally not the active
+  one and the terminal marker can only suppress an already-dead lineage;
+  `activityOnly` otherwise. Because the kill decision depends on the
+  snapshot, a first-seen grace window (~2 minutes per app session, then a
+  deferred re-check) protects the run-start race where a legitimate
+  activity's token emission can precede the snapshot write that proves its
+  run; suspects that prove legitimate at the re-check get their deferred
+  registration publish.
 - **Activity rotation at the ~8h expiry:** iOS ends a Live Activity ~8
   hours after creation and its update push token dies with it. To keep
   long runs rendering, the `la` backend records each activity's `bornAt`
-  and, at the last block seam before `bornAt + 7h45m`, rotates instead of
-  updating: an `event: start` push on the device's push-to-start token
+  and arms a standalone rotate task for `bornAt + 7h45m` whenever the
+  plan outlives that deadline. Rotation is always time-driven — never
+  carried by a seam push. (The earlier seam-driven design rotated when
+  "the next seam lands past the wall", which also fired at seams nowhere
+  near the wall: a plan with one giant block — e.g. an 8h sleep block —
+  rotated minutes after birth, adding a wasted successor generation whose
+  card could strand as a zombie.) At the deadline the task push-starts
+  the successor: an `event: start` push on the device's push-to-start token
   (stored per-installation at `laStart/{installationId}` — the app
   republishes it with every `/schedule`, like the other LA tokens; the
   doc carries a sliding 90-day TTL so vanished devices don't accumulate)
@@ -2528,12 +2559,9 @@ two systems cannot cancel or duplicate each other (§12.7).
   `laRotate/{installationId}` handoff doc recording the true birth time —
   the next `/schedule` from that installation adopts it as `bornAt` (when
   the publish isn't the predecessor re-registering), so the successor's
-  ~8h clock starts when iOS started it, not when the app woke. Runs with
-  no seam before the deadline (e.g. one long overnight block) get a
-  standalone rotate task at the deadline instead. The final seam never
-  rotates — an ending plan needs no successor — and when no live
-  push-to-start token exists the seam falls back to a normal push and
-  the activity ages out as before. Start pushes carry a mandatory alert
+  ~8h clock starts when iOS started it, not when the app woke. When no
+  live push-to-start token exists the rotation no-ops and the activity
+  ages out as before. Start pushes carry a mandatory alert
   (plan name + "Now: <block>").
   Ticks
   and compression marks are edge/center overlays inside each segment's

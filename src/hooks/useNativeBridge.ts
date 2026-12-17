@@ -463,6 +463,7 @@ export function useNativeBridge({
       executingGroupId,
       new Date(),
       upcomingAlarms,
+      executionRunId,
     )
     const executing = snapshot.groups.find((g) => g.executing)
     // A run the backend needs to hear about — registration deliberately not

@@ -243,6 +243,10 @@ struct WidgetSnapshot: Codable, Hashable {
     /// so executing groups embedded in Live Activity states keep the original
     /// v1 group wire shape.
     var occurrences: [String: OccurrenceSeries]?
+    /// The active execution run's immutable id — the zombie reaper's precise
+    /// discriminator against the executionRunId in each Live Activity's
+    /// content state. Optional so older snapshots still decode.
+    var executionRunId: String?
     var groups: [Group]
 
     struct Group: Codable, Hashable {

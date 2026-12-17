@@ -51,13 +51,22 @@ extension into the pbxproj.
   **Activities die ~8h after creation** (update token included), so the
   backend rotates: the app also publishes its device-level push-to-start
   token (`laStart/{installationId}`, refreshed via `pushToStartTokenUpdates`),
-  and `/send` push-starts a successor (`event: start` + `input-push-token: 1`
-  + mandatory `alert`) at the last block seam before `bornAt + 7h45m`,
-  then end-pushes the old card — a seam-free run gets a standalone rotate
-  task at the deadline. The plugin attaches token observers to activities
+  and a standalone rotate task push-starts a successor (`event: start` +
+  `input-push-token: 1` + mandatory `alert`) at `bornAt + 7h45m`, then
+  end-pushes the old card. Rotation is always time-driven — never carried
+  by a seam push (the seam trigger once rotated giant-block plans minutes
+  after birth). The plugin attaches token observers to activities
   it didn't create (push-started successors) and re-emits on
   `syncLiveActivityTokens`, because the woken app's webview can come up
   after the token event fired.
+  **The zombie reaper** ends activities that don't belong to the current
+  run lineage instead of merely skipping their registration: mismatched
+  `executionRunId` vs the snapshot's root-level run id is decisive;
+  unjudgable cases survive. Reaping queues a server-side end (run-scoped
+  when the activity carries a run id) and a ~2-minute first-seen grace
+  protects the run-start snapshot race. The native end outbox budgets
+  durable non-acceptances (6 strikes, then drop) — without that, ends for
+  already-gone docs retried forever at every wake.
 - **Update mode is the default while the backend is configured** (signed-in
   + `VITE_LA_ENDPOINT`): one activity per run keeps a stable push token.
   Otherwise the fallback is replace-on-visible-change (`useNativeBridge`

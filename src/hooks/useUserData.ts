@@ -483,6 +483,16 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       for (const entry of projectedOutbox) {
         if (entry.type === 'end') {
           if (effective && sameExecutionRun(effective, entry.target)) {
+            // A pending end hides the run locally before it commits — the
+            // intended design for in-flight ends, but also the prime suspect
+            // when a run "vanishes" with no server trace, so log it.
+            logDiagnostic('sync', 'execution-outbox-suppressed', {
+              reason,
+              entryType: 'end',
+              entryId: entry.id,
+              runId: entry.target.runId,
+              groupId: entry.target.groupId,
+            })
             effective = null
           }
         } else if (entry.type === 'start') {
@@ -548,6 +558,18 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
         planForValidation.groups.some((group) => group.id === effective.groupId)
           ? effective
           : null
+      if (effective && !visible) {
+        // The run is live per execution state but its group is absent from
+        // the loaded plan — hidden by the visible filter, indistinguishable
+        // from "not running" in the UI. Log it: run-disappearance forensics
+        // depend on knowing which suppression path fired.
+        logDiagnostic('sync', 'execution-group-missing', {
+          reason,
+          runId: effective.runId,
+          groupId: effective.groupId,
+          planGroupCount: planForValidation.groups.length,
+        })
+      }
       const previous = {
         groupId: stateRef.current.executingGroupId,
         owner: stateRef.current.executionOwner,

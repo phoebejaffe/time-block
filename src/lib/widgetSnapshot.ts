@@ -80,6 +80,15 @@ export type WidgetSnapshot = {
    * original v1 group shape.
    */
   occurrences?: Record<string, WidgetSnapshotOccurrenceSeries>
+  /**
+   * The active execution run's immutable id, when one is running. Root-level
+   * and optional so older decoders stay tolerant and `version` stays 1. The
+   * native zombie reaper compares it against the executionRunId embedded in
+   * each Live Activity's content state: an activity whose run id differs —
+   * or whose run id is absent while its group isn't executing — can only be
+   * a leftover of a dead lineage and is ended locally.
+   */
+  executionRunId?: string
   groups: WidgetSnapshotGroup[]
 }
 
@@ -184,6 +193,7 @@ export function buildWidgetSnapshot(
   executingGroupId: string | null,
   now: Date,
   upcomingAlarms: WidgetSnapshotAlarm[] = [],
+  executionRunId: string | null = null,
 ): WidgetSnapshot {
   const occurrences: Record<string, WidgetSnapshotOccurrenceSeries> = {}
   const snapshotGroups = groups
@@ -220,6 +230,7 @@ export function buildWidgetSnapshot(
     generatedAt: now.toISOString(),
     ...(executingGroupId && upcomingAlarms.length > 0 ? { upcomingAlarms } : {}),
     ...(Object.keys(occurrences).length > 0 ? { occurrences } : {}),
+    ...(executingGroupId && executionRunId ? { executionRunId } : {}),
     groups: snapshotGroups,
   }
 }
