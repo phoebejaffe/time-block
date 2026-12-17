@@ -13,6 +13,7 @@ import {
 } from '../lib/planArchive'
 import { createBlockGroup, defaultPlan, type Plan } from '../lib/tasks'
 import { savePlanArchive, saveUserState } from '../lib/userDataSync'
+import { commitExecutionTransition } from '../lib/executionSync'
 import { useUserData } from './useUserData'
 
 ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
@@ -21,6 +22,25 @@ type ArchivePayload = { updatedAt: string; planArchive: PlanArchive } | null
 
 let archiveOnData: ((payload: ArchivePayload) => void) | null = null
 let userStateOnData: ((payload: unknown) => void) | null = null
+let executionRunCounter = 0
+let executionOnData:
+  | ((payload: {
+      exists: boolean
+      revision: number
+      active: unknown
+      endFacts: unknown[]
+    }) => void)
+  | null = null
+let executionRemoteState = {
+  exists: false,
+  revision: 0,
+  active: null as null | {
+    runId: string
+    groupId: string
+    owner: { deviceId: string; startedAt: string }
+  },
+  endFacts: [] as Array<Record<string, unknown>>,
+}
 
 vi.mock('firebase/auth', () => ({
   onAuthStateChanged: vi.fn(() => () => {}),
@@ -52,6 +72,133 @@ vi.mock('../lib/userDataSync', () => ({
       return () => {}
     },
   ),
+  normalizeExecutionOwner: (raw: unknown) => {
+    const value = raw as {
+      deviceId?: unknown
+      platform?: unknown
+      label?: unknown
+      startedAt?: unknown
+    } | null
+    if (
+      !value ||
+      typeof value.deviceId !== 'string' ||
+      (value.platform !== 'ios' && value.platform !== 'web') ||
+      typeof value.startedAt !== 'string' ||
+      Number.isNaN(Date.parse(value.startedAt))
+    ) {
+      return null
+    }
+    return {
+      deviceId: value.deviceId,
+      platform: value.platform,
+      label: typeof value.label === 'string' ? value.label : 'device',
+      startedAt: value.startedAt,
+    }
+  },
+}))
+
+vi.mock('../lib/executionSync', () => ({
+  commitExecutionTransition: vi.fn(
+    async (
+      _uid: string,
+      transition: {
+        type: string
+        target?: { runId: string; endedAt?: string }
+        run?: {
+          runId: string
+          groupId: string
+          owner: { deviceId: string; startedAt: string }
+        }
+        endTarget?: { runId: string }
+        endedAt?: string
+      },
+    ) => {
+      let active = executionRemoteState.active
+      const endFacts = [...executionRemoteState.endFacts]
+      if (transition.type === 'end' && transition.target) {
+        endFacts.push({
+          runId: transition.target.runId,
+          endedAt: transition.endedAt ?? '',
+        })
+        if (active?.runId === transition.target.runId) active = null
+      } else if (transition.type === 'start' && transition.run) {
+        if (transition.endTarget) {
+          endFacts.push({
+            runId: transition.endTarget.runId,
+            endedAt: transition.endedAt ?? '',
+          })
+        }
+        active = transition.run
+      }
+      executionRemoteState = {
+        exists: true,
+        revision: executionRemoteState.revision + 1,
+        active,
+        endFacts,
+      }
+      return { outcome: 'committed', state: executionRemoteState }
+    },
+  ),
+  subscribeExecutionState: vi.fn(
+    (
+      _uid: string,
+      onData: (payload: {
+        exists: boolean
+        revision: number
+        active: unknown
+        endFacts: unknown[]
+      }) => void,
+    ) => {
+      executionOnData = onData
+      onData(executionRemoteState)
+      return () => {}
+    },
+  ),
+  newExecutionRunId: vi.fn(() => `run-test-${++executionRunCounter}`),
+  legacyExecutionRunId: (
+    groupId: string,
+    ownerDeviceId: string,
+    startedAt: string,
+  ) => `legacy:${groupId}:${ownerDeviceId}:${Date.parse(startedAt)}`,
+  legacyExecutionFromUserDoc: (raw: unknown) => {
+    const value = raw as {
+      executingGroupId?: unknown
+      executionRunId?: unknown
+      executionOwner?: {
+        deviceId: string
+        startedAt: string
+      }
+    } | null
+    if (!value || typeof value.executingGroupId !== 'string') return null
+    const owner = value.executionOwner
+    if (!owner) return null
+    return {
+      runId:
+        typeof value.executionRunId === 'string' && value.executionRunId
+          ? value.executionRunId
+          : `legacy:${value.executingGroupId}:${owner.deviceId}:${Date.parse(owner.startedAt)}`,
+      groupId: value.executingGroupId,
+      owner,
+    }
+  },
+  executionRefForRun: (run: {
+    runId: string
+    groupId: string
+    owner: { deviceId: string; startedAt: string }
+  }) => ({
+    runId: run.runId,
+    groupId: run.groupId,
+    ownerDeviceId: run.owner.deviceId,
+    startedAt: run.owner.startedAt,
+  }),
+  sameExecutionRun: (
+    a: { runId?: string } | null | undefined,
+    b: { runId?: string } | null | undefined,
+  ) => Boolean(a?.runId && b?.runId && a.runId === b.runId),
+  patchExecutionOwner: (
+    owner: Record<string, unknown>,
+    patch: Record<string, unknown>,
+  ) => ({ ...owner, ...patch }),
 }))
 
 function archivedPlan(id: string): ArchivedPlan {
@@ -116,8 +263,32 @@ function view() {
 }
 
 beforeEach(() => {
+  executionRunCounter = 0
+  executionOnData = null
   archiveOnData = null
   userStateOnData = null
+  executionRemoteState = {
+    exists: false,
+    revision: 0,
+    active: null,
+    endFacts: [],
+  }
+  const store = new Map<string, string>()
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        store.set(key, value)
+      },
+      removeItem: (key: string) => {
+        store.delete(key)
+      },
+      clear: () => {
+        store.clear()
+      },
+    },
+  })
 })
 
 afterEach(() => {
@@ -318,7 +489,7 @@ describe('field-scoped writes', () => {
     expect(Object.keys(write).sort()).toEqual(['settings', 'updatedAt'])
   })
 
-  it('deletes executionOwner with a sentinel when the run ends', async () => {
+  it('keeps execution writes out of the ordinary sync and enqueues an exact end transition', async () => {
     vi.useFakeTimers()
     const v = view()
     const owner = {
@@ -335,22 +506,421 @@ describe('field-scoped writes', () => {
         executionOwner: owner,
       })
     })
+    expect(v.current.executingGroupId).toBe('g1')
 
     act(() => {
       v.current.clearExecution()
     })
     await flushPush()
 
-    const write = vi.mocked(saveUserState).mock.calls.at(-1)![1] as Record<
-      string,
-      unknown
-    >
-    expect(write.executingGroupId).toBeNull()
-    // FieldValue.delete() sentinel — the field is present but not a plain
-    // null, so the remote key is removed rather than nulled.
-    expect('executionOwner' in write).toBe(true)
-    expect(write.executionOwner).not.toBeNull()
-    expect(typeof write.executionOwner).toBe('object')
+    expect(v.current.executingGroupId).toBeNull()
+    expect(commitExecutionTransition).toHaveBeenCalledWith(
+      'u1',
+      expect.objectContaining({
+        type: 'end',
+        target: expect.objectContaining({
+          groupId: 'g1',
+          ownerDeviceId: 'device-1',
+          startedAt: owner.startedAt,
+        }),
+      }),
+    )
+    for (const call of vi.mocked(saveUserState).mock.calls) {
+      const write = call[1] as Record<string, unknown>
+      expect(write).not.toHaveProperty('executingGroupId')
+      expect(write).not.toHaveProperty('executionOwner')
+      expect(write).not.toHaveProperty('executionRunId')
+    }
+  })
+
+  it('starts a replacement as one exact end-plus-start transition', async () => {
+    vi.useFakeTimers()
+    const v = view()
+    const group = createBlockGroup({ id: 'g1' })
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        plan: { groups: [group] },
+      })
+    })
+    const ownerA = {
+      deviceId: 'device-1',
+      platform: 'ios' as const,
+      label: 'This iPhone',
+      startedAt: '2026-10-01T09:00:00.000Z',
+    }
+    const ownerB = {
+      ...ownerA,
+      startedAt: '2026-10-01T10:00:00.000Z',
+    }
+
+    act(() => {
+      v.current.setExecution('g1', ownerA)
+    })
+    await flushPush()
+    act(() => {
+      v.current.setExecution('g1', ownerB)
+    })
+    await flushPush()
+    await flushPush()
+
+    const transitions = vi.mocked(commitExecutionTransition).mock.calls.map(
+      (call) => call[1],
+    )
+    expect(transitions[0]).toMatchObject({
+      type: 'start',
+      run: { runId: 'run-test-1', groupId: 'g1' },
+    })
+    expect(transitions.at(-1)).toMatchObject({
+      type: 'start',
+      run: { runId: 'run-test-2', groupId: 'g1' },
+      endTarget: { runId: 'run-test-1', groupId: 'g1' },
+    })
+  })
+
+  it('keeps a pending end suppressing a stale mirrored start until the transition commits', async () => {
+    vi.useFakeTimers()
+    vi.mocked(commitExecutionTransition).mockRejectedValueOnce(
+      new Error('offline'),
+    )
+    const v = view()
+    const owner = {
+      deviceId: 'device-1',
+      platform: 'ios' as const,
+      label: 'This iPhone',
+      startedAt: '2026-10-01T09:00:00.000Z',
+    }
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        plan: { groups: [createBlockGroup({ id: 'g1' })] },
+        executingGroupId: 'g1',
+        executionOwner: owner,
+      })
+    })
+    expect(v.current.executingGroupId).toBe('g1')
+
+    act(() => {
+      v.current.clearExecution()
+    })
+    await act(async () => {
+      vi.advanceTimersByTime(0)
+      await Promise.resolve()
+    })
+
+    expect(v.current.executingGroupId).toBeNull()
+    const rawOutbox = globalThis.localStorage.getItem(
+      'time-block:execution-outbox:v1',
+    )
+    expect(rawOutbox).toBeTruthy()
+    expect(JSON.parse(rawOutbox!)).toEqual([
+      expect.objectContaining({
+        type: 'end',
+        target: expect.objectContaining({ groupId: 'g1' }),
+      }),
+    ])
+
+    // Even if the legacy mirror still contains the interrupted start, the
+    // pending exact end wins locally instead of visibly resurrecting it.
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:10:00.000Z',
+        plan: { groups: [createBlockGroup({ id: 'g1' })] },
+        executingGroupId: 'g1',
+        executionOwner: owner,
+      })
+    })
+    expect(v.current.executingGroupId).toBeNull()
+  })
+  it('suppresses a stale active run when the authoritative fragment already has its end fact', async () => {
+    vi.useFakeTimers()
+    const owner = {
+      deviceId: 'device-1',
+      platform: 'ios' as const,
+      label: 'This iPhone',
+      startedAt: '2026-10-01T09:00:00.000Z',
+    }
+    const staleRun = {
+      runId: 'run-ended',
+      groupId: 'g1',
+      owner,
+    }
+    executionRemoteState = {
+      exists: true,
+      revision: 2,
+      active: staleRun,
+      endFacts: [
+        {
+          runId: 'run-ended',
+          groupId: 'g1',
+          ownerDeviceId: owner.deviceId,
+          startedAt: owner.startedAt,
+          endedAt: '2026-10-01T10:00:00.000Z',
+        },
+      ],
+    }
+    const v = view()
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        plan: { groups: [createBlockGroup({ id: 'g1' })] },
+        executingGroupId: 'g1',
+        executionOwner: owner,
+        executionRunId: 'run-ended',
+        executionMirrorRevision: 2,
+      })
+    })
+
+    await act(async () => {
+      executionOnData?.(executionRemoteState)
+    })
+    expect(v.current.executingGroupId).toBeNull()
+    const calls = vi.mocked(commitExecutionTransition).mock.calls
+    expect(calls.some((call) =>
+      call[1].type === 'end' &&
+      call[1].target?.runId === 'run-ended'
+    )).toBe(true)
+  })
+
+  it('bases a new start on the first authoritative execution revision', async () => {
+    vi.useFakeTimers()
+    executionRemoteState = {
+      exists: true,
+      revision: 4,
+      active: null,
+      endFacts: [],
+    }
+    const v = view()
+    const owner = {
+      deviceId: 'device-1',
+      platform: 'ios' as const,
+      label: 'This iPhone',
+      startedAt: '2026-10-01T09:00:00.000Z',
+    }
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        plan: { groups: [createBlockGroup({ id: 'g1' })] },
+      })
+    })
+
+    act(() => {
+      v.current.setExecution('g1', owner)
+    })
+    await flushPush()
+
+    expect(vi.mocked(commitExecutionTransition).mock.calls[0][1]).toMatchObject({
+      type: 'start',
+      baseRevision: 4,
+    })
+  })
+
+  it('imports a legacy mirror end into the authoritative transition log', async () => {
+    vi.useFakeTimers()
+    const owner = {
+      deviceId: 'device-1',
+      platform: 'ios' as const,
+      label: 'This iPhone',
+      startedAt: '2026-10-01T09:00:00.000Z',
+    }
+    executionRemoteState = {
+      exists: true,
+      revision: 2,
+      active: { runId: 'run-a', groupId: 'g1', owner },
+      endFacts: [],
+    }
+    const v = view()
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        plan: { groups: [createBlockGroup({ id: 'g1' })] },
+        executingGroupId: 'g1',
+        executionOwner: owner,
+        executionRunId: 'run-a',
+        executionMirrorRevision: 2,
+      })
+    })
+    expect(v.current.executingGroupId).toBe('g1')
+
+    // An old client knows only the mirror: it clears executingGroupId but
+    // leaves executionMirrorRevision untouched. That same revision with
+    // diverging contents is the legacy-write signal.
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:10:00.000Z',
+        plan: { groups: [createBlockGroup({ id: 'g1' })] },
+        executingGroupId: null,
+        executionMirrorRevision: 2,
+      })
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    const transitions = vi.mocked(commitExecutionTransition).mock.calls.map(
+      (call) => call[1],
+    )
+    expect(
+      transitions.some(
+        (transition) =>
+          transition.type === 'end' && transition.target?.runId === 'run-a',
+      ),
+    ).toBe(true)
+    expect(v.current.executingGroupId).toBeNull()
+  })
+
+  it('derives a fresh legacy run id when importing a mirror replacement', async () => {
+    vi.useFakeTimers()
+    const ownerA = {
+      deviceId: 'device-1',
+      platform: 'ios' as const,
+      label: 'This iPhone',
+      startedAt: '2026-10-01T09:00:00.000Z',
+    }
+    const ownerB = {
+      ...ownerA,
+      startedAt: '2026-10-01T10:00:00.000Z',
+    }
+    executionRemoteState = {
+      exists: true,
+      revision: 2,
+      active: { runId: 'run-a', groupId: 'g1', owner: ownerA },
+      endFacts: [],
+    }
+    view()
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        plan: {
+          groups: [createBlockGroup({ id: 'g1' }), createBlockGroup({ id: 'g2' })],
+        },
+        executingGroupId: 'g1',
+        executionOwner: ownerA,
+        executionRunId: 'run-a',
+        executionMirrorRevision: 2,
+      })
+    })
+
+    // Old clients do not know executionRunId, so a legacy replacement can
+    // accidentally leave run-a beside run-B's owner metadata. The imported
+    // transition must derive B's identity from its owner triple instead of
+    // reusing the stale id (which would make it look like ended run A).
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:10:00.000Z',
+        plan: {
+          groups: [createBlockGroup({ id: 'g1' }), createBlockGroup({ id: 'g2' })],
+        },
+        executingGroupId: 'g2',
+        executionOwner: ownerB,
+        executionRunId: 'run-a',
+        executionMirrorRevision: 2,
+      })
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    const starts = vi.mocked(commitExecutionTransition).mock.calls
+      .map((call) => call[1])
+      .filter((transition) => transition.type === 'start')
+    const expectedLegacyId = `legacy:g2:device-1:${Date.parse(ownerB.startedAt)}`
+    expect(starts.at(-1)).toMatchObject({
+      run: { runId: expectedLegacyId, groupId: 'g2' },
+      endTarget: { runId: 'run-a', groupId: 'g1' },
+    })
+  })
+
+  it('does not import a merely out-of-order mirror snapshot as a legacy write', async () => {
+    vi.useFakeTimers()
+    const owner = {
+      deviceId: 'device-1',
+      platform: 'ios' as const,
+      label: 'This iPhone',
+      startedAt: '2026-10-01T09:00:00.000Z',
+    }
+    executionRemoteState = {
+      exists: true,
+      revision: 1,
+      active: { runId: 'run-a', groupId: 'g1', owner },
+      endFacts: [],
+    }
+    view()
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        plan: { groups: [createBlockGroup({ id: 'g1' })] },
+        executingGroupId: 'g1',
+        executionOwner: owner,
+        executionRunId: 'run-a',
+        executionMirrorRevision: 1,
+      })
+    })
+
+    // A new revision-2 end can arrive on the fragment listener before the
+    // atomically-written mirror listener. The old revision-1 mirror must not
+    // be mistaken for an old client's independent write.
+    await act(async () => {
+      executionOnData?.({
+        exists: true,
+        revision: 2,
+        active: null,
+        endFacts: [
+          {
+            runId: 'run-a',
+            groupId: 'g1',
+            ownerDeviceId: owner.deviceId,
+            startedAt: owner.startedAt,
+            endedAt: '2026-10-01T10:00:00.000Z',
+          },
+        ],
+      })
+      await Promise.resolve()
+    })
+
+    expect(vi.mocked(commitExecutionTransition)).not.toHaveBeenCalled()
+    expect(
+      globalThis.localStorage.getItem('time-block:execution-outbox:v1'),
+    ).toBeNull()
+  })
+
+  it('does not suppress a newer same-group run with an older run tombstone', async () => {
+    vi.useFakeTimers()
+    const owner = {
+      deviceId: 'device-1',
+      platform: 'ios' as const,
+      label: 'This iPhone',
+      startedAt: '2026-10-01T10:00:00.000Z',
+    }
+    executionRemoteState = {
+      exists: true,
+      revision: 3,
+      active: { runId: 'run-new', groupId: 'g1', owner },
+      endFacts: [
+        {
+          runId: 'run-old',
+          groupId: 'g1',
+          ownerDeviceId: owner.deviceId,
+          startedAt: '2026-10-01T09:00:00.000Z',
+          endedAt: '2026-10-01T09:30:00.000Z',
+        },
+      ],
+    }
+    const v = view()
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        plan: { groups: [createBlockGroup({ id: 'g1' })] },
+        executingGroupId: 'g1',
+        executionOwner: owner,
+        executionRunId: 'run-new',
+        executionMirrorRevision: 3,
+      })
+    })
+
+    await act(async () => {
+      executionOnData?.(executionRemoteState)
+    })
+    expect(v.current.executingGroupId).toBe('g1')
+    expect(v.current.executionRunId).toBe('run-new')
   })
 })
 

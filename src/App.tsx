@@ -298,13 +298,9 @@ export default function App() {
     executionOwner: userData.executionOwner,
     signedIn: session.signedIn,
     syncLoading: userData.loading,
-    ownershipReady:
-      session.ready &&
-      (!session.signedIn ||
-        (!userData.loading && userData.status === 'synced')),
+    ownershipReady: session.ready && (!session.signedIn || !userData.loading),
     defaultSoundId: userData.settings.defaultAlarmSoundId,
     onDeliveryChange: userData.setExecutionAlarmDelivery,
-    onOwnershipRestore: userData.setExecution,
     onRunControlsChange: userData.setExecutionRunControls,
   })
   const executionLiveActivityEnabled =
@@ -431,9 +427,10 @@ export default function App() {
 
   // Native bridge: widget snapshot, block notifications, Live Activity, and
   // actions queued by native surfaces. No-op off iOS.
-  useNativeBridge({
+  const nativeBridge = useNativeBridge({
     groups: plan.plan.groups,
     executingGroupId,
+    executionRunId: userData.executionRunId,
     signedIn: session.signedIn,
     executionStateReady: nativeExecutionStateReady,
     executionLiveActivityEnabled,
@@ -841,18 +838,19 @@ export default function App() {
     }
 
     if (executingGroupId) {
-      runAlarms.cancelNow()
       plan.clearIntendedEndAt(executingGroupId)
-      clearExecution()
     }
 
     if (group && !isGroupEnabled(group)) {
       plan.setGroupEnabled(groupId, true)
     }
 
+    const replacedRunId = executingGroupId ? userData.executionRunId : null
     plan.beginExecution(groupId, now)
+    if (replacedRunId) nativeBridge.endLiveActivityForRun(replacedRunId)
     userData.setExecution(groupId, owner)
-    runAlarms.armRun(groupId, owner)
+    if (executingGroupId) runAlarms.cancelNow()
+    runAlarms.armRun(groupId, owner, preparedRunGroup)
     userData.recordRun()
     clear()
     const alarmNotes: string[] = []
@@ -906,11 +904,13 @@ export default function App() {
       enabledUpcomingCount: runAlarms.enabledUpcomingAlarms.length,
       upcomingCount: runAlarms.upcomingAlarms.length,
     })
-    runAlarms.cancelNow()
+    const endingRunId = userData.executionRunId
     if (executingGroupId) {
       plan.clearIntendedEndAt(executingGroupId)
     }
+    if (endingRunId) nativeBridge.endLiveActivityForRun(endingRunId)
     clearExecution()
+    runAlarms.cancelNow()
     clear()
   }
 
@@ -1009,8 +1009,11 @@ export default function App() {
       return
 
     if (executingGroupId === groupId) {
-      runAlarms.cancelNow()
+      if (userData.executionRunId) {
+        nativeBridge.endLiveActivityForRun(userData.executionRunId)
+      }
       clearExecution()
+      runAlarms.cancelNow()
     }
     plan.removeGroup(groupId)
     handleEditingIdChange(null)

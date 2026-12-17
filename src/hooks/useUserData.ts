@@ -65,9 +65,35 @@ import {
 } from '../lib/customSounds'
 import { changelogFingerprint } from '../lib/changelog'
 import { logDiagnostic } from '../lib/appDiagnostics'
+import {
+  executionMatchesEndTombstone,
+  loadExecutionEndTombstones,
+  recordExecutionEndTombstone,
+} from '../lib/executionEndTombstones'
+import {
+  commitExecutionTransition,
+  executionRefForRun,
+  legacyExecutionFromUserDoc,
+  legacyExecutionRunId,
+  newExecutionRunId,
+  patchExecutionOwner,
+  sameExecutionRun,
+  subscribeExecutionState,
+  type ExecutionActiveRun,
+  type ExecutionOwnerPatch,
+  type ExecutionRunRef,
+  type ExecutionStateSnapshot,
+} from '../lib/executionSync'
+import {
+  addExecutionOutboxEntry,
+  executionOutboxForUid,
+  removeExecutionOutboxEntry,
+  type ExecutionOutboxEntry,
+} from '../lib/executionOutbox'
 
 /** Wait for a pause in edits before pushing — most edits arrive in bursts. */
 const PUSH_DEBOUNCE_MS = 2_000
+const PUSH_RETRY_DELAYS_MS = [1_000, 5_000, 15_000, 60_000, 300_000]
 
 /**
  * Top-level user-doc fields the sync owns. `planArchive` is the legacy
@@ -80,8 +106,6 @@ const SYNC_DOC_KEYS = [
   'targetCalendarId',
   'pushedEvents',
   'pushSnapshots',
-  'executingGroupId',
-  'executionOwner',
   'savedCalendarUsers',
   'settings',
   'usage',
@@ -98,8 +122,6 @@ function syncFieldMap(s: {
   targetCalendarId: string
   pushedEvents: PushedEvent[]
   pushSnapshots: PushSnapshot[]
-  executingGroupId: string | null
-  executionOwner: ExecutionOwner | null
   savedCalendarUsers: SavedCalendarUser[]
   settings: UserSettings
   usage: UsageMeter
@@ -113,10 +135,6 @@ function syncFieldMap(s: {
     targetCalendarId: s.targetCalendarId,
     pushedEvents: s.pushedEvents,
     pushSnapshots: s.pushSnapshots,
-    executingGroupId: s.executingGroupId,
-    ...(s.executingGroupId && s.executionOwner
-      ? { executionOwner: s.executionOwner }
-      : {}),
     savedCalendarUsers: s.savedCalendarUsers,
     settings: s.settings,
     usage: s.usage,
@@ -190,6 +208,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
   const [executionOwner, setExecutionOwnerState] = useState<ExecutionOwner | null>(
     null,
   )
+  const [executionRunId, setExecutionRunIdState] = useState<string | null>(null)
   const [savedCalendarUsers, setSavedCalendarUsers] = useState<
     SavedCalendarUser[]
   >([])
@@ -201,6 +220,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
   const [customSounds, setCustomSoundsState] = useState<CustomSoundMap>({})
   const [changelogSeen, setChangelogSeenState] = useState('')
   const [loading, setLoading] = useState(false)
+  const [executionLoading, setExecutionLoading] = useState(false)
   const [status, setStatus] = useState<SyncStatus>('idle')
   const [syncError, setSyncError] = useState<string | null>(null)
   const [firebaseUser, setFirebaseUser] = useState<User | null>(() => {
@@ -212,6 +232,21 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
   const skipNextPushRef = useRef(false)
   const pushPendingRef = useRef(false)
   const pushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const userWriteChainRef = useRef<Promise<void>>(Promise.resolve())
+  const pushRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const executionRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const drainExecutionOutboxRef = useRef<((reason: string) => void) | null>(null)
+  const executionRetryAttemptsRef = useRef(0)
+  const executionDrainPromiseRef = useRef<Promise<void> | null>(null)
+  const executionSnapshotRef = useRef<ExecutionStateSnapshot | null>(null)
+  const executionSnapshotResolvedRef = useRef(false)
+  const mainExecutionRef = useRef<ExecutionActiveRun | null>(null)
+  const mainExecutionMirrorRevisionRef = useRef<number | null>(null)
+  const mainUserDocResolvedRef = useRef(false)
+  const executionRevisionRef = useRef(0)
+  const executionRunIdRef = useRef<string | null>(null)
+  const executionRepairLogKeysRef = useRef(new Set<string>())
+  const legacyMirrorRepairKeysRef = useRef(new Set<string>())
   const lastSyncedAtRef = useRef<string | null>(null)
   /**
    * Serialized snapshot of what the user doc holds per top-level field —
@@ -269,6 +304,385 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
 
   const onRemotePlanRef = useRef(onRemotePlan)
   onRemotePlanRef.current = onRemotePlan
+
+  const persistExecutionOutboxEntry = useCallback((entry: ExecutionOutboxEntry) => {
+    addExecutionOutboxEntry(entry)
+  }, [])
+
+  const executionEntryId = useCallback(
+    () =>
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `execution-${Date.now().toString(36)}-${Math.random()
+            .toString(36)
+            .slice(2, 12)}`,
+    [],
+  )
+
+  const currentExecutionRunRef = useCallback((): ExecutionRunRef | null => {
+    const groupId = stateRef.current.executingGroupId
+    const owner = stateRef.current.executionOwner
+    if (!groupId || !owner) return null
+    return {
+      runId:
+        executionRunIdRef.current ??
+        legacyExecutionRunId(groupId, owner.deviceId, owner.startedAt),
+      groupId,
+      ownerDeviceId: owner.deviceId,
+      startedAt: owner.startedAt,
+    }
+  }, [])
+
+  // A divergent mirror is by definition a legacy-client write. Old clients
+  // do not know executionRunId and can leave a stale generated id beside the
+  // new owner metadata, so imported mirror runs must derive their identity
+  // from the legacy group/device/start triple instead of trusting that field.
+  const legacyImportedMirrorRun = useCallback(
+    (run: ExecutionActiveRun): ExecutionActiveRun => ({
+      ...run,
+      runId: legacyExecutionRunId(
+        run.groupId,
+        run.owner.deviceId,
+        run.owner.startedAt,
+      ),
+    }),
+    [],
+  )
+
+  const sameMirrorRun = (
+    a: ExecutionActiveRun | null,
+    b: ExecutionActiveRun | null,
+  ): boolean => {
+    if (!a || !b) return a == null && b == null
+    return (
+      a.runId === b.runId &&
+      a.groupId === b.groupId &&
+      a.owner.deviceId === b.owner.deviceId &&
+      a.owner.startedAt === b.owner.startedAt
+    )
+  }
+
+  const reconcileExecutionState = useCallback(
+    (reason: string, planOverride?: Plan) => {
+      const uid = firebaseUser?.uid
+      const snapshot = executionSnapshotRef.current
+      const authoritative = snapshot?.exists
+        ? snapshot.active
+        : mainExecutionRef.current
+      let effective = authoritative
+      const outbox = uid ? executionOutboxForUid(uid) : []
+
+      // Mixed-version reconciliation: new clients keep the fragment and the
+      // compatibility mirror atomically identical, so a divergence means an
+      // old client wrote the mirror directly. Treat that mirror write as the
+      // newer user intent and import it into the transition log exactly once
+      // per fragment revision/run pair. Without this, an old client's end
+      // would leave the fragment active forever for new clients.
+      if (uid && snapshot?.exists && mainUserDocResolvedRef.current) {
+        const fragmentRun = snapshot.active
+        const mirrorRun = mainExecutionRef.current
+        const sameRun = sameMirrorRun(fragmentRun, mirrorRun)
+        const mirrorRevision = mainExecutionMirrorRevisionRef.current
+        // executionMirrorRevision is written in the same transaction as the
+        // fragment. If it differs, the mirror snapshot is simply behind or
+        // ahead of the fragment listener — wait rather than importing a
+        // transient divergence. If the revisions match but the contents
+        // diverge, only a legacy client (which does not maintain the fragment)
+        // could have written the mirror. Pre-migration docs without the marker
+        // are trusted only when their contents already agree.
+        const mirrorIsSynchronized =
+          sameRun ||
+          (mirrorRevision != null && mirrorRevision !== snapshot.revision)
+        if (!mirrorIsSynchronized) {
+          const repairKey = [
+            snapshot.revision,
+            fragmentRun?.runId ?? 'none',
+            mirrorRun?.runId ?? 'none',
+          ].join(':')
+          if (!legacyMirrorRepairKeysRef.current.has(repairKey)) {
+            legacyMirrorRepairKeysRef.current.add(repairKey)
+            if (!fragmentRun && mirrorRun) {
+              const importedRun = legacyImportedMirrorRun(mirrorRun)
+              const alreadyQueued = outbox.some(
+                (entry) =>
+                  entry.type === 'start' && sameExecutionRun(entry.run, importedRun),
+              )
+              if (!alreadyQueued) {
+                persistExecutionOutboxEntry({
+                  id: `legacy-import-start-${importedRun.runId}`,
+                  uid,
+                  createdAt: new Date().toISOString(),
+                  type: 'start',
+                  run: importedRun,
+                  baseRevision: snapshot.revision,
+                })
+                logDiagnostic('sync', 'execution-legacy-mirror-import', {
+                  direction: 'start',
+                  runId: importedRun.runId,
+                  groupId: importedRun.groupId,
+                })
+                drainExecutionOutboxRef.current?.('execution-legacy-mirror')
+              }
+            } else if (fragmentRun && !mirrorRun) {
+              const ref = executionRefForRun(fragmentRun)
+              const alreadyQueued = outbox.some(
+                (entry) =>
+                  entry.type === 'end' && sameExecutionRun(entry.target, ref),
+              )
+              if (!alreadyQueued) {
+                persistExecutionOutboxEntry({
+                  id: `legacy-import-end-${ref.runId}`,
+                  uid,
+                  createdAt: new Date().toISOString(),
+                  type: 'end',
+                  target: ref,
+                  endedAt: new Date().toISOString(),
+                })
+                logDiagnostic('sync', 'execution-legacy-mirror-import', {
+                  direction: 'end',
+                  runId: ref.runId,
+                  groupId: ref.groupId,
+                })
+                drainExecutionOutboxRef.current?.('execution-legacy-mirror')
+              }
+            } else if (fragmentRun && mirrorRun) {
+              const importedRun = legacyImportedMirrorRun(mirrorRun)
+              const alreadyQueued = outbox.some(
+                (entry) =>
+                  entry.type === 'start' && sameExecutionRun(entry.run, importedRun),
+              )
+              if (!alreadyQueued) {
+                persistExecutionOutboxEntry({
+                  id: `legacy-import-replace-${importedRun.runId}`,
+                  uid,
+                  createdAt: new Date().toISOString(),
+                  type: 'start',
+                  run: importedRun,
+                  baseRevision: snapshot.revision,
+                  endTarget: executionRefForRun(fragmentRun),
+                })
+                logDiagnostic('sync', 'execution-legacy-mirror-import', {
+                  direction: 'replace',
+                  runId: importedRun.runId,
+                  groupId: importedRun.groupId,
+                  replacedRunId: fragmentRun.runId,
+                })
+                drainExecutionOutboxRef.current?.('execution-legacy-mirror')
+              }
+            }
+          }
+        }
+      }
+
+      const projectedOutbox = uid ? executionOutboxForUid(uid) : []
+      for (const entry of projectedOutbox) {
+        if (entry.type === 'end') {
+          if (effective && sameExecutionRun(effective, entry.target)) {
+            effective = null
+          }
+        } else if (entry.type === 'start') {
+          if (
+            effective &&
+            entry.endTarget &&
+            sameExecutionRun(effective, entry.endTarget)
+          ) {
+            effective = null
+          }
+          effective = entry.run
+        } else if (effective && sameExecutionRun(effective, entry.target)) {
+          effective = {
+            ...effective,
+            owner: patchExecutionOwner(effective.owner, entry.patch),
+          }
+        }
+      }
+
+      if (effective) {
+        const effectiveRun = effective
+        const ref = executionRefForRun(effectiveRun)
+        const remoteEndFact = snapshot?.endFacts.some((fact) =>
+          sameExecutionRun(fact, ref),
+        )
+        const localEndFact = loadExecutionEndTombstones().some((tombstone) =>
+          executionMatchesEndTombstone(
+            tombstone,
+            effectiveRun.groupId,
+            effectiveRun.owner,
+            effectiveRun.runId,
+          ),
+        )
+        if (remoteEndFact || localEndFact) {
+          if (
+            uid &&
+            !projectedOutbox.some(
+              (entry) =>
+                entry.type === 'end' && sameExecutionRun(entry.target, ref),
+            )
+          ) {
+            persistExecutionOutboxEntry({
+              id: `repair-${ref.runId}`,
+              uid,
+              createdAt: new Date().toISOString(),
+              type: 'end',
+              target: ref,
+              endedAt: new Date().toISOString(),
+            })
+          }
+          if (!executionRepairLogKeysRef.current.has(ref.runId)) {
+            executionRepairLogKeysRef.current.add(ref.runId)
+            logDiagnostic('sync', 'execution-stale-blocked', {
+              reason,
+              runId: ref.runId,
+              groupId: ref.groupId,
+              ownerDeviceId: shortLogId(ref.ownerDeviceId),
+              remoteEndFact: remoteEndFact === true,
+              localEndFact: localEndFact === true,
+            })
+          }
+          effective = null
+        }
+      }
+
+      const planForValidation = planOverride ?? stateRef.current.plan
+      const visible =
+        effective &&
+        planForValidation.groups.some((group) => group.id === effective.groupId)
+          ? effective
+          : null
+      const previous = {
+        groupId: stateRef.current.executingGroupId,
+        owner: stateRef.current.executionOwner,
+        runId: executionRunIdRef.current,
+      }
+      const nextGroupId = visible?.groupId ?? null
+      const nextOwner = visible?.owner ?? null
+      const nextRunId = visible?.runId ?? null
+      if (
+        previous.groupId !== nextGroupId ||
+        JSON.stringify(previous.owner) !== JSON.stringify(nextOwner) ||
+        previous.runId !== nextRunId
+      ) {
+        logDiagnostic('sync', 'execution-remote', {
+          reason,
+          from: executionLogDetails(previous.groupId, previous.owner),
+          to: executionLogDetails(nextGroupId, nextOwner),
+          runId: nextRunId,
+        })
+        stateRef.current.executingGroupId = nextGroupId
+        stateRef.current.executionOwner = nextOwner
+        executionRunIdRef.current = nextRunId
+        setExecutingGroupIdState(nextGroupId)
+        setExecutionOwnerState(nextOwner)
+        setExecutionRunIdState(nextRunId)
+      }
+    },
+    [firebaseUser?.uid, persistExecutionOutboxEntry, legacyImportedMirrorRun],
+  )
+
+  const drainExecutionOutbox = useCallback(
+    (reason: string) => {
+      const uid = firebaseUser?.uid
+      if (!signedIn || !uid || executionDrainPromiseRef.current) return
+      if (!executionSnapshotResolvedRef.current) return
+      const entries = executionOutboxForUid(uid)
+      if (entries.length === 0) return
+      const initialEntryIds = new Set(entries.map((entry) => entry.id))
+      logDiagnostic('sync', 'execution-outbox-drain', {
+        reason,
+        count: entries.length,
+      })
+      setStatus('syncing')
+      setSyncError(null)
+      let causalOffset = 0
+      const drain = (async () => {
+        for (const stored of entries) {
+          const entry =
+            stored.type === 'start'
+              ? { ...stored, baseRevision: stored.baseRevision + causalOffset }
+              : stored
+          try {
+            const result = await commitExecutionTransition(uid, entry)
+            // A listener may already have delivered a newer snapshot while
+            // this transaction was in flight. Never regress the cached
+            // revision/fragment to the transaction's older read — a later
+            // start would then be based on state we know is stale.
+            const adoptResultState =
+              result.state.revision >= executionRevisionRef.current
+            if (adoptResultState) {
+              executionSnapshotRef.current = result.state
+              executionRevisionRef.current = result.state.revision
+            }
+            if (result.outcome === 'committed' && adoptResultState) {
+              // The mirror write is part of the same transaction. Mirror the
+              // commit locally at once so independent listener ordering is
+              // not mistaken for a legacy-client write.
+              mainExecutionRef.current = result.state.active
+              mainExecutionMirrorRevisionRef.current = result.state.revision
+            }
+            removeExecutionOutboxEntry(stored.id)
+            if (result.outcome === 'committed') causalOffset += 1
+            if (result.outcome === 'conflict' && stored.type === 'start') {
+              setSyncError(
+                result.reason === 'run-already-ended'
+                  ? 'That run was already ended on another device.'
+                  : 'A newer run change from another device replaced this start.',
+              )
+            }
+            logDiagnostic('sync', 'execution-outbox-entry-result', {
+              id: stored.id,
+              type: stored.type,
+              outcome: result.outcome,
+              ...(result.reason ? { reason: result.reason } : {}),
+            })
+          } catch (err) {
+            logDiagnostic('sync', 'execution-outbox-entry-fail', {
+              id: stored.id,
+              type: stored.type,
+              error: err instanceof Error ? err.message : String(err),
+            })
+            throw err
+          }
+        }
+      })()
+      executionDrainPromiseRef.current = drain
+        .then(() => {
+          executionRetryAttemptsRef.current = 0
+          setStatus('synced')
+        })
+        .catch((err) => {
+          const attempt = executionRetryAttemptsRef.current
+          const delayMs =
+            PUSH_RETRY_DELAYS_MS[
+              Math.min(attempt, PUSH_RETRY_DELAYS_MS.length - 1)
+            ]!
+          executionRetryAttemptsRef.current += 1
+          if (!executionRetryTimerRef.current) {
+            executionRetryTimerRef.current = setTimeout(() => {
+              executionRetryTimerRef.current = null
+              drainExecutionOutbox('execution-outbox-retry')
+            }, delayMs)
+          }
+          setStatus('error')
+          setSyncError(
+            err instanceof Error ? err.message : 'Could not save execution state',
+          )
+        })
+        .finally(() => {
+          executionDrainPromiseRef.current = null
+          reconcileExecutionState('execution-outbox-drained')
+          const hasNewEntries = executionOutboxForUid(uid).some(
+            (entry) => !initialEntryIds.has(entry.id),
+          )
+          if (hasNewEntries && !executionRetryTimerRef.current) {
+            drainExecutionOutbox('execution-outbox-continue')
+          }
+        })
+    },
+    [signedIn, firebaseUser?.uid, reconcileExecutionState],
+  )
+  useEffect(() => {
+    drainExecutionOutboxRef.current = drainExecutionOutbox
+  }, [drainExecutionOutbox])
 
   useEffect(() => {
     if (!signedIn || !isFirebaseConfigured()) {
@@ -350,6 +764,8 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       pushSnapshots: unknown
       executingGroupId?: unknown
       executionOwner?: unknown
+      executionRunId?: unknown
+      executionMirrorRevision?: unknown
       savedCalendarUsers?: unknown
       settings?: unknown
       usage?: unknown
@@ -384,40 +800,14 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
         remoteSnapshots.length > 0 ? remoteSnapshots : legacySnapshots
       setPushedEvents(appliedPushedEvents)
       setPushSnapshots(appliedPushSnapshots)
-      const remoteExecuting =
-        typeof remote.executingGroupId === 'string' && remote.executingGroupId
-          ? remote.executingGroupId
+      mainUserDocResolvedRef.current = true
+      mainExecutionRef.current = legacyExecutionFromUserDoc(remote)
+      mainExecutionMirrorRevisionRef.current =
+        typeof remote.executionMirrorRevision === 'number' &&
+        Number.isFinite(remote.executionMirrorRevision)
+          ? Math.max(0, Math.floor(remote.executionMirrorRevision))
           : null
-      const planGroupIds = new Set(
-        (migrated?.groups ?? []).map((group) => group.id),
-      )
-      const nextExecutingGroupId =
-        remoteExecuting && planGroupIds.has(remoteExecuting)
-          ? remoteExecuting
-          : null
-      const nextExecutionOwner =
-        nextExecutingGroupId && remote.executionOwner
-          ? (remote.executionOwner as ExecutionOwner)
-          : null
-      const previousExecution = executionLogDetails(
-        stateRef.current.executingGroupId,
-        stateRef.current.executionOwner,
-      )
-      const nextExecution = executionLogDetails(
-        nextExecutingGroupId,
-        nextExecutionOwner,
-      )
-      if (JSON.stringify(previousExecution) !== JSON.stringify(nextExecution)) {
-        logDiagnostic('sync', 'execution-remote', {
-          from: previousExecution,
-          to: nextExecution,
-          remoteUpdatedAt: remote.updatedAt,
-        })
-      }
-      stateRef.current.executingGroupId = nextExecutingGroupId
-      stateRef.current.executionOwner = nextExecutionOwner
-      setExecutingGroupIdState(nextExecutingGroupId)
-      setExecutionOwnerState(nextExecutionOwner)
+      reconcileExecutionState('userdoc-remote', appliedPlan)
       const appliedSavedCalendarUsers = normalizeSavedCalendarUsers(
         remote.savedCalendarUsers,
       )
@@ -445,8 +835,6 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
         targetCalendarId: appliedTargetCalendarId,
         pushedEvents: appliedPushedEvents,
         pushSnapshots: appliedPushSnapshots,
-        executingGroupId: nextExecutingGroupId,
-        executionOwner: nextExecutionOwner,
         savedCalendarUsers: appliedSavedCalendarUsers,
         settings: appliedSettings,
         usage: appliedUsage,
@@ -472,12 +860,6 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
           else baseline.delete(key)
           continue
         }
-        // executionOwner is the only field the snapshot omits when absent —
-        // for it, missing-from-snapshot means missing-from-doc.
-        if (key === 'executionOwner' && !(key in remote)) {
-          baseline.delete(key)
-          continue
-        }
         baseline.set(key, JSON.stringify(appliedFields[key] ?? null))
       }
       if (legacyEvents.length > 0 || legacySnapshots.length > 0) {
@@ -485,7 +867,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       }
       lastSyncedAtRef.current = remote.updatedAt
     },
-    [],
+    [reconcileExecutionState],
   )
 
   const pushNow = useCallback(async (uid: string) => {
@@ -510,46 +892,22 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
         }
       } else if (baseline.has(key)) {
         // Baseline had the field, payload drops it — delete remotely too
-        // (executionOwner at run end, legacy planArchive post-migration).
+        // (notably legacy planArchive after migration).
         changed[key] = deleteField()
         deleted.push(key)
       }
     }
     if (written.length === 0 && deleted.length === 0) return
     const updatedAt = new Date().toISOString()
-    const executionWrite =
-      written.includes('executingGroupId') ||
-      written.includes('executionOwner') ||
-      deleted.includes('executingGroupId') ||
-      deleted.includes('executionOwner')
-    if (executionWrite) {
-      logDiagnostic('sync', 'push-begin', {
-        written,
-        deleted,
-        execution: executionLogDetails(
-          stateRef.current.executingGroupId,
-          stateRef.current.executionOwner,
-        ),
-      })
-    }
-    const startedAtMs = Date.now()
     try {
       await saveUserState(uid, { updatedAt, ...changed })
     } catch (err) {
       logDiagnostic('sync', 'push-fail', {
         written,
         deleted,
-        executionWrite,
         error: err instanceof Error ? err.message : String(err),
       })
       throw err
-    }
-    if (executionWrite) {
-      logDiagnostic('sync', 'push-ok', {
-        written,
-        deleted,
-        latencyMs: Date.now() - startedAtMs,
-      })
     }
     for (const key of written) {
       baseline.set(key, JSON.stringify(fields[key] ?? null))
@@ -557,6 +915,48 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     for (const key of deleted) baseline.delete(key)
     lastSyncedAtRef.current = updatedAt
   }, [])
+
+  const enqueuePushNow = useCallback(
+    (uid: string): Promise<void> => {
+      const write = userWriteChainRef.current.then(() => pushNow(uid))
+      userWriteChainRef.current = write.catch(() => undefined)
+      return write
+    },
+    [pushNow],
+  )
+
+  const pushWithRetry = useCallback(
+    async (uid: string, reason: string): Promise<void> => {
+      for (let attempt = 0; ; attempt += 1) {
+        try {
+          await enqueuePushNow(uid)
+          return
+        } catch (err) {
+          if (attempt >= PUSH_RETRY_DELAYS_MS.length) {
+            logDiagnostic('sync', 'push-retry-exhausted', {
+              reason,
+              error: err instanceof Error ? err.message : String(err),
+            })
+            throw err
+          }
+          const delayMs = PUSH_RETRY_DELAYS_MS[attempt]!
+          logDiagnostic('sync', 'push-retry-scheduled', {
+            reason,
+            attempt: attempt + 1,
+            delayMs,
+            error: err instanceof Error ? err.message : String(err),
+          })
+          await new Promise<void>((resolve) => {
+            pushRetryTimerRef.current = setTimeout(() => {
+              pushRetryTimerRef.current = null
+              resolve()
+            }, delayMs)
+          })
+        }
+      }
+    },
+    [enqueuePushNow],
+  )
 
   const pushArchiveNow = useCallback(
     async (uid: string, archive = stateRef.current.planArchive) => {
@@ -735,6 +1135,100 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     }
   }, [signedIn, firebaseUser, applyRemote, pushNow, startLegacyArchiveMigration])
 
+  useEffect(() => {
+    if (!signedIn || !firebaseUser) {
+      executionSnapshotRef.current = null
+      executionSnapshotResolvedRef.current = false
+      mainExecutionRef.current = null
+      mainExecutionMirrorRevisionRef.current = null
+      mainUserDocResolvedRef.current = false
+      executionRevisionRef.current = 0
+      executionRunIdRef.current = null
+      setExecutionRunIdState(null)
+      setExecutionLoading(false)
+      return
+    }
+
+    setExecutionLoading(true)
+    const unsubscribe = subscribeExecutionState(
+      firebaseUser.uid,
+      (snapshot) => {
+        executionSnapshotRef.current = snapshot
+        executionSnapshotResolvedRef.current = true
+        executionRevisionRef.current = snapshot.revision
+        setExecutionLoading(false)
+        reconcileExecutionState('execution-remote')
+      },
+      (err) => {
+        setExecutionLoading(false)
+        setStatus('error')
+        setSyncError(err.message)
+      },
+    )
+    return () => unsubscribe()
+  }, [signedIn, firebaseUser, reconcileExecutionState])
+
+  useEffect(() => {
+    if (!signedIn || !firebaseUser || executionLoading) return
+    drainExecutionOutbox('execution-outbox-ready')
+  }, [signedIn, firebaseUser, executionLoading, drainExecutionOutbox])
+
+  const flushExecutionNow = useCallback(
+    (reason: string) => {
+      if (!signedIn || !firebaseUser) return
+      setStatus('syncing')
+      setSyncError(null)
+      void pushWithRetry(firebaseUser.uid, reason)
+        .then(() => setStatus('synced'))
+        .catch((err) => {
+          setStatus('error')
+          setSyncError(
+            err instanceof Error ? err.message : 'Could not save to Firestore',
+          )
+        })
+    },
+    [signedIn, firebaseUser, pushWithRetry],
+  )
+
+  useEffect(() => {
+    const flushForBackground = () => {
+      if (document.visibilityState !== 'hidden') return
+      if (!signedIn || !firebaseUser || loading) return
+      drainExecutionOutbox('background-flush')
+      if (!pushPendingRef.current) return
+      if (pushTimerRef.current) clearTimeout(pushTimerRef.current)
+      pushPendingRef.current = false
+      flushExecutionNow('background-flush')
+    }
+    document.addEventListener('visibilitychange', flushForBackground)
+    window.addEventListener('pagehide', flushForBackground)
+    return () => {
+      document.removeEventListener('visibilitychange', flushForBackground)
+      window.removeEventListener('pagehide', flushForBackground)
+    }
+  }, [signedIn, firebaseUser, loading, flushExecutionNow, drainExecutionOutbox])
+
+  useEffect(() => {
+    const retrySync = () => {
+      if (!signedIn || !firebaseUser || loading) return
+      if (document.visibilityState !== 'visible') return
+      drainExecutionOutbox('foreground-or-online')
+      if (status !== 'error') return
+      flushExecutionNow('foreground-or-online')
+    }
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') retrySync()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', retrySync)
+    window.addEventListener('online', retrySync)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', retrySync)
+      window.removeEventListener('online', retrySync)
+    }
+  }, [signedIn, firebaseUser, loading, status, flushExecutionNow, drainExecutionOutbox])
+
   // Debounced push whenever synced user data changes.
   useEffect(() => {
     if (!signedIn || !firebaseUser || loading) return
@@ -749,7 +1243,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       pushPendingRef.current = false
       setStatus('syncing')
       setSyncError(null)
-      pushNow(firebaseUser.uid)
+      pushWithRetry(firebaseUser.uid, 'debounced-edit')
         .then(() => setStatus('synced'))
         .catch((err) => {
           setStatus('error')
@@ -762,7 +1256,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     return () => {
       if (pushTimerRef.current) clearTimeout(pushTimerRef.current)
     }
-  }, [plan, blockLibrary, targetCalendarId, pushedEvents, pushSnapshots, executingGroupId, executionOwner, savedCalendarUsers, settings, usage, billing, customSounds, changelogSeen, signedIn, firebaseUser, loading, pushNow])
+  }, [plan, blockLibrary, targetCalendarId, pushedEvents, pushSnapshots, executingGroupId, executionOwner, savedCalendarUsers, settings, usage, billing, customSounds, changelogSeen, signedIn, firebaseUser, loading, pushWithRetry])
 
   // Mirror the synced registry into the module store customSounds.ts uses.
   useEffect(() => {
@@ -833,34 +1327,132 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
   }, [])
 
   /** Atomically start/replace the synced run state — the id and owner never drift apart. */
-  const setExecution = useCallback((groupId: string, owner: ExecutionOwner) => {
-    logDiagnostic('sync', 'execution-start-intent', {
-      groupId,
-      owner: ownerLogDetails(owner),
-      replacing: executionLogDetails(
-        stateRef.current.executingGroupId,
-        stateRef.current.executionOwner,
-      ),
-    })
-    stateRef.current.executingGroupId = groupId
-    stateRef.current.executionOwner = owner
-    setExecutingGroupIdState(groupId)
-    setExecutionOwnerState(owner)
-  }, [])
+  const setExecution = useCallback(
+    (groupId: string, owner: ExecutionOwner) => {
+      const previousTarget = currentExecutionRunRef()
+      const endedAt = new Date().toISOString()
+      const runId = newExecutionRunId()
+      const run: ExecutionActiveRun = { runId, groupId, owner }
+      if (previousTarget) {
+        recordExecutionEndTombstone({
+          ...previousTarget,
+          endedAt,
+        })
+      }
+      logDiagnostic('sync', 'execution-start-intent', {
+        runId,
+        groupId,
+        owner: ownerLogDetails(owner),
+        replacing: executionLogDetails(
+          stateRef.current.executingGroupId,
+          stateRef.current.executionOwner,
+        ),
+      })
+      const uid = firebaseUser?.uid
+      if (uid) {
+        persistExecutionOutboxEntry({
+          id: executionEntryId(),
+          uid,
+          createdAt: endedAt,
+          type: 'start',
+          run,
+          baseRevision: executionRevisionRef.current,
+          ...(previousTarget ? { endTarget: previousTarget, endedAt } : {}),
+        })
+      }
+      stateRef.current.executingGroupId = groupId
+      stateRef.current.executionOwner = owner
+      executionRunIdRef.current = runId
+      setExecutingGroupIdState(groupId)
+      setExecutionOwnerState(owner)
+      setExecutionRunIdState(runId)
+      drainExecutionOutbox('execution-start')
+    },
+    [
+      currentExecutionRunRef,
+      drainExecutionOutbox,
+      executionEntryId,
+      firebaseUser?.uid,
+      persistExecutionOutboxEntry,
+    ],
+  )
 
   /** Atomically end/clear the synced run state. */
   const clearExecution = useCallback(() => {
+    const target = currentExecutionRunRef()
+    const endedAt = new Date().toISOString()
+    if (target) {
+      const tombstone = recordExecutionEndTombstone({
+        ...target,
+        endedAt,
+      })
+      logDiagnostic('sync', 'execution-end-tombstone-written', {
+        tombstone: {
+          ...tombstone,
+          ownerDeviceId: shortLogId(tombstone.ownerDeviceId),
+        },
+      })
+      const uid = firebaseUser?.uid
+      if (uid) {
+        persistExecutionOutboxEntry({
+          id: executionEntryId(),
+          uid,
+          createdAt: endedAt,
+          type: 'end',
+          target,
+          endedAt,
+        })
+      }
+    }
     logDiagnostic('sync', 'execution-end-intent', {
       ending: executionLogDetails(
         stateRef.current.executingGroupId,
         stateRef.current.executionOwner,
       ),
+      runId: target?.runId ?? null,
     })
     stateRef.current.executingGroupId = null
     stateRef.current.executionOwner = null
+    executionRunIdRef.current = null
     setExecutingGroupIdState(null)
     setExecutionOwnerState(null)
-  }, [])
+    setExecutionRunIdState(null)
+    drainExecutionOutbox('execution-end')
+  }, [
+    currentExecutionRunRef,
+    drainExecutionOutbox,
+    executionEntryId,
+    firebaseUser?.uid,
+    persistExecutionOutboxEntry,
+  ])
+
+  const queueExecutionOwnerPatch = useCallback(
+    (deviceId: string, patch: ExecutionOwnerPatch, optimisticOwner: ExecutionOwner) => {
+      const target = currentExecutionRunRef()
+      if (!target || target.ownerDeviceId !== deviceId) return
+      const uid = firebaseUser?.uid
+      if (uid) {
+        persistExecutionOutboxEntry({
+          id: executionEntryId(),
+          uid,
+          createdAt: new Date().toISOString(),
+          type: 'owner-patch',
+          target,
+          patch,
+        })
+      }
+      stateRef.current.executionOwner = optimisticOwner
+      setExecutionOwnerState(optimisticOwner)
+      drainExecutionOutbox('execution-owner-patch')
+    },
+    [
+      currentExecutionRunRef,
+      drainExecutionOutbox,
+      executionEntryId,
+      firebaseUser?.uid,
+      persistExecutionOutboxEntry,
+    ],
+  )
 
   const setExecutionAlarmDelivery = useCallback(
     (
@@ -876,11 +1468,13 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       ) {
         return
       }
-      const next = { ...owner, alarmDelivery }
-      stateRef.current.executionOwner = next
-      setExecutionOwnerState(next)
+      queueExecutionOwnerPatch(
+        deviceId,
+        { alarmDelivery },
+        { ...owner, alarmDelivery },
+      )
     },
-    [],
+    [queueExecutionOwnerPatch],
   )
 
   /**
@@ -911,10 +1505,13 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       else delete next.disabledAlarmKeys
       if (muteAllForRun) next.muteAllForRun = true
       else delete next.muteAllForRun
-      stateRef.current.executionOwner = next
-      setExecutionOwnerState(next)
+      queueExecutionOwnerPatch(
+        deviceId,
+        { disabledAlarmKeys, muteAllForRun },
+        next,
+      )
     },
-    [],
+    [queueExecutionOwnerPatch],
   )
 
   const replaceSavedCalendarUsers = useCallback((next: SavedCalendarUser[]) => {
@@ -1023,8 +1620,22 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     setPushSnapshots([])
     stateRef.current.executingGroupId = null
     stateRef.current.executionOwner = null
+    executionRunIdRef.current = null
+    executionSnapshotRef.current = null
+    executionSnapshotResolvedRef.current = false
+    mainExecutionRef.current = null
+    mainExecutionMirrorRevisionRef.current = null
+    mainUserDocResolvedRef.current = false
+    executionRevisionRef.current = 0
+    if (executionRetryTimerRef.current) clearTimeout(executionRetryTimerRef.current)
+    executionRetryTimerRef.current = null
+    executionDrainPromiseRef.current = null
+    executionRetryAttemptsRef.current = 0
+    executionRepairLogKeysRef.current.clear()
+    legacyMirrorRepairKeysRef.current.clear()
     setExecutingGroupIdState(null)
     setExecutionOwnerState(null)
+    setExecutionRunIdState(null)
     setSavedCalendarUsers([])
     setSettings(defaultUserSettings())
     setUsage(emptyUsage(new Date()))
@@ -1049,6 +1660,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     pushSnapshots,
     executingGroupId,
     executionOwner,
+    executionRunId,
     savedCalendarUsers,
     settings,
     usage,
@@ -1061,6 +1673,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     firebaseUser,
     loading:
       loading ||
+      executionLoading ||
       (signedIn &&
         !firebaseUser &&
         isFirebaseConfigured() &&

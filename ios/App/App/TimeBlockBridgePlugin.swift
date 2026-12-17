@@ -98,6 +98,7 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
                 let hex = token.map { String(format: "%02x", $0) }.joined()
                 pushToStartTokenHex = hex
                 WidgetSnapshotStore.diag("LA push-to-start token \(hex)")
+                drainPendingLaEnds()
                 self.notifyListeners("laPushToStartToken", data: [
                     "token": hex, "env": apnsEnv,
                 ])
@@ -173,6 +174,7 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
                 }
             }
             observeActivityTokens()
+            drainPendingLaEnds()
         }
         #endif
         call.resolve()
@@ -194,7 +196,120 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         if let endpoint = call.getString("endpoint"), !endpoint.isEmpty {
             UserDefaults.standard.set(endpoint, forKey: "timeblock.laEndpoint")
         }
+        drainPendingLaEnds()
         call.resolve()
+    }
+
+    private func pendingLaEnds() -> [[String: String]] {
+        if let entries = UserDefaults.standard.array(forKey: "timeblock.pendingLaEndIds") as? [[String: String]] {
+            return entries.filter { !$0.isEmpty }
+        }
+        // v1 stored bare activity ids.
+        return (UserDefaults.standard.stringArray(forKey: "timeblock.pendingLaEndIds") ?? [])
+            .map { ["activityId": $0] }
+    }
+
+    private func pendingLaEndKey(_ entry: [String: String]) -> String {
+        if let runId = entry["runId"], !runId.isEmpty { return "run:\(runId)" }
+        let scope = entry["activityOnly"] == "1" ? "activity-only" : "activity"
+        return "\(scope):\(entry["activityId"] ?? "")"
+    }
+
+    private func savePendingLaEnds(_ entries: [[String: String]]) {
+        var seen = Set<String>()
+        let unique = entries.filter { seen.insert(pendingLaEndKey($0)).inserted }.suffix(20)
+        UserDefaults.standard.set(Array(unique), forKey: "timeblock.pendingLaEndIds")
+    }
+
+    private func addPendingLaEnd(activityId: String, runId: String?, activityOnly: Bool = false) {
+        guard !activityId.isEmpty || runId?.isEmpty == false else { return }
+        var entry = [String: String]()
+        if !activityId.isEmpty { entry["activityId"] = activityId }
+        if let runId, !runId.isEmpty { entry["runId"] = runId }
+        if activityOnly { entry["activityOnly"] = "1" }
+        savePendingLaEnds(pendingLaEnds() + [entry])
+    }
+
+    private func removePendingLaEnd(_ entry: [String: String]) {
+        let key = pendingLaEndKey(entry)
+        savePendingLaEnds(pendingLaEnds().filter { pendingLaEndKey($0) != key })
+    }
+
+    private func drainPendingLaEnds() {
+        for entry in pendingLaEnds() {
+            publishLaEnd(entry: entry)
+        }
+    }
+
+    private func publishLaEnd(entry: [String: String]) {
+        let activityId = entry["activityId"]
+        let runId = entry["runId"]
+        let label = activityId ?? runId ?? "unknown"
+        guard let endpoint = laEndpoint else {
+            WidgetSnapshotStore.diag(
+                "LA \(label) native end publish skipped no-endpoint")
+            return
+        }
+        guard let pushToStart = pushToStartTokenHex, !pushToStart.isEmpty else {
+            WidgetSnapshotStore.diag(
+                "LA \(label) native end publish skipped no-p2s")
+            return
+        }
+        guard let url = URL(string: endpoint + "/schedule") else { return }
+        var body: [String: Any] = [
+            "ended": true,
+            "env": apnsEnv,
+            "installationId": installationDeviceId(),
+            "pushToStartToken": pushToStart,
+        ]
+        if let activityId, !activityId.isEmpty { body["activityId"] = activityId }
+        if let runId, !runId.isEmpty { body["runId"] = runId }
+        if entry["activityOnly"] == "1" || entry["activityOnly"] == "true" {
+            body["activityOnly"] = true
+        }
+        guard let bodyData = try? JSONSerialization.data(withJSONObject: body)
+        else { return }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = bodyData
+        request.timeoutInterval = 15
+        WidgetSnapshotStore.diag("LA \(label) native end publish begin")
+        Task {
+            let taskId = await MainActor.run { () -> UIBackgroundTaskIdentifier in
+                var id: UIBackgroundTaskIdentifier = .invalid
+                id = UIApplication.shared.beginBackgroundTask {
+                    UIApplication.shared.endBackgroundTask(id)
+                }
+                return id
+            }
+            defer {
+                if taskId != .invalid {
+                    Task { @MainActor in
+                        UIApplication.shared.endBackgroundTask(taskId)
+                    }
+                }
+            }
+            do {
+                let (data, response) = try await URLSession.shared.data(for: request)
+                let status = (response as? HTTPURLResponse)?.statusCode ?? -1
+                var accepted = (200..<300).contains(status)
+                if accepted,
+                   let object = try? JSONSerialization.jsonObject(with: data),
+                   let json = object as? [String: Any],
+                   json["endedAccepted"] as? Bool == false {
+                    accepted = false
+                }
+                if accepted {
+                    self.removePendingLaEnd(entry)
+                }
+                WidgetSnapshotStore.diag(
+                    "LA \(label) native end publish → \(status)")
+            } catch {
+                WidgetSnapshotStore.diag(
+                    "LA \(label) native end publish failed \(error.localizedDescription)")
+            }
+        }
     }
 
     /// POST /schedule straight from the plugin — the token handoff must
@@ -236,7 +351,7 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
             return
         }
         nativePublishedTokens[activity.id] = tokenHex
-        let body: [String: Any] = [
+        var body: [String: Any] = [
             "activityId": activity.id,
             "token": tokenHex,
             "env": apnsEnv,
@@ -244,6 +359,9 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
             "installationId": installationDeviceId(),
             "pushToStartToken": pushToStart,
         ]
+        if let runId = activity.content.state.executionRunId, !runId.isEmpty {
+            body["runId"] = runId
+        }
         guard let bodyData = try? JSONSerialization.data(withJSONObject: body)
         else { return }
         var request = URLRequest(url: url)
@@ -1458,8 +1576,9 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
     @objc func endLiveActivity(_ call: CAPPluginCall) {
         #if canImport(ActivityKit)
         if #available(iOS 16.2, *) {
+            let activityOnly = call.getBool("activityOnly") ?? false
             Task { @MainActor in
-                await self.endLiveActivityNow()
+                await self.endLiveActivityNow(activityOnly: activityOnly)
                 call.resolve()
             }
             return
@@ -1493,12 +1612,21 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
     }
 
     @available(iOS 16.2, *)
-    @MainActor private func endLiveActivityNow() async {
+    @MainActor private func endLiveActivityNow(activityOnly: Bool = false) async {
         cancelPendingStart()
         let retiring = activities
         WidgetSnapshotStore.diag(
-            "la-native-end count=\(retiring.count) ids=\(retiring.map { String($0.id.prefix(8)) }.joined(separator: ","))")
+            "la-native-end count=\(retiring.count) activityOnly=\(activityOnly) ids=\(retiring.map { String($0.id.prefix(8)) }.joined(separator: ","))")
         for activity in retiring {
+            let runId = activity.content.state.executionRunId
+            var entry = ["activityId": activity.id]
+            if !activityOnly, let runId, !runId.isEmpty { entry["runId"] = runId }
+            if activityOnly { entry["activityOnly"] = "1" }
+            addPendingLaEnd(
+                activityId: activity.id,
+                runId: activityOnly ? nil : runId,
+                activityOnly: activityOnly)
+            publishLaEnd(entry: entry)
             await activity.end(nil, dismissalPolicy: .immediate)
         }
     }

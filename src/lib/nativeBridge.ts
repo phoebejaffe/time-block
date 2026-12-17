@@ -128,7 +128,7 @@ export interface TimeBlockBridgePlugin {
     keepActivityId?: string
     deadActivityIds?: string[]
   }): Promise<{ count: number }>
-  endLiveActivity(): Promise<void>
+  endLiveActivity(options?: { activityOnly?: boolean }): Promise<void>
   /** Latest push-to-start token (iOS 17.2+); token is null when unsupported. */
   getPushToStartToken(): Promise<LaPushToStartToken>
   /**
@@ -162,6 +162,8 @@ export type LiveActivityUpcomingAlarm = WidgetSnapshotAlarm
 export type LiveActivityState = {
   group: WidgetSnapshot['groups'][number]
   startedAt: string
+  /** Immutable execution-run lineage shared by rotated successor activities. */
+  executionRunId?: string
   /**
    * All of the alarm-owner's enabled run alarms — including already-fired
    * entries so the widget can dim their ticks. The field keeps its original
@@ -179,10 +181,12 @@ export function serializeActivity(
   group: WidgetSnapshot['groups'][number],
   startedAt: Date,
   upcomingAlarms: LiveActivityUpcomingAlarm[] = [],
+  executionRunId?: string | null,
 ): string {
   const state: LiveActivityState = {
     group,
     startedAt: startedAt.toISOString(),
+    ...(executionRunId ? { executionRunId } : {}),
     ...(upcomingAlarms.length > 0 ? { upcomingAlarms } : {}),
   }
   return JSON.stringify(state)

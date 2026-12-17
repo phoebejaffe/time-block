@@ -97,9 +97,34 @@ The device path exists so the plugin can publish natively when iOS
 launched the app for a push-started activity but the webview never ran
 (locked-phone wake). App-side, set `VITE_LA_ENDPOINT` to the function URL.
 
-`/schedule` with `ended: true` sends an `event: end` push (clears zombie
-presentations) and deletes the doc; `/send` no-ops on unknown/stale seams
-and deletes the doc on a permanently dead token.
+`/schedule` with `ended: true` ends by `runId` and/or legacy `activityId`
+(at least one required). A run end first writes a terminal
+`laEndedRuns/{uid}:{runId}` marker, then sends `event: end` pushes
+(best-effort — clears zombie presentations) to every `laPush` doc of that
+run and deletes each doc (or marks it `ended` when the push transiently
+fails, so a retried end can re-push). If any end push is left in that
+retry state the response has `endedAccepted: false`, keeping the client
+and native end outboxes alive even though the terminal marker already
+prevents re-rendering. Once the marker exists the end is
+durable: publishes for that runId are suppressed with
+`{ok:true, endedRun:true}` and queued seam/rotate/endcheck tasks no-op —
+`/send` re-checks the marker fresh at fire time. Ending by `activityId`
+alone upgrades to a run end when the target doc carries a runId, since a
+rotation successor of the same run would otherwise keep rendering — except
+when the request explicitly sets `activityOnly: true`, which is how the
+client retires a replaced predecessor inside the same still-active run and
+how cleanup-only sign-out/settings retirement avoids terminally ending a
+run that may still be active. `activityOnly` wins even if `runId` is also
+present. If a
+Firestore TTL policy exists for the other `la*` collections, add the same
+`expiresAt` policy to `laEndedRuns` — without it markers simply persist
+(harmless; they're a few hundred bytes per run). Legacy runId-less
+publishes and ends behave exactly as before; `/send` no-ops on
+unknown/stale seams and deletes the doc on a permanently dead token. A
+boundary-free publish cannot recreate a missing doc — that shape is
+usually a lagging republish after the terminal seam already ended the
+card, and recreating it would resurrect the card until endcheck — but a
+later publish with future seams still creates the doc normally.
 
 iOS ends a Live Activity ~8h after creation and its update push token dies
 with it. The app also publishes its device-level push-to-start token

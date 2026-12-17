@@ -1,0 +1,99 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import {
+  addPendingLiveActivityEnd,
+  clearActiveLiveActivityRun,
+  loadActiveLiveActivityRun,
+  loadPendingLiveActivityEnds,
+  incrementPendingLiveActivityEndAttempt,
+  removePendingLiveActivityEnd,
+  saveActiveLiveActivityRun,
+} from './laEndOutbox'
+
+describe('Live Activity end outbox', () => {
+  beforeEach(() => {
+    const store = new Map<string, string>()
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          store.set(key, value)
+        },
+        removeItem: (key: string) => {
+          store.delete(key)
+        },
+      },
+    })
+  })
+
+  it('deduplicates run-scoped ends even when later attempts learn the activity id', () => {
+    addPendingLiveActivityEnd({ runId: 'run-1' })
+    addPendingLiveActivityEnd({ runId: 'run-1', activityId: 'activity-1' })
+
+    // Replacement is intentional: the run identity is the durable scope and
+    // the newer entry carries the most specific known activity id.
+    expect(loadPendingLiveActivityEnds()).toEqual([
+      expect.objectContaining({ runId: 'run-1', activityId: 'activity-1' }),
+    ])
+  })
+
+  it('keeps activity-scoped predecessor retirements distinct from run ends', () => {
+    addPendingLiveActivityEnd({ activityId: 'activity-1' })
+    addPendingLiveActivityEnd({ runId: 'run-1', activityId: 'activity-1' })
+
+    expect(loadPendingLiveActivityEnds()).toHaveLength(2)
+  })
+
+  it('removes only the exact durable scope that succeeded', () => {
+    addPendingLiveActivityEnd({ activityId: 'activity-1' })
+    addPendingLiveActivityEnd({ runId: 'run-1', activityId: 'activity-1' })
+    removePendingLiveActivityEnd({ runId: 'run-1' })
+
+    expect(loadPendingLiveActivityEnds()).toEqual([
+      expect.objectContaining({ activityId: 'activity-1' }),
+    ])
+    expect(loadPendingLiveActivityEnds()[0].runId).toBeUndefined()
+  })
+
+  it('keeps cleanup-only and terminal legacy activity ends distinct', () => {
+    addPendingLiveActivityEnd({ activityId: 'activity-1' })
+    addPendingLiveActivityEnd({ activityId: 'activity-1', activityOnly: true })
+
+    const ends = loadPendingLiveActivityEnds()
+    expect(ends).toHaveLength(2)
+    removePendingLiveActivityEnd({ activityId: 'activity-1', activityOnly: true })
+    expect(loadPendingLiveActivityEnds()).toEqual([
+      expect.objectContaining({ activityId: 'activity-1' }),
+    ])
+    expect(loadPendingLiveActivityEnds()[0].activityOnly).toBeUndefined()
+  })
+
+  it('persists durable non-acceptance attempt counts', () => {
+    const target = { activityId: 'activity-1' }
+    addPendingLiveActivityEnd(target)
+
+    expect(incrementPendingLiveActivityEndAttempt(target)).toBe(1)
+    expect(incrementPendingLiveActivityEndAttempt(target)).toBe(2)
+    expect(loadPendingLiveActivityEnds()[0].attempts).toBe(2)
+  })
+
+  it('preserves the current run association across activity rotation', () => {
+    saveActiveLiveActivityRun('run-1', 'activity-1')
+    saveActiveLiveActivityRun('run-1')
+    expect(loadActiveLiveActivityRun()).toMatchObject({
+      runId: 'run-1',
+      activityId: 'activity-1',
+    })
+
+    saveActiveLiveActivityRun('run-2', 'activity-2')
+    expect(loadActiveLiveActivityRun()).toMatchObject({
+      runId: 'run-2',
+      activityId: 'activity-2',
+    })
+
+    clearActiveLiveActivityRun('run-1')
+    expect(loadActiveLiveActivityRun()?.runId).toBe('run-2')
+    clearActiveLiveActivityRun('run-2')
+    expect(loadActiveLiveActivityRun()).toBeNull()
+  })
+})

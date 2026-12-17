@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createBlockGroup, createTask } from '../lib/tasks'
 import { TimeBlockBridge } from '../lib/nativeBridge'
+import { endLiveActivityPush } from '../lib/laPush'
 import { useNativeBridge } from './useNativeBridge'
 
 ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
@@ -65,6 +66,7 @@ function renderBridge(groups: ReturnType<typeof createBlockGroup>[] = []) {
     useNativeBridge({
       groups,
       executingGroupId: null,
+      executionRunId: null,
       signedIn: true,
       executionStateReady,
       onAction: () => {},
@@ -87,9 +89,57 @@ function renderBridge(groups: ReturnType<typeof createBlockGroup>[] = []) {
   }
 }
 
+function renderRunBridge(options: { liveActivityEnabled?: boolean } = {}) {
+  let setExecution!: (value: { groupId: string; runId: string } | null) => void
+  function Harness() {
+    const [execution, updateExecution] = useState<{
+      groupId: string
+      runId: string
+    } | null>({ groupId: 'group-1', runId: 'run-1' })
+    setExecution = updateExecution
+    useNativeBridge({
+      groups: [],
+      executingGroupId: execution?.groupId ?? null,
+      executionRunId: execution?.runId ?? null,
+      signedIn: true,
+      executionStateReady: true,
+      executionLiveActivityEnabled: options.liveActivityEnabled ?? true,
+      onAction: () => {},
+    })
+    return null
+  }
+
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  act(() => root.render(createElement(Harness)))
+  return {
+    endRun() {
+      act(() => setExecution(null))
+    },
+    unmount() {
+      act(() => root.unmount())
+      container.remove()
+    },
+  }
+}
+
 describe('useNativeBridge execution reconciliation', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    const store = new Map<string, string>()
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (key: string) => store.get(key) ?? null,
+        setItem: (key: string, value: string) => {
+          store.set(key, value)
+        },
+        removeItem: (key: string) => {
+          store.delete(key)
+        },
+      },
+    })
   })
 
   afterEach(() => {
@@ -115,7 +165,58 @@ describe('useNativeBridge execution reconciliation', () => {
     })
 
     expect(native.endLiveActivity).toHaveBeenCalledTimes(1)
+    expect(native.endLiveActivity).toHaveBeenCalledWith({ activityOnly: true })
     expect(TimeBlockBridge.startLiveActivity).not.toHaveBeenCalled()
+    bridge.unmount()
+  })
+
+  it('persists a run-scoped Live Activity end when the publish fails', async () => {
+    vi.mocked(endLiveActivityPush).mockRejectedValueOnce(new Error('offline'))
+    const bridge = renderRunBridge()
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    })
+
+    bridge.endRun()
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+
+    expect(endLiveActivityPush).toHaveBeenCalledWith(
+      expect.objectContaining({ runId: 'run-1' }),
+    )
+    const raw = globalThis.localStorage.getItem('time-block:la-end-outbox:v1')
+    expect(raw).toBeTruthy()
+    expect(JSON.parse(raw!)).toEqual([
+      expect.objectContaining({ runId: 'run-1' }),
+    ])
+    bridge.unmount()
+  })
+
+  it('uses activity-scoped cleanup when the Live Activity setting is off', async () => {
+    globalThis.localStorage.setItem(
+      'time-block:la-active-run:v1',
+      JSON.stringify({
+        runId: 'run-1',
+        activityId: 'activity-1',
+        updatedAt: '2026-10-01T10:00:00.000Z',
+      }),
+    )
+    const bridge = renderRunBridge({ liveActivityEnabled: false })
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+
+    expect(native.endLiveActivity).toHaveBeenCalledWith({ activityOnly: true })
+    expect(endLiveActivityPush).toHaveBeenCalledWith(
+      expect.objectContaining({
+        activityId: 'activity-1',
+        activityOnly: true,
+      }),
+    )
+    expect(endLiveActivityPush).not.toHaveBeenCalledWith(
+      expect.objectContaining({ runId: 'run-1' }),
+    )
     bridge.unmount()
   })
 })

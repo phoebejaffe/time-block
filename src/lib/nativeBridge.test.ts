@@ -36,6 +36,27 @@ describe('serializeActivity', () => {
 
     expect(state.upcomingAlarms).toEqual([alarm])
   })
+
+  it('carries the immutable execution run id when present', () => {
+    const group = {
+      id: 'group-1',
+      name: 'Morning',
+      color: '#0f6e56',
+      executing: true,
+      blocks: [],
+    } satisfies WidgetSnapshot['groups'][number]
+
+    const state = JSON.parse(
+      serializeActivity(
+        group,
+        new Date('2026-10-01T15:55:00.000Z'),
+        [],
+        'run-1',
+      ),
+    )
+
+    expect(state.executionRunId).toBe('run-1')
+  })
 })
 
 describe('isPendingActionStale', () => {

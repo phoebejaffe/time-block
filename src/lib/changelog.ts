@@ -27,6 +27,11 @@ export type ChangelogEntry = {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-16',
+    kind: 'fix',
+    text: 'Ending a run now keeps turning off its iPhone alarms and Live Activity even if the app closes or the network drops before sync finishes. If ownership can’t be verified, Time Block now says alarms aren’t armed instead of silently re-arming them.',
+  },
+  {
+    date: '2026-12-16',
     kind: 'feature',
     title: 'Overnight plans stay on both days',
     text: 'In Day view, an enabled overnight plan now continues through midnight. Scroll past the end or beginning of the day to follow it, and timed Google Calendar events appear inside the extra hours the plan opens.',

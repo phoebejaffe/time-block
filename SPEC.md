@@ -1432,8 +1432,9 @@ element, not two surfaces:
    starts this one. The replacement is fully prepared (device identity,
    alarm resolution) before the old run is torn down, so a failure
    mid-start leaves the running plan alive instead of dropping to no run.
-2. Entering execution: persist `executingGroupId` plus `executionOwner` on
-   the user sync document as one atomic pair (§8.4); infer the occurrence
+2. Entering execution: persist a durable run-scoped start transition with a
+   fresh immutable `runId`, owner metadata, and — when replacing another run —
+   the exact end of the replaced run in the same transition (§8.4); infer the occurrence
    `now` belongs to using the floating/pinned rules in §4.5 (including a
    previous-day start for an early Ends plan or a still-active overnight
    occurrence), flip to `anchor.kind: 'start'` via
@@ -1582,8 +1583,8 @@ element, not two surfaces:
    or red **Ending late at … (Xm late)** — switching **Ending** → **Ended**
    once wall-clock now is at or past the stack's actual end.
 8. **End plan** (the running group's title-row button, expanded or
-   collapsed) clears
-   `executingGroupId`/`executionOwner` and that group's
+   collapsed) records an exact durable end for the active `runId`, clears
+   the visible execution state and that group's
    `intendedEndAt` and any task `done` flags. The occurrence anchor remains
    pinned through the restart grace in §4.5 rather than being cleared with
    the run state; the **run tray** and any
@@ -1841,9 +1842,9 @@ whenever the calendar's visible date range changes.
 
 - One document per user at `users/{uid}` containing: `updatedAt` (ISO),
   `plan` (each group's checkpoint travels inline with it), `blockLibrary`,
-  `targetCalendarId`, `pushedEvents`, `pushSnapshots`, `executingGroupId`
-  (string or null — which group is running, if any), optional
-  `executionOwner` metadata for that run,
+  `targetCalendarId`, `pushedEvents`, `pushSnapshots`, and a compatibility
+  mirror of the active execution (`executingGroupId`, optional
+  `executionOwner`, and optional `executionRunId`),
   `savedCalendarUsers` (address book of `{ id, name, email }` for calendar
   invites; unique by lowercased email),
   `settings` (user preferences: default new-plan anchor, default Custom
@@ -1875,14 +1876,63 @@ whenever the calendar's visible date range changes.
 
   It is written when a **new** run starts, on any platform, and cleared
   together with `executingGroupId` on explicit end, auto-end, stale/deleted
-  group cleanup, sign-out/reset, and every other end path — the pair is
-  mutated through one set/clear API so they cannot drift. Web runs
+  group cleanup, sign-out/reset, and every other end path. Web runs
   deliberately record `platform: 'web'` so other devices can distinguish
   “started on web, no alarms in v1” from missing legacy ownership metadata.
   An iOS owner updates `alarmDelivery` after capability/permission/
   scheduling is known. Malformed or absent owner data is treated as unknown;
   it never proves that alarms are or are not active. Run-only alarm disables
-  and the native schedules themselves are **not** synced (§10, §12.7).
+  and the native schedules themselves are **not** synced as alarm schedules
+  (§10, §12.7), though the owner mirrors the run-only disabled/mute switches
+  onto this owner record for display.
+
+  The main-document execution fields are a compatibility mirror, not the
+  authority for current clients. The authoritative state lives at
+  `users/{uid}/fragments/execution`:
+
+  ```ts
+  type ExecutionFragment = {
+    schemaVersion: 1
+    revision: number       // monotonic execution-generation fence
+    active: {
+      runId: string        // immutable, generated when the user starts the run
+      groupId: string
+      owner: ExecutionOwner
+    } | null
+    endFacts: Array<{
+      runId: string
+      groupId: string
+      ownerDeviceId: string
+      startedAt: string
+      endedAt: string
+    }>                     // bounded exact terminal facts, newest 100
+    updatedAt: string
+  }
+  ```
+
+  Every start, exact end, replacement, and owner-metadata patch is committed
+  with a Firestore transaction that updates the fragment and the legacy
+  mirror atomically. A start carries the revision it was causally based on;
+  a mismatched revision or an already-ended run conflicts instead of
+  overwriting newer state. A replacement writes the old run's exact end fact
+  and the new active run in that same transaction, so an old end cannot
+  clear the new run and an old start cannot reactivate the old run. End
+  facts exactly identify a run by `runId` plus the legacy
+  group/device/start triple; they suppress stale mirrored or reopened state
+  before ownership reconciliation. Before mutating visible local state, the
+  client appends the same transition to a bounded device-local execution
+  outbox in `localStorage`. The outbox is drained immediately and retried
+  with backoff, foreground/online recovery, and serialized ordering, so an
+  end or replacement survives the app being backgrounded or relaunched
+  during the old debounce window. Ordinary debounced user-document sync no
+  longer writes execution fields at all, preventing an unrelated stale
+  merge-write from bypassing the execution fence. The mirror also carries
+  `executionMirrorRevision`, written in the same transaction as the
+  fragment. During the mixed-version rollout, matching revisions with
+  diverging execution contents identify a legacy client that wrote only the
+  mirror; the new client imports that end/start as a corrective transition
+  instead of trusting the stale fragment forever. A mismatched revision is
+  treated as ordinary independent-listener ordering and is not imported.
 - **Archived plans** sync separately at
   `users/{uid}/fragments/planArchive` (`updatedAt` + `planArchive`). Lazy-loaded
   on first open of the Archived plans modal (or before the first Archive action
@@ -1902,16 +1952,16 @@ whenever the calendar's visible date range changes.
     subscription's own initial write as one to *ignore* when it echoes
     back (to avoid re-processing your own write as if it were a remote
     change).
-- **On local edits** (to plan, block library, saved users, settings, target calendar, push
-  history, or execution state), debounce ~2 seconds of inactivity, then
+- **On local edits** (to plan, block library, saved users, settings, target calendar, or push
+  history), debounce ~2 seconds of inactivity, then
   merge-write only the top-level fields whose serialized value differs from
   what the document currently holds, plus a fresh `updatedAt`. The hook
   tracks a per-field baseline — seeded from each applied remote snapshot and
   from its own successful writes — so an incidental write (a changelog-seen
   marker, a run count, a settings tweak) can never overwrite a field it
   didn't touch with a stale local copy. Fields that have left the local
-  payload entirely (currently `executionOwner` after a run ends, and the
-  legacy inline `planArchive` after migration) are removed via Firestore
+  payload entirely (currently the legacy inline `planArchive` after
+  migration) are removed via Firestore
   `deleteField` sentinels rather than being nulled; unknown fields the app
   doesn't own are never written or deleted. Conflict resolution remains
   last-write-wins, now at the per-field level: whichever device writes a
@@ -2100,7 +2150,9 @@ touch the in-app plan/tasks at all — it only removes calendar-side events.
 | Saved calendar users | Firestore `users/{uid}.savedCalendarUsers` | Yes |
 | User settings (prefs) | Firestore `users/{uid}.settings` | Yes |
 | Target calendar id | Firestore `users/{uid}.targetCalendarId` | Yes |
-| Executing group id + execution-owner metadata | Firestore `users/{uid}.executingGroupId` / `.executionOwner` | Yes |
+| Authoritative execution run state | Firestore `users/{uid}/fragments/execution` (`revision`, active `runId`/owner, exact end facts) | Yes |
+| Legacy execution mirror | Firestore `users/{uid}.executingGroupId` / `.executionOwner` / `.executionRunId` | Yes (compatibility) |
+| Pending execution transitions + exact local end tombstones | `localStorage` on the device that initiated them | No |
 | Run-only alarm disables + owner run record | `localStorage` on the iOS owner device | No |
 | Native run-alarm schedules/sync state | AlarmKit / LocalNotifications + App Group/native state on the owner device | No |
 | Installation/device identity for execution ownership | iOS UserDefaults, with a `localStorage` web/fallback id | No |
@@ -2341,7 +2393,10 @@ two systems cannot cancel or duplicate each other (§12.7).
   debounce, but run start/end edges, push-token events, and app resume
   bypass it, so the backend is armed within a couple of seconds of
   pressing Start; a failed publish retries on a 10s timer while the app is
-  alive. Resume asks the plugin to re-emit current tokens instead of
+  alive. The serialized activity state and publish registration carry the
+  execution's immutable `executionRunId`; rotation successors inherit it, so
+  the backend treats all activities in the chain as one run lineage rather
+  than independent cards. Resume asks the plugin to re-emit current tokens instead of
   forcing a republish — a token rotated while suspended comes back
   different and republishes via `laPushToken`, while an unchanged token
   dedupes, so an ordinary resume posts nothing and never spins. Stray
@@ -2397,6 +2452,25 @@ two systems cannot cancel or duplicate each other (§12.7).
   The fill's leading edge has no separate marker — a position-computed
   view's layout is frozen at archive time, so it could never track the
   animated fill; the fill head itself is the "now" indicator.
+- **Durable run end:** ending execution targets the run, not just whichever
+  activity id happens to be in memory. The JS bridge records the end in a
+  small persistent outbox before attempting the POST, retries on startup,
+  foreground/focus/online recovery, and a timer, and the native plugin keeps
+  its own pending-end outbox for locked-phone/background launches. The
+  backend writes a terminal `laEndedRuns/{uid}:{runId}` marker before
+  sending best-effort end pushes or deleting `laPush` docs. Once that marker
+  exists, later publishes for the run are success-shaped no-ops and queued
+  seam/rotation/end-check tasks re-check it at fire time and no-op, so an
+  in-flight publish or push-started successor cannot resurrect the ended
+  run. End pushes are not treated as the durable acknowledgement — the
+  terminal marker is. A transiently failed end push leaves its doc marked
+  `ended` for a later retry; successful/dead-token pushes delete it. Exact
+  predecessor retirements inside a still-active run use `activityOnly: true`
+  and never write a run terminal marker. Normal plan completion still uses
+  the final seam's ordinary end push without tombstoning the run id, but a
+  boundary-free publish cannot recreate a missing push doc — that would
+  otherwise briefly resurrect the completed card before the deferred
+  end-check. A later edit with future seams can still recreate it normally.
 - **Activity rotation at the ~8h expiry:** iOS ends a Live Activity ~8
   hours after creation and its update push token dies with it. To keep
   long runs rendering, the `la` backend records each activity's `bornAt`
@@ -2496,17 +2570,19 @@ mechanism. Reopening a run on any device leaves ownership untouched.
   not a live health guarantee.
 - When synced execution ends, the owner no longer matches, or the user signs
   out, the device clears the local record and cancels both alarm surfaces.
-  On launch, cleanup waits until authentication and the synced execution state
-  are resolved; a newly started run is not reconciled against stale React
-  inputs before ownership state reaches the scheduler. Ending a run locally
-  cancels immediately rather than waiting for the Firestore write debounce.
-- A synced `executionOwner` that disappears while `executingGroupId` still
-  matches the local run record is treated as *unknown* ownership, not lost —
-  an interrupted or legacy-client write can drop the field without ending the
-  run. The owner keeps its record and alarms, rebuilds the owner metadata
-  from the record, and republishes it until the field echoes back through
-  sync; only a contradicting owner or a different/ended run clears the
-  record.
+  On launch, cleanup waits until authentication, the authoritative execution
+  fragment, and pending execution-outbox recovery are resolved; a newly
+  started run is not reconciled against stale React inputs before ownership
+  state reaches the scheduler. Ending a run locally cancels alarms
+  immediately rather than waiting for the Firestore transaction to finish.
+- There is no silent ownership re-adoption. If the synced owner is missing,
+  names the web, or names this iPhone but the exact local owner record is
+  absent/mismatched, the device does not recreate ownership or arm alarms
+  from sync alone. The run surface explicitly says alarms are not armed and
+  tells the user to end and restart the run on this iPhone to arm them here.
+  Only a surviving exact local owner record plus matching synced ownership
+  keeps an interrupted app session armed; a contradicting owner, an exact
+  end fact/tombstone, a different run, or missing ownership clears it.
 
 #### Scheduling lifecycle
 
@@ -2519,7 +2595,10 @@ schedule/cancel operations so overlapping writes cannot interleave.
 `src/hooks/useRunAlarms.ts` is only the thin React binding that publishes
 inputs and subscribes to scheduler state. The scheduler instance lives in a
 ref and is destroyed on unmount; a React StrictMode remount recreates a
-destroyed instance before inputs are republished. Past fire times are ignored for
+destroyed instance before inputs are republished. The first reconciliation
+for a newly armed run runs immediately once the prepared group is available;
+later content churn remains debounced, and an end/replacement invalidates
+the old run before any queued scheduling can use it. Past fire times are ignored for
 new scheduling; disabled and done blocks are suppressed (§4.10). Because
 delay spacers shift `resolveStack`, “I’m delayed” automatically moves later
 alarms rather than leaving stale times. When a run begins, alarms that
@@ -2632,14 +2711,14 @@ on transient console output. Native AlarmKit reconciliation records the
 desired future set, existing system alarm ids/states/fire dates, reuse,
 cancel, due-preservation, scheduling errors, and post-sync verification. The
 TypeScript scheduler records run arming/clearing, execution start/end intent
-and execution-bearing Firestore write begin/success/failure, synced execution
-transitions, ownership mismatches and explicit non-owner/reconcile-skip
+and execution-transition outbox begin/success/failure/conflict, synced execution
+transitions, exact stale-run suppression, ownership mismatches and explicit non-owner/reconcile-skip
 reasons, permission/capability decisions, reconciliation inputs/results
 (including configured/upcoming/past-omitted counts and anomalous far-future
 fire dates), foreground/background transitions, fallback-notification diffs,
 and observed fire-time crossings. Live Activity diagnostics likewise record
 token registration and seam publish begin/success/failure plus end/retire
-request begin/success/failure; the seam-push backend logs every end request,
+request begin/success/failure/retry; the seam-push backend logs every end request,
 including requests whose registration document is already absent. Entries live
 in the shared app-group `Library/Caches/timeblock-diagnostics.log` (older
 root-level `diag.log` contents are migrated there because `devicectl` cannot

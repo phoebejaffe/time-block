@@ -11,7 +11,11 @@ import type { ExecutionOwner } from '../lib/userDataSync'
 export { groupHasAlarmRules }
 
 export type RunAlarmsController = RunAlarmSchedulerSnapshot & {
-  armRun: (groupId: string, owner: ExecutionOwner) => void
+  armRun: (
+    groupId: string,
+    owner: ExecutionOwner,
+    initialGroup?: BlockGroup,
+  ) => void
   setDisabledForRun: (key: string, disabled: boolean) => void
   setMutedForRun: (muted: boolean) => void
   cancelNow: () => void
@@ -31,7 +35,6 @@ type UseRunAlarmsOptions = {
     deviceId: string,
     delivery: NonNullable<ExecutionOwner['alarmDelivery']>,
   ) => void
-  onOwnershipRestore?: (groupId: string, owner: ExecutionOwner) => void
   onRunControlsChange?: (
     deviceId: string,
     disabledAlarmKeys: string[],
@@ -53,7 +56,6 @@ export function useRunAlarms({
   ownershipReady,
   defaultSoundId = '',
   onDeliveryChange,
-  onOwnershipRestore,
   onRunControlsChange,
 }: UseRunAlarmsOptions): RunAlarmsController {
   const schedulerRef = useRef<RunAlarmScheduler | null>(null)
@@ -82,7 +84,6 @@ export function useRunAlarms({
       ownershipReady,
       defaultSoundId,
       onDeliveryChange,
-      onOwnershipRestore,
       onRunControlsChange,
     })
   }, [
@@ -94,7 +95,6 @@ export function useRunAlarms({
     ownershipReady,
     defaultSoundId,
     onDeliveryChange,
-    onOwnershipRestore,
     onRunControlsChange,
   ])
 
@@ -113,8 +113,11 @@ export function useRunAlarms({
   return useMemo(
     () => ({
       ...snapshot,
-      armRun: (groupId: string, owner: ExecutionOwner) =>
-        schedulerRef.current?.armRun(groupId, owner),
+      armRun: (
+        groupId: string,
+        owner: ExecutionOwner,
+        initialGroup?: BlockGroup,
+      ) => schedulerRef.current?.armRun(groupId, owner, initialGroup),
       setDisabledForRun: (key: string, disabled: boolean) =>
         schedulerRef.current?.setDisabledForRun(key, disabled),
       setMutedForRun: (muted: boolean) =>

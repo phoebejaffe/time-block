@@ -128,6 +128,10 @@ export type SyncPayload = {
   executingGroupId: string | null
   /** Device that started the run; absent for legacy/interrupted sync. */
   executionOwner?: ExecutionOwner
+  /** Immutable id of the active execution run, mirrored from the execution fragment. */
+  executionRunId?: string
+  /** Fragment revision last mirrored transactionally; legacy clients leave it unchanged. */
+  executionMirrorRevision?: number
   savedCalendarUsers: SavedCalendarUser[]
   settings: UserSettings
   /** Execution runs this calendar month — soft paywall meter. */
@@ -200,6 +204,18 @@ export function subscribeUserState(
             ? data.executingGroupId
             : null,
         ...(executionOwner ? { executionOwner } : {}),
+        ...(typeof data.executionRunId === 'string' && data.executionRunId
+          ? { executionRunId: data.executionRunId }
+          : {}),
+        ...(typeof data.executionMirrorRevision === 'number' &&
+        Number.isFinite(data.executionMirrorRevision)
+          ? {
+              executionMirrorRevision: Math.max(
+                0,
+                Math.floor(data.executionMirrorRevision),
+              ),
+            }
+          : {}),
         savedCalendarUsers: normalizeSavedCalendarUsers(data.savedCalendarUsers),
         settings:
           data.settings != null

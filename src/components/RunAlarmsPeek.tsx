@@ -31,8 +31,9 @@ export function RunAlarmsPeek({
   clockFormat?: ClockFormat
 }) {
   const owner = runAlarms.isOwner
-  const webOwned = !owner && executionOwner?.platform === 'web'
-  const alarmsShown = !webOwned ? runAlarms.upcomingAlarms : []
+  const ownershipState = runAlarms.ownershipState
+  const showAlarmTimes = owner || ownershipState === 'other-ios-device'
+  const alarmsShown = showAlarmTimes ? runAlarms.upcomingAlarms : []
   const enabledShown = alarmsShown.filter(
     (alarm) => !runAlarms.disabledAlarmKeys.includes(alarm.key),
   )
@@ -40,15 +41,27 @@ export function RunAlarmsPeek({
   const allMuted = alarmsShown.length > 0 && enabledCount === 0
   const [open, setOpen] = useState(false)
   const keyboardOpen = useKeyboardOpen()
+  const ownershipNotice =
+    ownershipState === 'web'
+      ? 'Alarms are not armed — this run started on the web. End and restart it here to arm alarms on this iPhone.'
+      : ownershipState === 'this-device-unowned'
+        ? 'Alarms are not armed — this iPhone could not verify run ownership. End and restart the run here to arm alarms.'
+        : ownershipState === 'missing-owner'
+          ? 'Alarms may not be armed — run ownership is missing. End and restart the run here to arm alarms.'
+          : ownershipState === 'other-ios-device'
+            ? `Alarms are managed by ${executionOwner?.label ?? 'another iPhone'}.`
+            : null
 
-  if (alarmsShown.length === 0 || keyboardOpen) return null
+  if (runAlarms.allAlarms.length === 0 || keyboardOpen) return null
 
-  const peekLabel = allMuted
-    ? 'All alarms muted for this run'
-    : `${enabledCount} alarm${enabledCount === 1 ? '' : 's'} set: ${formatAlarmTimeList(
-        enabledShown.map((alarm) => alarm.fireAt),
-        clockFormat,
-      )}`
+  const peekLabel = ownershipNotice && !showAlarmTimes
+    ? ownershipNotice
+    : allMuted
+      ? 'All alarms muted for this run'
+      : `${enabledCount} alarm${enabledCount === 1 ? '' : 's'} set: ${formatAlarmTimeList(
+          enabledShown.map((alarm) => alarm.fireAt),
+          clockFormat,
+        )}${ownershipNotice ? ` · ${ownershipNotice}` : ''}`
 
   return (
     <div className={['run-alarms', open ? 'is-open' : ''].filter(Boolean).join(' ')}>
@@ -57,6 +70,9 @@ export function RunAlarmsPeek({
           className="run-alarms-body"
           onClick={() => setOpen(false)}
         >
+          {ownershipNotice && (
+            <p className="run-alarms-warning">{ownershipNotice}</p>
+          )}
           {owner && runAlarms.schedulingWarning && (
             <p className="run-alarms-warning">{runAlarms.schedulingWarning}</p>
           )}
