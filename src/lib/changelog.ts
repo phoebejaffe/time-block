@@ -28,6 +28,11 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-16',
     kind: 'fix',
+    text: 'Browsing the calendar no longer changes which day an unpinned plan adds, updates, or deletes on Google Calendar. Those actions now use the date shown beside the plan.',
+  },
+  {
+    date: '2026-12-16',
+    kind: 'fix',
     text: 'The Text size slider in Settings now labels every stop with its percentage instead of showing the current value in the middle.',
   },
   {

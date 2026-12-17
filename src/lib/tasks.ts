@@ -1177,6 +1177,51 @@ export function occurrenceAnchorForNow(
   return inferOccurrenceAnchorForNow(tasks, anchor, now)
 }
 
+/**
+ * Resolve the occurrence planning actions use right now. A current pin is
+ * authoritative, an active run stays concrete even for legacy unpinned data,
+ * and floating templates use the same now-based inference as execution.
+ */
+export function resolveCurrentOccurrenceAnchor(
+  group: BlockGroup,
+  now: Date = new Date(),
+  executingGroupId?: string | null,
+): StackAnchor {
+  if (group.id === executingGroupId) return group.anchor
+  return occurrenceAnchorForNow(
+    group.tasks,
+    group.anchor,
+    now,
+    group.intendedEndAt,
+  )
+}
+
+export function projectGroupsForCurrentOccurrence(
+  groups: BlockGroup[],
+  now: Date = new Date(),
+  executingGroupId?: string | null,
+): BlockGroup[] {
+  return groups.map((group) => {
+    const anchor = resolveCurrentOccurrenceAnchor(
+      group,
+      now,
+      executingGroupId,
+    )
+    if (anchor === group.anchor) return group
+    return { ...group, anchor }
+  })
+}
+
+/** Occurrence target shared by Google Calendar writes and deletes. */
+export function resolveCalendarActionTarget(
+  group: BlockGroup,
+  now: Date = new Date(),
+  executingGroupId?: string | null,
+): { anchor: StackAnchor; dayKey: string } {
+  const anchor = resolveCurrentOccurrenceAnchor(group, now, executingGroupId)
+  return { anchor, dayKey: stackDayKey(group.tasks, anchor) }
+}
+
 export function resolveViewOccurrenceAnchor(
   group: BlockGroup,
   viewDate: Date,

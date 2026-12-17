@@ -19,9 +19,12 @@ test.describe('overnight plan anchor toggle', () => {
   test('view follows the anchor day and pushed events stay tracked', async ({
     page,
   }) => {
+    const afternoon = new Date()
+    afternoon.setHours(15, 0, 0, 0)
+    await page.clock.install({ time: afternoon })
     await page.goto('/?e2e=toggle-day')
 
-    const today = new Date()
+    const today = new Date(afternoon)
     const tomorrow = new Date(today)
     tomorrow.setDate(tomorrow.getDate() + 1)
 
@@ -51,11 +54,20 @@ test.describe('overnight plan anchor toggle', () => {
   test('a floating overnight occurrence appears on both viewed days', async ({
     page,
   }) => {
+    const afternoon = new Date()
+    afternoon.setHours(15, 0, 0, 0)
+    await page.clock.install({ time: afternoon })
     await page.goto('/?e2e=toggle-day')
     await expect(page.locator('.task-event')).toHaveCount(4)
 
     await page.getByRole('button', { name: 'Next' }).click()
     await expect(page.locator('.task-event')).toHaveCount(4)
+    await expect(page.locator('.task-new-commit')).toHaveText(/Update calendar/)
+    await page.getByRole('button', { name: 'Plan options' }).click()
+    await expect(
+      page.getByRole('menuitem', { name: 'Delete from calendar' }),
+    ).toBeEnabled()
+    await page.keyboard.press('Escape')
 
     const today = new Date().getDate()
     const tomorrow = new Date()
@@ -85,6 +97,27 @@ test.describe('overnight plan anchor toggle', () => {
         }),
       ).size,
     ).toBe(1)
+  })
+
+  test('the commit modal remains an update after navigating away', async ({
+    page,
+  }) => {
+    const afternoon = new Date()
+    afternoon.setHours(15, 0, 0, 0)
+    await page.clock.install({ time: afternoon })
+    await page.goto('/?e2e=toggle-day-sidebar')
+
+    await page.getByRole('button', { name: 'Next' }).click()
+    await page.locator('.block-group .task-new-commit').first().click()
+
+    const dialog = page.getByRole('dialog', { name: 'Update calendar' })
+    await expect(dialog).toBeVisible()
+    await expect(
+      dialog.getByRole('checkbox', { name: 'E2E Calendar' }),
+    ).toBeChecked()
+    await expect(
+      dialog.getByRole('button', { name: /Update calendar/ }),
+    ).toBeEnabled()
   })
 
   test('only overflow gutter labels are marked as adjacent days', async ({
