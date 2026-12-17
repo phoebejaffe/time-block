@@ -6,11 +6,14 @@ import {
 } from '../hooks/useMobileSplit'
 
 const COLLAPSE_ZONE_BOTTOM_FRACTION = 0.15
-const COLLAPSE_PULL_START_PERCENT = 1.75
-const COLLAPSE_PULL_MAX_PERCENT = 4.25
+const COLLAPSE_PULL_START_PX = 50
+const COLLAPSE_PULL_MAX_PX = 64
 const COLLAPSE_DRAG_MIN_PERCENT = 0
 const COLLAPSE_PULL_RESPONSE_MS = 45
+const COLLAPSE_PULL_SPRING_OMEGA = 20
+const COLLAPSE_PULL_SPRING_DAMPING = 0.55
 const COLLAPSE_PULL_EPSILON = 0.012
+const COLLAPSE_PULL_VELOCITY_EPSILON = 0.08
 
 type MobileSplitHandleProps = {
   bodyRef: RefObject<HTMLElement | null>
@@ -32,6 +35,9 @@ type CollapsePullState = {
   current: number
   rawPercent: number
   armed: boolean
+  maxPullPercent: number
+  velocity: number
+  motion: 'spring' | 'ease-out' | null
   frame: number | null
   lastFrameAt: number | null
 }
@@ -53,21 +59,29 @@ function collapseMetrics(clientY: number) {
   }
 }
 
-function collapsePullTarget(progress: number) {
-  if (progress <= 0) return 0
-  const easeOut = 1 - Math.pow(1 - progress, 3)
-  return (
-    COLLAPSE_PULL_START_PERCENT +
-    (COLLAPSE_PULL_MAX_PERCENT - COLLAPSE_PULL_START_PERCENT) * easeOut
-  )
+function collapsePullLimits(resizableHeight: number) {
+  return {
+    start: (COLLAPSE_PULL_START_PX / resizableHeight) * 100,
+    max: (COLLAPSE_PULL_MAX_PX / resizableHeight) * 100,
+  }
 }
 
-function collapseMinimum(pullPercent: number, armed: boolean) {
-  if (!armed) return MOBILE_SPLIT_MIN
+function collapsePullTarget(progress: number, resizableHeight: number) {
+  if (progress <= 0 || resizableHeight <= 0) return 0
+  const limits = collapsePullLimits(resizableHeight)
+  const easeOut = 1 - Math.pow(1 - progress, 3)
+  return limits.start + (limits.max - limits.start) * easeOut
+}
+
+function collapseMinimum(
+  pullPercent: number,
+  armed: boolean,
+  maxPullPercent: number,
+) {
+  if (!armed || maxPullPercent <= 0) return MOBILE_SPLIT_MIN
   return Math.max(
     COLLAPSE_DRAG_MIN_PERCENT,
-    MOBILE_SPLIT_MIN -
-      (pullPercent / COLLAPSE_PULL_MAX_PERCENT) * MOBILE_SPLIT_MIN,
+    MOBILE_SPLIT_MIN - (pullPercent / maxPullPercent) * MOBILE_SPLIT_MIN,
   )
 }
 
@@ -84,6 +98,9 @@ export function MobileSplitHandle({
     current: 0,
     rawPercent: splitPercent,
     armed: false,
+    maxPullPercent: 0,
+    velocity: 0,
+    motion: null,
     frame: null,
     lastFrameAt: null,
   })
@@ -100,7 +117,7 @@ export function MobileSplitHandle({
         Math.min(
           MOBILE_SPLIT_MAX,
           Math.max(
-            collapseMinimum(pull.current, pull.armed),
+            collapseMinimum(pull.current, pull.armed, pull.maxPullPercent),
             pull.rawPercent - pull.current,
           ),
         ),
@@ -131,11 +148,33 @@ export function MobileSplitHandle({
 
       if (reduceMotion) {
         pull.current = pull.target
+        pull.velocity = 0
+        pull.motion = null
+      } else if (pull.motion === 'spring') {
+        const elapsedSeconds = elapsed / 1000
+        const acceleration =
+          COLLAPSE_PULL_SPRING_OMEGA ** 2 * difference -
+          2 *
+            COLLAPSE_PULL_SPRING_DAMPING *
+            COLLAPSE_PULL_SPRING_OMEGA *
+            pull.velocity
+        pull.velocity += acceleration * elapsedSeconds
+        pull.current += pull.velocity * elapsedSeconds
+        if (
+          Math.abs(pull.target - pull.current) < COLLAPSE_PULL_EPSILON &&
+          Math.abs(pull.velocity) < COLLAPSE_PULL_VELOCITY_EPSILON
+        ) {
+          pull.current = pull.target
+          pull.velocity = 0
+          pull.motion = null
+        }
       } else {
+        pull.velocity = 0
         pull.current +=
           difference * (1 - Math.exp(-elapsed / COLLAPSE_PULL_RESPONSE_MS))
         if (Math.abs(pull.target - pull.current) < COLLAPSE_PULL_EPSILON) {
           pull.current = pull.target
+          pull.motion = null
         }
       }
       applyPullSplit()
@@ -161,6 +200,19 @@ export function MobileSplitHandle({
       const pull = collapsePullRef.current
       pull.target = 0
       pull.current = 0
+      pull.velocity = 0
+      pull.motion = null
+    }
+
+    function setPullTarget(target: number) {
+      const pull = collapsePullRef.current
+      if (target > pull.target + COLLAPSE_PULL_EPSILON) {
+        pull.motion = 'spring'
+      } else if (target < pull.target - COLLAPSE_PULL_EPSILON) {
+        pull.velocity = 0
+        pull.motion = 'ease-out'
+      }
+      pull.target = target
     }
 
     function onMove(event: PointerEvent) {
@@ -179,7 +231,7 @@ export function MobileSplitHandle({
       drag.collapseArmed = metrics.armed
       pull.rawPercent = drag.startPercent - deltaPercent
       pull.armed = metrics.armed
-      pull.target = collapsePullTarget(metrics.progress)
+      setPullTarget(collapsePullTarget(metrics.progress, drag.resizableHeight))
 
       // The percent measures the bottom calendar pane. Dragging the handle
       // down gives the plan more room and therefore shrinks that share.
@@ -230,7 +282,7 @@ export function MobileSplitHandle({
         ((event.clientY - drag.startY) / drag.resizableHeight) * 100
       pull.rawPercent = drag.startPercent - deltaPercent
       pull.armed = metrics.armed
-      pull.target = collapsePullTarget(metrics.progress)
+      setPullTarget(collapsePullTarget(metrics.progress, drag.resizableHeight))
       applyPullSplit()
       schedulePullAnimation()
     }
@@ -326,6 +378,9 @@ export function MobileSplitHandle({
         pull.current = 0
         pull.rawPercent = splitPercent
         pull.armed = false
+        pull.maxPullPercent = collapsePullLimits(resizableHeight).max
+        pull.velocity = 0
+        pull.motion = null
         pull.lastFrameAt = null
         draggingRef.current = {
           pointerId: event.pointerId,

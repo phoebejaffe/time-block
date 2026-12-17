@@ -278,15 +278,37 @@ test('dragging the splitter into the bottom collapse zone reveals the floating c
   await page.mouse.move(x, collapseZoneStart - 1, { steps: 5 })
   await expect(page.locator('body')).not.toHaveClass(/is-split-collapse-armed/)
   const entryY = collapseZoneStart + 2
+  await page.evaluate((offsetY) => {
+    const testWindow = window as Window & { entryOffsets?: number[] }
+    const separator = document.querySelector('.mobile-split')
+    if (!separator) return
+    testWindow.entryOffsets = []
+    const started = performance.now()
+    const sample = () => {
+      const rect = separator.getBoundingClientRect()
+      testWindow.entryOffsets?.push(rect.top + rect.height / 2 - offsetY)
+      if (performance.now() - started < 340) {
+        requestAnimationFrame(sample)
+      }
+    }
+    requestAnimationFrame(sample)
+  }, entryY)
   await page.mouse.move(x, entryY)
   await expect(page.locator('body')).toHaveClass(/is-split-collapse-armed/)
   await page.waitForTimeout(50)
   const earlyEntryOffset = await separatorOffset(entryY)
-  await page.waitForTimeout(180)
-  const settledEntryOffset = await separatorOffset(entryY)
-  expect(earlyEntryOffset).toBeGreaterThan(5)
-  expect(settledEntryOffset).toBeGreaterThan(10)
+  await page.waitForTimeout(330)
+  const entryOffsets = await page.evaluate(
+    () => (window as Window & { entryOffsets?: number[] }).entryOffsets ?? [],
+  )
+  const settledEntryOffset = entryOffsets[entryOffsets.length - 1] ?? 0
+  const peakEntryOffset = Math.max(...entryOffsets)
+  expect(earlyEntryOffset).toBeGreaterThan(20)
+  expect(settledEntryOffset).toBeGreaterThan(40)
+  expect(settledEntryOffset).toBeLessThan(65)
   expect(earlyEntryOffset).toBeGreaterThan(settledEntryOffset * 0.45)
+  expect(peakEntryOffset).toBeGreaterThan(settledEntryOffset + 1)
+  expect(peakEntryOffset).toBeLessThan(settledEntryOffset + 12)
 
   const pullY = collapseZoneStart + viewport.height * 0.15 * 0.35
   await page.mouse.move(x, pullY, { steps: 5 })
@@ -295,7 +317,7 @@ test('dragging the splitter into the bottom collapse zone reveals the floating c
     .poll(async () => Number(await split.getAttribute('aria-valuenow')))
     .toBeLessThan(10)
   await expect(split).toHaveAttribute('aria-valuemin', '0')
-  await expect.poll(async () => separatorOffset(pullY)).toBeGreaterThan(18)
+  await expect.poll(async () => separatorOffset(pullY)).toBeGreaterThan(45)
 
   await page.mouse.move(x, collapseZoneStart - 30, { steps: 4 })
   await expect(page.locator('body')).not.toHaveClass(/is-split-collapse-armed/)

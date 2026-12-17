@@ -810,11 +810,12 @@ There's a single breakpoint (~720px viewport width):
   and is keyboard adjustable. The stored split value is the calendar's
   share of the flexible height (default 42%, clamped to 10–85%) and
   persists per device. Inside the bottom 15% of the viewport, the drag
-  immediately gives the separator a substantial magnetic undershoot target
-  ahead of the pointer. The rendered separator chases that target with a
-  fast-start, decelerating ease-out, the undershoot deepens modestly farther
-  into the zone, and the calendar may shrink toward zero height; dragging
-  back out releases that pull without a jump. Releasing the
+  immediately gives the separator a 50px magnetic undershoot target ahead
+  of the pointer. While the pull increases, the rendered separator chases
+  it with a fast, lightly underdamped spring that mildly overshoots before
+  settling; while dragging back up or out, the pull releases with an
+  ease-out. The undershoot deepens modestly farther into the zone (up to
+  64px), and the calendar may shrink toward zero height. Releasing the
   separator while the pointer is in that zone hides both the calendar and
   separator, giving the plan pane the remaining height; pressing Escape
   while the separator is focused also hides it. While hidden, the
