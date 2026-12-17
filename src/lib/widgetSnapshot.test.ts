@@ -7,7 +7,7 @@ import {
 } from './blockNotifications'
 import { createBlockGroup, type StackAnchor, type Task } from './tasks'
 
-const NOW = new Date()
+const NOW = new Date(2026, 6, 20, 9, 15, 0)
 const TODAY_9AM = startOfDayAt(9)
 
 function startOfDayAt(hours: number): Date {
@@ -26,8 +26,8 @@ const baseTasks: Task[] = [
 ]
 
 describe('buildWidgetSnapshot', () => {
-  it('resolves enabled groups onto today with absolute times', () => {
-    // Anchor is stored on some other day — the snapshot shows today's occurrence.
+  it('resolves enabled groups onto the inferred occurrence with absolute times', () => {
+    // Anchor is stored on some other day — the snapshot shows the inferred occurrence.
     const otherDay = new Date(TODAY_9AM)
     otherDay.setDate(otherDay.getDate() - 3)
     const group = createBlockGroup({ tasks: baseTasks, anchor: anchorAt(otherDay) })
@@ -45,6 +45,14 @@ describe('buildWidgetSnapshot', () => {
       TODAY_9AM.getTime() + 90 * 60_000,
     )
     expect(g.blocks.every((b) => b.kind === 'normal' && !b.done)).toBe(true)
+    const series = snapshot.occurrences![group.id]!
+    expect(series.currentExpiresAt).toBe(
+      new Date(2026, 6, 20, 11, 30, 0, 1).toISOString(),
+    )
+    expect(series.futureOccurrences).toHaveLength(7)
+    expect(new Date(series.futureOccurrences[0]!.blocks[0]!.startAt)).toEqual(
+      new Date(2026, 6, 21, 9, 0, 0),
+    )
   })
 
   it('omits disabled groups, disabled tasks, and empty groups', () => {
@@ -91,7 +99,7 @@ describe('buildWidgetSnapshot', () => {
     expect(kinds).toEqual(['normal', 'empty', 'delay'])
   })
 
-  it('keeps a current pin on its pinned day instead of floating to today', () => {
+  it('keeps a current pin on its pinned day before resuming the floating template', () => {
     const tomorrow = new Date(TODAY_9AM)
     tomorrow.setDate(tomorrow.getDate() + 1)
     const group = createBlockGroup({
@@ -99,7 +107,19 @@ describe('buildWidgetSnapshot', () => {
       anchor: { ...anchorAt(tomorrow), pinned: true },
     })
     const snapshot = buildWidgetSnapshot([group], null, NOW)
-    expect(new Date(snapshot.groups[0]!.blocks[0]!.startAt)).toEqual(tomorrow)
+    const g = snapshot.groups[0]!
+    expect(new Date(g.blocks[0]!.startAt)).toEqual(tomorrow)
+    const dayAfter = new Date(tomorrow)
+    dayAfter.setDate(dayAfter.getDate() + 1)
+    expect(
+      new Date(
+        snapshot.occurrences![group.id]!.futureOccurrences[0]!.blocks[0]!
+          .startAt,
+      ),
+    ).toEqual(dayAfter)
+    expect(snapshot.occurrences![group.id]!.currentExpiresAt).toBe(
+      new Date(tomorrow.getTime() + 150 * 60_000 + 1).toISOString(),
+    )
   })
 
   it('keeps the stored anchor for the executing group', () => {
@@ -111,6 +131,32 @@ describe('buildWidgetSnapshot', () => {
     const g = snapshot.groups[0]!
     expect(g.executing).toBe(true)
     expect(new Date(g.blocks[0]!.startAt)).toEqual(yesterday)
+    expect(snapshot).not.toHaveProperty('occurrences')
+  })
+
+  it('keeps rollover data off the executing group in mixed snapshots', () => {
+    const executing = createBlockGroup({
+      tasks: baseTasks,
+      anchor: anchorAt(TODAY_9AM),
+    })
+    const floating = createBlockGroup({
+      tasks: baseTasks,
+      anchor: anchorAt(TODAY_9AM),
+    })
+    const snapshot = buildWidgetSnapshot(
+      [executing, floating],
+      executing.id,
+      NOW,
+    )
+    expect(snapshot.occurrences).not.toHaveProperty(executing.id)
+    expect(snapshot.occurrences).toHaveProperty(floating.id)
+    expect(Object.keys(snapshot.groups[0]!).sort()).toEqual([
+      'blocks',
+      'color',
+      'executing',
+      'id',
+      'name',
+    ])
   })
 
   it('attaches run alarms at the root when a group is executing', () => {
@@ -135,6 +181,49 @@ describe('buildWidgetSnapshot', () => {
     ).not.toHaveProperty('upcomingAlarms')
   })
 
+  it('rolls floating groups into the next inferred occurrence', () => {
+    const now = new Date(2026, 6, 20, 23, 0, 0)
+    const endToday = new Date(2026, 6, 20, 8, 0, 0)
+    const group = createBlockGroup({
+      tasks: [{ id: 'a', title: 'A', durationMinutes: 150 }],
+      anchor: anchorAt(endToday, 'end'),
+    })
+    const snapshot = buildWidgetSnapshot([group], null, now)
+    const g = snapshot.groups[0]!
+    expect(new Date(g.blocks[0]!.endAt).getDate()).toBe(21)
+    expect(new Date(g.blocks[0]!.endAt).getHours()).toBe(8)
+    expect(
+      new Date(
+        snapshot.occurrences![group.id]!.futureOccurrences[0]!.blocks[0]!
+          .endAt,
+      ).getDate(),
+    ).toBe(22)
+  })
+
+  it('rolls long stacks over midway through a short overnight gap', () => {
+    const start = new Date(2026, 6, 20, 8, 0, 0)
+    const group = createBlockGroup({
+      tasks: [{ id: 'a', title: 'A', durationMinutes: 23 * 60 }],
+      anchor: anchorAt(start),
+    })
+    const snapshot = buildWidgetSnapshot([group], null, NOW)
+    expect(snapshot.occurrences![group.id]!.currentExpiresAt).toBe(
+      new Date(2026, 6, 21, 7, 30, 0).toISOString(),
+    )
+  })
+
+  it('rolls overlapping long stacks over when inference changes', () => {
+    const start = new Date(2026, 6, 20, 8, 0, 0)
+    const group = createBlockGroup({
+      tasks: [{ id: 'a', title: 'A', durationMinutes: 25 * 60 }],
+      anchor: anchorAt(start),
+    })
+    const snapshot = buildWidgetSnapshot([group], null, NOW)
+    expect(snapshot.occurrences![group.id]!.currentExpiresAt).toBe(
+      new Date(2026, 6, 21, 8, 0, 0).toISOString(),
+    )
+  })
+
   it('resolves Ends anchors backward', () => {
     const fivePm = startOfDayAt(17)
     const group = createBlockGroup({
@@ -152,9 +241,8 @@ describe('buildWidgetSnapshot', () => {
 describe('computeBlockNotifications', () => {
   const anchor = anchorAt(new Date(NOW.getTime() + 60 * 60_000))
   const group = createBlockGroup({ tasks: baseTasks, anchor })
-  // Executing groups keep absolute stored times — non-executing ones resolve
-  // by clock time onto today, which lands in the past when NOW+60min crosses
-  // midnight.
+  // Executing groups keep absolute stored times; non-executing ones use
+  // occurrence inference.
   const snapshot = buildWidgetSnapshot([group], group.id, NOW)
 
   it('schedules a start alert per block plus a finish alert per group', () => {
