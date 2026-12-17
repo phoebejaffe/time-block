@@ -325,16 +325,9 @@ export function usePlan(options?: { getDefaultAnchor?: () => StackAnchor }) {
     (groupId: string, enabled: boolean) => {
       updatePlan((prev) => ({
         groups: mapGroup(prev.groups, groupId, (g) => {
-          const next: BlockGroup = {
-            id: g.id,
-            tasks: g.tasks,
-            anchor: g.anchor,
-            ...(g.name ? { name: g.name } : {}),
-            ...(g.color ? { color: g.color } : {}),
-            ...(g.checkpoint ? { checkpoint: g.checkpoint } : {}),
-            ...(g.intendedEndAt ? { intendedEndAt: g.intendedEndAt } : {}),
-            ...(enabled ? {} : { enabled: false }),
-          }
+          const next = { ...g }
+          if (enabled) delete next.enabled
+          else next.enabled = false
           return next
         }),
       }))
