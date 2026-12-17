@@ -10,7 +10,7 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 4px;
+  gap: 6px;
   width: 100%;
   min-height: 3rem;
   margin: 0;
@@ -142,7 +142,7 @@
 }
 
 .mobile-run-bar-track-block {
-  height: 3px;
+  height: 4px;
   background: color-mix(in srgb, var(--mobile-run-accent) 18%, transparent);
 }
 
@@ -169,6 +169,20 @@
 
 .mobile-run-bar-plan-progress .run-tray-seg-tick {
   height: 9px;
+}
+
+.mobile-run-bar-plan-progress .run-tray-seg-break {
+  width: 7px;
+  height: 9px;
+}
+
+.mobile-run-bar-plan-progress .run-tray-seg-break-outer {
+  stroke-width: 4;
+}
+
+.mobile-run-bar-plan-progress .run-tray-seg-break-inner {
+  stroke: color-mix(in srgb, var(--ink) 48%, transparent);
+  stroke-width: 1;
 }
 
 :root[data-theme='dark'] .mobile-run-bar-fill-block {
