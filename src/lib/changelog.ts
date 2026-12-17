@@ -29,7 +29,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: '2026-12-17',
     kind: 'feature',
     title: 'A clearer guide for getting started',
-    text: 'How Time Block works now explains blocks, plan timing, and running a plan in plain language, with interactive examples to try.',
+    text: 'How Time Block works now explains blocks, plan timing, and running a plan in plain language, with interactive examples to try. A floating getting-started prompt makes the guide easier to find.',
   },
   {
     date: '2026-12-16',

@@ -816,12 +816,13 @@ Top to bottom:
 1. **Header row** — app name/logo mark, plus a Menu button on the
    far side (an icon-only hamburger-style trigger opening a dropdown; see
    §7.5 for its menu contents).
-2. **A one-time new-user nudge** — a small dismissible card pointing at
-   "How Time Block works" (§7.4), shown until the help modal has been
-   opened once or the card's "×" is tapped. Dismissal is device-local
-   (`localStorage`), not synced — worst case someone sees it once per
-   device. Opening help by any route (menu or nudge) counts as
-   acknowledging it.
+2. **A one-time new-user nudge** — a dismissible popover floating at the
+   bottom center of the screen, above the app interface, pointing at
+   "How Time Block works" (§7.4). It stays above the run tray while a plan
+   is running. It is shown until the help modal has been opened once or
+   the nudge's "×" is tapped. Dismissal is device-local (`localStorage`),
+   not synced — worst case someone sees it once per device. Opening help
+   by any route (menu or nudge) counts as acknowledging it.
 3. **A vertical list of full-width "plan" panels**, one per group in the
    plan (never wrapping into multiple columns, even when the sidebar is
    wide),
