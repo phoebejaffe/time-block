@@ -10,6 +10,13 @@ export type LiveActivityEndTarget = {
 }
 
 export type PendingLiveActivityEnd = LiveActivityEndTarget & {
+  /**
+   * Account that queued the end. Entries are only replayed while the same
+   * account is signed in: after an account switch the server would accept
+   * a foreign run end as a no-op (matched=0) and delete the entry, losing
+   * the original account's end forever.
+   */
+  uid: string
   createdAt: string
   attempts?: number
 }
@@ -27,9 +34,6 @@ function targetKey(target: LiveActivityEndTarget): string {
 }
 
 function normalizeTarget(value: unknown): PendingLiveActivityEnd | null {
-  if (typeof value === 'string' && value) {
-    return { activityId: value, createdAt: '' }
-  }
   if (!value || typeof value !== 'object') return null
   const candidate = value as Record<string, unknown>
   const activityId =
@@ -41,10 +45,14 @@ function normalizeTarget(value: unknown): PendingLiveActivityEnd | null {
       ? candidate.runId
       : undefined
   if (!activityId && !runId) return null
+  // Entries without an account stamp can never be replayed safely — there
+  // is no way to know which user they belong to.
+  if (typeof candidate.uid !== 'string' || !candidate.uid) return null
   return {
     ...(activityId ? { activityId } : {}),
     ...(runId ? { runId } : {}),
     ...(candidate.activityOnly === true ? { activityOnly: true } : {}),
+    uid: candidate.uid,
     createdAt:
       typeof candidate.createdAt === 'string' ? candidate.createdAt : '',
     ...(typeof candidate.attempts === 'number' && Number.isFinite(candidate.attempts)
@@ -80,17 +88,32 @@ function save(ends: PendingLiveActivityEnd[]): void {
   } catch {}
 }
 
-export function addPendingLiveActivityEnd(target: LiveActivityEndTarget): void {
+export function addPendingLiveActivityEnd(
+  target: LiveActivityEndTarget,
+  uid: string,
+): void {
   if (!target.activityId && !target.runId) return
+  if (!uid) return
   save([
     ...loadPendingLiveActivityEnds(),
     {
       ...(target.activityId ? { activityId: target.activityId } : {}),
       ...(target.runId ? { runId: target.runId } : {}),
       ...(target.activityOnly === true ? { activityOnly: true } : {}),
+      uid,
       createdAt: new Date().toISOString(),
     },
   ])
+}
+
+/** Ends queued by this account — foreign entries stay dormant until their
+ * own account signs back in, so an account switch can never replay (and
+ * falsely complete) another user's end. */
+export function pendingLiveActivityEndsForUid(
+  uid: string | null | undefined,
+): PendingLiveActivityEnd[] {
+  if (!uid) return []
+  return loadPendingLiveActivityEnds().filter((end) => end.uid === uid)
 }
 
 export function removePendingLiveActivityEnd(target: LiveActivityEndTarget): void {

@@ -4,6 +4,7 @@ import {
   clearActiveLiveActivityRun,
   loadActiveLiveActivityRun,
   loadPendingLiveActivityEnds,
+  pendingLiveActivityEndsForUid,
   incrementPendingLiveActivityEndAttempt,
   removePendingLiveActivityEnd,
   saveActiveLiveActivityRun,
@@ -27,8 +28,8 @@ describe('Live Activity end outbox', () => {
   })
 
   it('deduplicates run-scoped ends even when later attempts learn the activity id', () => {
-    addPendingLiveActivityEnd({ runId: 'run-1' })
-    addPendingLiveActivityEnd({ runId: 'run-1', activityId: 'activity-1' })
+    addPendingLiveActivityEnd({ runId: 'run-1' }, 'u1')
+    addPendingLiveActivityEnd({ runId: 'run-1', activityId: 'activity-1' }, 'u1')
 
     // Replacement is intentional: the run identity is the durable scope and
     // the newer entry carries the most specific known activity id.
@@ -38,15 +39,15 @@ describe('Live Activity end outbox', () => {
   })
 
   it('keeps activity-scoped predecessor retirements distinct from run ends', () => {
-    addPendingLiveActivityEnd({ activityId: 'activity-1' })
-    addPendingLiveActivityEnd({ runId: 'run-1', activityId: 'activity-1' })
+    addPendingLiveActivityEnd({ activityId: 'activity-1' }, 'u1')
+    addPendingLiveActivityEnd({ runId: 'run-1', activityId: 'activity-1' }, 'u1')
 
     expect(loadPendingLiveActivityEnds()).toHaveLength(2)
   })
 
   it('removes only the exact durable scope that succeeded', () => {
-    addPendingLiveActivityEnd({ activityId: 'activity-1' })
-    addPendingLiveActivityEnd({ runId: 'run-1', activityId: 'activity-1' })
+    addPendingLiveActivityEnd({ activityId: 'activity-1' }, 'u1')
+    addPendingLiveActivityEnd({ runId: 'run-1', activityId: 'activity-1' }, 'u1')
     removePendingLiveActivityEnd({ runId: 'run-1' })
 
     expect(loadPendingLiveActivityEnds()).toEqual([
@@ -56,8 +57,8 @@ describe('Live Activity end outbox', () => {
   })
 
   it('keeps cleanup-only and terminal legacy activity ends distinct', () => {
-    addPendingLiveActivityEnd({ activityId: 'activity-1' })
-    addPendingLiveActivityEnd({ activityId: 'activity-1', activityOnly: true })
+    addPendingLiveActivityEnd({ activityId: 'activity-1' }, 'u1')
+    addPendingLiveActivityEnd({ activityId: 'activity-1', activityOnly: true }, 'u1')
 
     const ends = loadPendingLiveActivityEnds()
     expect(ends).toHaveLength(2)
@@ -70,11 +71,36 @@ describe('Live Activity end outbox', () => {
 
   it('persists durable non-acceptance attempt counts', () => {
     const target = { activityId: 'activity-1' }
-    addPendingLiveActivityEnd(target)
+    addPendingLiveActivityEnd(target, 'u1')
 
     expect(incrementPendingLiveActivityEndAttempt(target)).toBe(1)
     expect(incrementPendingLiveActivityEndAttempt(target)).toBe(2)
     expect(loadPendingLiveActivityEnds()[0].attempts).toBe(2)
+  })
+
+  it('scopes pending ends to the account that queued them', () => {
+    addPendingLiveActivityEnd({ runId: 'run-a' }, 'user-a')
+    addPendingLiveActivityEnd({ runId: 'run-b' }, 'user-b')
+
+    expect(pendingLiveActivityEndsForUid('user-a')).toEqual([
+      expect.objectContaining({ runId: 'run-a' }),
+    ])
+    expect(pendingLiveActivityEndsForUid('user-b')).toEqual([
+      expect.objectContaining({ runId: 'run-b' }),
+    ])
+    // Signed out, nothing replays — entries wait for their own account.
+    expect(pendingLiveActivityEndsForUid(null)).toEqual([])
+    expect(pendingLiveActivityEndsForUid(undefined)).toEqual([])
+    // Foreign entries stay dormant rather than being dropped.
+    expect(loadPendingLiveActivityEnds()).toHaveLength(2)
+  })
+
+  it('drops entries that carry no account stamp', () => {
+    globalThis.localStorage.setItem(
+      'time-block:la-end-outbox:v1',
+      JSON.stringify([{ activityId: 'activity-1', createdAt: '' }]),
+    )
+    expect(loadPendingLiveActivityEnds()).toEqual([])
   })
 
   it('preserves the current run association across activity rotation', () => {

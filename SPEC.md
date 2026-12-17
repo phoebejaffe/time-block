@@ -1945,7 +1945,17 @@ whenever the calendar's visible date range changes.
   - If it exists and its `updatedAt` is newer than the last value this tab
     itself wrote, replace all local state with the remote values
     (edits from another device "just show up," typically within a couple
-    of seconds).
+    of seconds) — **unless the snapshot's content fields are identical to
+    what this tab already holds.** Content equality is decided by hashing
+    each synced field canonically and comparing against the last applied
+    or written snapshot. Execution transactions bump the main doc's
+    `updatedAt` without changing non-execution content; treating that echo
+    as a fresh whole-user snapshot would reapply older in-memory state over
+    unsaved local edits made since the last push. Mirror-only snapshots
+    (where only `executingGroupId`/`executionRunId`/`executionOwner`
+    changed) never replace local state at all — they only trigger execution
+    reconciliation against the authoritative fragment, since the mirror
+    exists for legacy compatibility, not as an authority.
   - If it doesn't exist yet (first-ever sign-in), seed it immediately from
     whatever's currently in memory (a fresh default plan, or migrated
     legacy `localStorage` data if present — see below) and mark the
@@ -2152,7 +2162,7 @@ touch the in-app plan/tasks at all — it only removes calendar-side events.
 | Target calendar id | Firestore `users/{uid}.targetCalendarId` | Yes |
 | Authoritative execution run state | Firestore `users/{uid}/fragments/execution` (`revision`, active `runId`/owner, exact end facts) | Yes |
 | Legacy execution mirror | Firestore `users/{uid}.executingGroupId` / `.executionOwner` / `.executionRunId` | Yes (compatibility) |
-| Pending execution transitions + exact local end tombstones | `localStorage` on the device that initiated them | No |
+| Pending execution transitions | `localStorage` on the device that initiated them | No |
 | Run-only alarm disables + owner run record | `localStorage` on the iOS owner device | No |
 | Native run-alarm schedules/sync state | AlarmKit / LocalNotifications + App Group/native state on the owner device | No |
 | Installation/device identity for execution ownership | iOS UserDefaults, with a `localStorage` web/fallback id | No |
@@ -2582,7 +2592,7 @@ mechanism. Reopening a run on any device leaves ownership untouched.
   tells the user to end and restart the run on this iPhone to arm them here.
   Only a surviving exact local owner record plus matching synced ownership
   keeps an interrupted app session armed; a contradicting owner, an exact
-  end fact/tombstone, a different run, or missing ownership clears it.
+  end fact, a different run, or missing ownership clears it.
 
 #### Scheduling lifecycle
 

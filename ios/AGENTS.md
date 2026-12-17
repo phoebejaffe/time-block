@@ -77,6 +77,16 @@ extension into the pbxproj.
   network attempt; the backend terminal `laEndedRuns` marker is the durable
   acknowledgement, while exact predecessor retirements inside a continuing
   run must use `activityOnly: true` so they do not end the run lineage.
+  Both outboxes are account-scoped: entries are stamped with the uid of the
+  signed-in account that queued them and only drain for that account, so
+  switching accounts on a shared device can't replay one user's ends
+  against another's. The native queue authenticates with the device
+  credential — which resolves to whatever account currently owns the
+  installation — so foreign-stamped entries must stay dormant there;
+  unstamped legacy native entries predate scoping and still drain (they
+  were only ever written by the device owner). The JS queue authenticates
+  with the current user's token, making cross-account replays server-side
+  no-ops, so it simply drops unstampable legacy entries.
 - **Still-true platform quirks:** `Activity.request` throws
   "Target is not foreground" while `.background`; the plugin requests
   whenever the app isn't backgrounded, but holds the priming update until

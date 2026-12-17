@@ -27,12 +27,13 @@ import {
   clearActiveLiveActivityRun,
   incrementPendingLiveActivityEndAttempt,
   loadActiveLiveActivityRun,
-  loadPendingLiveActivityEnds,
+  pendingLiveActivityEndsForUid,
   removePendingLiveActivityEnd,
   saveActiveLiveActivityRun,
   type LiveActivityEndTarget,
   type PendingLiveActivityEnd,
 } from '../lib/laEndOutbox'
+import { getFirebaseAuth } from '../lib/firebase'
 import type { BlockGroup } from '../lib/tasks'
 
 const PUSH_DEBOUNCE_MS = 2_000
@@ -189,7 +190,14 @@ export function useNativeBridge({
   }
 
   function drainPendingEnds(): void {
-    const ends = loadPendingLiveActivityEnds()
+    // Ends are account-scoped: replaying another user's entry under the
+    // current sign-in would be accepted by the server as a no-op (its
+    // runId/activityId don't exist there) and deleted — losing the
+    // original account's end. Foreign entries stay dormant until their
+    // own account signs back in.
+    const ends = pendingLiveActivityEndsForUid(
+      getFirebaseAuth().currentUser?.uid,
+    )
     if (ends.length === 0) return
     logDiagnostic('la', 'end-outbox-drain', { count: ends.length })
     for (const end of ends) attemptPendingEnd(end, 'outbox')
@@ -197,8 +205,10 @@ export function useNativeBridge({
 
   function queueLiveActivityEnd(target: LiveActivityEndTarget): void {
     if (!target.activityId && !target.runId) return
-    const pending = { ...target, createdAt: new Date().toISOString() }
-    addPendingLiveActivityEnd(pending)
+    const uid = getFirebaseAuth().currentUser?.uid
+    if (!uid) return
+    const pending = { ...target, uid, createdAt: new Date().toISOString() }
+    addPendingLiveActivityEnd(pending, uid)
     attemptPendingEnd(pending, 'direct')
   }
 
@@ -368,6 +378,7 @@ export function useNativeBridge({
     // before the plugin's native publishes can fire on a first launch.
     void TimeBlockBridge.configureLaPublish({
       endpoint: LA_ENDPOINT ?? null,
+      uid: getFirebaseAuth().currentUser?.uid ?? null,
     })
       .catch((e) =>
         logDiagnostic('la', 'configure-fail', { err: String(e) }),

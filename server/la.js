@@ -669,11 +669,14 @@ async function handleSchedule(req, res) {
     // not exist yet, and their publishes will be suppressed. If the marker
     // is durable but a zombie-dismissal push transiently failed, report
     // false so the outbox retries the exact end and clears that doc.
+    // activityOnly ends have no terminal marker — accepting one that
+    // matched nothing would drop the client's retry while a racing first
+    // publish can still recreate the predecessor's doc, so they are only
+    // accepted when an exact target doc was actually retired.
     res.json({
       ok: true,
       endedAccepted:
-        (effectiveRunId != null || matched > 0 || activityOnly === true) &&
-        !endPushRetryPending,
+        (effectiveRunId != null || matched > 0) && !endPushRetryPending,
       matched,
     })
     return
@@ -745,16 +748,14 @@ async function handleSchedule(req, res) {
   }
   // A boundary-free publish for a doc that no longer exists is usually a
   // lagging republish after the terminal seam already end-pushed and
-  // deleted it. Recreating the doc would make `stateChanged` true and fire
-  // an immediate update, resurrecting the completed card until endcheck.
-  // Suppress only recreation: an existing doc may transiently be
-  // boundary-free mid-edit, and a later publish with future seams can still
-  // re-arm the run normally.
-  if (!existing.exists && seams.length === 0) {
-    console.log(`publish suppressed ${activityId} uid=${uid} — boundary-free recreation`)
-    res.json({ ok: true, boundaryFree: true })
-    return
-  }
+  // deleted it — but it can also be the legitimate first registration of a
+  // late-started or already-overdue run. Either way the doc must persist:
+  // dropping it meant a later explicit run end found nothing to end-push,
+  // so the completed card could linger as a zombie with no channel to
+  // clear it. What recreation must not do is fire an immediate update push
+  // (that would resurrect the completed card early) — the deferred
+  // end-check below makes the real decision one delay later.
+  const boundaryFreeRecreation = !existing.exists && seams.length === 0
   let bornAtS = Math.floor(Date.now() / 1000)
   if (existing.exists) {
     bornAtS = existing.data().bornAt ?? bornAtS
@@ -855,7 +856,11 @@ async function handleSchedule(req, res) {
   const stateChanged =
     !existing.exists ||
     canonicalState(existing.data().state) !== canonicalState(state)
-  if (stateChanged) {
+  // Boundary-free recreation never pushes immediately — see above. The
+  // registration is stored and the end-check is armed either way, so a
+  // genuinely finished plan still gets ended + dismissed on schedule and
+  // an explicit end finds the doc it needs.
+  if (stateChanged && !boundaryFreeRecreation) {
     // The end may have landed while this publish was in flight (after the
     // transactional write but before now). Rendering an update over the
     // end push would resurrect the card — recheck, retire the just-written

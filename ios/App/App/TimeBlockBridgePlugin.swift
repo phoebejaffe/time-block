@@ -196,6 +196,15 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         if let endpoint = call.getString("endpoint"), !endpoint.isEmpty {
             UserDefaults.standard.set(endpoint, forKey: "timeblock.laEndpoint")
         }
+        // Account stamp for the pending-end queue. Ends written while this
+        // account was active must not replay after an account switch — the
+        // server would accept them as no-ops under the new user and the
+        // original end would be lost. Sign-out passes no uid, deliberately
+        // leaving the last-known account in place: device-authenticated
+        // ends still resolve server-side while the account is unchanged.
+        if let uid = call.getString("uid"), !uid.isEmpty {
+            UserDefaults.standard.set(uid, forKey: "timeblock.laAccountUid")
+        }
         drainPendingLaEnds()
         call.resolve()
     }
@@ -227,6 +236,9 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         if !activityId.isEmpty { entry["activityId"] = activityId }
         if let runId, !runId.isEmpty { entry["runId"] = runId }
         if activityOnly { entry["activityOnly"] = "1" }
+        if let uid = UserDefaults.standard.string(forKey: "timeblock.laAccountUid"), !uid.isEmpty {
+            entry["uid"] = uid
+        }
         savePendingLaEnds(pendingLaEnds() + [entry])
     }
 
@@ -236,7 +248,16 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
     }
 
     private func drainPendingLaEnds() {
+        let accountUid = UserDefaults.standard.string(forKey: "timeblock.laAccountUid")
         for entry in pendingLaEnds() {
+            // Account-scoped: an entry stamped for a different user stays
+            // dormant — replaying it now would resolve to the wrong account
+            // server-side and the original end would be lost. Unstamped
+            // entries predate account scoping and drain as before.
+            if let entryUid = entry["uid"], !entryUid.isEmpty,
+               let current = accountUid, !current.isEmpty, entryUid != current {
+                continue
+            }
             publishLaEnd(entry: entry)
         }
     }

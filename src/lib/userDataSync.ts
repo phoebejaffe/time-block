@@ -147,6 +147,70 @@ export type SyncPayload = {
 export type UserStateSnapshot = SyncPayload & {
   /** Inline archive on older documents — migrate to the fragment, then ignore. */
   legacyPlanArchive?: unknown
+  /**
+   * Canonical serialization of each synced content field exactly as stored
+   * in the raw document (keyed by top-level field name; absent fields are
+   * missing). Execution-mirror writes (executingGroupId/executionOwner/
+   * executionRunId/executionMirrorRevision/updatedAt) are deliberately
+   * excluded: they change the document without changing user content, and
+   * the listener uses these hashes to tell a real content edit apart from
+   * an execution-only echo. Applying the latter as a whole-doc update would
+   * reimpose the last synced plan over unsaved local edits.
+   */
+  fieldHashes?: Record<string, string>
+}
+
+/**
+ * Deterministic JSON serialization: object keys sort recursively so two
+ * Firestore round-trips of the same value hash identically regardless of
+ * the key order the document happened to store.
+ */
+export function canonicalSerialize(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `[${value.map(canonicalSerialize).join(',')}]`
+  }
+  if (value !== null && typeof value === 'object') {
+    const entries = Object.keys(value as Record<string, unknown>)
+      .sort()
+      .map(
+        (key) =>
+          `${JSON.stringify(key)}:${canonicalSerialize(
+            (value as Record<string, unknown>)[key],
+          )}`,
+      )
+    return `{${entries.join(',')}}`
+  }
+  return JSON.stringify(value) ?? 'null'
+}
+
+/** Top-level user-content fields the freshness hash covers. Must stay in
+ * sync with the keys the debounced push writes (SYNC_DOC_KEYS in
+ * useUserData) plus the legacy inline-archive key — and must never include
+ * the execution mirror fields or updatedAt. */
+export const SYNC_CONTENT_HASH_KEYS = [
+  'plan',
+  'blockLibrary',
+  'targetCalendarId',
+  'pushedEvents',
+  'pushSnapshots',
+  'savedCalendarUsers',
+  'settings',
+  'usage',
+  'billing',
+  'customSounds',
+  'changelogSeen',
+  'planArchive',
+] as const
+
+/** Hash the raw document's content fields for mirror-echo detection. */
+export function contentFieldHashes(
+  data: Record<string, unknown>,
+): Record<string, string> {
+  const hashes: Record<string, string> = {}
+  for (const key of SYNC_CONTENT_HASH_KEYS) {
+    if (key in data) hashes[key] = canonicalSerialize(data[key])
+  }
+  return hashes
 }
 
 export type PlanArchiveSyncPayload = {
@@ -227,6 +291,7 @@ export function subscribeUserState(
         changelogSeen:
           typeof data.changelogSeen === 'string' ? data.changelogSeen : '',
         legacyPlanArchive: data.planArchive,
+        fieldHashes: contentFieldHashes(data as Record<string, unknown>),
       })
     },
     (err) => onError(err instanceof Error ? err : new Error(String(err))),

@@ -139,7 +139,10 @@ export interface TimeBlockBridgePlugin {
   syncLiveActivityTokens(): Promise<void>
   /** Hand the plugin the la backend URL so it can publish tokens natively
    * when the webview isn't running (locked-phone background launch). */
-  configureLaPublish(opts: { endpoint?: string | null }): Promise<void>
+  configureLaPublish(opts: {
+    endpoint?: string | null
+    uid?: string | null
+  }): Promise<void>
   /** Fires on first issue and every rotation of an activity's APNs token. */
   addListener(
     eventName: 'laPushToken',

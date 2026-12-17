@@ -4,6 +4,7 @@ import { deleteField } from 'firebase/firestore'
 import { getFirebaseAuth, isFirebaseConfigured } from '../lib/firebase'
 import { linkFirebaseFromGoogleSession } from '../lib/google'
 import {
+  canonicalSerialize,
   migrateLegacyPlanArchive,
   savePlanArchive,
   saveUserState,
@@ -65,11 +66,6 @@ import {
 } from '../lib/customSounds'
 import { changelogFingerprint } from '../lib/changelog'
 import { logDiagnostic } from '../lib/appDiagnostics'
-import {
-  executionMatchesEndTombstone,
-  loadExecutionEndTombstones,
-  recordExecutionEndTombstone,
-} from '../lib/executionEndTombstones'
 import {
   commitExecutionTransition,
   executionRefForRun,
@@ -248,6 +244,15 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
   const executionRepairLogKeysRef = useRef(new Set<string>())
   const legacyMirrorRepairKeysRef = useRef(new Set<string>())
   const lastSyncedAtRef = useRef<string | null>(null)
+  /**
+   * Canonical hashes of the user doc's raw content fields as last seen
+   * (seeded from every listener snapshot and updated optimistically by our
+   * own writes). The apply gate compares incoming hashes against this map:
+   * execution-mirror transactions bump the doc's updatedAt without touching
+   * content, and treating those echoes as fresh whole-doc updates would
+   * reimpose the last synced plan/settings over unsaved local edits.
+   */
+  const lastRemoteContentRef = useRef(new Map<string, string>())
   /**
    * Serialized snapshot of what the user doc holds per top-level field —
    * seeded from remote applies and our own successful writes. The push diffs
@@ -500,18 +505,14 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       if (effective) {
         const effectiveRun = effective
         const ref = executionRefForRun(effectiveRun)
+        // End facts are the only terminal truth: a run the fragment says
+        // ended must never reappear, even if a stale mirror or legacy
+        // import still shows it active. Pending outbox ends already
+        // projected away above cover the not-yet-committed window.
         const remoteEndFact = snapshot?.endFacts.some((fact) =>
           sameExecutionRun(fact, ref),
         )
-        const localEndFact = loadExecutionEndTombstones().some((tombstone) =>
-          executionMatchesEndTombstone(
-            tombstone,
-            effectiveRun.groupId,
-            effectiveRun.owner,
-            effectiveRun.runId,
-          ),
-        )
-        if (remoteEndFact || localEndFact) {
+        if (remoteEndFact) {
           if (
             uid &&
             !projectedOutbox.some(
@@ -535,8 +536,6 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
               runId: ref.runId,
               groupId: ref.groupId,
               ownerDeviceId: shortLogId(ref.ownerDeviceId),
-              remoteEndFact: remoteEndFact === true,
-              localEndFact: localEndFact === true,
             })
           }
           effective = null
@@ -800,13 +799,6 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
         remoteSnapshots.length > 0 ? remoteSnapshots : legacySnapshots
       setPushedEvents(appliedPushedEvents)
       setPushSnapshots(appliedPushSnapshots)
-      mainUserDocResolvedRef.current = true
-      mainExecutionRef.current = legacyExecutionFromUserDoc(remote)
-      mainExecutionMirrorRevisionRef.current =
-        typeof remote.executionMirrorRevision === 'number' &&
-        Number.isFinite(remote.executionMirrorRevision)
-          ? Math.max(0, Math.floor(remote.executionMirrorRevision))
-          : null
       reconcileExecutionState('userdoc-remote', appliedPlan)
       const appliedSavedCalendarUsers = normalizeSavedCalendarUsers(
         remote.savedCalendarUsers,
@@ -911,8 +903,16 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     }
     for (const key of written) {
       baseline.set(key, JSON.stringify(fields[key] ?? null))
+      // The echo of this write must hash to the same content — otherwise
+      // a later execution-mirror echo (whose updatedAt IS newer) would
+      // look like a content change and reapply our own write over newer
+      // unsynced edits.
+      lastRemoteContentRef.current.set(key, canonicalSerialize(fields[key] ?? null))
     }
-    for (const key of deleted) baseline.delete(key)
+    for (const key of deleted) {
+      baseline.delete(key)
+      lastRemoteContentRef.current.delete(key)
+    }
     lastSyncedAtRef.current = updatedAt
   }, [])
 
@@ -1088,14 +1088,52 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       uid,
       (remote) => {
         if (remote) {
+          // Execution-mirror bookkeeping tracks every snapshot regardless
+          // of whole-doc freshness: execution transactions rewrite the
+          // mirror without touching user content, and skipping these
+          // snapshots entirely would lose the mirror's actual state.
+          mainUserDocResolvedRef.current = true
+          mainExecutionRef.current = legacyExecutionFromUserDoc(remote)
+          mainExecutionMirrorRevisionRef.current =
+            typeof remote.executionMirrorRevision === 'number' &&
+            Number.isFinite(remote.executionMirrorRevision)
+              ? Math.max(0, Math.floor(remote.executionMirrorRevision))
+              : null
+          // The apply gate is content-based, not timestamp-based. An
+          // execution-only mirror write bumps updatedAt, and applying its
+          // echo as a whole-doc update would reimpose the last synced
+          // plan/settings over edits the user hasn't synced yet. Snapshots
+          // whose content fields are byte-identical to what the doc last
+          // held carry no new information — only the mirror changed.
+          let contentChanged = true
+          if (remote.fieldHashes) {
+            contentChanged = false
+            const previousHashes = lastRemoteContentRef.current
+            const keys = new Set([
+              ...Object.keys(remote.fieldHashes),
+              ...previousHashes.keys(),
+            ])
+            for (const key of keys) {
+              if (previousHashes.get(key) !== remote.fieldHashes[key]) {
+                contentChanged = true
+                break
+              }
+            }
+            lastRemoteContentRef.current = new Map(
+              Object.entries(remote.fieldHashes),
+            )
+          }
           const isNewer =
             !lastSyncedAtRef.current ||
             new Date(remote.updatedAt) > new Date(lastSyncedAtRef.current)
-          if (isNewer) {
+          if (isNewer && contentChanged) {
             applyRemote(remote)
             if (remote.legacyPlanArchive != null) {
               startLegacyArchiveMigration(uid, remote.legacyPlanArchive)
             }
+          } else {
+            if (isNewer) lastSyncedAtRef.current = remote.updatedAt
+            reconcileExecutionState('userdoc-mirror-only')
           }
           setStatus('synced')
           setLoading(false)
@@ -1133,7 +1171,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       unsubscribe()
       seededRef.current = false
     }
-  }, [signedIn, firebaseUser, applyRemote, pushNow, startLegacyArchiveMigration])
+  }, [signedIn, firebaseUser, applyRemote, pushNow, startLegacyArchiveMigration, reconcileExecutionState])
 
   useEffect(() => {
     if (!signedIn || !firebaseUser) {
@@ -1333,12 +1371,11 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       const endedAt = new Date().toISOString()
       const runId = newExecutionRunId()
       const run: ExecutionActiveRun = { runId, groupId, owner }
-      if (previousTarget) {
-        recordExecutionEndTombstone({
-          ...previousTarget,
-          endedAt,
-        })
-      }
+      // No local tombstone for the replaced run: its end is part of the
+      // replacement transition itself (endTarget), so it only becomes
+      // terminal truth if the replacement actually commits. The queued
+      // outbox entry already projects the replacement locally — a start
+      // that loses a cross-device conflict must leave the old run alone.
       logDiagnostic('sync', 'execution-start-intent', {
         runId,
         groupId,
@@ -1382,16 +1419,9 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     const target = currentExecutionRunRef()
     const endedAt = new Date().toISOString()
     if (target) {
-      const tombstone = recordExecutionEndTombstone({
-        ...target,
-        endedAt,
-      })
-      logDiagnostic('sync', 'execution-end-tombstone-written', {
-        tombstone: {
-          ...tombstone,
-          ownerDeviceId: shortLogId(tombstone.ownerDeviceId),
-        },
-      })
+      // The pending outbox end is the local suppression: it survives
+      // relaunch, projects the run away before commit, and the fragment's
+      // end facts take over once committed — no separate tombstone store.
       const uid = firebaseUser?.uid
       if (uid) {
         persistExecutionOutboxEntry({
@@ -1607,6 +1637,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     lastSyncedAtRef.current = null
     lastArchiveSyncedAtRef.current = null
     lastDocFieldsRef.current.clear()
+    lastRemoteContentRef.current.clear()
     legacyPlanArchiveRef.current = null
     archiveMigrateStartedRef.current = false
     archiveMigratePromiseRef.current = null

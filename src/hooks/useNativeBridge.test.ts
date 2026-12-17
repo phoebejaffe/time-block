@@ -58,6 +58,11 @@ vi.mock('../lib/laPush', () => ({
   publishLiveActivityPush: vi.fn(async () => ({ deadToken: false })),
 }))
 
+vi.mock('../lib/firebase', () => ({
+  getFirebaseAuth: () => ({ currentUser: { uid: 'u1' } }),
+  isFirebaseConfigured: () => true,
+}))
+
 function renderBridge(groups: ReturnType<typeof createBlockGroup>[] = []) {
   let setReady!: (ready: boolean) => void
   function Harness() {

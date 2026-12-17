@@ -12,7 +12,11 @@ import {
   type PlanArchive,
 } from '../lib/planArchive'
 import { createBlockGroup, defaultPlan, type Plan } from '../lib/tasks'
-import { savePlanArchive, saveUserState } from '../lib/userDataSync'
+import {
+  canonicalSerialize,
+  savePlanArchive,
+  saveUserState,
+} from '../lib/userDataSync'
 import { commitExecutionTransition } from '../lib/executionSync'
 import { useUserData } from './useUserData'
 
@@ -56,6 +60,23 @@ vi.mock('../lib/google', () => ({
 }))
 
 vi.mock('../lib/userDataSync', () => ({
+  canonicalSerialize: function canonicalSerialize(value: unknown): string {
+    if (Array.isArray(value)) {
+      return `[${value.map(canonicalSerialize).join(',')}]`
+    }
+    if (value !== null && typeof value === 'object') {
+      const entries = Object.keys(value as Record<string, unknown>)
+        .sort()
+        .map(
+          (key) =>
+            `${JSON.stringify(key)}:${canonicalSerialize(
+              (value as Record<string, unknown>)[key],
+            )}`,
+        )
+      return `{${entries.join(',')}}`
+    }
+    return JSON.stringify(value) ?? 'null'
+  },
   saveUserState: vi.fn(async () => {}),
   savePlanArchive: vi.fn(async () => {}),
   fetchPlanArchive: vi.fn(async () => null),
@@ -228,8 +249,12 @@ function pushedArchives(): PlanArchive[] {
 
 function renderUserData(initialPlan: Plan = defaultPlan()) {
   let current!: ReturnType<typeof useUserData>
+  let setPlanExternal!: (plan: Plan) => void
+  let harnessPlan = initialPlan
   function Harness() {
     const [plan, setPlan] = useState(initialPlan)
+    harnessPlan = plan
+    setPlanExternal = setPlan
     current = useUserData({
       signedIn: true,
       plan,
@@ -246,6 +271,12 @@ function renderUserData(initialPlan: Plan = defaultPlan()) {
   return {
     get current() {
       return current
+    },
+    get plan() {
+      return harnessPlan
+    },
+    editPlan(plan: Plan) {
+      act(() => setPlanExternal(plan))
     },
     unmount() {
       act(() => root.unmount())
@@ -882,7 +913,7 @@ describe('field-scoped writes', () => {
     ).toBeNull()
   })
 
-  it('does not suppress a newer same-group run with an older run tombstone', async () => {
+  it('does not suppress a newer same-group run with an older run end fact', async () => {
     vi.useFakeTimers()
     const owner = {
       deviceId: 'device-1',
@@ -921,6 +952,163 @@ describe('field-scoped writes', () => {
     })
     expect(v.current.executingGroupId).toBe('g1')
     expect(v.current.executionRunId).toBe('run-new')
+  })
+})
+
+describe('execution mirror echo freshness', () => {
+  function hashesFor(fields: Record<string, unknown>): Record<string, string> {
+    const hashes: Record<string, string> = {}
+    for (const [key, value] of Object.entries(fields)) {
+      hashes[key] = canonicalSerialize(value)
+    }
+    return hashes
+  }
+
+  it('does not overwrite unsaved plan edits when an execution-mirror echo arrives', async () => {
+    vi.useFakeTimers()
+    const v = view()
+    const initialPlan = { groups: [createBlockGroup({ id: 'g1' })] }
+    const content = {
+      plan: initialPlan,
+      settings: { quickUndoSeconds: 8 },
+    }
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        ...content,
+        fieldHashes: hashesFor(content),
+      })
+    })
+
+    // The user edits the plan locally; the debounced push has not fired.
+    const edited = {
+      groups: [
+        { ...createBlockGroup({ id: 'g1' }), name: 'Edited locally' },
+        createBlockGroup({ id: 'g2' }),
+      ],
+    }
+    v.editPlan(edited as never)
+
+    // An execution transaction commits elsewhere in the app: the mirror
+    // write bumps updatedAt, so the echo looks "newer" — but its content
+    // fields are byte-identical to what the doc already held.
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:05:00.000Z',
+        ...content,
+        executingGroupId: 'g1',
+        executionOwner: {
+          deviceId: 'device-1',
+          platform: 'ios',
+          label: 'This iPhone',
+          startedAt: '2026-10-01T00:04:00.000Z',
+        },
+        executionRunId: 'run-x',
+        executionMirrorRevision: 4,
+        fieldHashes: hashesFor(content),
+      })
+      await Promise.resolve()
+    })
+
+    // The local edit survives — applying the echo would have reimposed the
+    // stale synced plan over it.
+    expect((v.plan.groups[0] as { name?: string }).name).toBe('Edited locally')
+    expect(v.plan.groups).toHaveLength(2)
+    // The mirror state was still absorbed: execution is visible.
+    expect(v.current.executingGroupId).toBe('g1')
+  })
+
+  it('still applies the echo when real content changed alongside the mirror', async () => {
+    vi.useFakeTimers()
+    const v = view()
+    const content = { plan: { groups: [createBlockGroup({ id: 'g1' })] } }
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        ...content,
+        fieldHashes: hashesFor(content),
+      })
+    })
+    v.editPlan({
+      groups: [{ ...createBlockGroup({ id: 'g1' }), name: 'Edited locally' }],
+    } as never)
+
+    // Another device genuinely edited the plan — last-write-wins applies,
+    // exactly as before the content gate existed.
+    const remoteContent = {
+      plan: {
+        groups: [
+          createBlockGroup({ id: 'g1' }),
+          createBlockGroup({ id: 'g-remote' }),
+        ],
+      },
+    }
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:05:00.000Z',
+        ...remoteContent,
+        executingGroupId: null,
+        executionMirrorRevision: 4,
+        fieldHashes: hashesFor(remoteContent),
+      })
+      await Promise.resolve()
+    })
+
+    expect(v.plan.groups.map((g) => g.id)).toEqual(['g1', 'g-remote'])
+  })
+
+  it('does not reapply the echo of our own push when a mirror echo follows it', async () => {
+    vi.useFakeTimers()
+    const v = view()
+    const content = { plan: { groups: [createBlockGroup({ id: 'g1' })] } }
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        ...content,
+        fieldHashes: hashesFor(content),
+      })
+    })
+
+    // Local edit → debounced push commits. The push records what remote
+    // now holds, so a later mirror echo containing exactly that content is
+    // not mistaken for a fresh remote edit.
+    v.editPlan({
+      groups: [{ ...createBlockGroup({ id: 'g1' }), name: 'Pushed edit' }],
+    } as never)
+    await flushPush()
+    const write = vi.mocked(saveUserState).mock.calls.at(-1)![1] as Record<
+      string,
+      unknown
+    >
+    const pushedContent = { plan: write.plan }
+
+    // A further local edit, still unsynced.
+    v.editPlan({
+      groups: [{ ...createBlockGroup({ id: 'g1' }), name: 'Unsynced edit' }],
+    } as never)
+
+    // Mirror echo: updatedAt is newer than our push, content identical to
+    // what we pushed. Before the optimistic hash update this looked like a
+    // content change (the doc previously held the pre-push plan).
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:10:00.000Z',
+        ...pushedContent,
+        executingGroupId: 'g1',
+        executionOwner: {
+          deviceId: 'device-1',
+          platform: 'ios',
+          label: 'This iPhone',
+          startedAt: '2026-10-01T00:09:00.000Z',
+        },
+        executionRunId: 'run-y',
+        executionMirrorRevision: 5,
+        fieldHashes: hashesFor(pushedContent),
+      })
+      await Promise.resolve()
+    })
+
+    expect((v.plan.groups[0] as { name?: string }).name).toBe('Unsynced edit')
   })
 })
 
