@@ -28,6 +28,7 @@
   --warn-wash: #f3eee1;
   --warn-line: rgba(110, 90, 30, 0.25);
   --warn-ink: #b46318;
+  --previous-day-ink: #9f6a3d;
   --success-wash: #e4f3ea;
   --success-line: rgba(15, 110, 86, 0.22);
   --success-ink: #0f6e56;
@@ -4200,7 +4201,7 @@ body.is-task-reordering .settings-modal-body {
 }
 
 .calendar-body .fc .fc-timegrid-slot-label.calendar-previous-day-slot-label-cell {
-  background: color-mix(in srgb, var(--warn) 20%, transparent);
+  background: color-mix(in srgb, var(--previous-day-ink) 20%, transparent);
 }
 
 .calendar-body .fc .fc-timegrid-slot-label.calendar-next-day-slot-label-cell {
@@ -4208,12 +4209,12 @@ body.is-task-reordering .settings-modal-body {
 }
 
 .calendar-adjacent-slot-label {
-  color: var(--warn-ink);
+  color: var(--previous-day-ink);
+  opacity: 0.8;
 }
 
 .calendar-next-day-slot-label-cell .calendar-adjacent-slot-label {
   color: var(--info-ink);
-  opacity: 0.8;
 }
 
 .calendar-body .fc .fc-timegrid-slot-label {
@@ -6364,6 +6365,7 @@ body.is-task-reordering .settings-modal-body {
   --warn-wash: rgba(217, 165, 68, 0.13);
   --warn-line: rgba(217, 165, 68, 0.32);
   --warn-ink: #e5b45f;
+  --previous-day-ink: #c49b73;
   --success-wash: rgba(103, 201, 166, 0.12);
   --success-line: rgba(103, 201, 166, 0.32);
   --success-ink: #74cba9;
