@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test'
 
+import { pauseClockAtCurrentTime } from './clock'
+
 test('only the current block shows progress and checked-off blocks recede', async ({
   page,
 }) => {
@@ -83,7 +85,7 @@ test('current block progress animates with time but jumps after schedule edits',
 }) => {
   await page.clock.install({ time: new Date() })
   await page.goto('/?e2e=running-block-list')
-  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1_000))
+  await pauseClockAtCurrentTime(page)
 
   await page.evaluate(() => {
     const testWindow = window as Window & { progressTransitions?: number }
