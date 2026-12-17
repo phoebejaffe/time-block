@@ -102,8 +102,10 @@ build has none — every `VITE_*` (including `VITE_LA_ENDPOINT`) compiles to
 `.env` from the main checkout into the worktree before building.
 
 The SPA deploys to GitHub Pages automatically when `production` is pushed,
-which triggers `.github/workflows/deploy.yml`. The workflow can also be run
-manually with `workflow_dispatch`; pushing to `main` alone does not deploy.
+which triggers `.github/workflows/deploy.yml`. Lint, unit tests, and the
+Playwright e2e suite gate the build job — a push that fails any of them does
+not deploy. The workflow can also be run manually with `workflow_dispatch`;
+pushing to `main` alone does not deploy.
 
 See `README.md` for first-time `.env` / Google Cloud / Firebase setup.
 `server/README.md` covers the token-exchange backend deploy.
