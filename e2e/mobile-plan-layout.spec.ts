@@ -269,7 +269,7 @@ test('dragging the splitter into the bottom collapse zone reveals the floating c
   await page.mouse.move(x, y)
   await page.mouse.down()
 
-  const collapseZoneStart = viewport.height * 0.85
+  const collapseZoneStart = viewport.height * 0.8
   const separatorCenter = async () => {
     const currentBox = await split.boundingBox()
     return currentBox ? currentBox.y + currentBox.height / 2 : 0
@@ -315,7 +315,7 @@ test('dragging the splitter into the bottom collapse zone reveals the floating c
   expect(amplifiedCenterDelta).toBeGreaterThan(24)
   expect(amplifiedCenterDelta).toBeLessThan(36)
 
-  const pullY = collapseZoneStart + viewport.height * 0.15 * 0.35
+  const pullY = collapseZoneStart + viewport.height * 0.2 * 0.35
   await page.mouse.move(x, pullY, { steps: 5 })
   await expect(page.locator('body')).toHaveClass(/is-split-collapse-armed/)
   await expect

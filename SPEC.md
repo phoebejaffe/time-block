@@ -774,7 +774,7 @@ Three states, chosen by session/auth status:
    On mobile the two panes stack vertically: the plan pane occupies the
    upper portion and the calendar the lower portion, with a horizontal
    drag handle between them. Releasing the handle after dragging it into
-   the bottom 15% of the viewport hides the bottom calendar pane entirely;
+   the bottom 20% of the viewport hides the bottom calendar pane entirely;
    pressing Escape while the handle is focused does the same. While it is
    hidden, a **◷ Calendar** pill floats over the bottom-right of the
    interface (receiving focus after an in-session collapse) and brings it
@@ -809,7 +809,7 @@ There's a single breakpoint (~720px viewport width):
   resize them, grows slightly under pointer/touch press as press feedback,
   and is keyboard adjustable. The stored split value is the calendar's
   share of the flexible height (default 42%, clamped to 10–85%) and
-  persists per device. Inside the bottom 15% of the viewport, the drag
+  persists per device. Inside the bottom 20% of the viewport, the drag
   immediately gives the separator a 50px magnetic undershoot target ahead
   of the pointer. Beyond the threshold, the separator's target travels
   three times as far as the pointer — each further pixel of pointer travel
