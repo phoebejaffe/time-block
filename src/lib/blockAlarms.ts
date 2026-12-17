@@ -11,6 +11,7 @@ import {
   type BlockAlarm,
   type BlockAlarmPin,
   type BlockGroup,
+  type ResolvedTask,
 } from './tasks'
 
 export type ResolvedBlockAlarm = {
@@ -83,6 +84,49 @@ function alertBody(pin: BlockAlarmPin, offsetMinutes: number): string {
   return 'Middle now'
 }
 
+type AlarmInstant = {
+  task: ResolvedTask
+  alarm: BlockAlarm
+  key: string
+  fireAt: number
+  blockStart: number
+  blockEnd: number
+}
+
+/**
+ * Every enabled alarm rule resolved to its fire instant, in stack order.
+ * Disabled, delay, and done blocks never produce instants; empty blocks may.
+ * The single source of truth for which rules arm and when — arming
+ * (`resolveBlockAlarms`) and collision detection (`alarmFireBuckets`) must
+ * stay in lockstep.
+ */
+function* iterateAlarmInstants(
+  group: Pick<BlockGroup, 'id' | 'tasks' | 'anchor'>,
+): Generator<AlarmInstant> {
+  for (const task of resolveStack(group.tasks, group.anchor)) {
+    if (isTaskDisabled(task) || isTaskDelay(task) || task.done === true) continue
+    const blockStart = task.start.getTime()
+    const blockEnd = task.end.getTime()
+    for (const alarm of task.alarms ?? []) {
+      if (alarm.disabled === true) continue
+      const pinAt =
+        alarm.pin === 'start'
+          ? blockStart
+          : alarm.pin === 'end'
+            ? blockEnd
+            : blockStart + (blockEnd - blockStart) / 2
+      yield {
+        task,
+        alarm,
+        key: alarmKey(group.id, task.id, alarm.id),
+        fireAt: pinAt + alarm.offsetMinutes * MINUTE_MS,
+        blockStart,
+        blockEnd,
+      }
+    }
+  }
+}
+
 /**
  * Resolve every configured alarm against the group's current stack geometry.
  * Disabled and done blocks never produce alarms; empty blocks may.
@@ -96,50 +140,36 @@ export function resolveBlockAlarms(
     throw new Error('nowMs is required when includePast is false')
   }
   const disabledKeys = new Set(opts.disabledAlarmKeys ?? [])
-  const resolved = resolveStack(group.tasks, group.anchor)
   const alarms: ResolvedBlockAlarm[] = []
 
-  for (const task of resolved) {
-    if (isTaskDisabled(task) || isTaskDelay(task) || task.done === true) continue
-    const blockStart = task.start.getTime()
-    const blockEnd = task.end.getTime()
-    for (const alarm of task.alarms ?? []) {
-      if (alarm.disabled === true) continue
-      const pinAt =
-        alarm.pin === 'start'
-          ? blockStart
-          : alarm.pin === 'end'
-            ? blockEnd
-            : blockStart + (blockEnd - blockStart) / 2
-      const fireAt = pinAt + alarm.offsetMinutes * MINUTE_MS
-      const key = alarmKey(group.id, task.id, alarm.id)
-      if (!includePast && fireAt <= opts.nowMs!) continue
-      alarms.push({
-        key,
-        groupId: group.id,
-        taskId: task.id,
-        alarmId: alarm.id,
-        pin: alarm.pin,
-        offsetMinutes: alarm.offsetMinutes,
-        fireAt,
-        blockStart,
-        blockEnd,
-        taskTitle: task.title,
-        empty: task.empty === true,
-        ...(alarm.soundId ? { soundId: alarm.soundId } : {}),
-        ...(alarm.name ? { name: alarm.name } : {}),
-        effectiveSoundId: effectiveAlarmSoundId(
-          alarm.soundId,
-          opts.defaultSoundId,
-        ),
-        timingLabel: describeAlarm(alarm.pin, alarm.offsetMinutes),
-        alertTitle: alarm.name || task.title.trim() || 'Block alarm',
-        alertBody:
-          alarm.name && task.title.trim()
-            ? `${alertBody(alarm.pin, alarm.offsetMinutes)} — ${task.title}`
-            : alertBody(alarm.pin, alarm.offsetMinutes),
-      })
-    }
+  for (const { task, alarm, key, fireAt, blockStart, blockEnd } of
+    iterateAlarmInstants(group)) {
+    if (!includePast && fireAt <= opts.nowMs!) continue
+    alarms.push({
+      key,
+      groupId: group.id,
+      taskId: task.id,
+      alarmId: alarm.id,
+      pin: alarm.pin,
+      offsetMinutes: alarm.offsetMinutes,
+      fireAt,
+      blockStart,
+      blockEnd,
+      taskTitle: task.title,
+      empty: task.empty === true,
+      ...(alarm.soundId ? { soundId: alarm.soundId } : {}),
+      ...(alarm.name ? { name: alarm.name } : {}),
+      effectiveSoundId: effectiveAlarmSoundId(
+        alarm.soundId,
+        opts.defaultSoundId,
+      ),
+      timingLabel: describeAlarm(alarm.pin, alarm.offsetMinutes),
+      alertTitle: alarm.name || task.title.trim() || 'Block alarm',
+      alertBody:
+        alarm.name && task.title.trim()
+          ? `${alertBody(alarm.pin, alarm.offsetMinutes)} — ${task.title}`
+          : alertBody(alarm.pin, alarm.offsetMinutes),
+    })
   }
 
   const sorted = alarms.sort(
@@ -185,32 +215,18 @@ type AlarmFireBucketEntry = {
 function alarmFireBuckets(
   group: Pick<BlockGroup, 'id' | 'tasks' | 'anchor'>,
 ): Map<number, AlarmFireBucketEntry[]> {
-  const resolved = resolveStack(group.tasks, group.anchor)
   const byFireAt = new Map<number, AlarmFireBucketEntry[]>()
-  for (const task of resolved) {
-    if (isTaskDisabled(task) || isTaskDelay(task) || task.done === true) continue
-    const blockStart = task.start.getTime()
-    const blockEnd = task.end.getTime()
-    for (const alarm of task.alarms ?? []) {
-      if (alarm.disabled === true) continue
-      const pinAt =
-        alarm.pin === 'start'
-          ? blockStart
-          : alarm.pin === 'end'
-            ? blockEnd
-            : blockStart + (blockEnd - blockStart) / 2
-      const fireAt = pinAt + alarm.offsetMinutes * MINUTE_MS
-      const entry: AlarmFireBucketEntry = {
-        key: alarmKey(group.id, task.id, alarm.id),
-        taskId: task.id,
-        taskTitle: task.title,
-        alarmId: alarm.id,
-        ...(alarm.name?.trim() ? { name: alarm.name.trim() } : {}),
-      }
-      const bucket = byFireAt.get(fireAt)
-      if (bucket) bucket.push(entry)
-      else byFireAt.set(fireAt, [entry])
+  for (const { task, alarm, key, fireAt } of iterateAlarmInstants(group)) {
+    const entry: AlarmFireBucketEntry = {
+      key,
+      taskId: task.id,
+      taskTitle: task.title,
+      alarmId: alarm.id,
+      ...(alarm.name?.trim() ? { name: alarm.name.trim() } : {}),
     }
+    const bucket = byFireAt.get(fireAt)
+    if (bucket) bucket.push(entry)
+    else byFireAt.set(fireAt, [entry])
   }
   return byFireAt
 }
