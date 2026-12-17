@@ -811,17 +811,19 @@ There's a single breakpoint (~720px viewport width):
   share of the flexible height (default 42%, clamped to 10–85%) and
   persists per device. Inside the bottom 15% of the viewport, the drag
   immediately gives the separator a 50px magnetic undershoot target ahead
-  of the pointer. While the pull increases, the rendered separator chases
-  it with a fast, lightly underdamped spring that mildly overshoots before
-  settling; while dragging back up or out, the pull releases with an
-  ease-out. The undershoot deepens modestly farther into the zone (up to
-  64px), and the calendar may shrink toward zero height. Releasing the
-  separator while the pointer is in that zone hides both the calendar and
-  separator, giving the plan pane the remaining height; pressing Escape
-  while the separator is focused also hides it. While hidden, the
-  floating bottom-right **◷ Calendar** pill receives focus after an
-  in-session collapse and restores the pane at the split it had before
-  the collapse drag.
+  of the pointer. Beyond the threshold, the separator's target travels
+  twice as far as the pointer — each further pixel of pointer travel adds
+  another pixel of magnetic undershoot — until the calendar reaches zero
+  height or the separator reaches the bottom edge. While the pull
+  increases, the rendered separator chases it with a springy, lightly
+  underdamped motion that visibly overshoots before settling; while
+  dragging back up or out, the pull releases with an ease-out. Releasing
+  the separator while the pointer is in that zone hides both the calendar
+  and separator, giving the plan pane the remaining height; pressing
+  Escape while the separator is focused also hides it. While hidden, the
+  floating bottom-right **◷ Calendar** pill fades in over 0.3s when it
+  appears, receives focus after an in-session collapse, and restores the
+  pane at the split it had before the collapse drag.
 
 The sidebar's pixel width is persisted to `localStorage` (desktop only)
 and exposed to CSS via a custom property rather than inline per-element

@@ -7,11 +7,10 @@ import {
 
 const COLLAPSE_ZONE_BOTTOM_FRACTION = 0.15
 const COLLAPSE_PULL_START_PX = 50
-const COLLAPSE_PULL_MAX_PX = 64
 const COLLAPSE_DRAG_MIN_PERCENT = 0
 const COLLAPSE_PULL_RESPONSE_MS = 45
-const COLLAPSE_PULL_SPRING_OMEGA = 20
-const COLLAPSE_PULL_SPRING_DAMPING = 0.55
+const COLLAPSE_PULL_SPRING_OMEGA = 15
+const COLLAPSE_PULL_SPRING_DAMPING = 0.42
 const COLLAPSE_PULL_EPSILON = 0.012
 const COLLAPSE_PULL_VELOCITY_EPSILON = 0.08
 
@@ -35,7 +34,7 @@ type CollapsePullState = {
   current: number
   rawPercent: number
   armed: boolean
-  maxPullPercent: number
+  startPullPercent: number
   velocity: number
   motion: 'spring' | 'ease-out' | null
   frame: number | null
@@ -46,43 +45,25 @@ function collapseMetrics(clientY: number) {
   const viewportHeight = window.visualViewport?.height ?? window.innerHeight
   const collapseZoneHeight = viewportHeight * COLLAPSE_ZONE_BOTTOM_FRACTION
   const collapseZoneStart = viewportHeight - collapseZoneHeight
-  const progress =
-    collapseZoneHeight <= 0
-      ? 0
-      : Math.min(
-          1,
-          Math.max(0, (clientY - collapseZoneStart) / collapseZoneHeight),
-        )
+  const distance = Math.min(
+    collapseZoneHeight,
+    Math.max(0, clientY - collapseZoneStart),
+  )
   return {
     armed: clientY >= collapseZoneStart,
-    progress,
+    distance,
   }
 }
 
-function collapsePullLimits(resizableHeight: number) {
-  return {
-    start: (COLLAPSE_PULL_START_PX / resizableHeight) * 100,
-    max: (COLLAPSE_PULL_MAX_PX / resizableHeight) * 100,
-  }
+function collapsePullTarget(distancePx: number, resizableHeight: number) {
+  if (distancePx <= 0 || resizableHeight <= 0) return 0
+  return ((COLLAPSE_PULL_START_PX + distancePx) / resizableHeight) * 100
 }
 
-function collapsePullTarget(progress: number, resizableHeight: number) {
-  if (progress <= 0 || resizableHeight <= 0) return 0
-  const limits = collapsePullLimits(resizableHeight)
-  const easeOut = 1 - Math.pow(1 - progress, 3)
-  return limits.start + (limits.max - limits.start) * easeOut
-}
-
-function collapseMinimum(
-  pullPercent: number,
-  armed: boolean,
-  maxPullPercent: number,
-) {
-  if (!armed || maxPullPercent <= 0) return MOBILE_SPLIT_MIN
-  return Math.max(
-    COLLAPSE_DRAG_MIN_PERCENT,
-    MOBILE_SPLIT_MIN - (pullPercent / maxPullPercent) * MOBILE_SPLIT_MIN,
-  )
+function collapseMinimum(pullPercent: number, startPullPercent: number) {
+  if (pullPercent <= 0 || startPullPercent <= 0) return MOBILE_SPLIT_MIN
+  const releaseProgress = Math.min(1, pullPercent / startPullPercent)
+  return MOBILE_SPLIT_MIN * (1 - releaseProgress)
 }
 
 /** Drag handle between the plan and calendar panes on narrow layouts. */
@@ -98,7 +79,7 @@ export function MobileSplitHandle({
     current: 0,
     rawPercent: splitPercent,
     armed: false,
-    maxPullPercent: 0,
+    startPullPercent: 0,
     velocity: 0,
     motion: null,
     frame: null,
@@ -117,7 +98,7 @@ export function MobileSplitHandle({
         Math.min(
           MOBILE_SPLIT_MAX,
           Math.max(
-            collapseMinimum(pull.current, pull.armed, pull.maxPullPercent),
+            collapseMinimum(pull.current, pull.startPullPercent),
             pull.rawPercent - pull.current,
           ),
         ),
@@ -231,7 +212,7 @@ export function MobileSplitHandle({
       drag.collapseArmed = metrics.armed
       pull.rawPercent = drag.startPercent - deltaPercent
       pull.armed = metrics.armed
-      setPullTarget(collapsePullTarget(metrics.progress, drag.resizableHeight))
+      setPullTarget(collapsePullTarget(metrics.distance, drag.resizableHeight))
 
       // The percent measures the bottom calendar pane. Dragging the handle
       // down gives the plan more room and therefore shrinks that share.
@@ -282,7 +263,7 @@ export function MobileSplitHandle({
         ((event.clientY - drag.startY) / drag.resizableHeight) * 100
       pull.rawPercent = drag.startPercent - deltaPercent
       pull.armed = metrics.armed
-      setPullTarget(collapsePullTarget(metrics.progress, drag.resizableHeight))
+      setPullTarget(collapsePullTarget(metrics.distance, drag.resizableHeight))
       applyPullSplit()
       schedulePullAnimation()
     }
@@ -378,7 +359,7 @@ export function MobileSplitHandle({
         pull.current = 0
         pull.rawPercent = splitPercent
         pull.armed = false
-        pull.maxPullPercent = collapsePullLimits(resizableHeight).max
+        pull.startPullPercent = (COLLAPSE_PULL_START_PX / resizableHeight) * 100
         pull.velocity = 0
         pull.motion = null
         pull.lastFrameAt = null

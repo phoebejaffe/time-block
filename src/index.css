@@ -231,6 +231,22 @@ body.is-calendar-dragging {
   bottom: calc(0.85rem + env(safe-area-inset-bottom, 0px));
   z-index: 45;
   box-shadow: 0 6px 22px rgba(0, 0, 0, 0.18);
+  animation: cal-toggle-floating-in 300ms ease-out both;
+}
+
+@keyframes cal-toggle-floating-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cal-toggle-floating {
+    animation: none;
+  }
 }
 
 /* Run tray dock — bottom-center floating container while a plan runs

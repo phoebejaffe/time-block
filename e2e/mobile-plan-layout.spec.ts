@@ -270,10 +270,12 @@ test('dragging the splitter into the bottom collapse zone reveals the floating c
   await page.mouse.down()
 
   const collapseZoneStart = viewport.height * 0.85
-  const separatorOffset = async (pointerY: number) => {
+  const separatorCenter = async () => {
     const currentBox = await split.boundingBox()
-    return currentBox ? currentBox.y + currentBox.height / 2 - pointerY : 0
+    return currentBox ? currentBox.y + currentBox.height / 2 : 0
   }
+  const separatorOffset = async (pointerY: number) =>
+    (await separatorCenter()) - pointerY
 
   await page.mouse.move(x, collapseZoneStart - 1, { steps: 5 })
   await expect(page.locator('body')).not.toHaveClass(/is-split-collapse-armed/)
@@ -287,7 +289,7 @@ test('dragging the splitter into the bottom collapse zone reveals the floating c
     const sample = () => {
       const rect = separator.getBoundingClientRect()
       testWindow.entryOffsets?.push(rect.top + rect.height / 2 - offsetY)
-      if (performance.now() - started < 340) {
+      if (performance.now() - started < 860) {
         requestAnimationFrame(sample)
       }
     }
@@ -297,7 +299,7 @@ test('dragging the splitter into the bottom collapse zone reveals the floating c
   await expect(page.locator('body')).toHaveClass(/is-split-collapse-armed/)
   await page.waitForTimeout(50)
   const earlyEntryOffset = await separatorOffset(entryY)
-  await page.waitForTimeout(330)
+  await page.waitForTimeout(830)
   const entryOffsets = await page.evaluate(
     () => (window as Window & { entryOffsets?: number[] }).entryOffsets ?? [],
   )
@@ -307,8 +309,16 @@ test('dragging the splitter into the bottom collapse zone reveals the floating c
   expect(settledEntryOffset).toBeGreaterThan(40)
   expect(settledEntryOffset).toBeLessThan(65)
   expect(earlyEntryOffset).toBeGreaterThan(settledEntryOffset * 0.45)
-  expect(peakEntryOffset).toBeGreaterThan(settledEntryOffset + 1)
-  expect(peakEntryOffset).toBeLessThan(settledEntryOffset + 12)
+  expect(peakEntryOffset).toBeGreaterThan(settledEntryOffset + 5)
+  expect(peakEntryOffset).toBeLessThan(settledEntryOffset + 18)
+
+  const settledEntryCenter = await separatorCenter()
+  const amplifiedY = entryY + 15
+  await page.mouse.move(x, amplifiedY, { steps: 4 })
+  await page.waitForTimeout(800)
+  const amplifiedCenterDelta = (await separatorCenter()) - settledEntryCenter
+  expect(amplifiedCenterDelta).toBeGreaterThan(24)
+  expect(amplifiedCenterDelta).toBeLessThan(36)
 
   const pullY = collapseZoneStart + viewport.height * 0.15 * 0.35
   await page.mouse.move(x, pullY, { steps: 5 })
@@ -333,6 +343,7 @@ test('dragging the splitter into the bottom collapse zone reveals the floating c
   await expect(split).toHaveCount(0)
   await expect(page.locator('.main-panel')).toBeHidden()
   await expect(floatingToggle).toBeVisible()
+  await expect(floatingToggle).toHaveCSS('animation-duration', '0.3s')
 
   const toggleBox = await floatingToggle.boundingBox()
   expect(toggleBox).not.toBeNull()
