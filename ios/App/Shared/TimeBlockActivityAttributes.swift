@@ -11,6 +11,8 @@ struct TimeBlockActivityAttributes: ActivityAttributes {
     public struct ContentState: Codable, Hashable {
         var group: WidgetSnapshot.Group
         var startedAt: Date
+        /// Immutable execution-run lineage shared by rotated successor activities.
+        var executionRunId: String?
         var upcomingAlarms: [WidgetSnapshotAlarm]?
     }
 

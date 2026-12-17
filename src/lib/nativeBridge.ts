@@ -128,7 +128,7 @@ export interface TimeBlockBridgePlugin {
     keepActivityId?: string
     deadActivityIds?: string[]
   }): Promise<{ count: number }>
-  endLiveActivity(): Promise<void>
+  endLiveActivity(options?: { activityOnly?: boolean }): Promise<void>
   /** Latest push-to-start token (iOS 17.2+); token is null when unsupported. */
   getPushToStartToken(): Promise<LaPushToStartToken>
   /**
@@ -139,7 +139,10 @@ export interface TimeBlockBridgePlugin {
   syncLiveActivityTokens(): Promise<void>
   /** Hand the plugin the la backend URL so it can publish tokens natively
    * when the webview isn't running (locked-phone background launch). */
-  configureLaPublish(opts: { endpoint?: string | null }): Promise<void>
+  configureLaPublish(opts: {
+    endpoint?: string | null
+    uid?: string | null
+  }): Promise<void>
   /** Fires on first issue and every rotation of an activity's APNs token. */
   addListener(
     eventName: 'laPushToken',
@@ -162,6 +165,8 @@ export type LiveActivityUpcomingAlarm = WidgetSnapshotAlarm
 export type LiveActivityState = {
   group: WidgetSnapshot['groups'][number]
   startedAt: string
+  /** Immutable execution-run lineage shared by rotated successor activities. */
+  executionRunId?: string
   /**
    * All of the alarm-owner's enabled run alarms — including already-fired
    * entries so the widget can dim their ticks. The field keeps its original
@@ -179,10 +184,12 @@ export function serializeActivity(
   group: WidgetSnapshot['groups'][number],
   startedAt: Date,
   upcomingAlarms: LiveActivityUpcomingAlarm[] = [],
+  executionRunId?: string | null,
 ): string {
   const state: LiveActivityState = {
     group,
     startedAt: startedAt.toISOString(),
+    ...(executionRunId ? { executionRunId } : {}),
     ...(upcomingAlarms.length > 0 ? { upcomingAlarms } : {}),
   }
   return JSON.stringify(state)

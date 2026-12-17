@@ -156,9 +156,7 @@ describe('RunAlarmScheduler', () => {
 
     scheduler.armRun(group.id, localOwner)
     scheduler.setInput(inputFor(localOwner))
-    await vi.advanceTimersByTimeAsync(349)
-    expect(bridge.syncAlarms).not.toHaveBeenCalled()
-    await vi.advanceTimersByTimeAsync(1)
+    await vi.advanceTimersByTimeAsync(0)
     await flushOperations()
 
     expect(bridge.syncAlarms).toHaveBeenCalledTimes(1)
@@ -295,11 +293,10 @@ describe('RunAlarmScheduler', () => {
     scheduler.destroy()
   })
 
-  it('republishes ownership when a sync drops the owner field mid-run', async () => {
+  it('disarms instead of republishing ownership when the owner field is missing', async () => {
     const scheduler = new RunAlarmScheduler(true)
     const localOwner = owner('native-device')
     const group = groupWithFutureAlarm()
-    const onOwnershipRestore = vi.fn()
     const inputFor = (
       executionOwner: ExecutionOwner | null,
     ): Parameters<RunAlarmScheduler['setInput']>[0] => ({
@@ -310,7 +307,6 @@ describe('RunAlarmScheduler', () => {
       syncLoading: false,
       ownershipReady: true,
       defaultSoundId: 'chime',
-      onOwnershipRestore,
     })
 
     scheduler.armRun(group.id, localOwner)
@@ -319,28 +315,12 @@ describe('RunAlarmScheduler', () => {
     await flushOperations()
     expect(scheduler.getSnapshot().isOwner).toBe(true)
 
-    // A legacy/interrupted sync drops the field while the group still runs.
     scheduler.setInput(inputFor(null))
     await flushOperations()
 
-    expect(alarmStorage.record).not.toBeNull()
-    expect(bridge.cancelAlarms).not.toHaveBeenCalled()
-    expect(onOwnershipRestore).toHaveBeenCalledWith(
-      group.id,
-      expect.objectContaining({
-        deviceId: localOwner.deviceId,
-        startedAt: localOwner.startedAt,
-        label: localOwner.label,
-        platform: 'ios',
-      }),
-    )
-    expect(scheduler.getSnapshot().isOwner).toBe(true)
-
-    // Repeated identical owner-less inputs can't silently disarm either.
-    scheduler.setInput(inputFor(null))
-    await flushOperations()
-    expect(scheduler.getSnapshot().isOwner).toBe(true)
-    expect(alarmStorage.record).not.toBeNull()
+    expect(alarmStorage.record).toBeNull()
+    expect(bridge.cancelAlarms).toHaveBeenCalled()
+    expect(scheduler.getSnapshot().isOwner).toBe(false)
     scheduler.destroy()
   })
 
@@ -774,47 +754,5 @@ describe('RunAlarmScheduler', () => {
       scheduler.destroy()
     })
 
-    it('carries run controls when republishing a dropped owner field', async () => {
-      const scheduler = new RunAlarmScheduler(true)
-      const localOwner = owner('native-device')
-      const group = groupWithTwoFutureAlarms()
-      const onOwnershipRestore = vi.fn()
-      const inputFor = (
-        executionOwner: ExecutionOwner | null,
-      ): Parameters<RunAlarmScheduler['setInput']>[0] => ({
-        group,
-        executingGroupId: group.id,
-        executionOwner,
-        signedIn: true,
-        syncLoading: false,
-        ownershipReady: true,
-        defaultSoundId: 'chime',
-        onOwnershipRestore,
-      })
-
-      scheduler.armRun(group.id, localOwner)
-      scheduler.setInput(inputFor(localOwner))
-      await vi.advanceTimersByTimeAsync(350)
-      await flushOperations()
-
-      scheduler.setDisabledForRun('group-1:task-1:alarm-1', true)
-      scheduler.setMutedForRun(true)
-      await vi.advanceTimersByTimeAsync(350)
-      await flushOperations()
-
-      // The synced field vanishes mid-run — the rebuilt owner must not
-      // silently unmute the mirrored controls on every other device.
-      scheduler.setInput(inputFor(null))
-      await flushOperations()
-
-      expect(onOwnershipRestore).toHaveBeenCalledWith(
-        group.id,
-        expect.objectContaining({
-          disabledAlarmKeys: ['group-1:task-1:alarm-1'],
-          muteAllForRun: true,
-        }),
-      )
-      scheduler.destroy()
-    })
   })
 })

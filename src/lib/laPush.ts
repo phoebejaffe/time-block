@@ -71,6 +71,7 @@ async function postLa(
 export type LaPushExtras = {
   installationId?: string
   pushToStartToken?: string
+  runId?: string
 }
 
 /**
@@ -94,7 +95,19 @@ export async function publishLiveActivityPush(
   return { deadToken: body?.deadToken === true }
 }
 
-/** Mark the activity ended — future seam tasks no-op + an `end` push clears the card. */
-export async function endLiveActivityPush(activityId: string): Promise<void> {
-  await postLa({ activityId, ended: true })
+/** Mark the activity/run ended — future seam tasks no-op + end pushes clear cards. */
+export async function endLiveActivityPush(
+  target:
+    | string
+    | { activityId?: string; runId?: string; activityOnly?: boolean },
+): Promise<void> {
+  const body = typeof target === 'string' ? { activityId: target } : target
+  const response = await postLa({ ...body, ended: true })
+  if (response?.endedAccepted === false) {
+    const err = new Error('la end was not durably accepted') as Error & {
+      code?: string
+    }
+    err.code = 'la-end-not-accepted'
+    throw err
+  }
 }

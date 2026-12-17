@@ -6,15 +6,31 @@
 // fires one at every block boundary, on the dot, even when the app is dead.
 //
 // Routes (both POST):
-//   /schedule — app publishes {idToken, activityId, token, env, state} (or
-//     {idToken, activityId, ended: true}). Stores laPush/{activityId} and
-//     creates one Cloud Task per future block boundary. Task names are
-//     deterministic, so republishes are idempotent; tasks firing for a
-//     seam no longer in the doc no-op.
+//   /schedule — app publishes {idToken, activityId, token, env, state,
+//     runId?} (or ends with {idToken, ended: true, activityId? runId?} —
+//     at least one of the two). Stores laPush/{activityId} and creates one
+//     Cloud Task per future block boundary. Task names are deterministic,
+//     so republishes are idempotent; tasks firing for a seam no longer in
+//     the doc no-op.
+//     runId is the client's immutable execution-run id; when omitted it
+//     falls back to the serialized content state's top-level
+//     executionRunId (a mismatch between the two is bad_request). Runs
+//     rotate through successor activities over a run's life, so ending by
+//     activityId alone can miss the live successor — ending by runId is
+//     durable. An activityId-only end upgrades to a run end when the target
+//     doc carries a runId, except when activityOnly:true explicitly marks
+//     an internal predecessor retirement inside a still-active run. A run
+//     end writes terminal marker laEndedRuns/{uid}:{runId}
+//     FIRST, then every laPush doc of that uid+runId gets an end push
+//     (best-effort) and is deleted (or marked ended on transient push
+//     failure so a retry can re-push). Once the marker exists, publishes
+//     for that run are suppressed with {ok:true, endedRun:true} and all
+//     queued seam/rotate/endcheck tasks no-op.
 //   /send — invoked by Cloud Tasks at a seam (OIDC-verified). Reads the
 //     doc fresh — mid-run edits propagate automatically — and pushes the
 //     latest state. Dead tokens (410/BadDeviceToken on both envs) delete
-//     the doc.
+//     the doc. Every task type re-checks the terminal ended-run marker
+//     fresh before acting — tasks may have been enqueued before the end.
 //
 // Required env (see server/README.md for the deploy command):
 //   APNS_KEY_B64   base64-encoded .p8 auth key ("Sandbox & Production" scope)
@@ -49,6 +65,9 @@ const TASK_HORIZON_S = 30 * 24 * 3600 - 3600
 const MAX_SEAM_TASKS = 250 // per-publish task-creation bound (quota)
 const APNS_TIMEOUT_MS = 5_000 // a hung APNs socket must not stall the function
 const LA_START_TTL_S = 90 * 24 * 3600 // push-to-start tokens expire if a device vanishes
+// Terminal ended-run markers outlive every artifact they suppress: Cloud
+// Tasks can't queue past 30d, so nothing a marker governs can fire later.
+const ENDED_RUN_TTL_S = 35 * 24 * 3600
 // activityId → Cloud Task names + doc paths; installationId → doc paths.
 // Both are client-supplied — keep them to the safe charset (UUIDs fit).
 const ID_RE = /^[A-Za-z0-9_-]{1,200}$/
@@ -61,6 +80,38 @@ admin.initializeApp({
 const db = admin.firestore()
 const tasksClient = new CloudTasksClient()
 const oidc = new OAuth2Client()
+
+// Terminal end marker for a whole execution run. ':' can't appear in
+// either id (both are ID_RE charset), so the key is unambiguous. Never
+// parse the id back apart — it is only ever constructed.
+const endedRunRef = (uid, runId) => db.doc(`laEndedRuns/${uid}:${runId}`)
+
+// runId comes top-level on /schedule requests; as a fallback the
+// serialized content state's top-level executionRunId is the same
+// immutable id (the client stamps it there so it survives rotation
+// handoffs). Both present and different → the request is internally
+// inconsistent. A state-carried id outside the safe charset is ignored
+// rather than fatal — it just can't key a doc.
+function extractRunId(body) {
+  let top = null
+  if (body?.runId != null) {
+    if (typeof body.runId !== 'string' || !ID_RE.test(body.runId)) {
+      return { error: true }
+    }
+    top = body.runId
+  }
+  let fromState = null
+  if (typeof body?.state === 'string') {
+    try {
+      const erid = JSON.parse(body.state)?.executionRunId
+      if (typeof erid === 'string' && ID_RE.test(erid)) fromState = erid
+    } catch {
+      // state is validated later on the publish path — nothing to do here
+    }
+  }
+  if (top && fromState && top !== fromState) return { error: true }
+  return { runId: top ?? fromState }
+}
 
 const LA_ORIGINS = new Set([
   'capacitor://localhost',
@@ -369,6 +420,10 @@ async function tryRotate(activityId, d, wire, nowS, staleAtS) {
         predecessorId: activityId,
         bornAt: nowS,
         expiresAt: new Date((nowS + ACTIVITY_TTL_S) * 1000),
+        // Lineage marker: the successor inherits the run, so its publish
+        // may only adopt this birth timestamp for the SAME run — otherwise
+        // a new run on the same device would inherit a stale clock.
+        ...(typeof d.runId === 'string' ? { runId: d.runId } : {}),
       },
       { merge: true },
     )
@@ -435,8 +490,28 @@ async function handleSchedule(req, res) {
     ended,
     installationId,
     pushToStartToken,
+    activityOnly,
   } = req.body ?? {}
-  if (typeof activityId !== 'string' || !ID_RE.test(activityId)) {
+  const activityIdValid =
+    typeof activityId === 'string' && ID_RE.test(activityId)
+  if (activityId != null && !activityIdValid) {
+    res.status(400).json({ error: 'bad_request' })
+    return
+  }
+  const { runId, error: runIdError } = extractRunId(req.body ?? {})
+  if (runIdError) {
+    console.log(`runId mismatch/invalid activity=${activityId ?? '-'}`)
+    res.status(400).json({ error: 'bad_request' })
+    return
+  }
+  if (ended) {
+    // End targets a whole run (runId) or one activity (legacy activityId);
+    // either suffices, but a bare "ended" with neither is meaningless.
+    if (!runId && !activityIdValid) {
+      res.status(400).json({ error: 'bad_request' })
+      return
+    }
+  } else if (!activityIdValid) {
     res.status(400).json({ error: 'bad_request' })
     return
   }
@@ -479,41 +554,135 @@ async function handleSchedule(req, res) {
     res.status(401).json({ error: 'bad_token' })
     return
   }
-  const ref = db.doc(`laPush/${activityId}`)
-
   if (ended) {
-    const snap = await ref.get()
-    const d = snap.data()
-    console.log(
-      `end request ${activityId} auth=${auth} uid=${uid} found=${snap.exists && d?.uid === uid}`,
-    )
-    if (snap.exists && d.uid === uid) {
+    const nowS = Math.floor(Date.now() / 1000)
+    // The legacy activityId target is resolved first: if that doc carries
+    // a runId the end upgrades to a run end even when the client only knew
+    // the activity — the user means "stop this run", and a push-started
+    // rotation successor of the same run must die with it.
+    let legacySnap = null
+    if (activityIdValid) {
+      const s = await db.doc(`laPush/${activityId}`).get()
+      if (s.exists && s.data().uid === uid) legacySnap = s
+    }
+    // Cleanup-only end requests must never write the terminal run marker,
+    // even if a caller accidentally supplies both fields.
+    let effectiveRunId = activityOnly === true ? null : (runId ?? null)
+    if (!effectiveRunId && legacySnap && activityOnly !== true) {
+      const dr = legacySnap.data().runId
+      if (typeof dr === 'string' && ID_RE.test(dr)) effectiveRunId = dr
+    }
+
+    // Terminal marker BEFORE anything else — once written, the end is
+    // durable: publishes of this run are suppressed and every queued
+    // seam/rotate/endcheck task no-ops, even if the pushes below all fail.
+    if (effectiveRunId) {
+      await endedRunRef(uid, effectiveRunId).set(
+        {
+          uid,
+          runId: effectiveRunId,
+          endedAt: admin.firestore.FieldValue.serverTimestamp(),
+          auth,
+          expiresAt: new Date(Date.now() + ENDED_RUN_TTL_S * 1000),
+        },
+        { merge: true },
+      )
+    }
+
+    // Gather every doc of the run: the uid-scoped collection query keeps
+    // this bounded (a composite uid+runId index can't be assumed, so the
+    // runId filter is applied in memory — per-user doc counts are tiny).
+    // Docs of a newer/different runId are never touched; a runId-less doc
+    // is only ended when it exactly matches the supplied legacy activityId.
+    const toEnd = new Map()
+    let endPushRetryPending = false
+    if (effectiveRunId) {
+      const q = await db
+        .collection('laPush')
+        .where('uid', '==', uid)
+        .get()
+      for (const doc of q.docs) {
+        if (doc.data().runId === effectiveRunId) toEnd.set(doc.id, doc)
+      }
+    }
+    if (legacySnap && !toEnd.has(legacySnap.id)) {
+      const dr = legacySnap.data().runId
+      if (!effectiveRunId || !dr || dr === effectiveRunId) {
+        toEnd.set(legacySnap.id, legacySnap)
+      }
+    }
+
+    let matched = 0
+    for (const [id, snap] of toEnd) {
+      const d = snap.data()
       // End-push clears the card immediately — ended activities' frames
       // otherwise linger on surfaces as zombies. Pending seam tasks see
-      // the doc gone and no-op.
+      // the doc gone (or ended-marked) and no-op. Best-effort: APNs
+      // failures are logged, never fatal — the marker already ended the
+      // run durably.
       let wire = null
       try {
         wire = toWireState(d.state)
       } catch { /* unparseable stored state — skip the push */ }
+      let retirable = true // dead tokens and missing states have nothing left to retry
       if (wire) {
-        const nowS = Math.floor(Date.now() / 1000)
-        const r = await sendLaPush(
-          d,
-          {
-            timestamp: nowS,
-            event: 'end',
-            'dismissal-date': nowS,
-            'content-state': wire,
-          },
-          { collapseId: `la-${activityId}`, expireAt: nowS + 300 },
-        )
-        console.log(`end push ${activityId} → ${r.status} ${r.resp}`)
+        try {
+          const r = await sendLaPush(
+            d,
+            {
+              timestamp: nowS,
+              event: 'end',
+              'dismissal-date': nowS,
+              'content-state': wire,
+            },
+            { collapseId: `la-${id}`, expireAt: nowS + 300 },
+          )
+          console.log(`end push ${id} → ${r.status} ${r.resp}`)
+          retirable =
+            r.status === 200 ||
+            r.status === 410 ||
+            (r.status === 400 && r.resp.includes('BadDeviceToken'))
+          if (!retirable) {
+            endPushRetryPending = true
+            console.warn(`end push ${id} transiently failed (${r.status}) — marking doc ended for retry`)
+          }
+        } catch (e) {
+          retirable = false
+          endPushRetryPending = true
+          console.warn(`end push ${id} threw — marking doc ended for retry:`, e.message ?? e)
+        }
       }
-      await ref.delete()
+      if (retirable) {
+        await snap.ref.delete()
+      } else {
+        // Terminal mark: tasks no-op on d.ended, but the doc survives so a
+        // retried end request can re-attempt the push.
+        await snap.ref.set({ ended: true }, { merge: true })
+      }
+      matched++
     }
-    res.json({ ok: true })
+    console.log(
+      `end request activity=${activityId ?? '-'} run=${effectiveRunId ?? '-'} auth=${auth} uid=${uid} matched=${matched}`,
+    )
+    // endedAccepted distinguishes a completed end from one the client
+    // outbox should retry. A run end with matched=0 is accepted: docs may
+    // not exist yet, and their publishes will be suppressed. If the marker
+    // is durable but a zombie-dismissal push transiently failed, report
+    // false so the outbox retries the exact end and clears that doc.
+    // activityOnly ends have no terminal marker — accepting one that
+    // matched nothing would drop the client's retry while a racing first
+    // publish can still recreate the predecessor's doc, so they are only
+    // accepted when an exact target doc was actually retired.
+    res.json({
+      ok: true,
+      endedAccepted:
+        (effectiveRunId != null || matched > 0) && !endPushRetryPending,
+      matched,
+    })
     return
   }
+
+  const ref = db.doc(`laPush/${activityId}`)
 
   if (
     typeof token !== 'string' ||
@@ -530,6 +699,18 @@ async function handleSchedule(req, res) {
   if (existing.exists && existing.data().uid !== uid) {
     res.status(403).json({ error: 'forbidden' })
     return
+  }
+  // A terminally-ended run must never render again — suppress the publish
+  // entirely (no doc, no tasks, no push) with a success-shaped response.
+  // An error here would just make the client retry a publish that can
+  // never legitimately succeed. Legacy runId-less publishes skip this.
+  if (runId) {
+    const endedMarker = await endedRunRef(uid, runId).get()
+    if (endedMarker.exists) {
+      console.log(`publish suppressed ${activityId} run=${runId} uid=${uid} — run terminally ended`)
+      res.json({ ok: true, endedRun: true })
+      return
+    }
   }
   // Auxiliary ids are validated before touching doc paths — a malformed
   // installationId degrades rotation rather than failing the publish.
@@ -565,6 +746,16 @@ async function handleSchedule(req, res) {
     res.status(400).json({ error: 'bad_state' })
     return
   }
+  // A boundary-free publish for a doc that no longer exists is usually a
+  // lagging republish after the terminal seam already end-pushed and
+  // deleted it — but it can also be the legitimate first registration of a
+  // late-started or already-overdue run. Either way the doc must persist:
+  // dropping it meant a later explicit run end found nothing to end-push,
+  // so the completed card could linger as a zombie with no channel to
+  // clear it. What recreation must not do is fire an immediate update push
+  // (that would resurrect the completed card early) — the deferred
+  // end-check below makes the real decision one delay later.
+  const boundaryFreeRecreation = !existing.exists && seams.length === 0
   let bornAtS = Math.floor(Date.now() / 1000)
   if (existing.exists) {
     bornAtS = existing.data().bornAt ?? bornAtS
@@ -583,37 +774,62 @@ async function handleSchedule(req, res) {
       c.bornAt <= bornAtS &&
       bornAtS - c.bornAt < ACTIVITY_TTL_S
     ) {
-      bornAtS = c.bornAt
+      // Lineage-aware adoption: when both sides carry runIds they must be
+      // the same run — otherwise a NEW run's first activity on this device
+      // would inherit the predecessor's nearly-spent 8h clock. A chain doc
+      // written before runIds existed is accepted once as an upgrade grace;
+      // either way the handoff is consumed so it cannot affect a later run.
+      const lineageMatches =
+        c.runId == null || runId == null || c.runId === runId
+      if (lineageMatches) bornAtS = c.bornAt
       await db.doc(`laRotate/${cleanInstallationId}`).delete()
     }
   }
   const nowSec = Math.floor(Date.now() / 1000)
-  await ref.set(
-    {
-      uid,
-      token,
-      env,
-      state,
-      seams,
-      ended: false,
-      bornAt: bornAtS,
-      ...(cleanInstallationId ? { installationId: cleanInstallationId } : {}),
-      // Firestore TTL sweeps docs once expiresAt passes — the catch-all for
-      // orphans whose tasks never got created (normal docs self-delete at
-      // their terminal push). The doc must outlive both its last seam push
-      // (plus the card's dismissal window) and any scheduled end-check —
-      // a seams=0 publish left this at epoch-0, so the sweep could reap it
-      // before its own deferred check ran.
-      expiresAt: new Date(
-        Math.max(
-          (seams[seams.length - 1] ?? 0) + DISMISS_AFTER_S,
-          nowSec + 2 * END_CHECK_DELAY_S,
-        ) * 1000,
-      ),
-      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
-    },
-    { merge: true },
-  )
+  const docData = {
+    uid,
+    token,
+    env,
+    state,
+    seams,
+    ended: false,
+    bornAt: bornAtS,
+    ...(runId ? { runId } : {}),
+    ...(cleanInstallationId ? { installationId: cleanInstallationId } : {}),
+    // Firestore TTL sweeps docs once expiresAt passes — the catch-all for
+    // orphans whose tasks never got created (normal docs self-delete at
+    // their terminal push). The doc must outlive both its last seam push
+    // (plus the card's dismissal window) and any scheduled end-check —
+    // a seams=0 publish left this at epoch-0, so the sweep could reap it
+    // before its own deferred check ran.
+    expiresAt: new Date(
+      Math.max(
+        (seams[seams.length - 1] ?? 0) + DISMISS_AFTER_S,
+        nowSec + 2 * END_CHECK_DELAY_S,
+      ) * 1000,
+    ),
+    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+  }
+  if (runId) {
+    // The end path writes its terminal marker BEFORE querying docs, so a
+    // transaction that re-reads the marker while writing the doc closes
+    // the race: either this write precedes the marker (and the end's
+    // query sees the doc) or the marker is visible here and the publish
+    // is suppressed — a zombie doc can never survive both.
+    const written = await db.runTransaction(async (t) => {
+      const marker = await t.get(endedRunRef(uid, runId))
+      if (marker.exists) return false
+      t.set(ref, docData, { merge: true })
+      return true
+    })
+    if (!written) {
+      console.log(`publish suppressed ${activityId} run=${runId} uid=${uid} — ended mid-publish`)
+      res.json({ ok: true, endedRun: true })
+      return
+    }
+  } else {
+    await ref.set(docData, { merge: true })
+  }
   const created = await scheduleSeamTasks(activityId, seams)
   // The activity dies ~8h after birth. When a block seam lands before the
   // deadline, that seam's push performs the rotation (see /send); only a
@@ -640,7 +856,25 @@ async function handleSchedule(req, res) {
   const stateChanged =
     !existing.exists ||
     canonicalState(existing.data().state) !== canonicalState(state)
-  if (stateChanged) {
+  // Boundary-free recreation never pushes immediately — see above. The
+  // registration is stored and the end-check is armed either way, so a
+  // genuinely finished plan still gets ended + dismissed on schedule and
+  // an explicit end finds the doc it needs.
+  if (stateChanged && !boundaryFreeRecreation) {
+    // The end may have landed while this publish was in flight (after the
+    // transactional write but before now). Rendering an update over the
+    // end push would resurrect the card — recheck, retire the just-written
+    // doc, and report suppression. Tasks already queued above no-op on the
+    // marker when they fire.
+    if (runId) {
+      const endedMarker = await endedRunRef(uid, runId).get()
+      if (endedMarker.exists) {
+        console.log(`publish ${activityId} run=${runId} ended in flight — retiring doc, no push`)
+        await ref.delete().catch(() => {})
+        res.json({ ok: true, endedRun: true })
+        return
+      }
+    }
     const wire = toWireState(state)
     wire.startedAt = Date.now() / 1000 - REF_EPOCH_S
     const nowS = Math.floor(Date.now() / 1000)
@@ -677,6 +911,10 @@ async function handleSend(req, res) {
     return
   }
   const { activityId, seam, endCheck, rotateFor } = req.body ?? {}
+  if (typeof activityId !== 'string' || !ID_RE.test(activityId)) {
+    res.status(204).send('')
+    return
+  }
   const ref = db.doc(`laPush/${activityId}`)
   const snap = await ref.get()
   if (!snap.exists) {
@@ -684,6 +922,24 @@ async function handleSend(req, res) {
     return
   }
   const d = snap.data()
+
+  // Checked fresh for EVERY task type — seam, endcheck, rotate: tasks are
+  // enqueued long before they fire, so an end that landed in between must
+  // stop anything here from rendering or push-starting a successor. The
+  // d.ended mark covers docs retired after a transiently-failed end push;
+  // the terminal marker covers the whole run regardless of doc state.
+  let runEnded = false
+  if (typeof d.runId === 'string' && typeof d.uid === 'string') {
+    const marker = await endedRunRef(d.uid, d.runId).get()
+    runEnded = marker.exists
+  }
+  if (d.ended || runEnded) {
+    console.log(
+      `send ${activityId} no-op — ${d.ended ? 'doc ended-marked' : ''}${d.ended && runEnded ? ' + ' : ''}${runEnded ? `run ${d.runId} terminally ended` : ''}`,
+    )
+    res.status(204).send('')
+    return
+  }
 
   // Standalone rotation: fired at bornAt + ~7.75h when no block seam could
   // carry the handoff. bornAt must match — a task for a replaced doc no-ops.

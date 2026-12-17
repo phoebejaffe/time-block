@@ -1,0 +1,177 @@
+import type {
+  ExecutionActiveRun,
+  ExecutionOwnerPatch,
+  ExecutionRunRef,
+  ExecutionTransition,
+} from './executionSync'
+import { normalizeExecutionOwner } from './userDataSync'
+
+const STORAGE_KEY = 'time-block:execution-outbox:v1'
+const MAX_ENTRIES = 20
+
+export type ExecutionOutboxEntry = ExecutionTransition & {
+  id: string
+  uid: string
+  createdAt: string
+}
+
+function validRef(raw: unknown): ExecutionRunRef | null {
+  if (!raw || typeof raw !== 'object') return null
+  const value = raw as Partial<ExecutionRunRef>
+  if (
+    typeof value.runId !== 'string' ||
+    !value.runId ||
+    typeof value.groupId !== 'string' ||
+    !value.groupId ||
+    typeof value.ownerDeviceId !== 'string' ||
+    !value.ownerDeviceId ||
+    typeof value.startedAt !== 'string' ||
+    Number.isNaN(Date.parse(value.startedAt))
+  ) {
+    return null
+  }
+  return {
+    runId: value.runId,
+    groupId: value.groupId,
+    ownerDeviceId: value.ownerDeviceId,
+    startedAt: value.startedAt,
+  }
+}
+
+function validRun(raw: unknown): ExecutionActiveRun | null {
+  if (!raw || typeof raw !== 'object') return null
+  const value = raw as { runId?: unknown; groupId?: unknown; owner?: unknown }
+  if (
+    typeof value.runId !== 'string' ||
+    !value.runId ||
+    typeof value.groupId !== 'string' ||
+    !value.groupId
+  ) {
+    return null
+  }
+  const owner = normalizeExecutionOwner(value.owner)
+  if (!owner) return null
+  return { runId: value.runId, groupId: value.groupId, owner }
+}
+
+function validPatch(raw: unknown): ExecutionOwnerPatch | null {
+  if (!raw || typeof raw !== 'object') return null
+  const value = raw as ExecutionOwnerPatch
+  const patch: ExecutionOwnerPatch = {}
+  if (value.alarmDelivery) patch.alarmDelivery = value.alarmDelivery
+  if (Array.isArray(value.disabledAlarmKeys)) {
+    patch.disabledAlarmKeys = value.disabledAlarmKeys.filter(
+      (key): key is string => typeof key === 'string' && key.length > 0,
+    )
+  }
+  if (typeof value.muteAllForRun === 'boolean') {
+    patch.muteAllForRun = value.muteAllForRun
+  }
+  return patch
+}
+
+function validEntry(raw: unknown): ExecutionOutboxEntry | null {
+  if (!raw || typeof raw !== 'object') return null
+  const value = raw as Partial<ExecutionOutboxEntry>
+  if (
+    typeof value.id !== 'string' ||
+    !value.id ||
+    typeof value.uid !== 'string' ||
+    !value.uid ||
+    typeof value.createdAt !== 'string' ||
+    Number.isNaN(Date.parse(value.createdAt))
+  ) {
+    return null
+  }
+  const base = {
+    id: value.id,
+    uid: value.uid,
+    createdAt: value.createdAt,
+  }
+  if (value.type === 'end') {
+    const target = validRef((value as { target?: unknown }).target)
+    const endedAt = (value as { endedAt?: unknown }).endedAt
+    if (
+      !target ||
+      typeof endedAt !== 'string' ||
+      Number.isNaN(Date.parse(endedAt))
+    ) {
+      return null
+    }
+    return { ...base, type: 'end', target, endedAt }
+  }
+  if (value.type === 'start') {
+    const run = validRun((value as { run?: unknown }).run)
+    const endTargetRaw = (value as { endTarget?: unknown }).endTarget
+    const endTarget = endTargetRaw ? validRef(endTargetRaw) : undefined
+    const baseRevision = (value as { baseRevision?: unknown }).baseRevision
+    if (
+      !run ||
+      typeof baseRevision !== 'number' ||
+      !Number.isFinite(baseRevision) ||
+      baseRevision < 0
+    ) {
+      return null
+    }
+    return {
+      ...base,
+      type: 'start',
+      run,
+      baseRevision,
+      ...(endTarget ? { endTarget } : {}),
+      ...(typeof (value as { endedAt?: unknown }).endedAt === 'string'
+        ? { endedAt: (value as { endedAt?: string }).endedAt }
+        : {}),
+    }
+  }
+  if (value.type === 'owner-patch') {
+    const target = validRef((value as { target?: unknown }).target)
+    const patch = validPatch((value as { patch?: unknown }).patch)
+    if (!target || !patch) return null
+    return { ...base, type: 'owner-patch', target, patch }
+  }
+  return null
+}
+
+export function loadExecutionOutbox(): ExecutionOutboxEntry[] {
+  try {
+    const raw = globalThis.localStorage.getItem(STORAGE_KEY)
+    if (!raw) return []
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed
+      .map(validEntry)
+      .filter((entry): entry is ExecutionOutboxEntry => entry != null)
+  } catch {
+    return []
+  }
+}
+
+export function saveExecutionOutbox(entries: ExecutionOutboxEntry[]): void {
+  try {
+    const bounded = entries.slice(-MAX_ENTRIES)
+    if (bounded.length === 0) globalThis.localStorage.removeItem(STORAGE_KEY)
+    else globalThis.localStorage.setItem(STORAGE_KEY, JSON.stringify(bounded))
+  } catch {}
+}
+
+export function addExecutionOutboxEntry(
+  entry: ExecutionOutboxEntry,
+): ExecutionOutboxEntry[] {
+  const next = [
+    ...loadExecutionOutbox().filter((candidate) => candidate.id !== entry.id),
+    entry,
+  ]
+  saveExecutionOutbox(next)
+  return next
+}
+
+export function removeExecutionOutboxEntry(id: string): ExecutionOutboxEntry[] {
+  const next = loadExecutionOutbox().filter((entry) => entry.id !== id)
+  saveExecutionOutbox(next)
+  return next
+}
+
+export function executionOutboxForUid(uid: string): ExecutionOutboxEntry[] {
+  return loadExecutionOutbox().filter((entry) => entry.uid === uid)
+}
