@@ -24,6 +24,7 @@
   --danger-line: rgba(139, 46, 46, 0.2);
   --danger-ink: #b42318;
   --info: #0a84ff;
+  --info-ink: #3f6f8f;
   --warn-wash: #f3eee1;
   --warn-line: rgba(110, 90, 30, 0.25);
   --warn-ink: #b46318;
@@ -4203,7 +4204,7 @@ body.is-task-reordering .settings-modal-body {
 }
 
 .calendar-body .fc .fc-timegrid-slot-label.calendar-next-day-slot-label-cell {
-  background: color-mix(in srgb, var(--info) 16%, transparent);
+  background: color-mix(in srgb, var(--info-ink) 14%, transparent);
 }
 
 .calendar-adjacent-slot-label {
@@ -4211,7 +4212,7 @@ body.is-task-reordering .settings-modal-body {
 }
 
 .calendar-next-day-slot-label-cell .calendar-adjacent-slot-label {
-  color: var(--info);
+  color: var(--info-ink);
 }
 
 .calendar-body .fc .fc-timegrid-slot-label {
@@ -6358,6 +6359,7 @@ body.is-task-reordering .settings-modal-body {
   --danger-wash: rgba(224, 104, 95, 0.15);
   --danger-line: rgba(224, 104, 95, 0.35);
   --danger-ink: #e8908a;
+  --info-ink: #82a9bd;
   --warn-wash: rgba(217, 165, 68, 0.13);
   --warn-line: rgba(217, 165, 68, 0.32);
   --warn-ink: #e5b45f;
