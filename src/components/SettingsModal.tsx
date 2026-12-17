@@ -850,14 +850,17 @@ export function SettingsModal({
                       ))}
                     </div>
                   </div>
-                  <div className="settings-slider-labels">
-                    <span className="muted">Smaller</span>
-                    <span className="muted">
-                      {settings.fontScale === 1
-                        ? 'Default'
-                        : `${Math.round(settings.fontScale * 100)}%`}
-                    </span>
-                    <span className="muted">Larger</span>
+                  <div className="settings-slider-labels" aria-hidden>
+                    {FONT_SCALE_OPTIONS.map((scale: FontScale) => (
+                      <span
+                        key={scale}
+                        className={
+                          scale === settings.fontScale ? 'is-active' : ''
+                        }
+                      >
+                        {Math.round(scale * 100)}%
+                      </span>
+                    ))}
                   </div>
                 </div>
 

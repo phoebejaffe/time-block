@@ -1155,7 +1155,8 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
     native Live Activity/widget times render per
     iOS); time & duration step (1, 2, 5, or 15 minutes for scrubbing /
     inputs); a **Text size** slider (five stops — 85%, 92%, 100%, 108%,
-    115% — default 100% in the middle) that scales text across the app by
+    115% — each labeled beneath its stop, with default 100% in the middle)
+    that scales text across the app by
     setting the root font size (the last applied value is cached per-device
     in `time-block:font-scale` and seeded pre-paint with `data-theme`, so
     the synced value doesn't pop when Firestore lands); **Quick undo** and

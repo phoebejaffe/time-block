@@ -28,6 +28,11 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-16',
     kind: 'fix',
+    text: 'The Text size slider in Settings now labels every stop with its percentage instead of showing the current value in the middle.',
+  },
+  {
+    date: '2026-12-16',
+    kind: 'fix',
     text: 'Regular calendar time labels no longer show next-day or previous-day arrows; those markers only appear on the extra overflow hours.',
   },
   {
