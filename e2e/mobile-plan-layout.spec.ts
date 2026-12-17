@@ -270,6 +270,24 @@ test('dragging the splitter into the bottom collapse zone reveals the floating c
   await page.mouse.down()
 
   const collapseZoneStart = viewport.height * 0.85
+  const separatorOffset = async (pointerY: number) => {
+    const currentBox = await split.boundingBox()
+    return currentBox ? currentBox.y + currentBox.height / 2 - pointerY : 0
+  }
+
+  await page.mouse.move(x, collapseZoneStart - 1, { steps: 5 })
+  await expect(page.locator('body')).not.toHaveClass(/is-split-collapse-armed/)
+  const entryY = collapseZoneStart + 2
+  await page.mouse.move(x, entryY)
+  await expect(page.locator('body')).toHaveClass(/is-split-collapse-armed/)
+  await page.waitForTimeout(50)
+  const earlyEntryOffset = await separatorOffset(entryY)
+  await page.waitForTimeout(180)
+  const settledEntryOffset = await separatorOffset(entryY)
+  expect(earlyEntryOffset).toBeGreaterThan(5)
+  expect(settledEntryOffset).toBeGreaterThan(10)
+  expect(earlyEntryOffset).toBeGreaterThan(settledEntryOffset * 0.45)
+
   const pullY = collapseZoneStart + viewport.height * 0.15 * 0.35
   await page.mouse.move(x, pullY, { steps: 5 })
   await expect(page.locator('body')).toHaveClass(/is-split-collapse-armed/)
@@ -277,10 +295,7 @@ test('dragging the splitter into the bottom collapse zone reveals the floating c
     .poll(async () => Number(await split.getAttribute('aria-valuenow')))
     .toBeLessThan(10)
   await expect(split).toHaveAttribute('aria-valuemin', '0')
-  const pulledBox = await split.boundingBox()
-  expect(pulledBox).not.toBeNull()
-  if (!pulledBox) return
-  expect(pulledBox.y + pulledBox.height / 2).toBeGreaterThan(pullY + 4)
+  await expect.poll(async () => separatorOffset(pullY)).toBeGreaterThan(18)
 
   await page.mouse.move(x, collapseZoneStart - 30, { steps: 4 })
   await expect(page.locator('body')).not.toHaveClass(/is-split-collapse-armed/)

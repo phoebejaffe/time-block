@@ -6,8 +6,11 @@ import {
 } from '../hooks/useMobileSplit'
 
 const COLLAPSE_ZONE_BOTTOM_FRACTION = 0.15
-const COLLAPSE_PULL_MAX_PERCENT = 2.5
+const COLLAPSE_PULL_START_PERCENT = 1.75
+const COLLAPSE_PULL_MAX_PERCENT = 4.25
 const COLLAPSE_DRAG_MIN_PERCENT = 0
+const COLLAPSE_PULL_RESPONSE_MS = 45
+const COLLAPSE_PULL_EPSILON = 0.012
 
 type MobileSplitHandleProps = {
   bodyRef: RefObject<HTMLElement | null>
@@ -24,6 +27,50 @@ type DragState = {
   collapseArmed: boolean
 }
 
+type CollapsePullState = {
+  target: number
+  current: number
+  rawPercent: number
+  armed: boolean
+  frame: number | null
+  lastFrameAt: number | null
+}
+
+function collapseMetrics(clientY: number) {
+  const viewportHeight = window.visualViewport?.height ?? window.innerHeight
+  const collapseZoneHeight = viewportHeight * COLLAPSE_ZONE_BOTTOM_FRACTION
+  const collapseZoneStart = viewportHeight - collapseZoneHeight
+  const progress =
+    collapseZoneHeight <= 0
+      ? 0
+      : Math.min(
+          1,
+          Math.max(0, (clientY - collapseZoneStart) / collapseZoneHeight),
+        )
+  return {
+    armed: clientY >= collapseZoneStart,
+    progress,
+  }
+}
+
+function collapsePullTarget(progress: number) {
+  if (progress <= 0) return 0
+  const easeOut = 1 - Math.pow(1 - progress, 3)
+  return (
+    COLLAPSE_PULL_START_PERCENT +
+    (COLLAPSE_PULL_MAX_PERCENT - COLLAPSE_PULL_START_PERCENT) * easeOut
+  )
+}
+
+function collapseMinimum(pullPercent: number, armed: boolean) {
+  if (!armed) return MOBILE_SPLIT_MIN
+  return Math.max(
+    COLLAPSE_DRAG_MIN_PERCENT,
+    MOBILE_SPLIT_MIN -
+      (pullPercent / COLLAPSE_PULL_MAX_PERCENT) * MOBILE_SPLIT_MIN,
+  )
+}
+
 /** Drag handle between the plan and calendar panes on narrow layouts. */
 export function MobileSplitHandle({
   bodyRef,
@@ -32,6 +79,14 @@ export function MobileSplitHandle({
   onCollapse,
 }: MobileSplitHandleProps) {
   const draggingRef = useRef<DragState | null>(null)
+  const collapsePullRef = useRef<CollapsePullState>({
+    target: 0,
+    current: 0,
+    rawPercent: splitPercent,
+    armed: false,
+    frame: null,
+    lastFrameAt: null,
+  })
   const callbacksRef = useRef({ onSplitChange, onCollapse })
 
   useEffect(() => {
@@ -39,6 +94,75 @@ export function MobileSplitHandle({
   })
 
   useEffect(() => {
+    function applyPullSplit() {
+      const pull = collapsePullRef.current
+      callbacksRef.current.onSplitChange(
+        Math.min(
+          MOBILE_SPLIT_MAX,
+          Math.max(
+            collapseMinimum(pull.current, pull.armed),
+            pull.rawPercent - pull.current,
+          ),
+        ),
+      )
+    }
+
+    function cancelPullAnimation() {
+      const pull = collapsePullRef.current
+      if (pull.frame !== null) {
+        cancelAnimationFrame(pull.frame)
+        pull.frame = null
+      }
+      pull.lastFrameAt = null
+    }
+
+    function animatePull(now: number) {
+      const pull = collapsePullRef.current
+      pull.frame = null
+      const elapsed =
+        pull.lastFrameAt === null
+          ? 16.7
+          : Math.min(64, now - pull.lastFrameAt)
+      pull.lastFrameAt = now
+      const difference = pull.target - pull.current
+      const reduceMotion = window.matchMedia(
+        '(prefers-reduced-motion: reduce)',
+      ).matches
+
+      if (reduceMotion) {
+        pull.current = pull.target
+      } else {
+        pull.current +=
+          difference * (1 - Math.exp(-elapsed / COLLAPSE_PULL_RESPONSE_MS))
+        if (Math.abs(pull.target - pull.current) < COLLAPSE_PULL_EPSILON) {
+          pull.current = pull.target
+        }
+      }
+      applyPullSplit()
+
+      if (pull.current !== pull.target) {
+        pull.frame = requestAnimationFrame(animatePull)
+      } else {
+        pull.lastFrameAt = null
+      }
+    }
+
+    function schedulePullAnimation() {
+      const pull = collapsePullRef.current
+      if (pull.current === pull.target) return
+      if (pull.frame === null) {
+        pull.lastFrameAt = performance.now()
+        pull.frame = requestAnimationFrame(animatePull)
+      }
+    }
+
+    function resetPullAnimation() {
+      cancelPullAnimation()
+      const pull = collapsePullRef.current
+      pull.target = 0
+      pull.current = 0
+    }
+
     function onMove(event: PointerEvent) {
       const drag = draggingRef.current
       if (
@@ -50,33 +174,17 @@ export function MobileSplitHandle({
       }
       const deltaPercent =
         ((event.clientY - drag.startY) / drag.resizableHeight) * 100
-      const rawPercent = drag.startPercent - deltaPercent
-      const viewportHeight = window.visualViewport?.height ?? window.innerHeight
-      const collapseZoneHeight = viewportHeight * COLLAPSE_ZONE_BOTTOM_FRACTION
-      const collapseZoneStart = viewportHeight - collapseZoneHeight
-      const collapseProgress =
-        collapseZoneHeight <= 0
-          ? 0
-          : Math.min(
-              1,
-              Math.max(
-                0,
-                (event.clientY - collapseZoneStart) / collapseZoneHeight,
-              ),
-            )
-      drag.collapseArmed = event.clientY >= collapseZoneStart
+      const metrics = collapseMetrics(event.clientY)
+      const pull = collapsePullRef.current
+      drag.collapseArmed = metrics.armed
+      pull.rawPercent = drag.startPercent - deltaPercent
+      pull.armed = metrics.armed
+      pull.target = collapsePullTarget(metrics.progress)
 
-      const collapsePull =
-        (1 - Math.pow(1 - collapseProgress, 3)) * COLLAPSE_PULL_MAX_PERCENT
-      const minimum = MOBILE_SPLIT_MIN * (1 - collapseProgress)
       // The percent measures the bottom calendar pane. Dragging the handle
       // down gives the plan more room and therefore shrinks that share.
-      callbacksRef.current.onSplitChange(
-        Math.min(
-          MOBILE_SPLIT_MAX,
-          Math.max(minimum, rawPercent - collapsePull),
-        ),
-      )
+      applyPullSplit()
+      schedulePullAnimation()
 
       document.body.classList.toggle(
         'is-split-collapse-armed',
@@ -84,11 +192,12 @@ export function MobileSplitHandle({
       )
     }
 
-    function endDrag(restoreStart = false) {
+    function cancelDrag(restoreStart: boolean) {
       const drag = draggingRef.current
       draggingRef.current = null
       document.body.classList.remove('is-split-dragging')
       document.body.classList.remove('is-split-collapse-armed')
+      resetPullAnimation()
       if (restoreStart && drag) {
         callbacksRef.current.onSplitChange(clampMobileSplit(drag.startPercent))
       }
@@ -97,12 +206,33 @@ export function MobileSplitHandle({
     function finishDrag(event: PointerEvent, commitCollapse: boolean) {
       const drag = draggingRef.current
       if (!drag || drag.pointerId !== event.pointerId) return
-      const collapse = commitCollapse && drag.collapseArmed
-      endDrag(!commitCollapse)
+      const metrics = collapseMetrics(event.clientY)
+      const collapse = commitCollapse && metrics.armed
+      draggingRef.current = null
+      document.body.classList.remove('is-split-dragging')
+      document.body.classList.remove('is-split-collapse-armed')
+
+      if (!commitCollapse) {
+        resetPullAnimation()
+        callbacksRef.current.onSplitChange(clampMobileSplit(drag.startPercent))
+        return
+      }
+
       if (collapse) {
+        resetPullAnimation()
         callbacksRef.current.onSplitChange(drag.startPercent)
         callbacksRef.current.onCollapse?.()
+        return
       }
+
+      const pull = collapsePullRef.current
+      const deltaPercent =
+        ((event.clientY - drag.startY) / drag.resizableHeight) * 100
+      pull.rawPercent = drag.startPercent - deltaPercent
+      pull.armed = metrics.armed
+      pull.target = collapsePullTarget(metrics.progress)
+      applyPullSplit()
+      schedulePullAnimation()
     }
 
     function onUp(event: PointerEvent) {
@@ -114,7 +244,7 @@ export function MobileSplitHandle({
     }
 
     function onWindowBlur() {
-      endDrag(true)
+      cancelDrag(true)
     }
 
     document.addEventListener('pointermove', onMove)
@@ -128,7 +258,7 @@ export function MobileSplitHandle({
       document.removeEventListener('pointercancel', onCancel)
       document.removeEventListener('lostpointercapture', onCancel)
       window.removeEventListener('blur', onWindowBlur)
-      endDrag()
+      cancelDrag(false)
     }
   }, [])
 
@@ -187,6 +317,16 @@ export function MobileSplitHandle({
         if (resizableHeight <= 0) return
 
         event.preventDefault()
+        const pull = collapsePullRef.current
+        if (pull.frame !== null) {
+          cancelAnimationFrame(pull.frame)
+          pull.frame = null
+        }
+        pull.target = 0
+        pull.current = 0
+        pull.rawPercent = splitPercent
+        pull.armed = false
+        pull.lastFrameAt = null
         draggingRef.current = {
           pointerId: event.pointerId,
           startY: event.clientY,
