@@ -29,6 +29,8 @@ type DragState = {
   startPercent: number
   resizableHeight: number
   collapseArmed: boolean
+  handleEl: HTMLElement
+  bodyEl: HTMLElement
 }
 
 type CollapsePullState = {
@@ -82,6 +84,8 @@ export function MobileSplitHandle({
   onCollapse,
 }: MobileSplitHandleProps) {
   const draggingRef = useRef<DragState | null>(null)
+  const collapseExitAnimationsRef = useRef<Animation[]>([])
+  const collapseExitInProgressRef = useRef(false)
   const collapsePullRef = useRef<CollapsePullState>({
     target: 0,
     current: 0,
@@ -258,6 +262,54 @@ export function MobileSplitHandle({
       }
     }
 
+    function completeCollapseExit(drag: DragState) {
+      const exitAnimations = collapseExitAnimationsRef.current
+      collapseExitAnimationsRef.current = []
+      collapseExitInProgressRef.current = false
+      document.body.classList.remove('is-split-collapsing')
+      resetPullAnimation()
+      callbacksRef.current.onSplitChange(drag.startPercent)
+      callbacksRef.current.onCollapse?.()
+      requestAnimationFrame(() => {
+        for (const animation of exitAnimations) animation.cancel()
+      })
+    }
+
+    function animateCollapseExit(drag: DragState) {
+      const panel = drag.bodyEl.querySelector<HTMLElement>('.main-panel')
+      const reduceMotion = window.matchMedia(
+        '(prefers-reduced-motion: reduce)',
+      ).matches
+      if (!panel || reduceMotion) {
+        completeCollapseExit(drag)
+        return
+      }
+
+      collapseExitInProgressRef.current = true
+      document.body.classList.add('is-split-collapsing')
+      cancelPullAnimation()
+
+      const handleTop = drag.handleEl.getBoundingClientRect().top
+      const exitDistance = Math.max(18, window.innerHeight - handleTop + 1)
+      const duration = Math.min(320, Math.max(170, exitDistance * 0.45))
+      const keyframes = [
+        { transform: 'translate3d(0, 0, 0)' },
+        { transform: `translate3d(0, ${exitDistance}px, 0)` },
+      ]
+      const options: KeyframeAnimationOptions = {
+        duration,
+        easing: 'cubic-bezier(0.5, 0, 0.82, 0.32)',
+        fill: 'forwards',
+      }
+      const animations = [drag.handleEl, panel].map((element) =>
+        element.animate(keyframes, options),
+      )
+      collapseExitAnimationsRef.current = animations
+      void Promise.all(animations.map((animation) => animation.finished))
+        .then(() => completeCollapseExit(drag))
+        .catch(() => {})
+    }
+
     function finishDrag(event: PointerEvent, commitCollapse: boolean) {
       const drag = draggingRef.current
       if (!drag || drag.pointerId !== event.pointerId) return
@@ -274,9 +326,7 @@ export function MobileSplitHandle({
       }
 
       if (collapse) {
-        resetPullAnimation()
-        callbacksRef.current.onSplitChange(drag.startPercent)
-        callbacksRef.current.onCollapse?.()
+        animateCollapseExit(drag)
         return
       }
 
@@ -313,6 +363,12 @@ export function MobileSplitHandle({
       document.removeEventListener('pointercancel', onCancel)
       document.removeEventListener('lostpointercapture', onCancel)
       window.removeEventListener('blur', onWindowBlur)
+      for (const animation of collapseExitAnimationsRef.current) {
+        animation.cancel()
+      }
+      collapseExitAnimationsRef.current = []
+      collapseExitInProgressRef.current = false
+      document.body.classList.remove('is-split-collapsing')
       cancelDrag(false)
     }
   }, [])
@@ -335,6 +391,7 @@ export function MobileSplitHandle({
       aria-valuetext={`Calendar uses ${Math.round(splitPercent)} percent of the available space`}
       tabIndex={0}
       onKeyDown={(event) => {
+        if (collapseExitInProgressRef.current) return
         if (event.key === 'Escape') {
           event.preventDefault()
           onCollapse?.()
@@ -358,9 +415,22 @@ export function MobileSplitHandle({
         )
       }}
       onPointerDown={(event) => {
-        if (event.button !== 0 || draggingRef.current) return
+        if (
+          event.button !== 0 ||
+          draggingRef.current ||
+          collapseExitInProgressRef.current
+        ) {
+          return
+        }
         const body = bodyRef.current
         if (!body) return
+        for (const animation of event.currentTarget.getAnimations()) {
+          animation.cancel()
+        }
+        const panel = body.querySelector<HTMLElement>('.main-panel')
+        if (panel) {
+          for (const animation of panel.getAnimations()) animation.cancel()
+        }
         const bodyRect = body.getBoundingClientRect()
         const handleHeight = event.currentTarget.offsetHeight
         const sidebar = body.querySelector('.task-sidebar')
@@ -392,6 +462,8 @@ export function MobileSplitHandle({
           startPercent: splitPercent,
           resizableHeight,
           collapseArmed: false,
+          handleEl: event.currentTarget,
+          bodyEl: body,
         }
         document.body.classList.add('is-split-dragging')
         try {

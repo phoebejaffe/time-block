@@ -18,6 +18,7 @@ import { SettingsMenu } from './components/SettingsMenu'
 import { TaskSidebar } from './components/TaskSidebar'
 import { useCalendarEvents } from './hooks/useCalendarEvents'
 import { useGoogleSession } from './hooks/useGoogleSession'
+import { useMobileCalendarEntryAnimation } from './hooks/useMobileCalendarEntryAnimation'
 import { useMobileSplit } from './hooks/useMobileSplit'
 import { useNativeBridge } from './hooks/useNativeBridge'
 import { useNotice } from './hooks/useNotice'
@@ -226,6 +227,11 @@ export default function App() {
     null,
   )
   const appBodyRef = useRef<HTMLDivElement>(null)
+  const requestCalendarEntryAnimation = useMobileCalendarEntryAnimation({
+    bodyRef: appBodyRef,
+    enabled: narrowViewport,
+    visible: calVisible,
+  })
   const runDockObs = useRef<ResizeObserver | null>(null)
   /** Publishes --run-dock-top on :root — px from the viewport bottom to
       the dock's top edge, including the alarms peek — so the plan-list
@@ -320,8 +326,9 @@ export default function App() {
   }, [])
   const openCalendar = useCallback(() => {
     setFocusCalendarOpenButton(false)
+    requestCalendarEntryAnimation()
     setCalendarOpen(true)
-  }, [setCalendarOpen])
+  }, [requestCalendarEntryAnimation, setCalendarOpen])
   const collapseCalendar = useCallback(() => {
     setFocusCalendarOpenButton(true)
     setCalendarOpen(false)

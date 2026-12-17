@@ -823,12 +823,15 @@ There's a single breakpoint (~720px viewport width):
   springy, lightly underdamped motion that visibly overshoots before
   settling; while dragging back up or out, the pull releases with an
   ease-out. Releasing
-  the separator while the pointer is in that zone hides both the calendar
-  and separator, giving the plan pane the remaining height; pressing
-  Escape while the separator is focused also hides it. While hidden, the
-  floating bottom-right **◷ Calendar** pill fades in over 0.3s when it
-  appears, receives focus after an in-session collapse, and restores the
-  pane at the split it had before the collapse drag.
+  the separator while the pointer is in that zone slides the separator and
+  the remaining calendar pane off the bottom edge as one accelerating unit
+  before hiding them, giving the plan pane the remaining height; pressing
+  Escape while the separator is focused also hides it. Activating the
+  floating bottom-right **◷ Calendar** pill slides the separator and
+  calendar pane back up from the bottom edge as one easing unit, restoring
+  the split it had before the collapse drag. These transitions are instant
+  under reduced motion. While hidden, the pill fades in over 0.3s when it
+  appears and receives focus after an in-session collapse.
 
 The sidebar's pixel width is persisted to `localStorage` (desktop only)
 and exposed to CSS via a custom property rather than inline per-element

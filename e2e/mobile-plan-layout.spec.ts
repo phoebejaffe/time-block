@@ -294,6 +294,7 @@ test('starting a plan centers it in the mobile plan lane', async ({ page }) => {
 test('dragging the splitter into the bottom collapse zone reveals the floating calendar button', async ({
   page,
 }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
   const floatingToggle = page.locator('.cal-toggle-floating')
   await expect(page.locator('.mobile-split')).toBeVisible()
   await expect(page.locator('.main-panel')).toBeVisible()
@@ -319,6 +320,13 @@ test('dragging the splitter into the bottom collapse zone reveals the floating c
   }
   const separatorOffset = async (pointerY: number) =>
     (await separatorCenter()) - pointerY
+  const paneAnimationCounts = async () =>
+    page.evaluate(() => ({
+      split:
+        document.querySelector('.mobile-split')?.getAnimations().length ?? 0,
+      panel:
+        document.querySelector('.main-panel')?.getAnimations().length ?? 0,
+    }))
 
   await page.mouse.move(x, collapseZoneStart - 1, { steps: 5 })
   await expect(page.locator('body')).not.toHaveClass(/is-split-collapse-armed/)
@@ -378,6 +386,9 @@ test('dragging the splitter into the bottom collapse zone reveals the floating c
   await expect(page.locator('body')).toHaveClass(/is-split-collapse-armed/)
   await page.mouse.up()
 
+  const collapseAnimationCounts = await paneAnimationCounts()
+  expect(collapseAnimationCounts.split).toBeGreaterThan(0)
+  expect(collapseAnimationCounts.panel).toBeGreaterThan(0)
   await expect(split).toHaveCount(0)
   await expect(page.locator('.main-panel')).toBeHidden()
   await expect(floatingToggle).toBeVisible()
@@ -396,6 +407,9 @@ test('dragging the splitter into the bottom collapse zone reveals the floating c
   expect(sidebarBox.y + sidebarBox.height).toBeCloseTo(viewportHeight, 0)
 
   await floatingToggle.click()
+  const entryAnimationCounts = await paneAnimationCounts()
+  expect(entryAnimationCounts.split).toBeGreaterThan(0)
+  expect(entryAnimationCounts.panel).toBeGreaterThan(0)
   await expect(floatingToggle).toHaveCount(0)
   await expect(page.locator('.mobile-split')).toBeVisible()
   await expect(page.locator('.main-panel')).toBeVisible()

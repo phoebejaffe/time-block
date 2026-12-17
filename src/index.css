@@ -5188,7 +5188,9 @@ body.is-task-reordering .settings-modal-body {
   }
 
   body.is-split-dragging .task-sidebar,
-  body.is-split-dragging .main-panel {
+  body.is-split-dragging .main-panel,
+  body.is-split-collapsing .mobile-split,
+  body.is-split-collapsing .main-panel {
     pointer-events: none;
   }
 

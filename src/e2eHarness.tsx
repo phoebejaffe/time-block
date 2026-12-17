@@ -20,6 +20,7 @@ import {
 } from './lib/userSettings'
 import type { CalendarEvent, GoogleCalendar } from './lib/calendarApi'
 import type { PushedEvent } from './lib/pushedEvents'
+import { useMobileCalendarEntryAnimation } from './hooks/useMobileCalendarEntryAnimation'
 import { useMobileSplit } from './hooks/useMobileSplit'
 import { usePlan } from './hooks/usePlan'
 import {
@@ -544,15 +545,21 @@ function MobileLayoutHarness({
   const [runSheetOpen, setRunSheetOpen] = useState(false)
   const [calendarOpen, setCalendarOpen] = useState(true)
   const [focusCalendarOpenButton, setFocusCalendarOpenButton] = useState(false)
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const requestCalendarEntryAnimation = useMobileCalendarEntryAnimation({
+    bodyRef,
+    enabled: true,
+    visible: calendarOpen,
+  })
   const openCalendar = useCallback(() => {
     setFocusCalendarOpenButton(false)
+    requestCalendarEntryAnimation()
     setCalendarOpen(true)
-  }, [])
+  }, [requestCalendarEntryAnimation])
   const collapseCalendar = useCallback(() => {
     setFocusCalendarOpenButton(true)
     setCalendarOpen(false)
   }, [])
-  const bodyRef = useRef<HTMLDivElement>(null)
   const { splitPercent, setSplitPercent, splitStyle } = useMobileSplit()
   const settings = useMemo(() => defaultUserSettings(), [])
   const [executingGroupId, setExecutingGroupId] = useState<string | null>(
