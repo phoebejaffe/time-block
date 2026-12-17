@@ -1,14 +1,14 @@
 import { expect, test } from '@playwright/test'
 
-test('help tour prioritizes library blocks and marks shifted calendar events dirty', async ({
+test('help guide prioritizes library blocks and marks shifted calendar events dirty', async ({
   page,
 }) => {
   await page.goto('/?e2e=help-tour')
 
   const dialog = page.getByRole('dialog', { name: 'How Time Block works' })
-  await expect(dialog.getByRole('heading', { name: 'Start with your block library' })).toBeVisible()
+  await expect(dialog.getByRole('heading', { name: 'Build a plan from blocks' })).toBeVisible()
   await expect(
-    dialog.getByText(/Time Block will help you get back on track/),
+    dialog.getByText(/Time Block schedules the rest back-to-back/),
   ).toBeVisible()
   await expect(dialog.locator('.help-demo-run')).toHaveCSS('padding', '0px')
   const builder = dialog.locator('.help-plan-build')
