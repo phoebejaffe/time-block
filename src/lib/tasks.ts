@@ -518,7 +518,13 @@ export function createBlockGroup(
   input?: Partial<
     Pick<
       BlockGroup,
-      'tasks' | 'anchor' | 'name' | 'color' | 'enabled' | 'calendarGuests'
+      | 'tasks'
+      | 'anchor'
+      | 'name'
+      | 'color'
+      | 'enabled'
+      | 'calendarGuests'
+      | 'checkpoint'
     >
   > & {
     id?: string
@@ -533,6 +539,9 @@ export function createBlockGroup(
     ...(input?.color?.trim() ? { color: input.color.trim() } : {}),
     ...(input?.enabled === false ? { enabled: false } : {}),
     ...(calendarGuests ? { calendarGuests } : {}),
+    ...(input?.checkpoint
+      ? { checkpoint: cloneCheckpoint(input.checkpoint) }
+      : {}),
   }
 }
 
@@ -567,6 +576,19 @@ export function createCheckpoint(
     tasks: tasks.map(snapshotTaskFields),
     savedAt: new Date().toISOString(),
     anchor: { kind: anchor.kind, at: anchor.at },
+  }
+}
+
+/** Deep-copy a checkpoint so copies can't share task/anchor objects. */
+export function cloneCheckpoint(
+  checkpoint: BlockGroupCheckpoint,
+): BlockGroupCheckpoint {
+  return {
+    tasks: checkpoint.tasks.map(snapshotTaskFields),
+    savedAt: checkpoint.savedAt,
+    ...(checkpoint.anchor
+      ? { anchor: { kind: checkpoint.anchor.kind, at: checkpoint.anchor.at } }
+      : {}),
   }
 }
 

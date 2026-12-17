@@ -957,6 +957,15 @@ describe('checkpoints', () => {
     expect(group.calendarGuests!['cal-1']).not.toBe(guests['cal-1'])
   })
 
+  it('carries a cloned checkpoint so duplicate/archive cannot share the same object', () => {
+    const checkpoint = createCheckpoint(tasks, anchor)
+    const group = createBlockGroup({ checkpoint })
+    expect(group.checkpoint).toEqual(checkpoint)
+    expect(group.checkpoint).not.toBe(checkpoint)
+    expect(group.checkpoint!.tasks).not.toBe(checkpoint.tasks)
+    expect(group.checkpoint!.anchor).not.toBe(checkpoint.anchor)
+  })
+
   it('detects drift from an edited title, duration, reorder, or added/removed task', () => {
     const checkpoint = createCheckpoint(tasks, anchor)
     expect(

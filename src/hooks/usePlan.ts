@@ -98,6 +98,7 @@ export function usePlan(options?: { getDefaultAnchor?: () => StackAnchor }) {
           ...(source.calendarGuests
             ? { calendarGuests: source.calendarGuests }
             : {}),
+          ...(source.checkpoint ? { checkpoint: source.checkpoint } : {}),
         })
         const index = prev.groups.findIndex((g) => g.id === groupId)
         const groups = [...prev.groups]
