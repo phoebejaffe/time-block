@@ -1,11 +1,10 @@
-import { StrictMode } from 'react'
+import { StrictMode, Suspense } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.tsx'
-import { E2eHarness } from './e2eHarness'
-import { PrototypeLab } from './components/lab/PrototypeLab'
+import { E2eHarness, PrototypeLab } from './lazyRoots'
 import { seedTheme, seedFontScale } from './lib/theme'
-import { seedPlatform } from './lib/platform'
+import { isIOS, seedPlatform } from './lib/platform'
 
 seedTheme()
 seedFontScale()
@@ -22,17 +21,29 @@ if (bootUrl.searchParams.has('_reload')) {
   window.history.replaceState(null, '', cleaned || './')
 }
 
-const labMode = new URLSearchParams(window.location.search).has('lab')
+const labMode =
+  !isIOS() && new URLSearchParams(window.location.search).has('lab')
+
+const content =
+  import.meta.env.VITE_E2E === 'true' ? (
+    <E2eHarness />
+  ) : labMode && PrototypeLab ? (
+    <PrototypeLab />
+  ) : (
+    <App />
+  )
 
 const root = createRoot(document.getElementById('root')!)
 root.render(
   <StrictMode>
-    {import.meta.env.VITE_E2E === 'true' ? (
-      <E2eHarness />
-    ) : labMode ? (
-      <PrototypeLab />
-    ) : (
-      <App />
-    )}
+    <Suspense
+      fallback={
+        <div className="empty-state">
+          <span className="spinner" aria-hidden />
+        </div>
+      }
+    >
+      {content}
+    </Suspense>
   </StrictMode>,
 )

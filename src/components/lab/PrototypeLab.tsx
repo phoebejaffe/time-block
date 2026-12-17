@@ -20,6 +20,7 @@ import { BlockTextEntry } from './BlockTextEntry'
 import { QuickAddLine } from './QuickAddLine'
 import { BlockGridEditor } from './BlockGridEditor'
 import { EditPlanAsText } from './EditPlanAsText'
+import './lab.css'
 
 const noop = () => {}
 const DEFAULT_MINUTES = 30
