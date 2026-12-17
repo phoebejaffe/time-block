@@ -28,6 +28,11 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-17',
     kind: 'fix',
+    text: 'Long plans now use more of the available pane height before their block lists scroll.',
+  },
+  {
+    date: '2026-12-17',
+    kind: 'fix',
     text: 'The collapsed run bar no longer shows “0 alarms set” after a run’s last alarm has passed.',
   },
   {

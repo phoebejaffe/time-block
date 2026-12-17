@@ -1048,7 +1048,8 @@ Top to bottom:
        discards a never-named draft block outright.
        See §7.7 for duration/time interaction details.
      - **"Add new" row** (bottom of the list, when not actively adding or
-       editing — the plan card caps at 95% of the sidebar pane height and
+       editing — the plan card caps at the sidebar pane height minus 16px
+       (leaving 8px of clearance at both the top and bottom) and
        over-long block lists scroll inside it, with this row pinned to
        the list's bottom edge):
        two side-by-side triggers — **"Library block"** opens a
