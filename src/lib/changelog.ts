@@ -28,6 +28,11 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-17',
     kind: 'fix',
+    text: 'A calendar push or delete finishing on one device no longer loses tracking for events saved from another device, so later updates can reuse them instead of adding duplicates.',
+  },
+  {
+    date: '2026-12-17',
+    kind: 'fix',
     text: 'Live Activities from runs that already ended no longer get stuck in Notification Center with out-of-date text — Time Block now cleans up leftover activities itself, and long runs hand off to a fresh activity on schedule instead of minutes after starting.',
   },
   {

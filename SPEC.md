@@ -450,6 +450,12 @@ type PushSnapshot = {
   same key whether anchored from its start (evening day) or its end
   (morning day). Retained for ~31 days, then pruned (both on
   read and after every push/delete).
+- When an asynchronous calendar push or delete completes, merge its tracking
+  delta into the latest local state rather than replacing the whole array
+  captured when the operation began. Event identity is
+  `(calendarId, groupId, dayKey, eventId)`: rows added or changed by the
+  operation are applied, rows it removed are dropped, and concurrent rows
+  outside that delta are preserved.
 - `PushSnapshot` is one row per `(calendarId, groupId, dayKey)` capturing a
   fingerprint of exactly what was written on the last *fully successful*
   push, so the UI can tell whether the current in-app stack still matches

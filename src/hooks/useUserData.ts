@@ -15,9 +15,9 @@ import {
 import {
   loadLegacyPushedEvents,
   loadLegacyPushSnapshots,
+  mergePushedEvents,
   normalizePushSnapshots,
   normalizePushedEvents,
-  prunePushedEvents,
   clearGroupDayPushSnapshots,
   clearGroupDayCalendarPushSnapshot,
   upsertPushSnapshot,
@@ -1597,11 +1597,12 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
 
   const applyCalendarSync = useCallback(
     (
+      baseEvents: PushedEvent[],
       events: PushedEvent[],
       snapshots: PushSnapshot[],
       removedCalendarIds: { calendarId: string; groupId: string; dayKey: string }[] = [],
     ) => {
-      setPushedEvents(prunePushedEvents(events))
+      setPushedEvents((prev) => mergePushedEvents(baseEvents, events, prev))
       setPushSnapshots((prev) => {
         let next = prev
         for (const removed of removedCalendarIds) {
@@ -1628,8 +1629,13 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
   )
 
   const applyCalendarDelete = useCallback(
-    (events: PushedEvent[], groupId: string, dayKey: string) => {
-      setPushedEvents(prunePushedEvents(events))
+    (
+      baseEvents: PushedEvent[],
+      events: PushedEvent[],
+      groupId: string,
+      dayKey: string,
+    ) => {
+      setPushedEvents((prev) => mergePushedEvents(baseEvents, events, prev))
       setPushSnapshots((prev) =>
         events.some((e) => e.groupId === groupId && e.dayKey === dayKey)
           ? prev
