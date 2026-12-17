@@ -26,6 +26,11 @@ export type ChangelogEntry = {
 /** Newest first. */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: '2026-12-17',
+    kind: 'fix',
+    text: 'Live Activities from runs that already ended no longer get stuck in Notification Center with out-of-date text — Time Block now cleans up leftover activities itself, and long runs hand off to a fresh activity on schedule instead of minutes after starting.',
+  },
+  {
     date: '2026-12-16',
     kind: 'fix',
     text: 'The iPhone widget now keeps unpinned plans rolling onto their next inferred day after the current one ends, even when Time Block stays closed.',

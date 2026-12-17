@@ -48,6 +48,11 @@ import admin from 'firebase-admin'
 import { CloudTasksClient } from '@google-cloud/tasks'
 import { OAuth2Client } from 'google-auth-library'
 import { http } from '@google-cloud/functions-framework'
+import {
+  ACTIVITY_TTL_S,
+  rotationDeadline,
+  shouldArmRotateTask,
+} from './laRotation.js'
 
 const REF_EPOCH_S = 978307200 // 2001-01-01 → unix; APNs content-state Dates are offsets from this
 const DISMISS_AFTER_S = 600 // plan-complete cards linger 10min, then self-dismiss via event:end
@@ -56,8 +61,6 @@ const END_CHECK_DELAY_S = 75 // seams=0 publishes get a deferred end-check task
 // iOS ends a Live Activity ~8h after creation and its update push token dies
 // with it (measured: five activities expired at 7.999h). Rotating onto a
 // push-started successor before the wall keeps long runs rendering.
-const ACTIVITY_TTL_S = 8 * 3600
-const ROTATE_MARGIN_S = 15 * 60
 // Cloud Tasks rejects scheduleTime more than 30 days out (INVALID_ARGUMENT,
 // which would 500 the whole publish) — only queue tasks inside the window.
 // Farther seams stay on the doc and arm via later republishes.
@@ -324,10 +327,12 @@ async function scheduleSeamTasks(activityId, seams) {
   return created
 }
 
-// Standalone activity-rotation task for runs with no block boundary before
-// the 8h wall (e.g. one giant "sleep" block). When a seam does land before
-// the deadline, that seam's push rotates instead — this task only exists
-// when no seam fits.
+// Standalone activity-rotation task, armed for every run whose plan
+// outlives the 8h wall. Rotation is always time-driven — never carried by
+// a seam push — because the seam trigger ("next seam lands past the wall")
+// also fired at seams nowhere near the wall: a plan with one giant block
+// (e.g. an 8h sleep block) rotated minutes after birth, adding a wasted
+// successor generation whose card could strand as a zombie.
 async function scheduleRotateTask(activityId, bornAt, at) {
   const queue = process.env.TASKS_QUEUE
   const base = process.env.LA_BASE_URL
@@ -774,13 +779,14 @@ async function handleSchedule(req, res) {
       c.bornAt <= bornAtS &&
       bornAtS - c.bornAt < ACTIVITY_TTL_S
     ) {
-      // Lineage-aware adoption: when both sides carry runIds they must be
-      // the same run — otherwise a NEW run's first activity on this device
-      // would inherit the predecessor's nearly-spent 8h clock. A chain doc
-      // written before runIds existed is accepted once as an upgrade grace;
-      // either way the handoff is consumed so it cannot affect a later run.
-      const lineageMatches =
-        c.runId == null || runId == null || c.runId === runId
+      // Lineage-exact adoption: the handoff is only this run's birth time
+      // when both sides name the same run (or both predate runIds). A mixed
+      // match — one side legacy, the other run-scoped — must not adopt:
+      // a new run inheriting a predecessor chain's partially-spent clock
+      // would rotate needlessly, and every extra generation is a card that
+      // can strand as a zombie. Either way the handoff is consumed so it
+      // cannot affect a later publish.
+      const lineageMatches = (c.runId ?? null) === (runId ?? null)
       if (lineageMatches) bornAtS = c.bornAt
       await db.doc(`laRotate/${cleanInstallationId}`).delete()
     }
@@ -831,18 +837,11 @@ async function handleSchedule(req, res) {
     await ref.set(docData, { merge: true })
   }
   const created = await scheduleSeamTasks(activityId, seams)
-  // The activity dies ~8h after birth. When a block seam lands before the
-  // deadline, that seam's push performs the rotation (see /send); only a
-  // run with no seam before the deadline needs a standalone rotate task.
-  const rotateAt = bornAtS + ACTIVITY_TTL_S - ROTATE_MARGIN_S
-  const lastSeam = seams[seams.length - 1]
-  if (
-    lastSeam != null &&
-    lastSeam > rotateAt &&
-    rotateAt > nowSec &&
-    !seams.some((s) => s <= rotateAt)
-  ) {
-    await scheduleRotateTask(activityId, bornAtS, rotateAt)
+  // The activity dies ~8h after birth. Rotation is always the standalone
+  // time-driven task at the wall — never a seam push — so the number of
+  // successor generations is exactly the number of walls the run crosses.
+  if (shouldArmRotateTask(bornAtS, seams, nowSec)) {
+    await scheduleRotateTask(activityId, bornAtS, rotationDeadline(bornAtS))
   }
   console.log(
     `schedule ${activityId} uid=${uid} auth=${auth} env=${env} seams=${seams.length} created=${created} bornAt=${bornAtS}`,
@@ -1030,34 +1029,9 @@ async function handleSend(req, res) {
   // stale-date marks the card out-of-date if the next expected render
   // never lands (missed push, dead token, suspended app) — Apple's
   // designed answer for exactly this failure mode.
+  // Rotation is never seam-driven: the standalone rotate task fires at the
+  // wall (see /schedule). Seam pushes here just render the block change.
   const nextSeam = d.seams.find((s) => s > seam)
-  // If the next seam lands past the activity's ~8h expiry, this is the
-  // last render the current token can serve — rotate instead of update:
-  // the start push draws the post-seam state on a successor with a fresh
-  // clock. Skipped on the final seam (an ending plan needs no successor).
-  // bornAt is absent on pre-rotation docs — their activities age out under
-  // the old rules (dying token → 410 → doc self-cleans).
-  const rotateAt =
-    d.bornAt != null ? d.bornAt + ACTIVITY_TTL_S - ROTATE_MARGIN_S : null
-  if (rotateAt != null && !isLast && nextSeam != null && nextSeam >= rotateAt) {
-    const outcome = await tryRotate(
-      activityId,
-      d,
-      wire,
-      nowS,
-      nextSeam + STALE_GRACE_S,
-    )
-    if (outcome === 'rotated') {
-      await ref.delete()
-      res.status(200).send('')
-      return
-    }
-    if (outcome === 'retry') {
-      res.status(502).send('rotate_failed')
-      return
-    }
-    // 'unavailable' — fall through; the old token may still serve this seam.
-  }
   const r = await sendLaPush(
     d,
     isLast

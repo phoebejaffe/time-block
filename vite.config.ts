@@ -18,6 +18,7 @@ export default defineConfig({
     setupFiles: ['./src/testSetup.ts'],
     // Keep vitest's default excludes (node_modules, dist…) — a bare list
     // would replace them and pick up tests inside server/node_modules.
-    exclude: [...configDefaults.exclude, 'e2e/**'],
+    // server/ tests use node:test (plain node — no happy-dom transform).
+    exclude: [...configDefaults.exclude, 'e2e/**', 'server/**'],
   },
 })

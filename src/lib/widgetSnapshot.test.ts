@@ -236,6 +236,19 @@ describe('buildWidgetSnapshot', () => {
       fivePm.getTime() - 90 * 60_000,
     )
   })
+
+  it('carries executionRunId at the root only while a run is active', () => {
+    // The native zombie reaper needs the current run id to tell a live
+    // lineage's activities apart from leftovers of dead ones.
+    const group = createBlockGroup({ tasks: baseTasks, anchor: anchorAt(TODAY_9AM) })
+    const running = buildWidgetSnapshot([group], group.id, NOW, [], 'run-123')
+    expect(running.executionRunId).toBe('run-123')
+    const idle = buildWidgetSnapshot([group], null, NOW, [], null)
+    expect(idle.executionRunId).toBeUndefined()
+    // A run id without an executing group is contradictory — never written.
+    const contradictory = buildWidgetSnapshot([group], null, NOW, [], 'run-123')
+    expect(contradictory.executionRunId).toBeUndefined()
+  })
 })
 
 describe('computeBlockNotifications', () => {

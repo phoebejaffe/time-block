@@ -247,6 +247,22 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         savePendingLaEnds(pendingLaEnds().filter { pendingLaEndKey($0) != key })
     }
 
+    /// Count one durable server non-acceptance against the entry, returning
+    /// the new total. Transport failures stay uncounted: they retry on the
+    /// next drain regardless, since connectivity eventually recovers.
+    private func incrementPendingLaEndAttempt(_ entry: [String: String]) -> Int {
+        let key = pendingLaEndKey(entry)
+        var attempts = 0
+        savePendingLaEnds(pendingLaEnds().map { candidate in
+            guard pendingLaEndKey(candidate) == key else { return candidate }
+            var updated = candidate
+            attempts = (Int(candidate["attempts"] ?? "") ?? 0) + 1
+            updated["attempts"] = String(attempts)
+            return updated
+        })
+        return attempts
+    }
+
     private func drainPendingLaEnds() {
         let accountUid = UserDefaults.standard.string(forKey: "timeblock.laAccountUid")
         for entry in pendingLaEnds() {
@@ -315,14 +331,29 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
                 let (data, response) = try await URLSession.shared.data(for: request)
                 let status = (response as? HTTPURLResponse)?.statusCode ?? -1
                 var accepted = (200..<300).contains(status)
+                var durablyRejected = false
                 if accepted,
                    let object = try? JSONSerialization.jsonObject(with: data),
                    let json = object as? [String: Any],
                    json["endedAccepted"] as? Bool == false {
                     accepted = false
+                    durablyRejected = true
                 }
                 if accepted {
                     self.removePendingLaEnd(entry)
+                } else if durablyRejected {
+                    // A definitive non-acceptance almost always means the
+                    // target doc is already gone — the end's goal state is
+                    // reached and retrying changes nothing. Retry a few
+                    // times to close the publish/end race, then give up:
+                    // without a budget this retried forever at every wake
+                    // (the overnight zombie-end storm, Dec 17 2026).
+                    let attempts = self.incrementPendingLaEndAttempt(entry)
+                    if attempts >= 6 {
+                        self.removePendingLaEnd(entry)
+                        WidgetSnapshotStore.diag(
+                            "LA \(label) native end give-up attempts=\(attempts)")
+                    }
                 }
                 WidgetSnapshotStore.diag(
                     "LA \(label) native end publish → \(status)")
@@ -331,6 +362,103 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
                     "LA \(label) native end publish failed \(error.localizedDescription)")
             }
         }
+    }
+
+    /// First time this app session observed each activity — the zombie
+    /// reaper's grace window. Reaping on first sight could kill a legitimate
+    /// just-started activity before the snapshot write that proves its run
+    /// lands; zombies are hours old by nature, so a short deferral costs
+    /// nothing and makes the kill decision safe.
+    private var laFirstSeenAt = [String: Date]()
+    private var laReapRecheckScheduled = false
+
+    /// An activity is legitimate only when it belongs to the current run
+    /// lineage: its executionRunId matches the snapshot's run id exactly,
+    /// or — when either side predates run ids — its group is the executing
+    /// one. Anything else is a leftover of a dead lineage: it can never
+    /// receive a truthful update again, so it is ended locally AND its end
+    /// is queued server-side (run-scoped when it carries a runId — the run
+    /// is definitionally not the active one, so the terminal marker can
+    /// only suppress an already-dead lineage). Misreaping is worse than
+    /// surviving, so doubtful cases always survive.
+    @available(iOS 17.2, *)
+    private func isZombieActivity(
+        _ activity: Activity<TimeBlockActivityAttributes>,
+        snapshot: WidgetSnapshot?
+    ) -> Bool {
+        guard let snapshot else { return false }
+        let state = activity.content.state
+        let executingGroup = snapshot.groups.first { $0.executing }
+        let groupMatches = executingGroup?.id == state.group.id
+        if let activityRunId = state.executionRunId, !activityRunId.isEmpty,
+           let currentRunId = snapshot.executionRunId, !currentRunId.isEmpty {
+            return activityRunId != currentRunId
+        }
+        return !groupMatches
+    }
+
+    @available(iOS 17.2, *)
+    private func reapZombieActivity(
+        _ activity: Activity<TimeBlockActivityAttributes>
+    ) {
+        let runId = activity.content.state.executionRunId
+        WidgetSnapshotStore.diag(
+            "LA \(activity.id) zombie reaped run=\(runId ?? "-") group=\(activity.content.state.group.id)")
+        addPendingLaEnd(
+            activityId: activity.id,
+            runId: runId?.isEmpty == false ? runId : nil,
+            activityOnly: runId?.isEmpty != false)
+        var entry = ["activityId": activity.id]
+        if let runId, !runId.isEmpty { entry["runId"] = runId } else {
+            entry["activityOnly"] = "1"
+        }
+        publishLaEnd(entry: entry)
+        Task {
+            await activity.end(nil, dismissalPolicy: .immediate)
+        }
+    }
+
+    /// Evaluate zombie status with a first-seen grace period. Returns true
+    /// when the activity is legitimate (or can't be judged yet) and the
+    /// caller should proceed with registration.
+    @available(iOS 17.2, *)
+    private func passZombieReaper(
+        _ activity: Activity<TimeBlockActivityAttributes>
+    ) -> Bool {
+        let firstSeen = laFirstSeenAt[activity.id] ?? Date()
+        laFirstSeenAt[activity.id] = firstSeen
+        let snapshot = WidgetSnapshotStore.readSnapshot()
+        guard isZombieActivity(activity, snapshot: snapshot) else { return true }
+        let age = Date().timeIntervalSince(firstSeen)
+        if age >= 120 {
+            reapZombieActivity(activity)
+            return false
+        }
+        // Too fresh to judge safely — re-check once the grace elapses.
+        if !laReapRecheckScheduled {
+            laReapRecheckScheduled = true
+            let delay = 120 - age + 1
+            WidgetSnapshotStore.diag(
+                "LA \(activity.id) zombie suspect — recheck in \(Int(delay))s")
+            Task {
+                try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
+                laReapRecheckScheduled = false
+                if #available(iOS 17.2, *) {
+                    for candidate in activities {
+                        // Suspects that prove legitimate once the snapshot
+                        // has settled still need their registration publish
+                        // — the first pass suppressed it along with the reap.
+                        if let token = candidate.pushToken {
+                            let hex = token.map { String(format: "%02x", $0) }.joined()
+                            publishLaRegistration(for: candidate, tokenHex: hex)
+                        } else {
+                            _ = passZombieReaper(candidate)
+                        }
+                    }
+                }
+            }
+        }
+        return false
     }
 
     /// POST /schedule straight from the plugin — the token handoff must
@@ -345,6 +473,9 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         for activity: Activity<TimeBlockActivityAttributes>, tokenHex: String
     ) {
         guard nativePublishedTokens[activity.id] != tokenHex else { return }
+        guard passZombieReaper(activity) else {
+            return
+        }
         let activeRun = WidgetSnapshotStore.readSnapshot()?.groups.first {
             $0.id == activity.content.state.group.id && $0.executing
         }
