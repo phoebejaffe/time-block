@@ -25,7 +25,9 @@ import {
   localDateKey,
   pickViewDate,
   prepareGroupForExecution,
+  projectGroupsForCurrentOccurrence,
   projectGroupsForViewDay,
+  resolveCurrentOccurrenceAnchor,
   stackDayKey,
   startOfLocalDay,
   type BlockLibrary,
@@ -216,7 +218,8 @@ function ToggleDayHarness() {
         createTask({ title: 'Sleep prep', durationMinutes: 60 }),
       ],
     })
-    const dayKey = stackDayKey(group.tasks, group.anchor)
+    const occurrenceAnchor = resolveCurrentOccurrenceAnchor(group, new Date())
+    const dayKey = stackDayKey(group.tasks, occurrenceAnchor)
     const pushed = group.tasks.map((task) => ({
       calendarId: OVERNIGHT_CALENDAR.id,
       eventId: `e2e-ev-${task.id}`,
@@ -259,6 +262,10 @@ function ToggleDayHarness() {
     ]
   }, [])
 
+  const [occurrenceGroup] = projectGroupsForCurrentOccurrence(
+    [group],
+    new Date(),
+  )
   const [viewGroup] = projectGroupsForViewDay([group], viewDate, new Date())
 
   function handleDatesSet(
@@ -281,7 +288,7 @@ function ToggleDayHarness() {
   }
 
   const panelProps: BlockGroupPanelProps = {
-    group: viewGroup,
+    group: occurrenceGroup,
     collapsedLabel: 'Overnight plan',
     canDeleteGroup: false,
     canMoveGroupUp: false,

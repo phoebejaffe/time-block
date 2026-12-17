@@ -28,6 +28,11 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-16',
     kind: 'fix',
+    text: 'Browsing the calendar no longer changes which day an unpinned plan adds, updates, or deletes on Google Calendar. Those actions now use the date shown beside the plan.',
+  },
+  {
+    date: '2026-12-16',
+    kind: 'fix',
     text: 'Regular calendar time labels no longer show next-day or previous-day arrows; those markers only appear on the extra overflow hours.',
   },
   {

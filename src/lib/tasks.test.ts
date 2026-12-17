@@ -51,6 +51,7 @@ import {
   getStackDelayOverrun,
   getStackEndStatus,
   prepareGroupForExecution,
+  projectGroupsForCurrentOccurrence,
   projectGroupsForViewDay,
   stackBoundaryDayOffsets,
   stackDayKey,
@@ -1838,6 +1839,48 @@ describe('execution helpers', () => {
     )
     expect(projected).toBe(executing)
     expect(new Date(projected!.anchor.at).getDate()).toBe(18)
+  })
+
+  it('projects unpinned groups onto the inferred occurrence rather than a stored date', () => {
+    const now = new Date(2026, 6, 20, 23, 0, 0)
+    const floating = createBlockGroup({
+      id: 'floating',
+      tasks: [{ id: 'a', title: 'A', durationMinutes: 150 }],
+      anchor: {
+        kind: 'end',
+        at: new Date(2026, 6, 20, 8, 0, 0).toISOString(),
+      },
+    })
+    const [projected] = projectGroupsForCurrentOccurrence([floating], now)
+    expect(projected).not.toBe(floating)
+    expect(new Date(projected!.anchor.at).getDate()).toBe(21)
+    expect(new Date(projected!.anchor.at).getHours()).toBe(8)
+    expect(projected!.anchor.pinned).toBeUndefined()
+  })
+
+  it('keeps current pins and executing groups concrete in current-occurrence projection', () => {
+    const now = new Date(2026, 6, 20, 23, 0, 0)
+    const pinned = createBlockGroup({
+      id: 'pinned',
+      tasks: [{ id: 'a', title: 'A', durationMinutes: 150 }],
+      anchor: {
+        kind: 'start',
+        at: new Date(2026, 6, 22, 9, 0, 0).toISOString(),
+        pinned: true,
+      },
+    })
+    const executing = createBlockGroup({
+      id: 'executing',
+      tasks: [{ id: 'b', title: 'B', durationMinutes: 150 }],
+      anchor: {
+        kind: 'start',
+        at: new Date(2026, 6, 19, 22, 0, 0).toISOString(),
+      },
+    })
+    const [projectedPinned, projectedExecuting] =
+      projectGroupsForCurrentOccurrence([pinned, executing], now, 'executing')
+    expect(projectedPinned).toBe(pinned)
+    expect(projectedExecuting).toBe(executing)
   })
 
   it('prepareGroupForExecution is a no-op on a live run past midnight', () => {

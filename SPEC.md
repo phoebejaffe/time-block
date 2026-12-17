@@ -272,10 +272,12 @@ visible day. One Day-view refinement follows from overnight spillover
 intersecting that timeline, so an overnight floating template can appear both
 as the tail of the occurrence that began on the previous day and as the
 occurrence beginning on the viewed day. That repetition is presentation-only;
-the sidebar, editing, execution inference, and push bookkeeping still use the
-single projected occurrence for the viewed day. Editing the time or dragging
-the stack still persists the resulting datetime for compatibility, but the
-date portion of an unpinned anchor does not make the plan specific to that
+the sidebar, editing, execution inference, and push bookkeeping use the
+single pinned-or-now-inferred occurrence described below, independent of the
+viewed day. Browsing the calendar therefore changes what is visible, never
+which occurrence an action targets. Editing the time or dragging the stack
+still persists the resulting datetime for compatibility, but the date
+portion of an unpinned anchor does not make the plan specific to that
 date. Default: a new group uses the Settings default anchor (Starts/Ends +
 time; factory default is "ends at 9:00am today").
 
@@ -300,18 +302,20 @@ the synced document, but the group is treated as floating again and derived
 view copies strip the flag.
 
 When the app needs the occurrence an unpinned template currently refers to —
-for the sidebar occurrence chip or when execution starts — it infers which
-daily occurrence of that wall clock `now` refers to. It builds candidates
-on the surrounding local calendar days needed to cover the stack duration
-rather than trusting any stale stored date. Active, imminent, and recently
-ended occurrences win: the nearest occurrence from one hour before its start
-through one hour after its end is chosen. If `now` is outside all of those
-windows, inference chooses the next upcoming occurrence. Thus at 23:00 an
-"ends at 08:00" template infers tomorrow morning even when tomorrow's stack
-start is still more than an hour away. This inference does not widen Start
-eligibility, which remains limited to the occurrence window described in
-§7.9. An early Ends anchor may resolve to a start on the previous local day,
-and a late Starts anchor may resolve to an end on the next local day.
+for the sidebar occurrence chip and push state, execution starts,
+widget/Live Activity snapshots, or Google Calendar Add/Update/Delete — it
+infers which daily occurrence of that wall clock `now` refers to. It
+builds candidates on the surrounding local calendar days needed to cover
+the stack duration rather than trusting any stale stored date. Active,
+imminent, and recently ended occurrences win: the nearest occurrence from
+one hour before its start through one hour after its end is chosen. If
+`now` is outside all of those windows, inference chooses the next upcoming
+occurrence. Thus at 23:00 an "ends at 08:00" template infers tomorrow
+morning even when tomorrow's stack start is still more than an hour away.
+This inference does not widen Start eligibility, which remains limited to
+the occurrence window described in §7.9. An early Ends anchor may resolve
+to a start on the previous local day, and a late Starts anchor may resolve
+to an end on the next local day.
 Execution then flips the group to Starts if needed, preserves the resolved
 stack position, and marks the anchor `pinned: true`, so stopping and
 restarting after midnight still targets the original occurrence. The concrete
@@ -856,7 +860,7 @@ Top to bottom:
        run) / Delete
        (disabled if it's the only remaining group) / — separator — /
        **Delete from calendar** (disabled unless something's currently
-       pushed for this group+day).
+       pushed for this group's current occurrence day).
      - **Anchor row**: a two-state toggle button labeled "Starts" or "Ends"
        (tapping flips the anchor's `kind` and shifts `at` by the stack's
        total duration so the resolved blocks stay on the same calendar
@@ -893,9 +897,10 @@ Top to bottom:
        title, truncated with an ellipsis if it doesn't fit rather than
        pushing anything else out of the row; then its duration ("· N min");
        then, if the task is currently reflected on Google Calendar for the
-       day in view, a small icon — a checkmark if it exactly matches what
-       was last pushed, or a "calendar" glyph if it's out of sync since
-       the last push; then the block's resolved **start time**
+       current pinned-or-inferred occurrence day, a small icon — a
+       checkmark if it exactly matches what was last pushed, or a
+       "calendar" glyph if it's out of sync since the last push; then the
+       block's resolved **start time**
        right-aligned in muted text (omitted on disabled blocks); then a
        **color dot** icon-button, a **disable**
        icon-button, and a "···" overflow
@@ -1080,8 +1085,8 @@ Top to bottom:
        button whenever the group has drifted from its saved checkpoint
        (§4.6); then an **"Add to calendar"** / **"Update calendar"** /
        **"Update calendars"** button (label swaps to Update once anything
-       has been pushed for this group on the stack's day — the local date
-       its first block starts on; plural when that
+       has been pushed for this group on the current occurrence day — the
+       local date its first block starts on; plural when that
        group+day was pushed to more than one calendar; disabled while
        nothing has ever been pushed and the group has zero tasks) that
        opens the commit modal (§7.4). Once pushed, the button mirrors
@@ -1967,10 +1972,10 @@ Given a group id and a target calendar id (from the commit modal):
 1. Ensure the write scope has been granted (prompting interactively if
    this session hasn't asked yet).
 2. Resolve the occurrence to push: a current pinned or executing group uses
-   its concrete stored anchor (§4.5); a floating group resolves onto the day
-   currently being viewed so what gets pushed matches what's on screen. For
-   a floating group, persist that projected anchor as the group's real
-   anchor if it differs from what's stored.
+   its concrete stored anchor (§4.5); a floating group uses the same
+   now-inferred occurrence as execution and the sidebar occurrence chip. The
+   viewed calendar day does not participate, and the inferred date is not
+   persisted back onto the floating template.
 3. Refuse to proceed (info toast) if the group has zero tasks and nothing
    has ever been pushed for it on this day (nothing to add and nothing to
    update).
@@ -2061,7 +2066,7 @@ failures; non-quota errors (including other 403s) are not retried.
 #### 8.5.2 "Delete from calendar" (per group, per day)
 
 From a group's overflow menu (only enabled once something's tracked for
-that group+day, where the day is the same pinned-or-projected occurrence
+that group+day, where the day is the same pinned-or-inferred occurrence
 day used for Add/Update): confirm via a native dialog naming the calendar(s)
 involved, then delete every tracked event for that exact group+day from
 whichever calendar(s) they're actually on (tolerating already-deleted
@@ -2203,11 +2208,11 @@ plan bar and ring can mark alarm fire times like the Live Activity does.
 It stays off the group so the group's wire shape remains identical to the
 one embedded in Live Activity states (whose `fireAt` fields the `la` backend rewrites).
 Older Swift decoders ignore the field, so `version` stays 1. Non-executing
-floating groups resolve onto today's occurrence; current pinned groups and
-the executing group keep their concrete stored anchor so a pinned future
-plan or a run past midnight doesn't re-anchor. Disabled groups/tasks are
-omitted. `useNativeBridge` debounce-
-pushes the snapshot to `TimeBlockBridge.pushSnapshot`, which writes
+floating groups resolve onto the same now-inferred occurrence execution
+uses; current pinned groups and the executing group keep their concrete
+stored anchor so a pinned future plan or a run past midnight doesn't
+re-anchor. Disabled groups/tasks are omitted. `useNativeBridge`
+debounce-pushes the snapshot to `TimeBlockBridge.pushSnapshot`, which writes
 `widget-snapshot.json` in the App Group container and reloads widget
 timelines. Swift decodes `version: 1`; unknown versions read as absent.
 

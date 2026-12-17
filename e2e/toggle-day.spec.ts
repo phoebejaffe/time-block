@@ -19,9 +19,12 @@ test.describe('overnight plan anchor toggle', () => {
   test('view follows the anchor day and pushed events stay tracked', async ({
     page,
   }) => {
+    const afternoon = new Date()
+    afternoon.setHours(15, 0, 0, 0)
+    await page.clock.install({ time: afternoon })
     await page.goto('/?e2e=toggle-day')
 
-    const today = new Date()
+    const today = new Date(afternoon)
     const tomorrow = new Date(today)
     tomorrow.setDate(tomorrow.getDate() + 1)
 
@@ -56,6 +59,7 @@ test.describe('overnight plan anchor toggle', () => {
 
     await page.getByRole('button', { name: 'Next' }).click()
     await expect(page.locator('.task-event')).toHaveCount(4)
+    await expect(page.locator('.task-new-commit')).toHaveText(/Update calendar/)
 
     const today = new Date().getDate()
     const tomorrow = new Date()

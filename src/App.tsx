@@ -84,8 +84,9 @@ import {
   localDateKey,
   pickViewDate,
   prepareGroupForExecution,
+  projectGroupsForCurrentOccurrence,
   projectGroupsForViewDay,
-  resolveViewOccurrenceAnchor,
+  resolveCurrentOccurrenceAnchor,
   shiftAnchor,
   stackDayKey,
   shouldAutoEndExecution,
@@ -254,9 +255,19 @@ export default function App() {
     [plan.plan.groups, viewDate, executingGroupId, occurrenceNowMs],
   )
 
+  const occurrenceGroups = useMemo(
+    () =>
+      projectGroupsForCurrentOccurrence(
+        plan.plan.groups,
+        new Date(occurrenceNowMs),
+        executingGroupId,
+      ),
+    [plan.plan.groups, executingGroupId, occurrenceNowMs],
+  )
+
   /** Sidebar + task-edit preview (includes live stack drag). */
   const previewGroups = useMemo(() => {
-    let groups = viewDayGroups
+    let groups = occurrenceGroups
     if (stackDragPreview) {
       groups = groups.map((group) =>
         stackDragPreview.groupId === group.id
@@ -268,7 +279,7 @@ export default function App() {
       )
     }
     return applyTaskEditPreview(groups, taskEditPreview)
-  }, [viewDayGroups, stackDragPreview, taskEditPreview])
+  }, [occurrenceGroups, stackDragPreview, taskEditPreview])
 
   /** Calendar omits stack-drag anchor shift — siblings move via DOM transform. */
   const calendarGroups = useMemo(
@@ -1161,10 +1172,9 @@ export default function App() {
       show('info', "You're offline — reconnect to sync to Google Calendar.")
       return false
     }
-    const anchor = resolveViewOccurrenceAnchor(
+    const anchor = resolveCurrentOccurrenceAnchor(
       group,
-      viewDate,
-      new Date(occurrenceNowMs),
+      new Date(),
       executingGroupId,
     )
     const dayKey = stackDayKey(group.tasks, anchor)
@@ -1184,9 +1194,6 @@ export default function App() {
     clear()
     try {
       await ensureWriteScope()
-      if (group.anchor.at !== anchor.at) {
-        plan.setAnchor(groupId, anchor)
-      }
       const {
         updated,
         created,
@@ -1276,10 +1283,9 @@ export default function App() {
       show('info', "You're offline — reconnect to manage calendar events.")
       return
     }
-    const anchor = resolveViewOccurrenceAnchor(
+    const anchor = resolveCurrentOccurrenceAnchor(
       group,
-      viewDate,
-      new Date(occurrenceNowMs),
+      new Date(),
       executingGroupId,
     )
     const dayKey = stackDayKey(group.tasks, anchor)
