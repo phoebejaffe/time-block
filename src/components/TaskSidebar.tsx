@@ -199,7 +199,11 @@ type TaskSidebarProps = {
   onSaveCheckpoint: (groupId: string) => void
   onRevertToCheckpoint: (groupId: string) => void
   onGotDelayed?: (groupId: string) => void
-  onExecutePlan?: (groupId: string) => void
+  onExecutePlan?: (
+    groupId: string,
+  ) => void | boolean | Promise<void | boolean>
+  /** Center a plan in the sidebar scrollport after Start plan succeeds. */
+  centerPlanOnExecute?: boolean
   /** When provided, the running group's button reads "End plan" and calls this. */
   onEndExecution?: () => void
   onIntendedEndChange?: (groupId: string, intendedEndAt: string) => void
@@ -292,6 +296,7 @@ export function TaskSidebar({
   onRevertToCheckpoint,
   onGotDelayed,
   onExecutePlan,
+  centerPlanOnExecute = false,
   onEndExecution,
   onIntendedEndChange,
   executingGroupId = null,
@@ -355,7 +360,10 @@ export function TaskSidebar({
   const [addToLibraryTask, setAddToLibraryTask] = useState<Task | null>(null)
   const [addToLibraryCategoryId, setAddToLibraryCategoryId] = useState('')
   const [addToLibraryCategoryName, setAddToLibraryCategoryName] = useState('')
-  const [scrollToGroupId, setScrollToGroupId] = useState<string | null>(null)
+  const [scrollToGroup, setScrollToGroup] = useState<{
+    id: string
+    block: 'nearest' | 'center'
+  } | null>(null)
   const blockGroupsRef = useRef<HTMLDivElement>(null)
   const [selectedCommitIds, setSelectedCommitIds] = useState<string[]>([])
   /** Snapshot of calendar order when the commit modal opens (selected first). */
@@ -403,18 +411,32 @@ export function TaskSidebar({
   }, [editingId, groups, onEditingIdChange])
 
   useLayoutEffect(() => {
-    if (!scrollToGroupId) return
+    if (!scrollToGroup) return
     const el = blockGroupsRef.current?.querySelector(
-      `[data-group-id="${scrollToGroupId}"]`,
+      `[data-group-id="${scrollToGroup.id}"]`,
     )
     if (!el) return
-    el.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
-    setScrollToGroupId(null)
-  }, [scrollToGroupId, groups])
+    const frame = window.requestAnimationFrame(() => {
+      el.scrollIntoView({ behavior: 'smooth', block: scrollToGroup.block })
+      setScrollToGroup(null)
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [scrollToGroup, groups])
 
   function handleAddFromArchive(archived: ArchivedPlan) {
     const id = onAddArchivedToHome(archived)
-    setScrollToGroupId(id)
+    setScrollToGroup({ id, block: 'nearest' })
+  }
+
+  function handleExecutePlan(groupId: string) {
+    if (!onExecutePlan) return
+    const centerAfterStart = (started: void | boolean) => {
+      if (centerPlanOnExecute && started !== false) {
+        setScrollToGroup({ id: groupId, block: 'center' })
+      }
+    }
+    const result = onExecutePlan(groupId)
+    void Promise.resolve(result).then(centerAfterStart, () => {})
   }
 
   function openModal(kind: ModalKind, groupId: string) {
@@ -591,7 +613,7 @@ export function TaskSidebar({
               onGotDelayed ? () => onGotDelayed(group.id) : undefined
             }
             onExecutePlan={
-              onExecutePlan ? () => onExecutePlan(group.id) : undefined
+              onExecutePlan ? () => handleExecutePlan(group.id) : undefined
             }
             onEndExecution={
               executingGroupId === group.id ? onEndExecution : undefined

@@ -9,12 +9,15 @@ import { RunTray } from './components/RunTray'
 import { RunAlarmsPeek } from './components/RunAlarmsPeek'
 import { ForegroundAlarmAlert } from './components/ForegroundAlarmAlert'
 import { LandingPage } from './components/LandingPage'
+import { MobileRunBar } from './components/MobileRunBar'
+import { MobileSplitHandle } from './components/MobileSplitHandle'
 import { NoticeToast } from './components/NoticeToast'
 import { SidebarResizeHandle } from './components/SidebarResizeHandle'
 import { SettingsMenu } from './components/SettingsMenu'
 import { TaskSidebar } from './components/TaskSidebar'
 import { useCalendarEvents } from './hooks/useCalendarEvents'
 import { useGoogleSession } from './hooks/useGoogleSession'
+import { useMobileSplit } from './hooks/useMobileSplit'
 import { useNativeBridge } from './hooks/useNativeBridge'
 import { useNotice } from './hooks/useNotice'
 import { usePlan } from './hooks/usePlan'
@@ -243,8 +246,9 @@ export default function App() {
     runDockObs.current = new ResizeObserver(publish)
     runDockObs.current.observe(el)
   }, [])
+  const { setSplitPercent, splitPercent, splitStyle } = useMobileSplit()
   const { setSidebarWidth, sidebarStyle } = useSidebarWidth()
-  const bodyStyle = sidebarStyle
+  const bodyStyle = { ...splitStyle, ...sidebarStyle }
 
   const busy = session.busy || calendars.busy || commitBusy
   const executingGroupId = userData.executingGroupId
@@ -300,6 +304,14 @@ export default function App() {
         : undefined,
     [plan.plan.groups, executingGroupId],
   )
+
+  // Ending a run unmounts the sheet; don't carry its open state into the
+  // next run started minutes or days later.
+  useEffect(() => {
+    if (!executingGroupId) setRunSheetOpen(false)
+  }, [executingGroupId])
+
+  const mobileRunBarVisible = Boolean(narrowViewport && executingGroup)
   function setCalendarOpen(next: boolean) {
     setCalOpen(next)
     localStorage.setItem('time-block:calendar-open', next ? '1' : '0')
@@ -769,14 +781,14 @@ export default function App() {
     }
   }
 
-  async function handleBeginExecution(groupId: string) {
+  async function handleBeginExecution(groupId: string): Promise<boolean> {
     const group = plan.plan.groups.find((g) => g.id === groupId)
     if (executingGroupId === groupId) {
       if (group && !isGroupEnabled(group)) {
         plan.setGroupEnabled(groupId, true)
       }
       clear()
-      return
+      return false
     }
 
     if (executingGroupId) {
@@ -799,7 +811,7 @@ export default function App() {
           `The “${runningLabel}” run is currently running. End it and start this plan instead?${alarmSuffix}`,
         )
       ) {
-        return
+        return false
       }
     }
 
@@ -842,7 +854,7 @@ export default function App() {
       identity = await getDeviceIdentity()
     } catch {
       show('error', 'Could not identify this device — the run was not started.')
-      return
+      return false
     }
     const owner = {
       deviceId: identity.deviceId,
@@ -892,6 +904,7 @@ export default function App() {
     if (alarmNotes.length > 0) {
       show('info', alarmNotes.join(' '))
     }
+    return true
   }
 
   function finishExecution(options: { confirmAlarms?: boolean } = {}) {
@@ -1473,6 +1486,27 @@ export default function App() {
     }
   }, [showLoadingGate])
 
+  const renderedRunSheetContent =
+    executingGroup && runSheetOpen ? (
+      <RunSheetContent
+        group={executingGroup}
+        clockFormat={userData.settings.clockFormat}
+        alarms={
+          !runAlarms.isOwner && userData.executionOwner?.platform === 'web'
+            ? []
+            : runAlarms.upcomingAlarms
+        }
+        disabledAlarmKeys={runAlarms.disabledAlarmKeys}
+        onClose={() => setRunSheetOpen(false)}
+        onEnd={handleEndExecution}
+        onGotDelayed={() => handleGotDelayed(executingGroup.id)}
+        onUpdateTask={(task) => handleUpdateTask(executingGroup.id, task)}
+        onEditTask={(taskId) => {
+          handleEditingIdChange(taskId)
+        }}
+      />
+    ) : null
+
   return (
     <div
       className={['app', executingGroup ? 'app-executing' : '']
@@ -1602,7 +1636,13 @@ export default function App() {
         )
       ) : (
         <div
-          className={calVisible ? 'app-body' : 'app-body app-body-calclosed'}
+          className={[
+            'app-body',
+            calVisible ? '' : 'app-body-calclosed',
+            mobileRunBarVisible ? 'app-body-with-runbar' : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
           ref={appBodyRef}
           style={bodyStyle}
         >
@@ -1637,6 +1677,7 @@ export default function App() {
             onRevertToCheckpoint={handleRevertToCheckpoint}
             onGotDelayed={handleGotDelayed}
             onExecutePlan={handleBeginExecution}
+            centerPlanOnExecute={narrowViewport}
             onEndExecution={handleEndExecution}
             onIntendedEndChange={plan.setIntendedEndAt}
             executingGroupId={executingGroupId}
@@ -1686,6 +1727,22 @@ export default function App() {
             }
           />
 
+          {mobileRunBarVisible && executingGroup && (
+            <div className="mobile-run-top">
+              <MobileRunBar
+                group={executingGroup}
+                onOpen={() => setRunSheetOpen(true)}
+              />
+              {!runSheetOpen && (
+                <RunAlarmsPeek
+                  runAlarms={runAlarms}
+                  executionOwner={userData.executionOwner}
+                  clockFormat={userData.settings.clockFormat}
+                />
+              )}
+            </div>
+          )}
+
           {calVisible && (
             <SidebarResizeHandle
               bodyRef={appBodyRef}
@@ -1693,12 +1750,11 @@ export default function App() {
             />
           )}
 
-          {narrowViewport && calOpen && (
-            <button
-              type="button"
-              className="mobile-calendar-dismiss"
-              aria-label="Hide calendar"
-              onClick={() => setCalendarOpen(false)}
+          {calVisible && (
+            <MobileSplitHandle
+              bodyRef={appBodyRef}
+              splitPercent={splitPercent}
+              onSplitChange={setSplitPercent}
             />
           )}
 
@@ -1776,7 +1832,7 @@ export default function App() {
         />
       )}
 
-      {executingGroup && (
+      {executingGroup && !narrowViewport && (
         <div className="run-tray-dock" ref={runTrayDockRef}>
           {!runSheetOpen && (
             <RunAlarmsPeek
@@ -1788,31 +1844,19 @@ export default function App() {
           <RunTray
             group={executingGroup}
             expanded={runSheetOpen}
-            sheetContent={
-              runSheetOpen ? (
-                <RunSheetContent
-                  group={executingGroup}
-                  clockFormat={userData.settings.clockFormat}
-                  alarms={
-                    !runAlarms.isOwner &&
-                    userData.executionOwner?.platform === 'web'
-                      ? []
-                      : runAlarms.upcomingAlarms
-                  }
-                  disabledAlarmKeys={runAlarms.disabledAlarmKeys}
-                  onClose={() => setRunSheetOpen(false)}
-                  onEnd={handleEndExecution}
-                  onGotDelayed={() => handleGotDelayed(executingGroup.id)}
-                  onUpdateTask={(task) =>
-                    handleUpdateTask(executingGroup.id, task)
-                  }
-                  onEditTask={(taskId) => {
-                    handleEditingIdChange(taskId)
-                  }}
-                />
-              ) : null
-            }
+            sheetContent={renderedRunSheetContent}
             onOpen={() => setRunSheetOpen(true)}
+          />
+        </div>
+      )}
+
+      {executingGroup && narrowViewport && runSheetOpen && (
+        <div className="mobile-run-sheet-dock">
+          <RunTray
+            group={executingGroup}
+            expanded
+            sheetContent={renderedRunSheetContent}
+            onOpen={() => {}}
           />
         </div>
       )}

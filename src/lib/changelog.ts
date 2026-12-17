@@ -33,6 +33,12 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-17',
     kind: 'feature',
+    title: 'Plans and calendar share the phone screen',
+    text: 'On phones, drag the divider to give your plans or calendar more room. While a plan runs, a slim top strip tracks the current block and the whole plan; tap it for the full run view. Tall plans scroll their own blocks, and starting a plan centers it.',
+  },
+  {
+    date: '2026-12-17',
+    kind: 'feature',
     title: 'A clearer guide for getting started',
     text: 'How Time Block works now explains blocks, plan timing, and running a plan in plain language, with interactive examples to try.',
   },

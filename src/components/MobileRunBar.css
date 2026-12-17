@@ -1,0 +1,160 @@
+/* ------------------------------------------------------------------ */
+/* MobileRunBar — the phone-sized ambient run readout. It is a thin    */
+/* strip in the top chrome rather than the desktop's floating bottom   */
+/* tray: one line of run copy, then current-block and whole-plan       */
+/* progress tracks.                                                    */
+/* ------------------------------------------------------------------ */
+
+.mobile-run-bar {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  min-height: 2.9rem;
+  margin: 0;
+  padding: 0.34rem calc(0.8rem + env(safe-area-inset-right, 0px)) 0.42rem
+    calc(0.8rem + env(safe-area-inset-left, 0px));
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background:
+    linear-gradient(
+      color-mix(in srgb, var(--mobile-run-accent) 7%, transparent),
+      color-mix(in srgb, var(--mobile-run-accent) 3%, transparent)
+    ),
+    var(--panel);
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mobile-run-bar:hover {
+  background:
+    linear-gradient(
+      color-mix(in srgb, var(--mobile-run-accent) 11%, transparent),
+      color-mix(in srgb, var(--mobile-run-accent) 4%, transparent)
+    ),
+    var(--panel);
+}
+
+.mobile-run-bar:active {
+  filter: brightness(0.985);
+}
+
+.mobile-run-bar-open-hit {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.mobile-run-bar-open-hit:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.mobile-run-bar-line {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 0.42rem;
+  min-width: 0;
+  pointer-events: none;
+}
+
+.mobile-run-bar-live-dot {
+  flex: 0 0 auto;
+  width: 0.44rem;
+  height: 0.44rem;
+  border-radius: 999px;
+  background: var(--mobile-run-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--mobile-run-accent) 16%, transparent);
+  transform: translateY(-0.03rem);
+}
+
+.mobile-run-bar-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 0.86rem;
+  font-weight: 680;
+  line-height: 1.15;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.mobile-run-bar-meta {
+  flex: 0 0 auto;
+  max-width: 58%;
+  margin-left: auto;
+  overflow: hidden;
+  color: var(--ink-muted);
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.mobile-run-bar-track {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 999px;
+  pointer-events: none;
+}
+
+.mobile-run-bar-track-block {
+  height: 3px;
+  background: color-mix(in srgb, var(--mobile-run-accent) 18%, transparent);
+}
+
+.mobile-run-bar-track-plan {
+  height: 4px;
+  background: color-mix(in srgb, var(--ink) 11%, transparent);
+}
+
+.mobile-run-bar-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  transform-origin: left center;
+  transition: transform 0.4s linear;
+}
+
+.mobile-run-bar-fill-block {
+  transform: scaleX(var(--mobile-run-block-progress, 0));
+  background: color-mix(in srgb, var(--mobile-run-accent) 82%, #ffffff);
+}
+
+.mobile-run-bar-fill-plan {
+  transform: scaleX(var(--mobile-run-plan-progress, 0));
+  background: color-mix(in srgb, var(--ink) 62%, transparent);
+}
+
+:root[data-theme='dark'] .mobile-run-bar-fill-block {
+  background: color-mix(in srgb, var(--mobile-run-accent) 78%, #ffffff);
+}
+
+:root[data-theme='dark'] .mobile-run-bar-fill-plan {
+  background: color-mix(in srgb, var(--ink) 78%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-run-bar-fill {
+    transition: none;
+  }
+}

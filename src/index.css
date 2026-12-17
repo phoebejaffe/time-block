@@ -276,11 +276,11 @@ body.is-calendar-dragging {
   align-items: stretch;
 }
 
-/* While the run tray is docked, a spacer at the end of the block-group
-   list lets the last card scroll clear of the tray (dock height +
-   a hair). Scoped to .app-body so lab/prototype sidebars are untouched.
-   On mobile the plan pane underlaps the sheet entirely, so this spacer
-   is the only clearance below the last card. */
+/* While the desktop run tray is docked, a spacer at the end of the
+   block-group list lets the last card scroll clear of the tray (dock
+   height + a hair). Scoped to .app-body so lab/prototype sidebars are
+   untouched; the phone media rule removes it because mobile runs dock at
+   the top instead. */
 .app-executing .app-body .block-groups::after {
   content: '';
   display: block;
@@ -3637,10 +3637,13 @@ body.is-task-reordering .settings-modal-body {
   animation: notice-toast-enter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* Toasts lift clear of the run dock (tray + alarms peek) while a run is
-   docked — an exact measured gap, not an estimate. */
-.app-executing .notice-toast {
-  bottom: calc(var(--run-dock-top, 8.5rem) + 0.4rem);
+/* Toasts lift clear of the desktop run dock (tray + alarms peek) while a
+   run is docked — an exact measured gap, not an estimate. Phones use a top
+   run overlay instead, so their toasts keep the base bottom position. */
+@media (min-width: 720px) {
+  .app-executing .notice-toast {
+    bottom: calc(var(--run-dock-top, 8.5rem) + 0.4rem);
+  }
 }
 
 .notice-toast-success {
@@ -4925,13 +4928,35 @@ body.is-task-reordering .settings-modal-body {
 @media (max-width: 719px) {
   .app-body {
     --mobile-topbar: 2.75rem;
+    --mobile-split-size: 18px;
     grid-template-columns: 1fr;
-    grid-template-rows: var(--mobile-topbar) 1fr;
+    grid-template-rows: var(--mobile-topbar) minmax(0, 1fr);
+  }
+
+  .app-body:not(.app-body-calclosed) {
+    grid-template-rows:
+      var(--mobile-topbar)
+      minmax(0, var(--mobile-plan-fr, 58fr))
+      var(--mobile-split-size)
+      minmax(0, var(--mobile-calendar-fr, 42fr));
+  }
+
+  .app-body-with-runbar {
+    grid-template-rows: var(--mobile-topbar) auto minmax(0, 1fr);
+  }
+
+  .app-body-with-runbar:not(.app-body-calclosed) {
+    grid-template-rows:
+      var(--mobile-topbar)
+      auto
+      minmax(0, var(--mobile-plan-fr, 58fr))
+      var(--mobile-split-size)
+      minmax(0, var(--mobile-calendar-fr, 42fr));
   }
 
   /* The sidebar's header pins to the viewport top — the menu and the
-     calendar toggle stay on the top chrome even though the list pane
-     sits at the bottom. Grid row 1 is its reserved strip. */
+     calendar toggle stay on the top chrome. Grid row 1 is its reserved
+     strip inside the app body. */
   .app-body .task-list-header {
     position: fixed;
     top: env(safe-area-inset-top, 0px);
@@ -4946,69 +4971,38 @@ body.is-task-reordering .settings-modal-body {
     border-bottom: 1px solid var(--line);
   }
 
+  .mobile-run-top {
+    grid-row: 2;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    background: var(--panel);
+  }
+
   .app-body .task-sidebar {
     grid-row: 2;
   }
 
-  .mobile-calendar-dismiss {
-    position: fixed;
-    top: calc(env(safe-area-inset-top, 0px) + var(--mobile-topbar));
-    bottom: env(safe-area-inset-bottom, 0px);
-    left: 0;
-    width: max(12%, calc(100% - 430px));
-    z-index: 45;
-    display: block;
-    padding: 0;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-    cursor: default;
-    -webkit-tap-highlight-color: transparent;
+  .app-body-with-runbar .task-sidebar {
+    grid-row: 3;
   }
 
-  /* The calendar is a sheet that slides in from the right edge and
-     floats above the plan pane (like the layers-lab calsheet). It
-     stays mounted while closed so the slide out is visible. */
-  .app-body .main-panel {
-    position: fixed;
-    top: calc(env(safe-area-inset-top, 0px) + var(--mobile-topbar));
-    right: 0;
-    bottom: env(safe-area-inset-bottom, 0px);
-    left: auto;
-    width: min(430px, 88%);
-    z-index: 50;
-    border-left: 1px solid var(--line);
-    background: var(--panel);
-    box-shadow: -10px 0 32px rgba(0, 0, 0, 0.28);
-    /* Keep the sideways shadow out of the fixed top bar. */
-    clip-path: inset(0 0 0 -4rem);
-    transform: translateX(105%);
-    transition: transform 0.28s ease;
+  .app-body:not(.app-body-calclosed) .mobile-split {
+    grid-row: 3;
+  }
+
+  .app-body-with-runbar:not(.app-body-calclosed) .mobile-split {
+    grid-row: 4;
   }
 
   .app-body:not(.app-body-calclosed) .main-panel {
-    transform: none;
+    grid-row: 4;
   }
 
-  /* While a run is docked the tray is a flush bottom sheet on the
-     screen's bottom edge (card treatment in RunTray.css) and the plan
-     pane runs full height underneath it: drop the shell's bottom
-     safe-area inset so the list really reaches the bezel. The
-     .block-groups::after spacer (base rules, sized off --run-dock-top)
-     scrolls the last card clear of the sheet. */
-  .app.app-executing {
-    padding-bottom: 0;
-  }
-
-  /* The flush run sheet covers the panes' bottom edge; lift the
-     calendar sheet's scroller clear of it too while a run is docked. */
-  .app-executing .main-panel {
-    padding-bottom: calc(var(--run-dock-top, 8.5rem) + 0.5rem);
-  }
-
-  .run-tray-dock {
-    bottom: 0;
-    width: 100%;
+  .app-body-with-runbar:not(.app-body-calclosed) .main-panel {
+    grid-row: 5;
   }
 
   .sidebar-resize {
@@ -5016,19 +5010,135 @@ body.is-task-reordering .settings-modal-body {
   }
 
   .task-sidebar {
-    border-bottom: 0;
+    height: 100%;
     max-height: none;
     min-height: 0;
-    height: 100%;
+    padding: 0.45rem 0.65rem 0.55rem;
+    overflow: hidden;
+    border-bottom: 0;
+  }
+
+  /* On phones the outer plan column owns plan-to-plan scrolling, while a
+     tall plan's own block list scrolls inside the card. The card is capped
+     just below the visible lane height so the next surface peeks into view;
+     shorter plans still shrink to their natural content height. */
+  .app-body .block-groups {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    padding: 0.45rem 0.05rem 0.6rem;
+  }
+
+  .app-body .block-group {
+    max-height: calc(100% - 1.05rem);
+  }
+
+  .app-body .block-group > .stack-anchor,
+  .app-body .block-group > .block-group-footer {
+    flex: 0 0 auto;
+  }
+
+  .app-body .block-group .task-list {
+    flex: 1 1 auto;
+    min-height: 0;
   }
 
   .sidebar-actions {
     padding-top: 0.5rem;
   }
 
+  /* No bottom tray exists in the phone layout, so the desktop clearance
+     spacer would only add a dead gap at the end of the plan lane. */
+  .app-executing .app-body .block-groups::after {
+    content: none;
+  }
+
+  .mobile-split {
+    position: relative;
+    z-index: 28;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: none;
+    cursor: row-resize;
+    background: var(--paper-2);
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+    user-select: none;
+    -webkit-user-select: none;
+    transform-origin: center;
+    transition: transform 120ms ease;
+  }
+
+  /* Enlarge the touch target without spending layout space. */
+  .mobile-split::before {
+    content: '';
+    position: absolute;
+    inset: -8px 0;
+  }
+
+  .mobile-split-grip {
+    width: 2.55rem;
+    height: 4px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--ink-muted) 58%, transparent);
+    transform-origin: center;
+    transition:
+      transform 120ms ease,
+      background-color 120ms ease;
+  }
+
+  .mobile-split:hover .mobile-split-grip,
+  .mobile-split:focus-visible .mobile-split-grip,
+  body.is-split-dragging .mobile-split-grip {
+    background: var(--ink-muted);
+  }
+
+  .mobile-split:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
+  .mobile-split:active,
+  body.is-split-dragging .mobile-split {
+    transform: scaleY(1.16);
+  }
+
+  .mobile-split:active .mobile-split-grip,
+  body.is-split-dragging .mobile-split-grip {
+    transform: scaleX(1.1) scaleY(1.35);
+  }
+
+  body.is-split-dragging {
+    cursor: row-resize;
+    user-select: none;
+  }
+
+  body.is-split-dragging .task-sidebar,
+  body.is-split-dragging .main-panel {
+    pointer-events: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .mobile-split,
+    .mobile-split-grip {
+      transition: none;
+    }
+  }
+
   .main-panel {
     min-height: 0;
     padding: 0;
+    background: var(--panel);
+  }
+
+  /* Keep the calendar mounted while hidden so its scroll/view state and
+     any in-progress interaction survive reopening, without spending a
+     grid row. */
+  .app-body-calclosed .main-panel {
+    display: none;
   }
 
   .calendar-shell {
@@ -5061,6 +5171,55 @@ body.is-task-reordering .settings-modal-body {
 
   .calendar-toolbar-menus {
     gap: 0;
+  }
+
+  /* Alarm peek attached under the top run strip. Unlike the bottom tray
+     version, its list grows downward in normal flow. */
+  .mobile-run-top .run-alarms {
+    width: 100%;
+    margin: 0;
+  }
+
+  .mobile-run-top .run-alarms-peek,
+  .mobile-run-top .run-alarms-body {
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    background: color-mix(in srgb, var(--surface-2) 72%, var(--panel));
+  }
+
+  .mobile-run-top .run-alarms-peek {
+    padding: 0.3rem calc(0.8rem + env(safe-area-inset-right, 0px)) 0.34rem
+      calc(0.8rem + env(safe-area-inset-left, 0px));
+  }
+
+  .mobile-run-top .run-alarms-body {
+    max-height: 34vh;
+    padding-inline: calc(0.8rem + env(safe-area-inset-left, 0px))
+      calc(0.8rem + env(safe-area-inset-right, 0px));
+  }
+
+  /* Expanded run sheet: on phones it is a top overlay instead of the
+     desktop tray growing from the bottom edge. */
+  .mobile-run-sheet-dock {
+    position: fixed;
+    top: env(safe-area-inset-top, 0px);
+    right: 0;
+    left: 0;
+    z-index: var(--z-execution);
+  }
+
+  .mobile-run-sheet-dock .run-tray.is-expanded {
+    height: min(88dvh, 46rem);
+    border-top: 0;
+    border-right: 0;
+    border-left: 0;
+    border-radius: 0 0 calc(var(--radius) + 2px) calc(var(--radius) + 2px);
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.28);
+  }
+
+  .mobile-run-sheet-dock .run-sheet-footer {
+    padding-bottom: 0.75rem;
   }
 }
 
