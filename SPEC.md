@@ -773,11 +773,14 @@ Three states, chosen by session/auth status:
 
    On mobile the two panes stack vertically: the plan pane occupies the
    upper portion and the calendar the lower portion, with a horizontal
-   drag handle between them. The **◷ Calendar** pill in the plan pane's
-   top bar can hide the bottom calendar pane entirely (and bring it
-   back); the open/closed state persists per device in `localStorage`
-   (`time-block:calendar-open`). On desktop the calendar is always
-   shown.
+   drag handle between them. Releasing the handle after dragging it into
+   the bottom 15% of the viewport hides the bottom calendar pane entirely;
+   pressing Escape while the handle is focused does the same. While it is
+   hidden, a **◷ Calendar** pill floats over the bottom-right of the
+   interface (receiving focus after an in-session collapse) and brings it
+   back at the retained split; the open/closed state persists per device
+   in `localStorage` (`time-block:calendar-open`). On desktop the calendar
+   is always shown.
 
 A slim error banner can appear above everything (session errors, sync
 errors, or missing-config warnings) and a toast/notice can appear
@@ -799,16 +802,19 @@ There's a single breakpoint (~720px viewport width):
     width or wider (an already-open week view auto-falls-back to a 3-day
     view if the window narrows below the breakpoint).
 - **Mobile (< breakpoint):** the plan list and calendar share the height
-  under a slim fixed top bar carrying the app menu and the **◷ Calendar**
-  toggle. The plan pane is above the calendar pane; while a plan is
-  running, a compact run strip also sits directly under the fixed top bar
-  and the two flexible panes divide what remains. A horizontal separator
-  between the panes drags vertically to resize them, grows slightly under
-  pointer/touch press as press feedback, and is keyboard adjustable. The
-  stored split value is the calendar's share of the flexible height
-  (default 42%, clamped to 18–72%) and persists per device. Hiding the
-  calendar with the toggle removes both it and the separator, giving the
-  plan pane the remaining height.
+  under a slim fixed top bar carrying the app menu. The plan pane is above
+  the calendar pane; while a plan is running, a compact run strip also sits
+  directly under the fixed top bar and the two flexible panes divide what
+  remains. A horizontal separator between the panes drags vertically to
+  resize them, grows slightly under pointer/touch press as press feedback,
+  and is keyboard adjustable. The stored split value is the calendar's
+  share of the flexible height (default 42%, clamped to 18–72%) and
+  persists per device. Releasing the separator while the pointer is in the
+  bottom 15% of the viewport hides both the calendar and separator, giving
+  the plan pane the remaining height; pressing Escape while the separator
+  is focused also hides it. While hidden, the floating bottom-right
+  **◷ Calendar** pill receives focus after an in-session collapse and
+  restores the pane at the split it had before the collapse drag.
 
 The sidebar's pixel width is persisted to `localStorage` (desktop only)
 and exposed to CSS via a custom property rather than inline per-element
@@ -1437,8 +1443,8 @@ The Plan sidebar is for drafting multiple plans. A **run** puts one group
 against the clock: the running group's own card in the sidebar carries the
 run controls, while a compact ambient readout stays visible outside it —
 the bottom **run tray** on desktop or the top **run strip** on mobile.
-Tapping that ambient surface opens the expanded **run sheet** with the
-full block list:
+Tapping that ambient surface opens the expanded **run sheet** — the full
+block list on desktop, or a compact agenda summary on mobile:
 
 1. **"Start plan"** (planning sidebar, to the right of the group's title
    when expanded) appears on an enabled group when wall-clock now belongs to
@@ -1503,20 +1509,21 @@ full block list:
 
    **Mobile compact strip:** on phones (<720px) there is no bottom tray or
    bottom clearance spacer. Instead a short full-width strip sits in
-   normal flow directly under the fixed top chrome. It leads with a small
-   live dot and the current block's name (`Up next: …` before the first
-   block, `Plan complete` after the last), plus only the most important
-   compact meta at the right (the current-block countdown and plan name
-   where space allows). Beneath that single text row are two linear
-   progress tracks: the upper track is the current block's elapsed
-   fraction and the lower track is elapsed time across the whole plan.
-   Both update once per second with time, use neutral/group-accent styling,
-   expose progressbar semantics, and jump rather than animate where reduced
-   motion is requested. Tapping the strip opens the same run-sheet content
-   as a fixed top overlay above the rest of the app (over a dimming scrim,
-   below the modal layer); the overlay is bottom-rounded, capped at
-   `min(88dvh, 46rem)`, and closes back to the compact strip through its ×
-   button, Escape, or tapping the scrim.
+   normal flow directly under the fixed top chrome. Its single text row is
+   arranged in three columns: a small live dot and the plan name at the
+   left, the current block bolded and centered (`Up next: …` before the
+   first block, `Plan complete` after the last), and the compact countdown
+   at the right. Beneath that row are two linear progress tracks: the upper
+   track is the current block's elapsed fraction and the lower track is the
+   same segmented whole-plan bar used by the desktop tray — one segment per
+   non-disabled block, filled with each block's color or the plan color,
+   with the same compression marks and alarm ticks. Both tracks update once
+   per second with time, expose progressbar semantics, and jump rather than
+   animate where reduced motion is requested. Tapping the strip opens the
+   run sheet as a fixed top overlay above the rest of the app (over a
+   dimming scrim, below the modal layer); the overlay is bottom-rounded,
+   sized to its summary content up to `min(88dvh, 46rem)`, and closes back
+   to the compact strip through its × button, Escape, or tapping the scrim.
 
    **Desktop expansion:** the expanded run sheet is the same bottom-docked
    card grown in place (a height animation measured between the two
@@ -1531,19 +1538,27 @@ full block list:
    instead of stopping behind it.
 
    **Shared expanded sheet:** chrome is deliberately neutral (no
-   plan-color tinting). Expanded layout, top to bottom: the scrollable
-   full ordered block list headed by a green-dot "Running" kicker beside
-   the plan name, with the block count and run start–end range at the
-   right, followed by an × close button; the run's upcoming alarms
+   plan-color tinting). On desktop the expanded layout, top to bottom, is:
+   the scrollable full ordered block list headed by a "Running" kicker
+   beside the plan name, with the block count and run start–end range at
+   the right, followed by an × close button; the run's upcoming alarms
    (read-only, struck through when muted for this run; hidden when none
    remain or the run is web-owned — and while the sheet is expanded the
    ambient alarms peek bar hides, since the sheet lists them); the
    current/up-next hero pinned always-visible at the bottom (larger ring,
    countdown, completion count, segmented progress bar); and the footer
    actions.
-   List rows are flat — hairline-separated, no card chrome — and include
-   disabled blocks (crossed out as skipped), empty blocks, and delay
-   spacers. Each row shows its time range and duration; non-delay,
+   On phones the sheet uses a compact summary instead of the full ordered
+   list. Its header wraps onto two lines — the "Running" kicker and plan
+   name first, then the block count and run range — with the × close
+   button at the right. The hero pairs a larger circular block countdown
+   with a compact agenda: one previous block above and the next two
+   upcoming blocks below, both muted and smaller, while the current or
+   up-next block remains bold. The completion count is omitted; the
+   segmented whole-plan bar, upcoming alarms, and footer actions remain.
+   Desktop list rows are flat — hairline-separated, no card chrome — and
+   include disabled blocks (crossed out as skipped), empty blocks, and
+   delay spacers. Each row shows its time range and duration; non-delay,
    non-disabled blocks have the same done/pending toggle as the running
    group's sidebar card. Rows are live: the current block is highlighted
    with a light background tinted from its own block color and carries its

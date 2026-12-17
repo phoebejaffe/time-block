@@ -199,17 +199,17 @@ body.is-calendar-dragging {
   grid-template-columns: 1fr;
 }
 
-/* Calendar visibility toggle — a pill in the sidebar header's right
-   slot. Pressed = calendar showing (accent, like other on-toggles). */
+/* Calendar summon control — on phones it floats above the plan surface
+   only while the bottom calendar pane is hidden. */
 .cal-toggle {
   font: inherit;
   font-size: 0.72rem;
   font-weight: 600;
   letter-spacing: 0.02em;
-  padding: 0.3rem 0.65rem;
-  border: 1px solid var(--line);
+  padding: 0.34rem 0.68rem;
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--line));
   border-radius: 999px;
-  background: var(--panel);
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
   color: var(--ink-2, var(--ink));
   cursor: pointer;
   white-space: nowrap;
@@ -221,17 +221,16 @@ body.is-calendar-dragging {
 
 .cal-toggle:hover {
   border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--panel));
   color: var(--ink);
 }
 
-.cal-toggle[aria-pressed='true'] {
-  background: color-mix(in srgb, var(--accent) 14%, var(--panel));
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.cal-toggle[aria-pressed='true']:hover {
-  color: var(--accent);
+.cal-toggle-floating {
+  position: fixed;
+  right: calc(0.85rem + env(safe-area-inset-right, 0px));
+  bottom: calc(0.85rem + env(safe-area-inset-bottom, 0px));
+  z-index: 45;
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.18);
 }
 
 /* Run tray dock — bottom-center floating container while a plan runs
@@ -2119,14 +2118,6 @@ body.is-datetime-scrubbing .task-form-duration input {
 .task-list-header h3 {
   font-size: 1.05rem;
   white-space: nowrap;
-}
-
-.task-list-meta {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  margin-left: auto;
-  min-width: 0;
 }
 
 .task-list-header .task-range {
@@ -4954,9 +4945,8 @@ body.is-task-reordering .settings-modal-body {
       minmax(0, var(--mobile-calendar-fr, 42fr));
   }
 
-  /* The sidebar's header pins to the viewport top — the menu and the
-     calendar toggle stay on the top chrome. Grid row 1 is its reserved
-     strip inside the app body. */
+  /* The sidebar's header pins to the viewport top as the app's slim
+     chrome. Grid row 1 is its reserved strip inside the app body. */
   .app-body .task-list-header {
     position: fixed;
     top: env(safe-area-inset-top, 0px);
@@ -5029,6 +5019,12 @@ body.is-task-reordering .settings-modal-body {
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
     padding: 0.45rem 0.05rem 0.6rem;
+  }
+
+  /* Keep the last plan's footer clear of the floating calendar button
+     while the calendar pane is hidden. */
+  .app-body-calclosed .block-groups {
+    padding-bottom: calc(3.6rem + env(safe-area-inset-bottom, 0px));
   }
 
   .app-body .block-group {
@@ -5109,6 +5105,14 @@ body.is-task-reordering .settings-modal-body {
   .mobile-split:active .mobile-split-grip,
   body.is-split-dragging .mobile-split-grip {
     transform: scaleX(1.1) scaleY(1.35);
+  }
+
+  body.is-split-collapse-armed .mobile-split {
+    background: color-mix(in srgb, var(--accent) 9%, var(--paper-2));
+  }
+
+  body.is-split-collapse-armed .mobile-split-grip {
+    background: var(--accent);
   }
 
   body.is-split-dragging {
@@ -5210,12 +5214,17 @@ body.is-task-reordering .settings-modal-body {
   }
 
   .mobile-run-sheet-dock .run-tray.is-expanded {
-    height: min(88dvh, 46rem);
+    height: auto;
+    max-height: min(88dvh, 46rem);
     border-top: 0;
     border-right: 0;
     border-left: 0;
     border-radius: 0 0 calc(var(--radius) + 2px) calc(var(--radius) + 2px);
     box-shadow: 0 18px 44px rgba(0, 0, 0, 0.28);
+  }
+
+  .mobile-run-sheet-dock .run-sheet-content.is-summary {
+    overflow-y: auto;
   }
 
   .mobile-run-sheet-dock .run-sheet-footer {

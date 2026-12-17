@@ -34,7 +34,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: '2026-12-17',
     kind: 'feature',
     title: 'Plans and calendar share the phone screen',
-    text: 'On phones, drag the divider to give your plans or calendar more room. While a plan runs, a slim top strip tracks the current block and the whole plan; tap it for the full run view. Tall plans scroll their own blocks, and starting a plan centers it.',
+    text: 'On phones, drag the divider to resize plans and calendar, or pull it to the bottom to hide the calendar; a floating Calendar button brings it back. Running plans show color-coded progress in a slim strip and a compact nearby-block view. Tall plans scroll their own blocks, and starting one centers it.',
   },
   {
     date: '2026-12-17',

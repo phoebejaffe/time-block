@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BlockLibraryModal } from './components/BlockLibraryModal'
 import { CalendarView } from './components/CalendarView'
 import { HowItWorksModal } from './components/HowItWorksModal'
+import { MobileCalendarOpenButton } from './components/MobileCalendarOpenButton'
 import { MobileRunBar } from './components/MobileRunBar'
 import { MobileSplitHandle } from './components/MobileSplitHandle'
 import { RunSheetContent } from './components/RunSheet'
@@ -475,6 +476,8 @@ function ToggleDayHarness({ useFullSidebar = false }: { useFullSidebar?: boolean
  * calendar pane, compact top run bar, and expanded top run sheet without
  * requiring Google/Firebase auth.
  */
+const MOBILE_RUN_BLOCK_COLORS = ['#d97706', '#2563eb', '#be185d']
+
 function MobileLayoutHarness({
   initiallyExecuting = true,
 }: {
@@ -488,12 +491,13 @@ function MobileLayoutHarness({
         color: '#0f6e56',
         anchor: {
           kind: 'start',
-          at: new Date(Date.now() - 8 * 60_000).toISOString(),
+          at: new Date(Date.now() - 25 * 60_000).toISOString(),
         },
         tasks: Array.from({ length: 14 }, (_, index) =>
           createTask({
             title: `Launch block ${index + 1}`,
             durationMinutes: 15,
+            color: MOBILE_RUN_BLOCK_COLORS[index],
           }),
         ),
       }),
@@ -539,6 +543,15 @@ function MobileLayoutHarness({
   const [focusDay, setFocusDay] = useState<{ day: Date } | null>(null)
   const [runSheetOpen, setRunSheetOpen] = useState(false)
   const [calendarOpen, setCalendarOpen] = useState(true)
+  const [focusCalendarOpenButton, setFocusCalendarOpenButton] = useState(false)
+  const openCalendar = useCallback(() => {
+    setFocusCalendarOpenButton(false)
+    setCalendarOpen(true)
+  }, [])
+  const collapseCalendar = useCallback(() => {
+    setFocusCalendarOpenButton(true)
+    setCalendarOpen(false)
+  }, [])
   const bodyRef = useRef<HTMLDivElement>(null)
   const { splitPercent, setSplitPercent, splitStyle } = useMobileSplit()
   const settings = useMemo(() => defaultUserSettings(), [])
@@ -698,8 +711,6 @@ function MobileLayoutHarness({
           allCalendars={[OVERNIGHT_CALENDAR]}
           plan={{ groups }}
           onReplacePlan={(next) => setGroups(next.groups)}
-          calendarOpen={calendarOpen}
-          onToggleCalendar={() => setCalendarOpen((open) => !open)}
         />
 
         {executingGroup && (
@@ -716,6 +727,7 @@ function MobileLayoutHarness({
             bodyRef={bodyRef}
             splitPercent={splitPercent}
             onSplitChange={setSplitPercent}
+            onCollapse={collapseCalendar}
           />
         )}
 
@@ -736,6 +748,13 @@ function MobileLayoutHarness({
           />
         </main>
       </div>
+
+      {!calendarOpen && (
+        <MobileCalendarOpenButton
+          onOpen={openCalendar}
+          autoFocus={focusCalendarOpenButton}
+        />
+      )}
 
       {runSheetOpen && (
         <div
@@ -767,6 +786,7 @@ function MobileLayoutHarness({
                     ),
                   }))
                 }
+                summary
                 onEditTask={noop}
               />
             }

@@ -49,7 +49,7 @@ test('mobile layout stacks the run strip, plan pane, splitter, and calendar', as
   expect(metrics.laneScrollHeight).toBeGreaterThan(metrics.laneClientHeight)
 })
 
-test('compact run bar exposes current-block and whole-plan progress', async ({
+test('compact run bar centers the current block over segmented plan progress', async ({
   page,
 }) => {
   const blockProgress = page.getByRole('progressbar', {
@@ -62,11 +62,41 @@ test('compact run bar exposes current-block and whole-plan progress', async ({
   await expect(planProgress).toBeVisible()
 
   const blockNow = Number(await blockProgress.getAttribute('aria-valuenow'))
-  const planNow = Number(await planProgress.getAttribute('aria-valuenow'))
   expect(blockNow).toBeGreaterThan(35)
   expect(blockNow).toBeLessThan(75)
-  expect(planNow).toBeGreaterThan(0)
-  expect(planNow).toBeLessThan(12)
+  await expect(planProgress).toHaveAttribute('aria-valuemax', '14')
+  await expect(planProgress).toHaveAttribute('aria-valuenow', '1')
+
+  const segments = page.locator('.mobile-run-bar .run-tray-seg')
+  await expect(segments).toHaveCount(14)
+  const segmentColors = await segments.evaluateAll((nodes) =>
+    nodes.slice(0, 4).map((node) =>
+      getComputedStyle(node).getPropertyValue('--run-tray-segc').trim(),
+    ),
+  )
+  expect(segmentColors).toEqual(['#d97706', '#2563eb', '#be185d', '#0f6e56'])
+
+  const geometry = await page.evaluate(() => {
+    const bar = document.querySelector('.mobile-run-bar')
+    const plan = document.querySelector('.mobile-run-bar-plan-name')
+    const title = document.querySelector('.mobile-run-bar-title')
+    if (!bar || !plan || !title) return null
+    const barRect = bar.getBoundingClientRect()
+    const planRect = plan.getBoundingClientRect()
+    const titleRect = title.getBoundingClientRect()
+    return {
+      barCenter: barRect.left + barRect.width / 2,
+      titleCenter: titleRect.left + titleRect.width / 2,
+      planLeft: planRect.left,
+      barLeft: barRect.left,
+      titleWeight: Number(getComputedStyle(title).fontWeight),
+    }
+  })
+  expect(geometry).not.toBeNull()
+  if (!geometry) return
+  expect(Math.abs(geometry.titleCenter - geometry.barCenter)).toBeLessThan(2)
+  expect(geometry.planLeft).toBeLessThan(geometry.barLeft + 32)
+  expect(geometry.titleWeight).toBeGreaterThanOrEqual(700)
 })
 
 test('splitter drag resizes the calendar share and press feedback does not move layout', async ({
@@ -119,6 +149,13 @@ test('tapping the compact bar opens the run sheet as a top overlay', async ({
   await expect(dock).toBeVisible()
   await expect(dock).toContainText('Launch block 1')
 
+  await expect(dock.locator('.run-sheet-list')).toHaveCount(0)
+  await expect(dock).toContainText('Launch block 2')
+  await expect(dock).toContainText('Launch block 3')
+  await expect(dock).toContainText('Launch block 4')
+  await expect(dock).not.toContainText('Launch block 5')
+  await expect(dock).not.toContainText('of 14 complete')
+
   const geometry = await dock.evaluate((el) => {
     const rect = el.getBoundingClientRect()
     return {
@@ -128,7 +165,8 @@ test('tapping the compact bar opens the run sheet as a top overlay', async ({
     }
   })
   expect(geometry.top).toBeLessThanOrEqual(1)
-  expect(geometry.height).toBeGreaterThan(500)
+  expect(geometry.height).toBeGreaterThan(220)
+  expect(geometry.height).toBeLessThan(500)
   expect(geometry.zIndex).toBeGreaterThanOrEqual(60)
 
   await page.keyboard.press('Escape')
@@ -169,16 +207,39 @@ test('starting a plan centers it in the mobile plan lane', async ({ page }) => {
   expect(Math.abs(metrics.targetCenter - metrics.laneCenter)).toBeLessThan(36)
 })
 
-test('calendar toggle hides the bottom pane and splitter on mobile', async ({
+test('dragging the splitter into the bottom collapse zone reveals the floating calendar button', async ({
   page,
 }) => {
-  const toggle = page.getByRole('button', { name: /Calendar/ }).first()
+  const floatingToggle = page.locator('.cal-toggle-floating')
   await expect(page.locator('.mobile-split')).toBeVisible()
   await expect(page.locator('.main-panel')).toBeVisible()
+  await expect(floatingToggle).toHaveCount(0)
 
-  await toggle.click()
-  await expect(page.locator('.mobile-split')).toHaveCount(0)
+  const split = page.locator('.mobile-split')
+  const splitBefore = Number(await split.getAttribute('aria-valuenow'))
+  const box = await split.boundingBox()
+  const viewport = page.viewportSize()
+  expect(box).not.toBeNull()
+  expect(viewport).not.toBeNull()
+  if (!box || !viewport) return
+
+  const x = box.x + box.width / 2
+  const y = box.y + box.height / 2
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x, viewport.height - 4, { steps: 8 })
+  await expect(page.locator('body')).toHaveClass(/is-split-collapse-armed/)
+  await page.mouse.up()
+
+  await expect(split).toHaveCount(0)
   await expect(page.locator('.main-panel')).toBeHidden()
+  await expect(floatingToggle).toBeVisible()
+
+  const toggleBox = await floatingToggle.boundingBox()
+  expect(toggleBox).not.toBeNull()
+  if (!toggleBox) return
+  expect(toggleBox.x + toggleBox.width).toBeGreaterThan(viewport.width - 120)
+  expect(toggleBox.y + toggleBox.height).toBeGreaterThan(viewport.height - 80)
 
   const viewportHeight = await page.evaluate(() => window.innerHeight)
   const sidebarBox = await page.locator('.task-sidebar').boundingBox()
@@ -186,7 +247,29 @@ test('calendar toggle hides the bottom pane and splitter on mobile', async ({
   if (!sidebarBox) return
   expect(sidebarBox.y + sidebarBox.height).toBeCloseTo(viewportHeight, 0)
 
-  await toggle.click()
+  await floatingToggle.click()
+  await expect(floatingToggle).toHaveCount(0)
+  await expect(page.locator('.mobile-split')).toBeVisible()
+  await expect(page.locator('.main-panel')).toBeVisible()
+  await expect(page.locator('.mobile-split')).toHaveAttribute(
+    'aria-valuenow',
+    String(splitBefore),
+  )
+})
+
+test('separator Escape hides the calendar for keyboard users', async ({
+  page,
+}) => {
+  const split = page.locator('.mobile-split')
+  await split.focus()
+  await page.keyboard.press('Escape')
+
+  await expect(split).toHaveCount(0)
+  await expect(page.locator('.main-panel')).toBeHidden()
+  await expect(page.locator('.cal-toggle-floating')).toBeVisible()
+  await expect(page.locator('.cal-toggle-floating')).toBeFocused()
+
+  await page.locator('.cal-toggle-floating').click()
   await expect(page.locator('.mobile-split')).toBeVisible()
   await expect(page.locator('.main-panel')).toBeVisible()
 })

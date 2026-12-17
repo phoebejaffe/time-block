@@ -1,8 +1,8 @@
 /* ------------------------------------------------------------------ */
 /* MobileRunBar — the phone-sized ambient run readout. It is a thin    */
 /* strip in the top chrome rather than the desktop's floating bottom   */
-/* tray: one line of run copy, then current-block and whole-plan       */
-/* progress tracks.                                                    */
+/* tray: plan/current-block copy, then current-block progress and the  */
+/* same segmented, per-block-color plan bar used by the run tray.      */
 /* ------------------------------------------------------------------ */
 
 .mobile-run-bar {
@@ -10,11 +10,11 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 3px;
+  gap: 4px;
   width: 100%;
-  min-height: 2.9rem;
+  min-height: 3rem;
   margin: 0;
-  padding: 0.34rem calc(0.8rem + env(safe-area-inset-right, 0px)) 0.42rem
+  padding: 0.36rem calc(0.8rem + env(safe-area-inset-right, 0px)) 0.44rem
     calc(0.8rem + env(safe-area-inset-left, 0px));
   border: 0;
   border-bottom: 1px solid var(--line);
@@ -62,14 +62,24 @@
   outline-offset: -2px;
 }
 
+/* Equal outer columns keep the current block optically centered even when
+   the plan name and countdown have different lengths. */
 .mobile-run-bar-line {
   position: relative;
   z-index: 1;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr);
   align-items: baseline;
-  gap: 0.42rem;
+  gap: 0.4rem;
   min-width: 0;
   pointer-events: none;
+}
+
+.mobile-run-bar-plan {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  min-width: 0;
 }
 
 .mobile-run-bar-live-dot {
@@ -82,49 +92,58 @@
   transform: translateY(-0.03rem);
 }
 
+.mobile-run-bar-plan-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-muted);
+  font-size: 0.72rem;
+  font-weight: 620;
+  line-height: 1.15;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .mobile-run-bar-title {
-  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   color: var(--ink);
   font-size: 0.86rem;
-  font-weight: 680;
+  font-weight: 720;
   line-height: 1.15;
+  text-align: center;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
 .mobile-run-bar-meta {
-  flex: 0 0 auto;
-  max-width: 58%;
-  margin-left: auto;
+  min-width: 0;
   overflow: hidden;
   color: var(--ink-muted);
   font-size: 0.7rem;
   font-variant-numeric: tabular-nums;
   line-height: 1.15;
+  text-align: right;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.mobile-run-bar-track {
+.mobile-run-bar-track,
+.mobile-run-bar-plan-progress {
   position: relative;
   z-index: 1;
   display: block;
   width: 100%;
+  pointer-events: none;
+}
+
+.mobile-run-bar-track {
   overflow: hidden;
   border-radius: 999px;
-  pointer-events: none;
 }
 
 .mobile-run-bar-track-block {
   height: 3px;
   background: color-mix(in srgb, var(--mobile-run-accent) 18%, transparent);
-}
-
-.mobile-run-bar-track-plan {
-  height: 4px;
-  background: color-mix(in srgb, var(--ink) 11%, transparent);
 }
 
 .mobile-run-bar-fill {
@@ -140,21 +159,25 @@
   background: color-mix(in srgb, var(--mobile-run-accent) 82%, #ffffff);
 }
 
-.mobile-run-bar-fill-plan {
-  transform: scaleX(var(--mobile-run-plan-progress, 0));
-  background: color-mix(in srgb, var(--ink) 62%, transparent);
+.mobile-run-bar-plan-progress {
+  --run-tray-bar-height: 4px;
+}
+
+.mobile-run-bar-plan-progress .run-tray-segbar {
+  width: 100%;
+}
+
+.mobile-run-bar-plan-progress .run-tray-seg-tick {
+  height: 9px;
 }
 
 :root[data-theme='dark'] .mobile-run-bar-fill-block {
   background: color-mix(in srgb, var(--mobile-run-accent) 78%, #ffffff);
 }
 
-:root[data-theme='dark'] .mobile-run-bar-fill-plan {
-  background: color-mix(in srgb, var(--ink) 78%, transparent);
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .mobile-run-bar-fill {
+  .mobile-run-bar-fill,
+  .mobile-run-bar .run-tray-seg-fill {
     transition: none;
   }
 }

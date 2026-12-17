@@ -9,6 +9,7 @@ import { RunTray } from './components/RunTray'
 import { RunAlarmsPeek } from './components/RunAlarmsPeek'
 import { ForegroundAlarmAlert } from './components/ForegroundAlarmAlert'
 import { LandingPage } from './components/LandingPage'
+import { MobileCalendarOpenButton } from './components/MobileCalendarOpenButton'
 import { MobileRunBar } from './components/MobileRunBar'
 import { MobileSplitHandle } from './components/MobileSplitHandle'
 import { NoticeToast } from './components/NoticeToast'
@@ -205,7 +206,8 @@ export default function App() {
   const [calOpen, setCalOpen] = useState(
     () => localStorage.getItem('time-block:calendar-open') !== '0',
   )
-  /** The toggle only exists on narrow layouts; wide screens always show
+  const [focusCalendarOpenButton, setFocusCalendarOpenButton] = useState(false)
+  /** Collapsing only applies on narrow layouts; wide screens always show
       the calendar pane. */
   const narrowViewport = useSyncExternalStore(
     (onChange) => {
@@ -312,14 +314,18 @@ export default function App() {
   }, [executingGroupId])
 
   const mobileRunBarVisible = Boolean(narrowViewport && executingGroup)
-  function setCalendarOpen(next: boolean) {
+  const setCalendarOpen = useCallback((next: boolean) => {
     setCalOpen(next)
     localStorage.setItem('time-block:calendar-open', next ? '1' : '0')
-  }
-
-  const toggleCalendarOpen = () => {
-    setCalendarOpen(!calOpen)
-  }
+  }, [])
+  const openCalendar = useCallback(() => {
+    setFocusCalendarOpenButton(false)
+    setCalendarOpen(true)
+  }, [setCalendarOpen])
+  const collapseCalendar = useCallback(() => {
+    setFocusCalendarOpenButton(true)
+    setCalendarOpen(false)
+  }, [setCalendarOpen])
 
   const runAlarms = useRunAlarms({
     group: executingGroup,
@@ -1501,6 +1507,7 @@ export default function App() {
         onEnd={handleEndExecution}
         onGotDelayed={() => handleGotDelayed(executingGroup.id)}
         onUpdateTask={(task) => handleUpdateTask(executingGroup.id, task)}
+        summary={narrowViewport}
         onEditTask={(taskId) => {
           handleEditingIdChange(taskId)
         }}
@@ -1721,10 +1728,6 @@ export default function App() {
             plan={plan.plan}
             onReplacePlan={plan.replacePlan}
             changelogUnread={changelogUnread}
-            calendarOpen={calOpen}
-            onToggleCalendar={
-              narrowViewport ? toggleCalendarOpen : undefined
-            }
           />
 
           {mobileRunBarVisible && executingGroup && (
@@ -1755,6 +1758,7 @@ export default function App() {
               bodyRef={appBodyRef}
               splitPercent={splitPercent}
               onSplitChange={setSplitPercent}
+              onCollapse={collapseCalendar}
             />
           )}
 
@@ -1784,6 +1788,13 @@ export default function App() {
             />
           </main>
         </div>
+      )}
+
+      {session.signedIn && !showLoadingGate && !calVisible && (
+        <MobileCalendarOpenButton
+          onOpen={openCalendar}
+          autoFocus={focusCalendarOpenButton}
+        />
       )}
 
       {foregroundAlarm && (
