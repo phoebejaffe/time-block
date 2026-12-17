@@ -86,9 +86,8 @@ import {
   prepareGroupForExecution,
   projectGroupsForCurrentOccurrence,
   projectGroupsForViewDay,
-  resolveCurrentOccurrenceAnchor,
+  resolveCalendarActionTarget,
   shiftAnchor,
-  stackDayKey,
   shouldAutoEndExecution,
   startOfLocalDay,
   type CalendarGuest,
@@ -106,8 +105,15 @@ function shortLogId(value: string | null | undefined): string | null {
 function useOccurrenceNowMs(): number {
   const [nowMs, setNowMs] = useState(() => Date.now())
   useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now()), 30_000)
-    return () => window.clearInterval(id)
+    const refresh = () => setNowMs(Date.now())
+    const id = window.setInterval(refresh, 30_000)
+    document.addEventListener('visibilitychange', refresh)
+    window.addEventListener('focus', refresh)
+    return () => {
+      window.clearInterval(id)
+      document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('focus', refresh)
+    }
   }, [])
   return nowMs
 }
@@ -1172,12 +1178,11 @@ export default function App() {
       show('info', "You're offline — reconnect to sync to Google Calendar.")
       return false
     }
-    const anchor = resolveCurrentOccurrenceAnchor(
+    const { anchor, dayKey } = resolveCalendarActionTarget(
       group,
       new Date(),
       executingGroupId,
     )
-    const dayKey = stackDayKey(group.tasks, anchor)
     const isUpdate = hasPushedGroupOnDay(userData.pushedEvents, groupId, dayKey)
     if (calendarIds.length === 0 && !isUpdate) {
       show('info', 'Choose at least one calendar.')
@@ -1283,12 +1288,11 @@ export default function App() {
       show('info', "You're offline — reconnect to manage calendar events.")
       return
     }
-    const anchor = resolveCurrentOccurrenceAnchor(
+    const { dayKey } = resolveCalendarActionTarget(
       group,
       new Date(),
       executingGroupId,
     )
-    const dayKey = stackDayKey(group.tasks, anchor)
     if (!hasPushedGroupOnDay(userData.pushedEvents, groupId, dayKey)) return
     const calendarNames = calendarNamesForPushedGroupDay(
       userData.pushedEvents,

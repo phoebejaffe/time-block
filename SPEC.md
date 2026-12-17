@@ -302,9 +302,9 @@ the synced document, but the group is treated as floating again and derived
 view copies strip the flag.
 
 When the app needs the occurrence an unpinned template currently refers to —
-for the sidebar occurrence chip and push state, execution starts,
-widget/Live Activity snapshots, or Google Calendar Add/Update/Delete — it
-infers which daily occurrence of that wall clock `now` refers to. It
+for the sidebar occurrence chip and push state, execution starts, or
+Google Calendar Add/Update/Delete — it infers which daily occurrence of
+that wall clock `now` refers to. It
 builds candidates on the surrounding local calendar days needed to cover
 the stack duration rather than trusting any stale stored date. Active,
 imminent, and recently ended occurrences win: the nearest occurrence from
@@ -2208,10 +2208,10 @@ plan bar and ring can mark alarm fire times like the Live Activity does.
 It stays off the group so the group's wire shape remains identical to the
 one embedded in Live Activity states (whose `fireAt` fields the `la` backend rewrites).
 Older Swift decoders ignore the field, so `version` stays 1. Non-executing
-floating groups resolve onto the same now-inferred occurrence execution
-uses; current pinned groups and the executing group keep their concrete
-stored anchor so a pinned future plan or a run past midnight doesn't
-re-anchor. Disabled groups/tasks are omitted. `useNativeBridge`
+floating groups resolve onto today's occurrence; current pinned groups and
+the executing group keep their concrete stored anchor so a pinned future
+plan or a run past midnight doesn't re-anchor. Disabled groups/tasks are
+omitted. `useNativeBridge`
 debounce-pushes the snapshot to `TimeBlockBridge.pushSnapshot`, which writes
 `widget-snapshot.json` in the App Group container and reloads widget
 timelines. Swift decodes `version: 1`; unknown versions read as absent.

@@ -53,6 +53,7 @@ import {
   prepareGroupForExecution,
   projectGroupsForCurrentOccurrence,
   projectGroupsForViewDay,
+  resolveCalendarActionTarget,
   stackBoundaryDayOffsets,
   stackDayKey,
   stackOccupiedLocalDays,
@@ -1856,6 +1857,42 @@ describe('execution helpers', () => {
     expect(new Date(projected!.anchor.at).getDate()).toBe(21)
     expect(new Date(projected!.anchor.at).getHours()).toBe(8)
     expect(projected!.anchor.pinned).toBeUndefined()
+  })
+
+  it('resolves calendar actions to the inferred anchor and stack day', () => {
+    const group = createBlockGroup({
+      id: 'floating',
+      tasks: [{ id: 'a', title: 'A', durationMinutes: 600 }],
+      anchor: {
+        kind: 'end',
+        at: new Date(2026, 6, 20, 8, 0, 0).toISOString(),
+      },
+    })
+    const target = resolveCalendarActionTarget(
+      group,
+      new Date(2026, 6, 20, 23, 0, 0),
+    )
+    expect(new Date(target.anchor.at).getDate()).toBe(21)
+    expect(new Date(target.anchor.at).getHours()).toBe(8)
+    expect(target.dayKey).toBe(localDateKey(new Date(2026, 6, 20)))
+  })
+
+  it('resolves calendar actions to a current pinned day', () => {
+    const group = createBlockGroup({
+      id: 'pinned',
+      tasks: [{ id: 'a', title: 'A', durationMinutes: 60 }],
+      anchor: {
+        kind: 'start',
+        at: new Date(2026, 6, 22, 9, 0, 0).toISOString(),
+        pinned: true,
+      },
+    })
+    const target = resolveCalendarActionTarget(
+      group,
+      new Date(2026, 6, 20, 23, 0, 0),
+    )
+    expect(target.anchor).toBe(group.anchor)
+    expect(target.dayKey).toBe(localDateKey(new Date(2026, 6, 22)))
   })
 
   it('keeps current pins and executing groups concrete in current-occurrence projection', () => {

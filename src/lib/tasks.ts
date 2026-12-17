@@ -1212,6 +1212,16 @@ export function projectGroupsForCurrentOccurrence(
   })
 }
 
+/** Occurrence target shared by Google Calendar writes and deletes. */
+export function resolveCalendarActionTarget(
+  group: BlockGroup,
+  now: Date = new Date(),
+  executingGroupId?: string | null,
+): { anchor: StackAnchor; dayKey: string } {
+  const anchor = resolveCurrentOccurrenceAnchor(group, now, executingGroupId)
+  return { anchor, dayKey: stackDayKey(group.tasks, anchor) }
+}
+
 export function resolveViewOccurrenceAnchor(
   group: BlockGroup,
   viewDate: Date,

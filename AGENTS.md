@@ -168,8 +168,8 @@ testing.
   groups are projected onto the viewed day with `projectGroupsForViewDay`
   for calendar rendering; current pinned groups and the executing group must
   keep their concrete date instead of being copied onto every viewed day.
-  Sidebar occurrence state and calendar commit/delete must use
-  `resolveCurrentOccurrenceAnchor` / `projectGroupsForCurrentOccurrence`, so
+  Sidebar occurrence state must use `projectGroupsForCurrentOccurrence`,
+  and calendar commit/delete must share `resolveCalendarActionTarget`, so
   actions target the pinned-or-now-inferred occurrence independent of
   calendar navigation. Pins expire one hour after the resolved occurrence
   end unless the run is still active.

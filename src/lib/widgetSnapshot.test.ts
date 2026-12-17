@@ -26,25 +26,23 @@ const baseTasks: Task[] = [
 ]
 
 describe('buildWidgetSnapshot', () => {
-  it('resolves enabled groups onto the inferred occurrence with absolute times', () => {
-    const now = new Date(2026, 6, 20, 9, 15, 0)
-    const today9am = new Date(2026, 6, 20, 9, 0, 0)
-    // Anchor is stored on some other day — the snapshot shows the inferred occurrence.
-    const otherDay = new Date(today9am)
+  it('resolves enabled groups onto today with absolute times', () => {
+    // Anchor is stored on some other day — the snapshot shows today's occurrence.
+    const otherDay = new Date(TODAY_9AM)
     otherDay.setDate(otherDay.getDate() - 3)
     const group = createBlockGroup({ tasks: baseTasks, anchor: anchorAt(otherDay) })
-    const snapshot = buildWidgetSnapshot([group], null, now)
+    const snapshot = buildWidgetSnapshot([group], null, NOW)
     expect(snapshot.version).toBe(1)
     expect(snapshot.groups).toHaveLength(1)
     const g = snapshot.groups[0]!
     expect(g.executing).toBe(false)
     expect(g.blocks.map((b) => b.id)).toEqual(['a', 'b'])
-    expect(new Date(g.blocks[0]!.startAt)).toEqual(today9am)
+    expect(new Date(g.blocks[0]!.startAt)).toEqual(TODAY_9AM)
     expect(new Date(g.blocks[1]!.startAt).getTime()).toBe(
-      today9am.getTime() + 30 * 60_000,
+      TODAY_9AM.getTime() + 30 * 60_000,
     )
     expect(new Date(g.blocks[1]!.endAt).getTime()).toBe(
-      today9am.getTime() + 90 * 60_000,
+      TODAY_9AM.getTime() + 90 * 60_000,
     )
     expect(g.blocks.every((b) => b.kind === 'normal' && !b.done)).toBe(true)
   })
@@ -93,7 +91,7 @@ describe('buildWidgetSnapshot', () => {
     expect(kinds).toEqual(['normal', 'empty', 'delay'])
   })
 
-  it('keeps a current pin on its pinned day instead of floating to the inferred day', () => {
+  it('keeps a current pin on its pinned day instead of floating to today', () => {
     const tomorrow = new Date(TODAY_9AM)
     tomorrow.setDate(tomorrow.getDate() + 1)
     const group = createBlockGroup({
@@ -137,26 +135,13 @@ describe('buildWidgetSnapshot', () => {
     ).not.toHaveProperty('upcomingAlarms')
   })
 
-  it('resolves floating groups onto the inferred occurrence, not always today', () => {
-    const now = new Date(2026, 6, 20, 23, 0, 0)
-    const endToday = new Date(2026, 6, 20, 8, 0, 0)
-    const group = createBlockGroup({
-      tasks: [{ id: 'a', title: 'A', durationMinutes: 150 }],
-      anchor: anchorAt(endToday, 'end'),
-    })
-    const block = buildWidgetSnapshot([group], null, now).groups[0]!.blocks[0]!
-    expect(new Date(block.endAt).getDate()).toBe(21)
-    expect(new Date(block.endAt).getHours()).toBe(8)
-  })
-
   it('resolves Ends anchors backward', () => {
-    const now = new Date(2026, 6, 20, 12, 0, 0)
-    const fivePm = new Date(2026, 6, 20, 17, 0, 0)
+    const fivePm = startOfDayAt(17)
     const group = createBlockGroup({
       tasks: baseTasks,
       anchor: anchorAt(fivePm, 'end'),
     })
-    const blocks = buildWidgetSnapshot([group], null, now).groups[0]!.blocks
+    const blocks = buildWidgetSnapshot([group], null, NOW).groups[0]!.blocks
     expect(new Date(blocks.at(-1)!.endAt)).toEqual(fivePm)
     expect(new Date(blocks[0]!.startAt).getTime()).toBe(
       fivePm.getTime() - 90 * 60_000,

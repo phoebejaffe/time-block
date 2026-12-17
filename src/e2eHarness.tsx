@@ -3,7 +3,7 @@ import { BlockLibraryModal } from './components/BlockLibraryModal'
 import { CalendarView } from './components/CalendarView'
 import { HowItWorksModal } from './components/HowItWorksModal'
 import { RunTray } from './components/RunTray'
-import { BlockGroupPanel, type BlockGroupPanelProps } from './components/TaskSidebar'
+import { BlockGroupPanel, TaskSidebar, type BlockGroupPanelProps } from './components/TaskSidebar'
 import { SettingsModal } from './components/SettingsModal'
 import { defaultPlanArchive } from './lib/planArchive'
 import {
@@ -205,7 +205,7 @@ function OvernightRunHarness() {
  * Mirrors App's viewDate/focusDay plumbing so the toggle must move the
  * calendar to the new anchor's day without moving the stack.
  */
-function ToggleDayHarness() {
+function ToggleDayHarness({ useFullSidebar = false }: { useFullSidebar?: boolean } = {}) {
   const [{ group: seededGroup, pushed: seededPushed }] = useState(() => {
     const start = new Date()
     start.setHours(22, 0, 0, 0)
@@ -235,6 +235,7 @@ function ToggleDayHarness() {
   const [viewDate, setViewDate] = useState(() => startOfLocalDay())
   const [focusDay, setFocusDay] = useState<{ day: Date } | null>(null)
   const [activeRange, setActiveRange] = useState('')
+  const [editingId, setEditingId] = useState<string | null>(null)
   const googleEvents = useMemo(() => {
     const nextDay = startOfLocalDay()
     nextDay.setDate(nextDay.getDate() + 1)
@@ -295,8 +296,8 @@ function ToggleDayHarness() {
     canMoveGroupDown: false,
     pushedEvents,
     pushSnapshots: [],
-    editingId: null,
-    onEditingIdChange: noop,
+    editingId,
+    onEditingIdChange: setEditingId,
     onInsertTask: (task, index) =>
       setGroup((current) => {
         const at = Math.max(0, Math.min(index, current.tasks.length))
@@ -372,7 +373,75 @@ function ToggleDayHarness() {
         >
           Toggle overnight plan enabled
         </button>
-        <BlockGroupPanel {...panelProps} />
+        {useFullSidebar ? (
+          <TaskSidebar
+            groups={[occurrenceGroup]}
+            canDeleteGroup={false}
+            writableCalendars={[OVERNIGHT_CALENDAR]}
+            onInsertTask={(_groupId, task, index) =>
+              panelProps.onInsertTask(task, index)
+            }
+            onAddBlocks={(_groupId, inputs, index) =>
+              setGroup((current) => {
+                const inserted = inputs.map((input) => createTask(input))
+                const at = index ?? current.tasks.length
+                return {
+                  ...current,
+                  tasks: [
+                    ...current.tasks.slice(0, at),
+                    ...inserted,
+                    ...current.tasks.slice(at),
+                  ],
+                }
+              })
+            }
+            onUpdate={(_groupId, task) => panelProps.onUpdate(task)}
+            onRemove={(_groupId, id) => panelProps.onRemove(id)}
+            onReorder={(_groupId, from, to) => panelProps.onReorder(from, to)}
+            onAnchorChange={(_groupId, anchor, options) =>
+              panelProps.onAnchorChange(anchor, options)
+            }
+            onDeleteGroup={noop}
+            onDuplicateGroup={noop}
+            onArchiveGroup={noop}
+            onMoveGroup={noop}
+            onSaveCheckpoint={noop}
+            onRevertToCheckpoint={noop}
+            onAddGroup={noop}
+            onSetGroupEnabled={(_groupId, enabled) =>
+              setGroup((current) => ({ ...current, enabled }))
+            }
+            onSetGroupName={(_groupId, name) =>
+              setGroup((current) => ({ ...current, name }))
+            }
+            onSetGroupColor={(_groupId, color) =>
+              setGroup((current) => ({ ...current, color }))
+            }
+            onCommit={async () => true}
+            onDeleteFromCalendar={async () => {}}
+            onTaskEditPreview={noop}
+            editingId={editingId}
+            onEditingIdChange={setEditingId}
+            targetCalendarId={OVERNIGHT_CALENDAR.id}
+            onTargetCalendarChange={noop}
+            pushedEvents={pushedEvents}
+            pushSnapshots={[]}
+            blockLibrary={{ updatedAt: '', categories: [] }}
+            onReplaceBlockLibrary={noop}
+            planArchive={defaultPlanArchive()}
+            onReplacePlanArchive={noop}
+            onAddArchivedToHome={() => 'e2e-archived-plan'}
+            savedCalendarUsers={[]}
+            onReplaceSavedCalendarUsers={noop}
+            settings={defaultUserSettings()}
+            onReplaceSettings={noop}
+            allCalendars={[OVERNIGHT_CALENDAR]}
+            plan={{ groups: [group] }}
+            onReplacePlan={noop}
+          />
+        ) : (
+          <BlockGroupPanel {...panelProps} />
+        )}
       </div>
       <main className="main-panel">
         <CalendarView
@@ -406,6 +475,9 @@ export function E2eHarness() {
   }
   if (scenario === 'toggle-day') {
     return <ToggleDayHarness />
+  }
+  if (scenario === 'toggle-day-sidebar') {
+    return <ToggleDayHarness useFullSidebar />
   }
   if (scenario === 'settings') {
     return <SettingsHarness />
