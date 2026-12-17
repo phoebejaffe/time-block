@@ -13,7 +13,7 @@ function nudgeHidden(): boolean {
 
 /**
  * One-time hint near the top of the sidebar pointing new users at the
- * interactive "How Time Block works" tour. Dismissed forever by the ×, or
+ * interactive "How Time Block works" guide. Dismissed forever by the ×, or
  * implicitly by opening the help modal from anywhere.
  */
 export function HelpNudge() {
@@ -22,7 +22,7 @@ export function HelpNudge() {
   return (
     <div className="help-nudge" role="note">
       <span className="help-nudge-text">
-        New here? Take the quick interactive tour.
+        New to Time Block? Learn the basics with interactive examples.
       </span>
       <button type="button" className="help-nudge-open" onClick={openHelp}>
         How Time Block works

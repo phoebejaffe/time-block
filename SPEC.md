@@ -1246,29 +1246,33 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
 - **How Time Block works** (help) — a wide modal teaching the core loop in
   first-use order, with larger explanatory type, concise copy, and extra
   space between sections. Each section pairs copy with an interactive
-  miniature beside it (alternating sides, stacking on narrow screens): start
-  with the block
-  library as the primary way to build a list (a working picker with filter,
-  categories, multi-select order badges, and "Add N blocks", alongside plan
-  anchor, reordering, editing, and custom-add controls); see blocks as lengths
-  on a zoomed-in time grid beside real events (draggable stack); run a plan
-  (a live run on the real clock — progress fill, done checks, ending on-time
-  / late strip, and a working "I'm delayed" insertion that helps the user
-  get back on track); and push to Google
-  Calendar (Add → synced checks → duration change marks the changed block and
-  later blocks whose times shifted → Update re-syncs). The planner and
-  library picker use the production `BlockGroupPanel`; the calendar uses
-  `CalendarView`; the run uses `RunSheetContent`; and sync status uses the
-  production push fingerprint and task-row indicators. The planner and
-  calendar sections share one example group that ends at 1:15 PM before a
+  miniature beside it (alternating sides, stacking on narrow screens). The
+  intro defines blocks as activities or reserved time with a duration, and
+  explains that choosing when the first block starts or the last ends schedules
+  the rest back-to-back. The core sections build a plan from saved or custom
+  blocks (a working picker with filter, categories, multi-select order badges,
+  and "Add N blocks", alongside plan timing, reordering, editing, and custom-add
+  controls); fit it around Google Calendar events (draggable plan); follow a
+  live plan one block at a time (progress fill, done checks, ending on-time /
+  late strip, and a working "I'm delayed" action that adds time before the
+  current block and shifts later blocks); and add the plan to Google Calendar
+  (Add → synced checks → duration change marks the changed block and later
+  blocks whose times shifted → Update applies plan changes). The calendar
+  section explains choosing a calendar and using Add or Update.
+  The planner and library picker use the production `BlockGroupPanel`; the
+  calendar uses `CalendarView`; the run uses `RunSheetContent`; and sync
+  status uses the production push fingerprint and task-row indicators. The
+  planner and calendar sections share one example group that ends at 1:15 PM before a
   1:32 PM bus, with blocks for getting ready to leave and editable colors.
   Small wrappers seed isolated in-memory examples and callbacks only
   — they never access a signed-in user's plan or call Google. Below the core
   loop, a "More to explore" appendix uses expandable `<details>` sections
   with a concrete example for each advanced topic: reusable plans and pinned
-  days, empty and disabled blocks, save as default, organizing the block
-  library, archived plans, guests, calendar navigation, Settings, iPhone
-  alarms and Live Activity, and layout.
+  dates, empty time-reserving blocks and disabled blocks, saving/reverting a
+  plan's usual version, organizing the block library, archiving and duplicating
+  plans, guests, calendar navigation, Settings (including device-only
+  appearance), iPhone alarms and Live Activity, and layout. The first-use
+  nudge invites new users to learn the basics with interactive examples.
   The pinned-day, empty/disabled, default, and library examples mount the
   production `BlockGroupPanel` against isolated in-memory fixtures; calendar
   navigation reuses `CalendarView`. The iPhone section pairs a block with a

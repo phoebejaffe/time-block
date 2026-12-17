@@ -92,18 +92,20 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
         <HelpPlanDemoProvider>
         <div className="modal-body help-modal-body">
           <p>
-            Plan with blocks, compare them with your calendar, then follow the
-            plan as your day unfolds. Try each demo.
+            A plan is a list of blocks — activities or time you want to reserve,
+            each with a duration. Choose when the first block starts or the last
+            one ends; Time Block schedules the rest back-to-back. Try each demo.
           </p>
 
           <HelpSection
-            title="Start with your block library"
+            title="Build a plan from blocks"
             copy={
               <>
                 <p>
-                  Pick familiar blocks and add them in the order you choose.
-                  Set a start or end time, then adjust the order, details, or
-                  colors. Add a custom block only when you need one.
+                  Add saved blocks from your library, or create a block from
+                  scratch. The library may be empty at first; save blocks
+                  there to reuse them later. Arrange blocks in the order you
+                  want, then adjust their durations, details, or colors.
                 </p>
               </>
             }
@@ -111,35 +113,36 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
           />
 
           <HelpSection
-            title="See time as space"
+            title="Fit your plan around your calendar"
             copy={
               <p>
-                See the same plan beside real calendar events. Drag the stack to
-                find a time that fits around what&apos;s already scheduled.
+                See your blocks beside events from Google Calendar. Drag the
+                plan on the calendar to find a time that fits.
               </p>
             }
             demo={<CalendarStackDemo />}
           />
 
           <HelpSection
-            title="Run it"
+            title="Follow your plan as you go"
             flip
             copy={
               <p>
-                Start a plan when you&apos;re ready. Check blocks off as you go;
-                add a delay if the day slips behind, and Time Block will help
-                you get back on track.
+                Start a plan to follow one block at a time. Check blocks off as
+                you finish. If you fall behind, tap I&rsquo;m delayed to add
+                time before the current block and move the remaining blocks
+                later.
               </p>
             }
             demo={<RunDemo />}
           />
 
           <HelpSection
-            title="Push it to Google Calendar"
+            title="Add your plan to Google Calendar"
             copy={
               <p>
-                Add blocks as Google Calendar events. If you change the plan
-                later, update the calendar to match.
+                Choose a calendar and tap Add to create events from your plan.
+                Use Update to apply plan changes to that calendar.
               </p>
             }
             demo={<HelpBlockGroupDemo kind="push" />}
@@ -148,22 +151,20 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
           <div className="help-appendix">
             <h3 className="help-appendix-title">More to explore</h3>
             <HelpDetails
-              title="Reusable plans and pinned days"
+              title="Repeat a plan or pin it to a date"
               demo={<HelpBlockGroupDemo kind="advanced" scenario="pinned" />}
             >
               <p>
-                Most plans repeat from day to day, so Time Block treats the
-                anchor as a reusable time and makes its best guess about which
-                day a plan belongs to, shown beside the start or end time. When
-                a plan belongs on one specific date, tap that day and choose
-                the date — the pin icon means it stays put; tap × to make it
-                reusable again. Starting a run pins the day automatically, so
-                an overnight plan stays attached to the evening it began even
-                if you stop and restart after midnight.
+                A plan&rsquo;s time is reusable: it can appear at that time
+                when you view another day. Tap the date beside the start or end
+                time to pin the plan to one date; tap × to make it reusable
+                again. Starting a run pins it to that occurrence, so an
+                overnight plan stays on the day it began even if you stop and
+                restart after midnight.
               </p>
               <p className="help-example">
                 <strong>Example:</strong> Keep a bedtime routine reusable, then
-                pin one copy to Saturday.
+                pin its next occurrence to Saturday.
               </p>
             </HelpDetails>
             <HelpDetails
@@ -171,15 +172,15 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
               demo={<HelpBlockGroupDemo kind="advanced" scenario="spacers" />}
             >
               <p>
-                Need a gap that isn&apos;t a real task — lunch, a buffer? Mark
-                a block empty from its editor&apos;s ··· menu and it holds time
-                without ever going to Google Calendar. Or disable a block
-                you&apos;re skipping today: it crosses out and drops out of the
-                layout without leaving the list.
+                Use an empty block to reserve time for lunch or a buffer
+                without creating a Google Calendar event. Disable a block to
+                cross it out and remove it from the schedule while keeping it
+                in your plan. It stays disabled until you enable it again.
               </p>
               <p className="help-example">
                 <strong>Example:</strong> Leave 30 minutes for lunch without
-                making a calendar event, or disable laundry just for today.
+                making a calendar event, or disable laundry until you need it
+                again.
               </p>
             </HelpDetails>
             <HelpDetails
@@ -187,10 +188,10 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
               demo={<HelpBlockGroupDemo kind="advanced" scenario="checkpoint" />}
             >
               <p>
-                Once a list is right, <strong>Save as default</strong> in the
-                plan ··· menu snapshots it. After a day of one-off changes,{' '}
-                <strong>Revert</strong> puts the default back. Once you have
-                one, the menu label becomes <strong>Update default</strong>.
+                Save the current blocks and schedule as this plan&rsquo;s usual
+                version. If you make one-off changes later, choose{' '}
+                <strong>Revert</strong> to restore it. Choose{' '}
+                <strong>Update default</strong> to save a revised version.
               </p>
               <p className="help-example">
                 <strong>Example:</strong> Save your usual morning routine,
@@ -214,11 +215,10 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
             </HelpDetails>
             <HelpDetails title="Archived plans">
               <p>
-                Park a plan you don&apos;t need right now — exam week, a trip —
-                with <strong>Archive</strong> in its ··· menu. It waits in{' '}
-                <strong>Archived plans</strong> at the bottom of the sidebar,
-                and <strong>Duplicate plan</strong> stamps a fresh copy back
-                onto Home anytime.
+                Archive hides a plan from your main list without deleting it.
+                Find it in <strong>Archived plans</strong> in the sidebar, then
+                choose <strong>Duplicate plan</strong> to bring a fresh copy
+                back to your plan list.
               </p>
               <p className="help-example">
                 <strong>Example:</strong> Archive an exam-week plan, then
@@ -254,12 +254,12 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
             </HelpDetails>
             <HelpDetails title="Settings">
               <p>
-                Open <strong>Settings</strong> from the app menu — everything
-                syncs across your devices. Defaults for new plans, the time and
-                duration step (1, 2, 5, or 15 minutes), how long Undo stays on
-                screen, how many hours before a forgotten run ends itself,
-                hidden calendars, appearance, and export or import of your
-                plans and block library.
+                Open <strong>Settings</strong> from the app menu to change
+                defaults for new plans, time and duration steps, Undo windows,
+                run auto-end, and calendar visibility. These preferences sync
+                across your devices; appearance is set separately on each
+                device. You can also export or import your plans and block
+                library.
               </p>
               <p className="help-example">
                 <strong>Example:</strong> Set new blocks to 15-minute steps and

@@ -30,9 +30,9 @@ ideas, and `AGENTS.local.md` (gitignored) for machine-local notes.
 - **Don't weaken or remove rules in `AGENTS.md`/`SPEC.md` on your own
   initiative.** Doc updates belong in the same change as the behavior they
   describe — if a rule looks wrong, flag it rather than silently rewriting.
-- **Pushing to `main` deploys the site** (`.github/workflows/deploy.yml`).
-  It's allowed, not blocked — but treat it as a release, not a routine
-  commit.
+- **Pushing to `production` deploys the site**
+  (`.github/workflows/deploy.yml`). It's allowed, not blocked — but treat
+  it as a release, not a routine commit.
 
 ## Status markers — end replies with these
 
@@ -101,8 +101,9 @@ build has none — every `VITE_*` (including `VITE_LA_ENDPOINT`) compiles to
 `undefined` and things like the `/schedule` publish silently no-op. Copy
 `.env` from the main checkout into the worktree before building.
 
-The SPA deploys to GitHub Pages automatically: deploying is as simple as
-pushing to `main`, which triggers `.github/workflows/deploy.yml`.
+The SPA deploys to GitHub Pages automatically when `production` is pushed,
+which triggers `.github/workflows/deploy.yml`. The workflow can also be run
+manually with `workflow_dispatch`; pushing to `main` alone does not deploy.
 
 See `README.md` for first-time `.env` / Google Cloud / Firebase setup.
 `server/README.md` covers the token-exchange backend deploy.
