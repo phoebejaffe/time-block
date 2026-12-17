@@ -41,7 +41,11 @@ action so the outcome is visible at a glance:
 
 - Committed → `✨ Committed as <hash> on <branch>`
 - Deployed (prod, staging, function, …) → `✅ Deployed to <environment>`
-- Installed on a device → `📲 Pushed to the phone <phone name>`
+- Installed on a device → `📲 Pushed to the phone <phone name>` — only
+  when the install succeeds and any attempted relaunch/open also succeeds.
+- Partial device push → `🚨 Installed on <phone name>, but <failed step>:
+  <reason>` — use this instead of the success marker when install succeeds
+  but relaunch/open fails, and say what is needed to finish.
 
 ## What this app is
 
