@@ -52,6 +52,49 @@ test('mobile layout stacks the run strip, plan pane, splitter, and calendar', as
   expect(metrics.laneScrollHeight).toBeGreaterThan(metrics.laneClientHeight)
 })
 
+test('mobile calendar extends into the bottom safe area', async ({
+  page,
+  browserName,
+}) => {
+  test.skip(
+    browserName !== 'chromium',
+    'safe-area inset emulation uses a Chromium DevTools protocol command',
+  )
+
+  const client = await page.context().newCDPSession(page)
+  await client.send('Emulation.setSafeAreaInsetsOverride', {
+    insets: { bottom: 34 },
+  })
+
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const probe = document.createElement('div')
+        probe.style.paddingBottom = 'env(safe-area-inset-bottom, 0px)'
+        document.body.appendChild(probe)
+        const inset = getComputedStyle(probe).paddingBottom
+        probe.remove()
+        return inset
+      }),
+    )
+    .toBe('34px')
+
+  const geometry = await page.evaluate(() => {
+    const app = document.querySelector('.app')
+    const main = document.querySelector('.main-panel')
+    if (!app || !main) return null
+    return {
+      appPaddingBottom: getComputedStyle(app).paddingBottom,
+      mainBottom: main.getBoundingClientRect().bottom,
+      viewportHeight: window.innerHeight,
+    }
+  })
+  expect(geometry).not.toBeNull()
+  if (!geometry) return
+  expect(geometry.appPaddingBottom).toBe('0px')
+  expect(geometry.mainBottom).toBeCloseTo(geometry.viewportHeight, 0)
+})
+
 test('compact run bar centers the current block over segmented plan progress', async ({
   page,
 }) => {

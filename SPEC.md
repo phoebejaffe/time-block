@@ -807,7 +807,10 @@ There's a single breakpoint (~720px viewport width):
   directly under the fixed top bar and the two flexible panes divide what
   remains. A horizontal separator between the panes drags vertically to
   resize them, grows slightly under pointer/touch press as press feedback,
-  and is keyboard adjustable. The stored split value is the calendar's
+  and is keyboard adjustable. The panes extend to the physical bottom edge
+  of the screen rather than reserving the bottom safe-area inset as empty
+  chrome; floating controls that need home-indicator clearance apply that
+  inset themselves. The stored split value is the calendar's
   share of the flexible height (default 42%, clamped to 10–85%) and
   persists per device. Inside the bottom 20% of the viewport, the drag
   immediately gives the separator a 50px magnetic undershoot target ahead
