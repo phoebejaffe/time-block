@@ -4213,6 +4213,7 @@ body.is-task-reordering .settings-modal-body {
 
 .calendar-next-day-slot-label-cell .calendar-adjacent-slot-label {
   color: var(--info-ink);
+  opacity: 0.8;
 }
 
 .calendar-body .fc .fc-timegrid-slot-label {
