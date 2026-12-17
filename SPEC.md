@@ -808,7 +808,7 @@ There's a single breakpoint (~720px viewport width):
   remains. A horizontal separator between the panes drags vertically to
   resize them, grows slightly under pointer/touch press as press feedback,
   and is keyboard adjustable. The stored split value is the calendar's
-  share of the flexible height (default 42%, clamped to 18–72%) and
+  share of the flexible height (default 42%, clamped to 10–85%) and
   persists per device. Releasing the separator while the pointer is in the
   bottom 15% of the viewport hides both the calendar and separator, giving
   the plan pane the remaining height; pressing Escape while the separator
@@ -841,9 +841,12 @@ Top to bottom:
    panel is capped slightly below the visible lane height so a small strip
    of the neighboring plan (or empty lane) remains visible above or below;
    the panel's header/anchor and footer stay fixed within the card while a
-   tall block list scrolls internally. Panels with few blocks shrink to
-   their natural content height instead of filling the lane. Starting a
-   plan scrolls that panel to the center of the available plan lane.
+   tall block list scrolls internally. While more plan content is hidden
+   above or below the mobile lane, that edge fades out instead of ending in
+   a hard crop against the surrounding chrome. Panels with few blocks
+   shrink to their natural content height instead of filling the lane.
+   Starting a plan scrolls that panel to the center of the available plan
+   lane.
    - **Collapsed** group (its `enabled` flag is off): a single compact row
      showing the group's name (or a synthesized "Unnamed
      N" label) followed by its total duration in parens if it has any

@@ -5013,12 +5013,58 @@ body.is-task-reordering .settings-modal-body {
      just below the visible lane height so the next surface peeks into view;
      shorter plans still shrink to their natural content height. */
   .app-body .block-groups {
+    --plan-list-edge-fade: 1.05rem;
     flex: 1 1 auto;
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;
     padding: 0.45rem 0.05rem 0.6rem;
+  }
+
+  .app-body .block-groups.plan-list-has-above:not(.plan-list-has-below) {
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      #000 var(--plan-list-edge-fade)
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      #000 var(--plan-list-edge-fade)
+    );
+  }
+
+  .app-body .block-groups.plan-list-has-below:not(.plan-list-has-above) {
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      #000 0,
+      #000 calc(100% - var(--plan-list-edge-fade)),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      #000 0,
+      #000 calc(100% - var(--plan-list-edge-fade)),
+      transparent 100%
+    );
+  }
+
+  .app-body .block-groups.plan-list-has-above.plan-list-has-below {
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      #000 var(--plan-list-edge-fade),
+      #000 calc(100% - var(--plan-list-edge-fade)),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      #000 var(--plan-list-edge-fade),
+      #000 calc(100% - var(--plan-list-edge-fade)),
+      transparent 100%
+    );
   }
 
   /* Keep the last plan's footer clear of the floating calendar button
@@ -5028,7 +5074,7 @@ body.is-task-reordering .settings-modal-body {
   }
 
   .app-body .block-group {
-    max-height: calc(100% - 1.05rem);
+    max-height: calc(100% - 0.7rem);
   }
 
   .app-body .block-group > .stack-anchor,

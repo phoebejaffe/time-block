@@ -44,6 +44,9 @@ test('mobile layout stacks the run strip, plan pane, splitter, and calendar', as
   // A tall plan is capped inside the visible plan lane, with its own blocks
   // scrolling internally; the lane still scrolls to reveal additional plans.
   expect(metrics.groupHeight).toBeLessThan(metrics.laneClientHeight)
+  const planLaneClearance = metrics.laneClientHeight - metrics.groupHeight
+  expect(planLaneClearance).toBeGreaterThan(20)
+  expect(planLaneClearance).toBeLessThan(31)
   expect(metrics.listScrollHeight).toBeGreaterThan(metrics.listClientHeight)
   expect(metrics.listOverflowY).toBe('auto')
   expect(metrics.laneScrollHeight).toBeGreaterThan(metrics.laneClientHeight)
@@ -99,12 +102,41 @@ test('compact run bar centers the current block over segmented plan progress', a
   expect(geometry.titleWeight).toBeGreaterThanOrEqual(700)
 })
 
+test('mobile plan lane softens its clipped scroll edges', async ({ page }) => {
+  const lane = page.locator('.block-groups')
+  await expect(lane).toHaveClass(/plan-list-has-below/)
+  await expect(lane).not.toHaveClass(/plan-list-has-above/)
+
+  const edgeMask = async () =>
+    lane.evaluate((el) => {
+      const style = getComputedStyle(el)
+      return {
+        mask: style.maskImage !== 'none' ? style.maskImage : style.webkitMaskImage,
+      }
+    })
+  expect((await edgeMask()).mask).not.toBe('none')
+
+  await lane.evaluate((el) => {
+    el.scrollTop = 150
+  })
+  await expect(lane).toHaveClass(/plan-list-has-above/)
+  await expect(lane).toHaveClass(/plan-list-has-below/)
+
+  await lane.evaluate((el) => {
+    el.scrollTop = el.scrollHeight
+  })
+  await expect(lane).toHaveClass(/plan-list-has-above/)
+  await expect(lane).not.toHaveClass(/plan-list-has-below/)
+})
+
 test('splitter drag resizes the calendar share and press feedback does not move layout', async ({
   page,
 }) => {
   const split = page.locator('.mobile-split')
   const sidebar = page.locator('.task-sidebar')
   const main = page.locator('.main-panel')
+  await expect(split).toHaveAttribute('aria-valuemin', '10')
+  await expect(split).toHaveAttribute('aria-valuemax', '85')
   const before = Number(await split.getAttribute('aria-valuenow'))
   const box = await split.boundingBox()
   const sidebarBefore = await sidebar.boundingBox()
@@ -163,9 +195,12 @@ test('tapping the compact bar opens the run sheet as a top overlay', async ({
 
   const geometry = await dock.evaluate((el) => {
     const rect = el.getBoundingClientRect()
+    const bar = el.querySelector('.run-sheet-hero-bar')?.getBoundingClientRect()
     return {
       top: rect.top,
       height: rect.height,
+      width: rect.width,
+      barWidth: bar?.width ?? 0,
       zIndex: Number(getComputedStyle(el).zIndex),
     }
   })
@@ -173,6 +208,7 @@ test('tapping the compact bar opens the run sheet as a top overlay', async ({
   expect(geometry.height).toBeGreaterThan(220)
   expect(geometry.height).toBeLessThan(500)
   expect(geometry.zIndex).toBeGreaterThanOrEqual(60)
+  expect(geometry.width - geometry.barWidth).toBeLessThan(30)
 
   await page.keyboard.press('Escape')
   await expect(dock).toHaveCount(0)

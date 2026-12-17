@@ -417,6 +417,26 @@ export function TaskSidebar({
     return () => window.cancelAnimationFrame(frame)
   }, [scrollToGroup, groups])
 
+  useEffect(() => {
+    const list = blockGroupsRef.current
+    if (!list) return
+    const markEdges = () => markPlanListScrollEdges(list)
+    const frame = window.requestAnimationFrame(markEdges)
+    const resizeObserver =
+      typeof ResizeObserver === 'undefined'
+        ? null
+        : new ResizeObserver(markEdges)
+    resizeObserver?.observe(list)
+    list.addEventListener('scroll', markEdges, { passive: true })
+    window.addEventListener('resize', markEdges)
+    return () => {
+      window.cancelAnimationFrame(frame)
+      resizeObserver?.disconnect()
+      list.removeEventListener('scroll', markEdges)
+      window.removeEventListener('resize', markEdges)
+    }
+  }, [groups, editingId])
+
   function handleAddFromArchive(archived: ArchivedPlan) {
     const id = onAddArchivedToHome(archived)
     setScrollToGroup({ id, block: 'nearest' })
@@ -1078,6 +1098,15 @@ function markListScrollEdges(list: HTMLUListElement) {
     list.scrollTop + list.clientHeight < list.scrollHeight - 1,
   )
   list.classList.toggle('list-has-above', list.scrollTop > 1)
+}
+
+/** Scroll-edge hints for the mobile plan-to-plan lane. */
+function markPlanListScrollEdges(list: HTMLDivElement) {
+  list.classList.toggle(
+    'plan-list-has-below',
+    list.scrollTop + list.clientHeight < list.scrollHeight - 1,
+  )
+  list.classList.toggle('plan-list-has-above', list.scrollTop > 1)
 }
 
 export function BlockGroupPanel({

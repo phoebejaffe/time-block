@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 
 const STORAGE_KEY = 'time-blocking.mobile-split-calendar'
-export const MOBILE_SPLIT_MIN = 18
-export const MOBILE_SPLIT_MAX = 72
+export const MOBILE_SPLIT_MIN = 10
+export const MOBILE_SPLIT_MAX = 85
 const SPLIT_DEFAULT = 42
 
 function loadSplit(): number {
