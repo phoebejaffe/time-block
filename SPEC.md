@@ -812,12 +812,14 @@ There's a single breakpoint (~720px viewport width):
   persists per device. Inside the bottom 15% of the viewport, the drag
   immediately gives the separator a 50px magnetic undershoot target ahead
   of the pointer. Beyond the threshold, the separator's target travels
-  twice as far as the pointer — each further pixel of pointer travel adds
-  another pixel of magnetic undershoot — until the calendar reaches zero
-  height or the separator reaches the bottom edge. While the pull
-  increases, the rendered separator chases it with a springy, lightly
-  underdamped motion that visibly overshoots before settling; while
-  dragging back up or out, the pull releases with an ease-out. Releasing
+  three times as far as the pointer — each further pixel of pointer travel
+  adds two pixels of magnetic undershoot — until the calendar reaches zero
+  height or the separator reaches the bottom edge. The initial threshold
+  crossing chases that target with a fast, non-overshooting ease-out. Once
+  the initial pull has settled, further downward pull increases use a
+  springy, lightly underdamped motion that visibly overshoots before
+  settling; while dragging back up or out, the pull releases with an
+  ease-out. Releasing
   the separator while the pointer is in that zone hides both the calendar
   and separator, giving the plan pane the remaining height; pressing
   Escape while the separator is focused also hides it. While hidden, the

@@ -7,7 +7,9 @@ import {
 
 const COLLAPSE_ZONE_BOTTOM_FRACTION = 0.15
 const COLLAPSE_PULL_START_PX = 50
+const COLLAPSE_PULL_TRAVEL_MULTIPLIER = 3
 const COLLAPSE_DRAG_MIN_PERCENT = 0
+const COLLAPSE_PULL_ENTRY_RESPONSE_MS = 90
 const COLLAPSE_PULL_RESPONSE_MS = 45
 const COLLAPSE_PULL_SPRING_OMEGA = 15
 const COLLAPSE_PULL_SPRING_DAMPING = 0.42
@@ -36,7 +38,8 @@ type CollapsePullState = {
   armed: boolean
   startPullPercent: number
   velocity: number
-  motion: 'spring' | 'ease-out' | null
+  entryComplete: boolean
+  motion: 'spring' | 'entry' | 'ease-out' | null
   frame: number | null
   lastFrameAt: number | null
 }
@@ -57,7 +60,12 @@ function collapseMetrics(clientY: number) {
 
 function collapsePullTarget(distancePx: number, resizableHeight: number) {
   if (distancePx <= 0 || resizableHeight <= 0) return 0
-  return ((COLLAPSE_PULL_START_PX + distancePx) / resizableHeight) * 100
+  return (
+    ((COLLAPSE_PULL_START_PX +
+      distancePx * (COLLAPSE_PULL_TRAVEL_MULTIPLIER - 1)) /
+      resizableHeight) *
+    100
+  )
 }
 
 function collapseMinimum(pullPercent: number, startPullPercent: number) {
@@ -81,6 +89,7 @@ export function MobileSplitHandle({
     armed: false,
     startPullPercent: 0,
     velocity: 0,
+    entryComplete: false,
     motion: null,
     frame: null,
     lastFrameAt: null,
@@ -130,6 +139,7 @@ export function MobileSplitHandle({
       if (reduceMotion) {
         pull.current = pull.target
         pull.velocity = 0
+        pull.entryComplete = pull.target > 0
         pull.motion = null
       } else if (pull.motion === 'spring') {
         const elapsedSeconds = elapsed / 1000
@@ -147,14 +157,20 @@ export function MobileSplitHandle({
         ) {
           pull.current = pull.target
           pull.velocity = 0
+          pull.entryComplete = pull.target > 0
           pull.motion = null
         }
       } else {
+        const responseMs =
+          pull.motion === 'entry'
+            ? COLLAPSE_PULL_ENTRY_RESPONSE_MS
+            : COLLAPSE_PULL_RESPONSE_MS
         pull.velocity = 0
         pull.current +=
-          difference * (1 - Math.exp(-elapsed / COLLAPSE_PULL_RESPONSE_MS))
+          difference * (1 - Math.exp(-elapsed / responseMs))
         if (Math.abs(pull.target - pull.current) < COLLAPSE_PULL_EPSILON) {
           pull.current = pull.target
+          pull.entryComplete = pull.target > 0
           pull.motion = null
         }
       }
@@ -182,13 +198,19 @@ export function MobileSplitHandle({
       pull.target = 0
       pull.current = 0
       pull.velocity = 0
+      pull.entryComplete = false
       pull.motion = null
     }
 
     function setPullTarget(target: number) {
       const pull = collapsePullRef.current
       if (target > pull.target + COLLAPSE_PULL_EPSILON) {
-        pull.motion = 'spring'
+        if (pull.entryComplete) {
+          pull.motion = 'spring'
+        } else {
+          pull.velocity = 0
+          pull.motion = 'entry'
+        }
       } else if (target < pull.target - COLLAPSE_PULL_EPSILON) {
         pull.velocity = 0
         pull.motion = 'ease-out'
@@ -361,6 +383,7 @@ export function MobileSplitHandle({
         pull.armed = false
         pull.startPullPercent = (COLLAPSE_PULL_START_PX / resizableHeight) * 100
         pull.velocity = 0
+        pull.entryComplete = false
         pull.motion = null
         pull.lastFrameAt = null
         draggingRef.current = {

@@ -297,25 +297,20 @@ test('dragging the splitter into the bottom collapse zone reveals the floating c
   }, entryY)
   await page.mouse.move(x, entryY)
   await expect(page.locator('body')).toHaveClass(/is-split-collapse-armed/)
-  await page.waitForTimeout(50)
-  const earlyEntryOffset = await separatorOffset(entryY)
-  await page.waitForTimeout(830)
+  await page.waitForTimeout(860)
   const entryOffsets = await page.evaluate(
     () => (window as Window & { entryOffsets?: number[] }).entryOffsets ?? [],
   )
   const settledEntryOffset = entryOffsets[entryOffsets.length - 1] ?? 0
   const peakEntryOffset = Math.max(...entryOffsets)
-  expect(earlyEntryOffset).toBeGreaterThan(20)
   expect(settledEntryOffset).toBeGreaterThan(40)
   expect(settledEntryOffset).toBeLessThan(65)
-  expect(earlyEntryOffset).toBeGreaterThan(settledEntryOffset * 0.45)
-  expect(peakEntryOffset).toBeGreaterThan(settledEntryOffset + 5)
-  expect(peakEntryOffset).toBeLessThan(settledEntryOffset + 18)
+  expect(peakEntryOffset).toBeLessThan(settledEntryOffset + 2)
 
   const settledEntryCenter = await separatorCenter()
-  const amplifiedY = entryY + 15
+  const amplifiedY = entryY + 10
   await page.mouse.move(x, amplifiedY, { steps: 4 })
-  await page.waitForTimeout(800)
+  await page.waitForTimeout(1200)
   const amplifiedCenterDelta = (await separatorCenter()) - settledEntryCenter
   expect(amplifiedCenterDelta).toBeGreaterThan(24)
   expect(amplifiedCenterDelta).toBeLessThan(36)
