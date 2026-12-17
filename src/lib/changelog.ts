@@ -27,6 +27,11 @@ export type ChangelogEntry = {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-17',
+    kind: 'fix',
+    text: 'The iPhone Live Activity now keeps its text readable when its background changes appearance, including on the Always-On display.',
+  },
+  {
+    date: '2026-12-17',
     kind: 'feature',
     title: 'A clearer guide for getting started',
     text: 'How Time Block works now explains blocks, plan timing, and running a plan in plain language, with interactive examples to try. A floating getting-started prompt makes the guide easier to find.',

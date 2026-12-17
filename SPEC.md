@@ -2371,9 +2371,9 @@ two systems cannot cancel or duplicate each other (§12.7).
   a longer agenda into two columns. The card is read-only, matching the
   Live Activity. Accessory rectangular pairs a small ring with the
   current/next rows; inline stays text-only (it also gives StandBy for
-  free). The container
-  background mirrors the activity card: a dark tint in dark mode, the
-  default material in light. The reload policy is `.after(nextBlockBoundary)`
+  free). The container background follows the same light/dark intent as the
+  activity card: a dark tint in dark mode, the default material in light.
+  The reload policy is `.after(nextBlockBoundary)`
   so the widget rolls onto the next block without needing the app open.
 - **Live Activity** (`TimeBlockActivityAttributes`): started when execution
   begins (`pushType: .token`), updated on each snapshot push while running,
@@ -2449,14 +2449,19 @@ two systems cannot cancel or duplicate each other (§12.7).
   lock-screen and Dynamic Island compact/expanded UIs — a read-only
   mini-agenda, no buttons. The lock-screen UI lists the previous block when
   one exists, the current block, and the next two upcoming blocks. Block
-  rows lead with their start times in a smaller fixed-width column. Only
-  the running block is highlighted white (title and time); every other
-  row — previous, upcoming, and anything before the plan starts — renders
-  grey.
-  The lock-screen card follows the system appearance: a dark tinted
-  background in dark mode, the system's default light material in light
-  mode, with plan-bar fills/tracks and the ring countdown's halo adapting
-  to match.
+  rows lead with their start times in a smaller fixed-width column. The
+  running block's row uses the card's primary foreground color (title and
+  time); previous and upcoming agenda rows render in the paired secondary
+  color.
+  The lock-screen card follows the system appearance, with reduced-luminance
+  presentations treated as dark. It paints its own translucent light or dark
+  background and pins the card's primary foreground color in the same render
+  pass, with hierarchical secondary foreground derived from that primary,
+  rather than relying on the system material and default foreground colors to
+  resolve together. The card therefore cannot become dark-on-dark when
+  ActivityKit renders the container and content with different appearance
+  decisions. Plan-bar fills/tracks, the ring countdown's halo, and the system
+  action foreground use the same effective appearance.
   It also has a clock-style filling ring (circular `ProgressView`) on the
   right with the block countdown inside, and a whole-plan progress bar
   along the bottom with tick marks at each block start. The progress bar
