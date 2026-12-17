@@ -268,6 +268,27 @@ test('dragging the splitter into the bottom collapse zone reveals the floating c
   const y = box.y + box.height / 2
   await page.mouse.move(x, y)
   await page.mouse.down()
+
+  const collapseZoneStart = viewport.height * 0.85
+  const pullY = collapseZoneStart + viewport.height * 0.15 * 0.35
+  await page.mouse.move(x, pullY, { steps: 5 })
+  await expect(page.locator('body')).toHaveClass(/is-split-collapse-armed/)
+  await expect
+    .poll(async () => Number(await split.getAttribute('aria-valuenow')))
+    .toBeLessThan(10)
+  await expect(split).toHaveAttribute('aria-valuemin', '0')
+  const pulledBox = await split.boundingBox()
+  expect(pulledBox).not.toBeNull()
+  if (!pulledBox) return
+  expect(pulledBox.y + pulledBox.height / 2).toBeGreaterThan(pullY + 4)
+
+  await page.mouse.move(x, collapseZoneStart - 30, { steps: 4 })
+  await expect(page.locator('body')).not.toHaveClass(/is-split-collapse-armed/)
+  await expect
+    .poll(async () => Number(await split.getAttribute('aria-valuenow')))
+    .toBeGreaterThanOrEqual(10)
+  await expect(split).toHaveAttribute('aria-valuemin', '10')
+
   await page.mouse.move(x, viewport.height - 4, { steps: 8 })
   await expect(page.locator('body')).toHaveClass(/is-split-collapse-armed/)
   await page.mouse.up()

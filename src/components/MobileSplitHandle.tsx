@@ -6,6 +6,8 @@ import {
 } from '../hooks/useMobileSplit'
 
 const COLLAPSE_ZONE_BOTTOM_FRACTION = 0.15
+const COLLAPSE_PULL_MAX_PERCENT = 2.5
+const COLLAPSE_DRAG_MIN_PERCENT = 0
 
 type MobileSplitHandleProps = {
   bodyRef: RefObject<HTMLElement | null>
@@ -48,32 +50,55 @@ export function MobileSplitHandle({
       }
       const deltaPercent =
         ((event.clientY - drag.startY) / drag.resizableHeight) * 100
+      const rawPercent = drag.startPercent - deltaPercent
+      const viewportHeight = window.visualViewport?.height ?? window.innerHeight
+      const collapseZoneHeight = viewportHeight * COLLAPSE_ZONE_BOTTOM_FRACTION
+      const collapseZoneStart = viewportHeight - collapseZoneHeight
+      const collapseProgress =
+        collapseZoneHeight <= 0
+          ? 0
+          : Math.min(
+              1,
+              Math.max(
+                0,
+                (event.clientY - collapseZoneStart) / collapseZoneHeight,
+              ),
+            )
+      drag.collapseArmed = event.clientY >= collapseZoneStart
+
+      const collapsePull =
+        (1 - Math.pow(1 - collapseProgress, 3)) * COLLAPSE_PULL_MAX_PERCENT
+      const minimum = MOBILE_SPLIT_MIN * (1 - collapseProgress)
       // The percent measures the bottom calendar pane. Dragging the handle
       // down gives the plan more room and therefore shrinks that share.
       callbacksRef.current.onSplitChange(
-        clampMobileSplit(drag.startPercent - deltaPercent),
+        Math.min(
+          MOBILE_SPLIT_MAX,
+          Math.max(minimum, rawPercent - collapsePull),
+        ),
       )
 
-      const viewportHeight = window.visualViewport?.height ?? window.innerHeight
-      drag.collapseArmed =
-        event.clientY >= viewportHeight * (1 - COLLAPSE_ZONE_BOTTOM_FRACTION)
       document.body.classList.toggle(
         'is-split-collapse-armed',
         drag.collapseArmed,
       )
     }
 
-    function endDrag() {
+    function endDrag(restoreStart = false) {
+      const drag = draggingRef.current
       draggingRef.current = null
       document.body.classList.remove('is-split-dragging')
       document.body.classList.remove('is-split-collapse-armed')
+      if (restoreStart && drag) {
+        callbacksRef.current.onSplitChange(clampMobileSplit(drag.startPercent))
+      }
     }
 
     function finishDrag(event: PointerEvent, commitCollapse: boolean) {
       const drag = draggingRef.current
       if (!drag || drag.pointerId !== event.pointerId) return
       const collapse = commitCollapse && drag.collapseArmed
-      endDrag()
+      endDrag(!commitCollapse)
       if (collapse) {
         callbacksRef.current.onSplitChange(drag.startPercent)
         callbacksRef.current.onCollapse?.()
@@ -88,17 +113,21 @@ export function MobileSplitHandle({
       finishDrag(event, false)
     }
 
+    function onWindowBlur() {
+      endDrag(true)
+    }
+
     document.addEventListener('pointermove', onMove)
     document.addEventListener('pointerup', onUp)
     document.addEventListener('pointercancel', onCancel)
     document.addEventListener('lostpointercapture', onCancel)
-    window.addEventListener('blur', endDrag)
+    window.addEventListener('blur', onWindowBlur)
     return () => {
       document.removeEventListener('pointermove', onMove)
       document.removeEventListener('pointerup', onUp)
       document.removeEventListener('pointercancel', onCancel)
       document.removeEventListener('lostpointercapture', onCancel)
-      window.removeEventListener('blur', endDrag)
+      window.removeEventListener('blur', onWindowBlur)
       endDrag()
     }
   }, [])
@@ -111,7 +140,11 @@ export function MobileSplitHandle({
       aria-label="Resize plan and calendar panels"
       aria-describedby="mobile-split-hide-hint"
       aria-keyshortcuts="Escape"
-      aria-valuemin={MOBILE_SPLIT_MIN}
+      aria-valuemin={
+        splitPercent < MOBILE_SPLIT_MIN
+          ? COLLAPSE_DRAG_MIN_PERCENT
+          : MOBILE_SPLIT_MIN
+      }
       aria-valuemax={MOBILE_SPLIT_MAX}
       aria-valuenow={Math.round(splitPercent)}
       aria-valuetext={`Calendar uses ${Math.round(splitPercent)} percent of the available space`}

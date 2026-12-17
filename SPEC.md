@@ -809,12 +809,16 @@ There's a single breakpoint (~720px viewport width):
   resize them, grows slightly under pointer/touch press as press feedback,
   and is keyboard adjustable. The stored split value is the calendar's
   share of the flexible height (default 42%, clamped to 10–85%) and
-  persists per device. Releasing the separator while the pointer is in the
-  bottom 15% of the viewport hides both the calendar and separator, giving
-  the plan pane the remaining height; pressing Escape while the separator
-  is focused also hides it. While hidden, the floating bottom-right
-  **◷ Calendar** pill receives focus after an in-session collapse and
-  restores the pane at the split it had before the collapse drag.
+  persists per device. Inside the bottom 15% of the viewport, the drag
+  magnetically pulls the separator ahead of the pointer with an eased,
+  proportional undershoot and lets the calendar shrink toward zero height;
+  dragging back out releases that pull without a jump. Releasing the
+  separator while the pointer is in that zone hides both the calendar and
+  separator, giving the plan pane the remaining height; pressing Escape
+  while the separator is focused also hides it. While hidden, the
+  floating bottom-right **◷ Calendar** pill receives focus after an
+  in-session collapse and restores the pane at the split it had before
+  the collapse drag.
 
 The sidebar's pixel width is persisted to `localStorage` (desktop only)
 and exposed to CSS via a custom property rather than inline per-element

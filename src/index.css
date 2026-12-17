@@ -5111,7 +5111,9 @@ body.is-task-reordering .settings-modal-body {
     user-select: none;
     -webkit-user-select: none;
     transform-origin: center;
-    transition: transform 120ms ease;
+    transition:
+      transform 140ms cubic-bezier(0.2, 0.9, 0.2, 1),
+      background-color 180ms ease;
   }
 
   /* Enlarge the touch target without spending layout space. */
@@ -5128,8 +5130,8 @@ body.is-task-reordering .settings-modal-body {
     background: color-mix(in srgb, var(--ink-muted) 58%, transparent);
     transform-origin: center;
     transition:
-      transform 120ms ease,
-      background-color 120ms ease;
+      transform 140ms cubic-bezier(0.2, 0.9, 0.2, 1),
+      background-color 140ms ease;
   }
 
   .mobile-split:hover .mobile-split-grip,
@@ -5159,6 +5161,7 @@ body.is-task-reordering .settings-modal-body {
 
   body.is-split-collapse-armed .mobile-split-grip {
     background: var(--accent);
+    transform: scaleX(1.16) scaleY(1.48);
   }
 
   body.is-split-dragging {
