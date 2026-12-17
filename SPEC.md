@@ -456,6 +456,18 @@ type PushSnapshot = {
   `(calendarId, groupId, dayKey, eventId)`: rows added or changed by the
   operation are applied, rows it removed are dropped, and concurrent rows
   outside that delta are preserved.
+- Push/delete tracking bypasses the normal sync debounce — the Google-side
+  writes have already landed by the time the merge happens, so the updated
+  rows are flushed to Firestore immediately. A crash or close inside the
+  debounce window would leave the next "Update" blind to what was already
+  written: it would insert every event again (duplicates), or recreate
+  events the user just removed.
+- Every event the app writes also carries a private marker,
+  `extendedProperties.private = { timeblock: '1', timeblockGroupId,
+  timeblockTaskId, timeblockDayKey }`, stamped on insert and refreshed on
+  update (so events pushed before the marker existed pick it up on their
+  next update). Private extended properties are only visible to this OAuth
+  client — other apps and event guests never see them.
 - `PushSnapshot` is one row per `(calendarId, groupId, dayKey)` capturing a
   fingerprint of exactly what was written on the last *fully successful*
   push, so the UI can tell whether the current in-app stack still matches
@@ -2060,9 +2072,10 @@ Given a group id and a target calendar id (from the commit modal):
    calendar they were on). The primary button
    label stays **"Adding to calendar(s)"** / **"Updating calendar(s)"**
    (plural when more than one calendar is selected), not the step text.
-5. Merge the returned updated push-tracking rows into the synced store,
-   refresh the visible Google events from the API (so the newly
-   created/updated/removed events are reflected), and show a toast
+5. Merge the returned updated push-tracking rows into the synced store and
+   flush them to Firestore immediately — push tracking skips the usual sync
+   debounce (§4.8). Refresh the visible Google events from the API (so the
+   newly created/updated/removed events are reflected), and show a toast
    summarizing what happened (e.g. "Updated 2 and added 1 events on Google
    Calendar." / "Updated 6 events on Google Calendar across 2 Google
    Calendars." / "Calendar already up to date." / a partial-failure message
@@ -2105,7 +2118,8 @@ failures; non-quota errors (including other 403s) are not retried.
      (so if blocks were reordered/renamed, existing events get relabeled
      rather than orphaned). If a candidate exists and it still actually
      exists on Google, `update` it with the new title/start/end/`attendees`/
-     description/`location` (`sendUpdates: 'none'`) and re-tag
+     description/`location` (`sendUpdates: 'none'`), refresh its private
+     marker, and re-tag
      it as tracking this task id (counts as an "update"). The attendees
      list replaces the previous guests, so removing a chip uninvites that
      person (still without a Google email). If a candidate
@@ -2114,7 +2128,8 @@ failures; non-quota errors (including other 403s) are not retried.
      a new event (title = task title, start/end = resolved times,
      description = optional block `note` above the Time Block stamp,
      `location` = optional block `location`,
-     `attendees` from this group+calendar's chip list)
+     `attendees` from this group+calendar's chip list,
+     `extendedProperties.private` = the group/task/day marker, §4.8)
      with `sendUpdates: 'none'` and track it (counts as a "create").
      Guests are written onto the events but Google does **not** email them
      — not for Add, not for later title/time updates, and not when the

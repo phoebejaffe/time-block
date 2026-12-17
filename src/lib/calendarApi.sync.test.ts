@@ -15,6 +15,22 @@ type FakeEvent = {
   description?: string
   location?: string
   attendees?: { email: string; displayName?: string }[]
+  extendedProperties?: {
+    private?: Record<string, string>
+    shared?: Record<string, string>
+  }
+}
+
+/** The private extendedProperties marker every pushed event should carry. */
+function marker(groupId: string, taskId: string, dayKey: string) {
+  return {
+    private: {
+      timeblock: '1',
+      timeblockGroupId: groupId,
+      timeblockTaskId: taskId,
+      timeblockDayKey: dayKey,
+    },
+  }
 }
 
 function mockGapiCalendar(options?: { failInsertOn?: string[] }) {
@@ -26,6 +42,10 @@ function mockGapiCalendar(options?: { failInsertOn?: string[] }) {
     calendarId?: string
     sendUpdates?: string
     attendees?: { email: string; displayName?: string }[]
+    extendedProperties?: {
+      private?: Record<string, string>
+      shared?: Record<string, string>
+    }
   }> = []
 
   const events = {
@@ -43,6 +63,7 @@ function mockGapiCalendar(options?: { failInsertOn?: string[] }) {
           start: { dateTime: event.start },
           end: { dateTime: event.end },
           attendees: event.attendees,
+          extendedProperties: event.extendedProperties,
         },
       }
     },
@@ -62,6 +83,10 @@ function mockGapiCalendar(options?: { failInsertOn?: string[] }) {
         start?: { dateTime?: string }
         end?: { dateTime?: string }
         attendees?: { email: string; displayName?: string }[]
+        extendedProperties?: {
+          private?: Record<string, string>
+          shared?: Record<string, string>
+        }
       }
     }) => {
       const event = store.get(eventId)
@@ -71,6 +96,7 @@ function mockGapiCalendar(options?: { failInsertOn?: string[] }) {
         calendarId,
         sendUpdates,
         attendees: resource.attendees,
+        extendedProperties: resource.extendedProperties,
       })
       store.set(eventId, {
         ...event,
@@ -80,6 +106,7 @@ function mockGapiCalendar(options?: { failInsertOn?: string[] }) {
         start: resource.start?.dateTime ?? event.start,
         end: resource.end?.dateTime ?? event.end,
         attendees: resource.attendees ?? event.attendees,
+        extendedProperties: resource.extendedProperties,
       })
       return { result: { id: eventId } }
     },
@@ -97,6 +124,10 @@ function mockGapiCalendar(options?: { failInsertOn?: string[] }) {
         start?: { dateTime?: string }
         end?: { dateTime?: string }
         attendees?: { email: string; displayName?: string }[]
+        extendedProperties?: {
+          private?: Record<string, string>
+          shared?: Record<string, string>
+        }
       }
     }) => {
       if (failInsertOn.has(calendarId)) {
@@ -108,6 +139,7 @@ function mockGapiCalendar(options?: { failInsertOn?: string[] }) {
         calendarId,
         sendUpdates,
         attendees: resource.attendees,
+        extendedProperties: resource.extendedProperties,
       })
       store.set(id, {
         id,
@@ -117,6 +149,7 @@ function mockGapiCalendar(options?: { failInsertOn?: string[] }) {
         start: resource.start?.dateTime ?? '',
         end: resource.end?.dateTime ?? '',
         attendees: resource.attendees,
+        extendedProperties: resource.extendedProperties,
       })
       return { result: { id } }
     },
@@ -540,12 +573,14 @@ describe('syncGroupToCalendars — multi-calendar', () => {
       calendarId: 'cal-a',
       sendUpdates: 'none',
       attendees: [{ email: 'ada@example.com', displayName: 'Ada' }],
+      extendedProperties: marker('group-1', 't1', '2026-07-23'),
     })
     expect(inserts.find((c) => c.calendarId === 'cal-b')).toEqual({
       method: 'insert',
       calendarId: 'cal-b',
       sendUpdates: 'none',
       attendees: [{ email: 'bob@example.com' }],
+      extendedProperties: marker('group-1', 't1', '2026-07-23'),
     })
   })
 
@@ -652,6 +687,7 @@ describe('syncTasksToCalendar — attendees', () => {
         calendarId: 'cal-a',
         sendUpdates: 'none',
         attendees: [{ email: 'ada@example.com', displayName: 'Ada' }],
+        extendedProperties: marker('group-1', 't1', '2026-07-23'),
       },
     ])
 
@@ -672,6 +708,7 @@ describe('syncTasksToCalendar — attendees', () => {
         calendarId: 'cal-a',
         sendUpdates: 'none',
         attendees: [{ email: 'ada@example.com', displayName: 'Ada' }],
+        extendedProperties: marker('group-1', 't1', '2026-07-23'),
       },
     ])
 
@@ -724,6 +761,7 @@ describe('syncTasksToCalendar — attendees', () => {
         calendarId: 'cal-a',
         sendUpdates: 'none',
         attendees: [{ email: 'bob@example.com', displayName: 'Bob' }],
+        extendedProperties: marker('group-1', 't1', '2026-07-23'),
       },
     ])
     expect(store.get(first.pushedEvents[0]!.eventId)?.attendees).toEqual([
@@ -746,6 +784,7 @@ describe('syncTasksToCalendar — attendees', () => {
       calendarId: 'cal-a',
       sendUpdates: 'none',
       attendees: [],
+      extendedProperties: marker('group-1', 't1', '2026-07-23'),
     })
     expect(store.get(first.pushedEvents[0]!.eventId)?.attendees).toEqual([])
   })
@@ -772,6 +811,7 @@ describe('syncTasksToCalendar — attendees', () => {
         calendarId: 'cal-a',
         sendUpdates: 'none',
         attendees: [{ email: 'ada@example.com' }],
+        extendedProperties: marker('group-1', 't1', '2026-07-23'),
       },
     ])
   })
@@ -803,6 +843,7 @@ describe('syncTasksToCalendar — attendees', () => {
         calendarId: 'cal-a',
         sendUpdates: 'none',
         attendees: [{ email: 'ada@example.com', displayName: 'Ada' }],
+        extendedProperties: marker('group-1', 't3', '2026-07-23'),
       },
     ])
   })
@@ -853,6 +894,89 @@ describe('syncTasksToCalendar — attendees', () => {
     )
     const event = store.get(result.pushedEvents[0]!.eventId)
     expect(event?.location).toBe('Rocketship')
+  })
+})
+
+describe('syncTasksToCalendar — event markers', () => {
+  const anchor = {
+    kind: 'start' as const,
+    at: new Date('2026-07-23T15:00:00.000Z').toISOString(),
+  }
+  const tasks: Task[] = [{ id: 't1', title: 'Focus', durationMinutes: 60 }]
+
+  it('stamps created events with the group/task/day marker', async () => {
+    const { calls, store } = mockGapiCalendar()
+    const result = await syncTasksToCalendar(
+      'cal-a',
+      'group-1',
+      tasks,
+      anchor,
+      [],
+    )
+
+    const insert = calls.find((c) => c.method === 'insert')
+    expect(insert?.extendedProperties).toEqual(
+      marker('group-1', 't1', '2026-07-23'),
+    )
+    expect(
+      store.get(result.pushedEvents[0]!.eventId)?.extendedProperties,
+    ).toEqual(marker('group-1', 't1', '2026-07-23'))
+  })
+
+  it('re-stamps a reused event on update, following the new task id', async () => {
+    const { calls } = mockGapiCalendar()
+    const first = await syncTasksToCalendar(
+      'cal-a',
+      'group-1',
+      tasks,
+      anchor,
+      [],
+    )
+
+    // A different block id reuses the tracked event — the marker must
+    // re-tag it to the block it now represents.
+    await syncTasksToCalendar(
+      'cal-a',
+      'group-1',
+      [{ id: 't2', title: 'Focus', durationMinutes: 60 }],
+      anchor,
+      first.pushedEvents,
+    )
+
+    const update = calls.find((c) => c.method === 'update')
+    expect(update?.extendedProperties).toEqual(
+      marker('group-1', 't2', '2026-07-23'),
+    )
+  })
+
+  it('preserves shared extended properties when refreshing the marker', async () => {
+    const { calls, store } = mockGapiCalendar()
+    const first = await syncTasksToCalendar(
+      'cal-a',
+      'group-1',
+      tasks,
+      anchor,
+      [],
+    )
+    const stored = store.get(first.pushedEvents[0]!.eventId)!
+    stored.extendedProperties = {
+      ...stored.extendedProperties,
+      shared: { otherApp: 'keep-me' },
+    }
+
+    await syncTasksToCalendar(
+      'cal-a',
+      'group-1',
+      [{ id: 't1', title: 'Focus v2', durationMinutes: 90 }],
+      anchor,
+      first.pushedEvents,
+    )
+
+    const update = calls.find((c) => c.method === 'update')
+    expect(update?.extendedProperties).toEqual({
+      shared: { otherApp: 'keep-me' },
+      private: marker('group-1', 't1', '2026-07-23').private,
+    })
   })
 })
 

@@ -52,6 +52,28 @@ export function calendarEventDescription(
   return text ? `${text}\n\n${stamp}` : stamp
 }
 
+/**
+ * Private extendedProperties stamped on every Google event Time Block
+ * writes, so a sync can identify its own events — and which group/block/day
+ * they came from — without trusting synced push history. Private properties
+ * are only visible to this OAuth client, so nothing here leaks into what
+ * other apps or guests see.
+ */
+export function timeblockPushMarker(
+  groupId: string,
+  taskId: string,
+  dayKey: string,
+): { private: Record<string, string> } {
+  return {
+    private: {
+      timeblock: '1',
+      timeblockGroupId: groupId,
+      timeblockTaskId: taskId,
+      timeblockDayKey: dayKey,
+    },
+  }
+}
+
 export type PushedEvent = {
   calendarId: string
   eventId: string

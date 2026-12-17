@@ -28,6 +28,11 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-17',
     kind: 'fix',
+    text: 'A calendar push that finishes just before the app closes or the connection drops no longer loses track of the events it wrote, so a later update won’t add duplicates or bring back removed events.',
+  },
+  {
+    date: '2026-12-17',
+    kind: 'fix',
     text: 'A calendar push or delete finishing on one device no longer loses tracking for events saved from another device, so later updates can reuse them instead of adding duplicates.',
   },
   {

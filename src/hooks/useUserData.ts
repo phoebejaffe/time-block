@@ -227,6 +227,14 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
 
   const skipNextPushRef = useRef(false)
   const pushPendingRef = useRef(false)
+  /**
+   * Calendar push/delete tracking skips the sync debounce: Google-side
+   * writes have already landed by the time applyCalendarSync runs, so the
+   * bookkeeping must reach Firestore as fast as possible — a close or
+   * failure inside the debounce window would duplicate or resurrect events
+   * on the next sync.
+   */
+  const pushImmediateRef = useRef(false)
   const pushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const userWriteChainRef = useRef<Promise<void>>(Promise.resolve())
   const pushRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -1299,6 +1307,8 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
 
     pushPendingRef.current = true
     if (pushTimerRef.current) clearTimeout(pushTimerRef.current)
+    const pushDelay = pushImmediateRef.current ? 0 : PUSH_DEBOUNCE_MS
+    pushImmediateRef.current = false
     pushTimerRef.current = setTimeout(() => {
       pushPendingRef.current = false
       setStatus('syncing')
@@ -1311,7 +1321,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
             err instanceof Error ? err.message : 'Could not save to Firestore',
           )
         })
-    }, PUSH_DEBOUNCE_MS)
+    }, pushDelay)
 
     return () => {
       if (pushTimerRef.current) clearTimeout(pushTimerRef.current)
@@ -1602,6 +1612,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       snapshots: PushSnapshot[],
       removedCalendarIds: { calendarId: string; groupId: string; dayKey: string }[] = [],
     ) => {
+      pushImmediateRef.current = true
       setPushedEvents((prev) => mergePushedEvents(baseEvents, events, prev))
       setPushSnapshots((prev) => {
         let next = prev
@@ -1635,6 +1646,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       groupId: string,
       dayKey: string,
     ) => {
+      pushImmediateRef.current = true
       setPushedEvents((prev) => mergePushedEvents(baseEvents, events, prev))
       setPushSnapshots((prev) =>
         events.some((e) => e.groupId === groupId && e.dayKey === dayKey)
@@ -1656,6 +1668,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     skipNextPushRef.current = false
     skipNextArchivePushRef.current = false
     pushPendingRef.current = false
+    pushImmediateRef.current = false
     if (pushTimerRef.current) clearTimeout(pushTimerRef.current)
     if (archivePushTimerRef.current) clearTimeout(archivePushTimerRef.current)
     planArchiveUnsubRef.current?.()
