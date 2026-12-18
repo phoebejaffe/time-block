@@ -2263,6 +2263,11 @@ body.is-datetime-scrubbing .task-form-duration input {
   min-width: 0;
 }
 
+.task-new-row > .task-new-commit {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
 .task-new-trigger {
   display: inline-flex;
   align-items: center;
@@ -2551,6 +2556,12 @@ body.is-datetime-scrubbing .task-form-duration input {
   align-items: center;
   gap: 0.85rem;
   min-width: 0;
+}
+
+@media (max-width: 380px) {
+  .task-new-triggers {
+    gap: 0.45rem;
+  }
 }
 
 .task-new-trigger-secondary {

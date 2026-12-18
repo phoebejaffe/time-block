@@ -844,7 +844,9 @@ Top to bottom:
 1. **Header row** — app name/logo mark, plus a Menu button on the
    far side (an icon-only hamburger-style trigger opening a dropdown; see
    §7.5 for its menu contents).
-2. **A one-time new-user nudge** — a small dismissible card pointing at
+2. **New-user nudge** — currently suppressed while its placement is
+   reconsidered; the `HelpNudge` implementation remains in the codebase but
+   renders nothing. If re-enabled, it is a small dismissible card pointing at
    "How Time Block works" (§7.4), shown until the help modal has been
    opened once or the card's "×" is tapped. Dismissal is device-local
    (`localStorage`), not synced — worst case someone sees it once per
@@ -1117,23 +1119,22 @@ Top to bottom:
        remembered. Confirmed library blocks are inserted there in selection
        order, and a Custom placeholder is created there. Releasing outside the task
        list cancels the insertion. This interaction is available in planning,
-       including while a plan is running.
+       including while a plan is running. The same row carries the
+       group-level **"Add to calendar"** / **"Update calendar"** /
+       **"Update calendars"** button at its trailing edge (label swaps to
+       Update once anything has been pushed for this group on the current
+       occurrence day — the local date its first block starts on; plural when
+       that group+day was pushed to more than one calendar; disabled while
+       nothing has ever been pushed and the group has zero tasks) that opens
+       the commit modal (§7.4). Once pushed, the button mirrors sync state:
+       it takes the primary accent color whenever the live stack differs from
+       the last successful push on any of its calendars — a "re-push me" cue
+       for renamed/retimed/reordered blocks — and renders as a dimmed,
+       "soft-disabled" ghost (clickable but styled inert) while the stack
+       exactly matches every pushed calendar's fingerprint.
      - **Group footer** (below the task list, on the group's grey outer
-       surface, right-aligned): an inline **Revert**
-       button whenever the group has drifted from its saved checkpoint
-       (§4.6); then an **"Add to calendar"** / **"Update calendar"** /
-       **"Update calendars"** button (label swaps to Update once anything
-       has been pushed for this group on the current occurrence day — the
-       local date its first block starts on; plural when that
-       group+day was pushed to more than one calendar; disabled while
-       nothing has ever been pushed and the group has zero tasks) that
-       opens the commit modal (§7.4). Once pushed, the button mirrors
-       sync state: it takes the primary accent color whenever the live
-       stack differs from the last successful push on any of its
-       calendars — a "re-push me" cue for renamed/retimed/reordered
-       blocks — and renders as a dimmed, "soft-disabled" ghost
-       (clickable but styled inert) while the stack exactly matches
-       every pushed calendar's fingerprint.
+       surface, right-aligned): an inline **Revert** button whenever the
+       group has drifted from its saved checkpoint (§4.6).
 4. **"New plan +"** and **"Archived plans"** at the bottom of the group
    list, side by side. New plan appends a fresh empty group (anchored to
    "ends at" the Settings default time by default). Archived plans opens the archive
@@ -1309,8 +1310,7 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
   dates, empty time-reserving blocks and disabled blocks, saving/reverting a
   plan's usual version, organizing the block library, archiving and duplicating
   plans, guests, calendar navigation, Settings (including device-only
-  appearance), iPhone alarms and Live Activity, and layout. The first-use
-  nudge invites new users to learn the basics with interactive examples.
+  appearance), iPhone alarms and Live Activity, and layout.
   The pinned-day, empty/disabled, default, and library examples mount the
   production `BlockGroupPanel` against isolated in-memory fixtures; calendar
   navigation reuses `CalendarView`. The iPhone section pairs a block with a
@@ -1319,8 +1319,8 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
   Activity must be enabled in Settings. Archive, guest, Settings, and layout
   examples remain copy-led rather than embedding account-connected screens.
   The intro explains why visualizing time helps in a single short paragraph.
-  Opened from the app menu — or from the new-user nudge —
-  through a module-level open flag (`openHelp`/`subscribeHelp` in
+  Opened from the app menu — or from the dormant new-user nudge if it is
+  re-enabled — through a module-level open flag (`openHelp`/`subscribeHelp` in
   `src/lib/helpModal.ts`, same pattern as the changelog) with a single host
   in `App.tsx`. Copy follows the benefit-led, plain, direct rules: name
   visible controls and what people can do rather than implementation

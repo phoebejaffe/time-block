@@ -52,6 +52,39 @@ test('mobile layout stacks the run strip, plan pane, splitter, and calendar', as
   expect(metrics.laneScrollHeight).toBeGreaterThan(metrics.laneClientHeight)
 })
 
+test('new-user help nudge is suppressed', async ({ page }) => {
+  await expect(page.locator('.help-nudge')).toHaveCount(0)
+})
+
+test('calendar commit action shares the mobile add row', async ({ page }) => {
+  const group = page.locator('[data-group-id="e2e-mobile-running"]')
+  const row = group.locator('.task-new-row')
+  const commit = row.locator('.task-new-commit')
+  await expect(commit).toBeVisible()
+  await expect(group.locator('.block-group-footer .task-new-commit')).toHaveCount(0)
+
+  const geometry = await row.evaluate((el) => {
+    const triggers = [...el.querySelectorAll('.task-new-trigger')].map((node) =>
+      node.getBoundingClientRect(),
+    )
+    const commitRect = el.querySelector('.task-new-commit')?.getBoundingClientRect()
+    if (triggers.length < 2 || !commitRect) return null
+    const centerY = (rect: DOMRect) => rect.top + rect.height / 2
+    return {
+      triggerCenterYs: triggers.map(centerY),
+      commitCenterY: centerY(commitRect),
+      lastTriggerRight: triggers.at(-1)?.right ?? 0,
+      commitLeft: commitRect.left,
+    }
+  })
+  expect(geometry).not.toBeNull()
+  if (!geometry) return
+  for (const centerY of geometry.triggerCenterYs) {
+    expect(Math.abs(centerY - geometry.commitCenterY)).toBeLessThan(1)
+  }
+  expect(geometry.commitLeft).toBeGreaterThan(geometry.lastTriggerRight)
+})
+
 test('mobile calendar extends into the bottom safe area', async ({
   page,
   browserName,

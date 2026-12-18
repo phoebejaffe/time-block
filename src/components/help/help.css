@@ -118,7 +118,12 @@
   text-align: center;
 }
 
-.help-plan-build .block-group-footer {
+.help-plan-build .block-group-footer,
+.help-plan-build .task-new-commit {
+  display: none;
+}
+
+.help-plan-push .task-new-triggers {
   display: none;
 }
 
@@ -211,7 +216,7 @@
   display: none;
 }
 
-.help-appendix .help-plan-advanced .task-new-list-actions > :not(.task-new-revert) {
+.help-appendix .help-plan-advanced .task-new-commit {
   display: none;
 }
 

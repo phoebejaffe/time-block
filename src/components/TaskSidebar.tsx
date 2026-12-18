@@ -2982,33 +2982,31 @@ export function BlockGroupPanel({
                   <span className="task-new-trigger-label">Custom</span>
                 </button>
               </div>
+              <button
+                type="button"
+                className={commitButtonClass}
+                onClick={onOpenCommit}
+                disabled={busy || (!isUpdate && tasks.length === 0)}
+                title={commitButtonTitle}
+              >
+                {commitLabel}
+                <CalendarIcon />
+              </button>
             </div>
           </li>
       </ul>
-      {(
+      {hasCheckpointDrift && (
         <div className="block-group-footer">
           <div className="task-new-list-actions">
-            {hasCheckpointDrift && (
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm task-new-revert"
-                disabled={busy}
-                title="Restore this plan's default blocks"
-                onClick={() => onRevertToCheckpoint()}
-              >
-                <RevertIcon />
-                Revert
-              </button>
-            )}
             <button
               type="button"
-              className={commitButtonClass}
-              onClick={onOpenCommit}
-              disabled={busy || (!isUpdate && tasks.length === 0)}
-              title={commitButtonTitle}
+              className="btn btn-ghost btn-sm task-new-revert"
+              disabled={busy}
+              title="Restore this plan's default blocks"
+              onClick={() => onRevertToCheckpoint()}
             >
-              {commitLabel}
-              <CalendarIcon />
+              <RevertIcon />
+              Revert
             </button>
           </div>
         </div>
