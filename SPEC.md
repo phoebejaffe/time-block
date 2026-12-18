@@ -786,8 +786,9 @@ Three states, chosen by session/auth status:
    Firestore. **Not** shown for first-time or signed-out visitors while
    Google API scripts load — they see the sign-in gate immediately instead.
 2. **Signed-out home** — on the web this is the public **landing page**
-   (`LandingPage.tsx`): marketing copy explaining the app, a mock of the
-   plan/calendar, "Sign in"/"Sign in with Google" CTAs wired to the OAuth
+   (`LandingPage.tsx`): marketing copy explaining the app, an interactive
+   light-mode demo of the real plan editor and calendar with example events,
+   "Sign in"/"Sign in with Google" CTAs wired to the OAuth
    flow, and a footer with Privacy/Terms links — the homepage is publicly
    viewable because Google OAuth verification requires it. The compact
    centered **sign-in gate** remains for iOS and for returning users whose

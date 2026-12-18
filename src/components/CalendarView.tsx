@@ -81,6 +81,18 @@ const COMPACT_EVENT_CLASSES = [
   'event-compact-20',
 ] as const
 
+function mergeMinuteRanges(
+  base: { startMinutes: number; endMinutes: number } | null,
+  extra: { startMinutes: number; endMinutes: number } | null,
+): { startMinutes: number; endMinutes: number } | null {
+  if (!base) return extra
+  if (!extra) return base
+  return {
+    startMinutes: Math.min(base.startMinutes, extra.startMinutes),
+    endMinutes: Math.max(base.endMinutes, extra.endMinutes),
+  }
+}
+
 // Bell glyph matching BellIcon — emitted as a string because axis alarm
 // markers are injected imperatively into FullCalendar-owned label cells.
 const AXIS_BELL_SVG =
@@ -115,6 +127,8 @@ type CalendarViewProps = {
   calendarsLoading?: boolean
   /** Fit the initial enabled plan into the grid when rendered standalone. */
   fitOnMount?: boolean
+  /** Additional local Day-view minutes to keep visible when fitting enabled plans. */
+  fitTimeRange?: { startMinutes: number; endMinutes: number } | null
   /** Synced clock render style; falls back to the device locale. */
   clockFormat?: ClockFormat
   /**
@@ -396,6 +410,7 @@ export function CalendarView({
   busy,
   calendarsLoading = false,
   fitOnMount = false,
+  fitTimeRange = null,
   clockFormat,
   focusDay = null,
   executionAlarmState,
@@ -609,7 +624,7 @@ export function CalendarView({
     rangeBaseDay: viewType === 'timeGridDay' ? viewDate : undefined,
     occupiedTimeRange:
       viewType === 'timeGridDay'
-        ? (dayOccurrenceLayout?.range ?? null)
+        ? mergeMinuteRanges(dayOccurrenceLayout?.range ?? null, fitTimeRange)
         : undefined,
     maxOverflowDays: DAY_VIEW_OVERFLOW_DAYS,
   })
