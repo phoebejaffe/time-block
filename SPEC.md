@@ -860,9 +860,9 @@ Top to bottom:
    panel is capped slightly below the visible lane height so a small strip
    of the neighboring plan (or empty lane) remains visible above or below;
    the panel's header/anchor and footer stay fixed within the card while a
-   tall block list scrolls internally. While more plan content is hidden
-   above or below the mobile lane, that edge fades out instead of ending in
-   a hard crop against the surrounding chrome. Panels with few blocks
+   tall block list scrolls internally. The mobile lane fills the plan pane's
+   full height and clips hidden content directly at the pane boundary — no
+   inset rim or soft edge fade. Panels with few blocks
    shrink to their natural content height instead of filling the lane.
    Starting a plan scrolls that panel to the center of the available plan
    lane.

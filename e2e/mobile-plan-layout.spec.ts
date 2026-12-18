@@ -178,31 +178,38 @@ test('compact run bar centers the current block over segmented plan progress', a
   expect(geometry.titleWeight).toBeGreaterThanOrEqual(700)
 })
 
-test('mobile plan lane softens its clipped scroll edges', async ({ page }) => {
+test('mobile plan lane fills its pane without a soft edge mask', async ({
+  page,
+}) => {
   const lane = page.locator('.block-groups')
-  await expect(lane).toHaveClass(/plan-list-has-below/)
-  await expect(lane).not.toHaveClass(/plan-list-has-above/)
-
-  const edgeMask = async () =>
-    lane.evaluate((el) => {
-      const style = getComputedStyle(el)
-      return {
-        mask: style.maskImage !== 'none' ? style.maskImage : style.webkitMaskImage,
-      }
-    })
-  expect((await edgeMask()).mask).not.toBe('none')
+  const geometry = await lane.evaluate((el) => {
+    const sidebar = document.querySelector('.task-sidebar')
+    if (!sidebar) return null
+    const laneRect = el.getBoundingClientRect()
+    const sidebarRect = sidebar.getBoundingClientRect()
+    const style = getComputedStyle(el)
+    return {
+      laneTop: laneRect.top,
+      laneBottom: laneRect.bottom,
+      sidebarTop: sidebarRect.top,
+      sidebarBottom: sidebarRect.bottom,
+      mask: style.maskImage !== 'none' ? style.maskImage : style.webkitMaskImage,
+    }
+  })
+  expect(geometry).not.toBeNull()
+  if (!geometry) return
+  expect(geometry.laneTop).toBeCloseTo(geometry.sidebarTop, 0)
+  expect(geometry.laneBottom).toBeCloseTo(geometry.sidebarBottom, 0)
+  expect(geometry.mask).toBe('none')
 
   await lane.evaluate((el) => {
     el.scrollTop = 150
   })
-  await expect(lane).toHaveClass(/plan-list-has-above/)
-  await expect(lane).toHaveClass(/plan-list-has-below/)
-
-  await lane.evaluate((el) => {
-    el.scrollTop = el.scrollHeight
+  const scrolledMask = await lane.evaluate((el) => {
+    const style = getComputedStyle(el)
+    return style.maskImage !== 'none' ? style.maskImage : style.webkitMaskImage
   })
-  await expect(lane).toHaveClass(/plan-list-has-above/)
-  await expect(lane).not.toHaveClass(/plan-list-has-below/)
+  expect(scrolledMask).toBe('none')
 })
 
 test('splitter drag resizes the calendar share and press feedback does not move layout', async ({
