@@ -219,6 +219,15 @@ gcloud secrets add-iam-policy-binding "$APNS_SECRET" \
   --role=roles/secretmanager.secretAccessor \
   --project "$PROJECT" \
   --quiet >/dev/null
+# The deployer only preflights `versions list` before deploying; viewer
+# covers get/list without exposing secret payloads to CI.
+for SECRET in "$OAUTH_SECRET" "$APNS_SECRET"; do
+  gcloud secrets add-iam-policy-binding "$SECRET" \
+    --member="serviceAccount:$DEPLOYER_SA" \
+    --role=roles/secretmanager.viewer \
+    --project "$PROJECT" \
+    --quiet >/dev/null
+done
 
 log "Creating the Cloud Tasks queue"
 if ! gcloud tasks queues describe la-seams --location "$REGION" --project "$PROJECT" >/dev/null 2>&1; then
