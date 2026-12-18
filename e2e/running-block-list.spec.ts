@@ -231,6 +231,10 @@ test('current block progress animates with time but jumps after schedule edits',
   page,
 }) => {
   await page.goto('/?e2e=running-block-list')
+  // Install/pause only after the harness mounts — pausing fake timers
+  // mid-boot stalls the lazy harness import and the page never renders.
+  await expect(page.locator('.e2e-harness')).toHaveCount(1)
+  await page.clock.install({ time: await page.evaluate(() => Date.now()) })
   await pauseClockAtCurrentTime(page)
 
   await page.evaluate(() => {
