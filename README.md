@@ -20,12 +20,21 @@ See **How Time Block works** in the app menu for a user-facing walkthrough.
 ### 1. Install and run
 
 ```bash
-cp .env.example .env
 npm install
 npm run dev
 ```
 
 Open [http://localhost:3410](http://localhost:3410).
+
+The committed `dev-public.env` supplies public client identifiers for the
+production Google/Firebase project, so a fresh VM or worktree can run
+without copying secrets. These values are not secret: every `VITE_*`
+value is embedded in the client bundle. The dev server loads them only
+when the shell or a local `.env` has not already supplied a usable value.
+Because those defaults point at the production project, signing in locally
+uses the production backend and data. Use `.env` for personal overrides or a
+separate development backend — never for secrets that must stay out of the
+browser bundle.
 
 In a linked git worktree, `npm run dev` reserves a reusable port from
 `3411` through `3418` instead, copies a missing `.env` from the primary
@@ -38,6 +47,10 @@ worktree's assignment after stopping its server with
 `node scripts/dev-server.js --release`.
 
 ### 2. Google Cloud Console
+
+Follow this section when using your own backend, or when authorizing
+additional local origins on an existing project. To use a separate backend,
+start with `cp .env.example .env` and fill in the values below.
 
 1. Create a project (or pick an existing one) in the [Google Cloud Console](https://console.cloud.google.com/).
 2. Enable the **Google Calendar API**.
@@ -170,7 +183,7 @@ For every interaction and data field, see [`SPEC.md`](./SPEC.md). For navigating
 | Command        | Description              |
 | -------------- | ------------------------ |
 | `npm run dev`  | Local development server; linked worktrees use reserved ports 3411-3418 |
-| `npm run dev:plain` | Run Vite directly, bypassing the worktree wrapper |
+| `npm run dev:plain` | Run Vite directly, bypassing the wrapper and public-default injection |
 | `npm run build`| Typecheck + production build |
 | `npm run test` | Unit tests (Vitest) + Playwright e2e |
 | `npm run test:ios` | iOS XCTest suite on an available iPhone simulator |

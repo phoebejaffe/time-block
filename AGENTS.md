@@ -81,7 +81,7 @@ signed-in user. Sign-in is mandatory — there's no local-only mode.
 
 ```bash
 npm run dev      # primary checkout on localhost:3410; linked worktrees reserve localhost:3411-3418
-npm run dev:plain # bypass the worktree dev wrapper and run Vite directly
+npm run dev:plain # bypass the worktree dev wrapper and public-default injection
 npm run build    # tsc -b && vite build (typecheck is part of the build)
 npm run test     # unit tests + Playwright e2e
 npm run test:unit # Vitest unit tests only
@@ -98,9 +98,11 @@ scripts/push-ios-device.sh [device] # sync + xcodebuild + devicectl install (dev
 [`ios/AGENTS.md`](ios/AGENTS.md) (loaded automatically when working under
 `ios/`). The iOS app is a Capacitor (iOS 18+) wrapper around the same SPA.
 
-**Working in a git worktree:** `.env` is gitignored, so a fresh worktree
-build has none — every `VITE_*` (including `VITE_LA_ENDPOINT`) compiles to
-`undefined` and things like the `/schedule` publish silently no-op. When
+**Working in a git worktree:** committed public client defaults live in
+`dev-public.env`; the dev wrapper loads them only when the shell or local
+`.env` has not supplied a usable value. They are public because every
+`VITE_*` value ships in the client bundle — never put real secrets in them.
+`.env` remains gitignored for personal overrides or a separate backend. When
 you create a worktree for coding, install dependencies if needed and start
 `npm run dev` in the background before handing off unless the user asked
 otherwise. In a linked worktree, the dev wrapper copies a missing `.env`

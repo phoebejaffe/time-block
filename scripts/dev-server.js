@@ -198,6 +198,42 @@ function copyEnvIfNeeded() {
   }
 }
 
+function readEnvAssignments(file) {
+  const values = {}
+  for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
+    const trimmed = line.trim()
+    if (!trimmed || trimmed.startsWith('#')) continue
+    const match = trimmed.match(/^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$/)
+    if (!match) continue
+    let value = match[2].trim()
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1)
+    }
+    values[match[1]] = value
+  }
+  return values
+}
+
+function usableEnvValue(value) {
+  return typeof value === 'string' && value.length > 0 && !/your-/i.test(value)
+}
+
+async function applyPublicEnvDefaults() {
+  const defaultsFile = path.join(root, 'dev-public.env')
+  if (!fs.existsSync(defaultsFile)) return
+  requireDependencies()
+  const { loadEnv } = await import('vite')
+  const fileEnv = loadEnv('development', root, 'VITE_')
+  for (const [key, value] of Object.entries(readEnvAssignments(defaultsFile))) {
+    if (!usableEnvValue(process.env[key]) && !usableEnvValue(fileEnv[key])) {
+      process.env[key] = value
+    }
+  }
+}
+
 function currentBranch(info) {
   const branch = git(['branch', '--show-current'])
   if (branch) return branch
@@ -220,12 +256,22 @@ function escapeHtml(value) {
 }
 
 function worktreeTitlePlugin(label) {
-  const title = escapeHtml(`[${label}] Time Block`)
+  const desiredTitle = `[${label}] Time Block`
+  const title = escapeHtml(desiredTitle)
+  const scriptTitle = JSON.stringify(desiredTitle).replace(/</g, '\\u003c')
+  const script =
+    `<script>(()=>{const desired=${scriptTitle};` +
+    'const apply=()=>{if(document.title!==desired)document.title=desired};' +
+    'apply();const element=document.querySelector("title");' +
+    'if(element)new MutationObserver(apply).observe(element,{childList:true,characterData:true,subtree:true})' +
+    '})()</script>'
   return {
     name: 'timeblock-worktree-title',
     apply: 'serve',
     transformIndexHtml(html) {
-      return html.replace(/<title>[^<]*<\/title>/i, `<title>${title}</title>`)
+      return html
+        .replace(/<title>[^<]*<\/title>/i, `<title>${title}</title>`)
+        .replace('</head>', `${script}</head>`)
     },
   }
 }
@@ -278,19 +324,23 @@ async function main() {
     await releaseLease()
     return
   }
+  const info = gitInfo()
+  if (info.isLinkedWorktree) {
+    copyEnvIfNeeded()
+  }
+  await applyPublicEnvDefaults()
+
   if (args.length > 0 || process.env.PORT || process.env.TIMEBLOCK_WORKTREE_DEV === '0') {
     runPlainVite()
     return
   }
 
-  const info = gitInfo()
   if (!info.isLinkedWorktree) {
     runPlainVite()
     return
   }
 
   requireDependencies()
-  copyEnvIfNeeded()
   const branch = currentBranch(info)
   const label = process.env.TIMEBLOCK_DEV_LABEL?.trim() || branch
   const port = await allocatePort(info.commonDir, branch)
