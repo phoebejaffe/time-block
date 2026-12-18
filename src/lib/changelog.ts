@@ -27,6 +27,12 @@ export type ChangelogEntry = {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-18',
+    kind: 'feature',
+    title: 'A clearer first look at Time Block',
+    text: 'The homepage now explains in plainer language how plans help you leave on time, adjust when the day runs late, and keep Google Calendar up to date.',
+  },
+  {
+    date: '2026-12-18',
     kind: 'fix',
     text: 'A calendar change is no longer reported as failed just because the in-app calendar view could not refresh afterward.',
   },

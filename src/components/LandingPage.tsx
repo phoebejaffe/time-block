@@ -7,66 +7,66 @@ type LandingPageProps = {
 
 const FEATURES = [
   {
-    title: 'Plan backward from when you have to leave',
-    body: 'Most planners ask when you want to start. Time Block asks the question you actually have: when do you need to be out the door? Anchor a plan to Ends at 5:30 and the whole list packs backward — you see immediately whether it all fits. Or anchor Starts and work forward.',
+    title: 'Know whether everything fits before you start',
+    body: 'Choose Ends at 5:30, and Time Block arranges the blocks backward. You can see when to start — and what won’t fit — before the day begins. Use Starts when the beginning is fixed.',
   },
   {
-    title: 'See time as space',
-    body: 'Your blocks render as real lengths on a real time grid, next to your actual Google Calendar events. “90 minutes” stops being a number you can’t feel and becomes a length you can compare against the rest of the day.',
+    title: 'See how long everything really takes',
+    body: 'Blocks take their actual duration on the same time grid as your Google Calendar events, so a 90-minute block is easy to compare with the time you have. Drag the whole plan to a new time when the day changes.',
   },
   {
-    title: 'A plan that survives running late',
-    body: 'Start the run and get a live on-time / early / late readout. Running behind? “I’m delayed” inserts a delay block and shifts everything after it. Trim a later block to catch up, or let the end slide — the plan absorbs the day.',
+    title: 'Adjust the plan when you run late',
+    body: 'Start the plan to see whether you are on time, early, or late. If something takes longer, tap “I’m delayed” to shift later blocks. Shorten one to catch up, or keep going with the new end time in view.',
   },
   {
-    title: 'Push it to Google Calendar',
-    body: 'The stack lands on your calendar as real events in one tap, so it rides along with your usual reminders and notifications. Change the plan, hit Update, and it stays in sync.',
+    title: 'Put the finished plan on Google Calendar',
+    body: 'Add the blocks as real calendar events in one step, so they work with your usual reminders. When the plan changes, use Update instead of recreating every event.',
   },
 ]
 
 const DETAILS = [
   {
-    title: 'Block library',
-    body: 'Your morning routine shouldn’t be retyped every day. Save blocks once, drop them into any plan.',
+    title: 'Build a block library',
+    body: 'Save a block once — such as “Morning routine” — then add it to any plan without retyping its name, duration, alarms, or notes.',
   },
   {
-    title: 'Saved defaults',
-    body: 'Save a version of a plan as its default, then revert to it after a day that went sideways.',
+    title: 'Return a plan to its usual version',
+    body: 'Save a plan as a default checkpoint. After changing it for one day, restore the default instead of undoing each edit by hand.',
   },
   {
-    title: 'Empty and disabled blocks',
-    body: 'Empty blocks hold space for lunch or a buffer without becoming fake events; disabled blocks sit out a day without leaving the list.',
+    title: 'Hold time without creating events',
+    body: 'Mark a block empty to reserve lunch or travel time in the plan without adding it to Google Calendar. Disable a block when it does not apply today; it stays in the list for next time.',
   },
   {
-    title: 'Archived plans',
-    body: 'Park a plan like “exam week” off Home, then stamp a fresh copy back when it’s relevant again.',
+    title: 'Keep occasional plans out of the way',
+    body: 'Archive plans such as “exam week” when you do not need them on Home. Bring back a fresh copy whenever they are relevant again.',
   },
   {
-    title: 'Guests without invite emails',
-    body: 'Share a run with a partner or body double — no invitation email is ever sent.',
+    title: 'Share a plan without invite emails',
+    body: 'Add a partner or support person as a guest on the Google Calendar events. Time Block does not send invitation emails.',
   },
   {
-    title: 'Runs end themselves',
-    body: 'Forgot to end a run? It closes on its own a few hours after your last block.',
+    title: 'Forgotten runs close on their own',
+    body: 'If you forget to end a run, Time Block closes it after the interval you choose in Settings — two hours after the last block by default.',
   },
   {
-    title: 'Export and import',
-    body: 'Your plans and block library export to a file and import back — your data isn’t locked in.',
+    title: 'Keep a backup of your plans',
+    body: 'Download your Home plans, archived plans, and block library as JSON files, then import them again when needed.',
   },
   {
-    title: 'Adjustable step and undo',
-    body: 'Scrub times in 1, 2, 5, or 15-minute steps, and set how long Undo stays around for small and big actions.',
+    title: 'Tune editing and Undo',
+    body: 'Choose 1, 2, 5, or 15-minute steps for time controls, and decide how long Undo stays available after quick or major changes.',
   },
   {
-    title: 'Notes become event descriptions',
-    body: 'Add a note to a block and it travels onto the Google Calendar event.',
+    title: 'Keep instructions with the event',
+    body: 'Write notes on a block; when the plan is added to Google Calendar, they become the event description.',
   },
 ]
 
 export function LandingPage({ onSignIn, signInBusy }: LandingPageProps) {
   useEffect(() => {
     const previous = document.title
-    document.title = 'Time Block — time-blocking for ADHD brains'
+    document.title = 'Time Block — be on time, even when hours are hard to judge'
     return () => {
       document.title = previous
     }
@@ -93,13 +93,12 @@ export function LandingPage({ onSignIn, signInBusy }: LandingPageProps) {
         <section className="landing-hero">
           <div className="landing-hero-copy">
             <h1 className="landing-h1">
-              Time blocking for people who can&rsquo;t feel time.
+              Be on time, even when hours are hard to judge.
             </h1>
             <p className="landing-sub">
-              Time Block is for people with ADHD and time blindness. It
-              stacks the things you have to do back from the moment you have
-              to leave — so you get out the door on time. When you run late,
-              the plan bends instead of breaking.
+              Build a timed plan around when you need to leave or finish. See
+              it beside your real Google Calendar, follow it live, and adjust
+              when the day runs late. Built for ADHD and time blindness.
             </p>
             <div className="landing-cta-row">
               <button
@@ -115,7 +114,7 @@ export function LandingPage({ onSignIn, signInBusy }: LandingPageProps) {
               </a>
             </div>
             <p className="landing-cta-note">
-              Free · works with Google Calendar
+              Works with Google Calendar · syncs across devices
             </p>
           </div>
           <LandingMock />
@@ -125,16 +124,15 @@ export function LandingPage({ onSignIn, signInBusy }: LandingPageProps) {
           <h2 className="landing-h2">Who it&rsquo;s for</h2>
           <div className="landing-prose">
             <p>
-              If you have ADHD or time blindness, &ldquo;an hour&rdquo;
-              isn&rsquo;t something you can feel. Time Block exists for one
-              job: getting you where you need to be, on time.
+              If &ldquo;an hour&rdquo; is hard to judge, keeping the whole
+              day in your head is unreliable. Time Block gives you a plan you
+              can see, follow, and adjust instead.
             </p>
             <p>
-              So it assumes things a normal planner doesn&rsquo;t: that
-              you&rsquo;ll underestimate how long things take, that
-              distractions happen, that you&rsquo;ll run behind — and that
-              the plan has to survive all of it instead of turning into
-              fiction.
+              The app expects real days: tasks can take longer than planned,
+              distractions happen, and sometimes you start late. When that
+              happens, you can update the plan and keep going instead of
+              starting over.
             </p>
           </div>
         </section>
@@ -142,7 +140,7 @@ export function LandingPage({ onSignIn, signInBusy }: LandingPageProps) {
         <section className="landing-section" id="how">
           <h2 className="landing-h2">How it works</h2>
           <p className="landing-section-sub">
-            Four things do most of the work.
+            Plan the day, follow it live, and keep Google Calendar up to date.
           </p>
           <div className="landing-features">
             {FEATURES.map((feature) => (
@@ -155,9 +153,9 @@ export function LandingPage({ onSignIn, signInBusy }: LandingPageProps) {
         </section>
 
         <section className="landing-section">
-          <h2 className="landing-h2">The smaller details</h2>
+          <h2 className="landing-h2">Details that make plans easier to keep</h2>
           <p className="landing-section-sub">
-            Everything else worth knowing.
+            Small features that remove repetitive work and catch common mistakes.
           </p>
           <div className="landing-details-grid">
             {DETAILS.map((detail) => (
@@ -171,8 +169,8 @@ export function LandingPage({ onSignIn, signInBusy }: LandingPageProps) {
 
         <section className="landing-cta">
           <p>
-            Sign in with Google to start — your plans, block library, and
-            settings sync across devices.
+            Sign in with Google to build your first plan. Your plans, block
+            library, and settings sync across devices.
           </p>
           <button
             type="button"
@@ -187,7 +185,7 @@ export function LandingPage({ onSignIn, signInBusy }: LandingPageProps) {
 
       <footer className="landing-footer">
         <span>Time Block</span>
-        <span>Built for brains that can&rsquo;t feel time.</span>
+        <span>Built for ADHD and time blindness.</span>
         <a href="./privacy.html">Privacy</a>
         <a href="./terms.html">Terms</a>
       </footer>
@@ -273,9 +271,9 @@ function LandingMock() {
         </div>
       </div>
       <figcaption className="landing-mock-caption">
-        The plan is anchored to &ldquo;Ends 12:00&rdquo;, so the blocks pack
-        back from it. The dashed block appeared when the morning ran late —
-        the stack shifted and still ends on time.
+        This plan is anchored to &ldquo;Ends 12:00&rdquo;, so the blocks are
+        placed backward from noon. The dashed block marks 30 minutes lost to
+        a delay, making the effect on the rest of the day visible.
       </figcaption>
     </figure>
   )
