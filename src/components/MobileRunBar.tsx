@@ -56,6 +56,7 @@ export function MobileRunBar({
       className="mobile-run-bar"
       style={
         {
+          '--mobile-run-plan-color': group.color ?? DEFAULT_GROUP_COLOR,
           '--mobile-run-accent':
             (run.live ? current?.color : undefined) ??
             current?.color ??

@@ -8,8 +8,8 @@
 .mobile-run-bar {
   --mobile-run-bar-bg: color-mix(
     in srgb,
-    var(--panel) 95%,
-    var(--shadow-ink)
+    var(--mobile-run-plan-color) 18%,
+    var(--panel)
   );
   position: relative;
   display: flex;
@@ -24,6 +24,7 @@
   border: 0;
   border-bottom: 1px solid var(--line);
   border-radius: 0;
+  box-shadow: 0 3px 8px color-mix(in srgb, var(--shadow-ink) 10%, transparent);
   background:
     linear-gradient(
       color-mix(in srgb, var(--mobile-run-accent) 7%, transparent),
@@ -40,12 +41,17 @@
 :root[data-theme='dark'] .mobile-run-bar {
   --mobile-run-bar-bg: color-mix(
     in srgb,
-    var(--panel) 90%,
-    var(--shadow-ink)
+    var(--mobile-run-plan-color) 22%,
+    var(--panel)
   );
 }
 
 .mobile-run-bar:hover {
+  --mobile-run-bar-bg: color-mix(
+    in srgb,
+    var(--mobile-run-plan-color) 24%,
+    var(--panel)
+  );
   background:
     linear-gradient(
       color-mix(in srgb, var(--mobile-run-accent) 11%, transparent),
