@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "production": "time-blocker-502417",
+    "staging": "time-block-staging-502417"
+  }
+}

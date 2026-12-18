@@ -706,9 +706,10 @@ Cross-cutting behavior:
 - In development, the OAuth client ID must come from an env var
   (`VITE_GOOGLE_CLIENT_ID`); the app shows a blocking banner if it's unset
   or still the placeholder value.
-- In production, a client ID can be hard-coded in the bundle (OAuth client
-  IDs are not secret) as a fallback so the deployed static site doesn't
-  need its own `.env`.
+- In production, a real `VITE_GOOGLE_CLIENT_ID` build-time override takes
+  precedence (used by the staging deployment); otherwise a production client
+  ID can be hard-coded in the bundle (OAuth client IDs are not secret) as a
+  fallback so the deployed static site doesn't need its own `.env`.
 - The token-exchange backend must be configured with the *same* client ID
   (as its own env var) plus the matching client secret; a client ID
   mismatch surfaces as a distinct, explicit error message.

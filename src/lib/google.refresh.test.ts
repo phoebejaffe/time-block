@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
-import { refreshAccessToken } from './google'
+import { refreshAccessToken, resolveGoogleClientId } from './google'
 
 // .env supplies real Firebase config to tests — gate it off so a successful
 // refresh doesn't fire a real signInWithCredential network call.
@@ -113,5 +113,29 @@ describe('refreshAccessToken', () => {
     expect(gapi.client.setToken).toHaveBeenCalledWith({
       access_token: 'fresh-access-token',
     })
+  })
+})
+
+describe('resolveGoogleClientId', () => {
+  it('uses a real env override in production builds', () => {
+    expect(resolveGoogleClientId('staging-client-id', false)).toBe(
+      'staging-client-id',
+    )
+  })
+
+  it('falls back to the production client when the override is absent or a placeholder', () => {
+    expect(resolveGoogleClientId(undefined, false)).toBe(
+      '597708660954-lcc1jjlb2da9ffkgj3viaa5arkt4ktqj.apps.googleusercontent.com',
+    )
+    expect(resolveGoogleClientId('your-client-id.apps.googleusercontent.com', false)).toBe(
+      '597708660954-lcc1jjlb2da9ffkgj3viaa5arkt4ktqj.apps.googleusercontent.com',
+    )
+  })
+
+  it('requires a real client id in development', () => {
+    expect(() => resolveGoogleClientId(undefined, true)).toThrow(
+      'Missing VITE_GOOGLE_CLIENT_ID',
+    )
+    expect(resolveGoogleClientId('dev-client-id', true)).toBe('dev-client-id')
   })
 })

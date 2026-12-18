@@ -78,6 +78,48 @@ Redeploy the auth backend after pulling changes (it forwards the Google `id_toke
 gcloud functions deploy auth ...
 ```
 
+## Staging environment
+
+Staging is a dedicated Firebase/GCP project (`time-block-staging-502417` by
+default) with its own Auth users, Firestore data, Storage bucket, Cloud
+Functions, Cloud Tasks queue, hosting site, and CI deployer. It is intended
+for destructive validation on disposable Google accounts — never production
+user data.
+
+The idempotent setup scripts live in `scripts/`:
+
+```bash
+# Creates/checks the project, billing link, APIs, Firestore, Storage bucket,
+# service accounts, Cloud Tasks queue, secret containers, Firebase web app,
+# hosting site, rules, Auth provider config, and GitHub Workload Identity.
+scripts/staging-bootstrap.sh
+
+# Uploads secret values from local files without printing them.
+STAGING_OAUTH_CLIENT_JSON=/path/to/downloaded-client.json \
+STAGING_APNS_KEY_PATH=/path/to/AuthKey_XXXXXXXXXX.p8 \
+scripts/staging-upload-secrets.sh
+
+# Publishes non-secret client/Firebase/config values to the GitHub "staging"
+# environment used by .github/workflows/deploy-staging.yml.
+STAGING_GOOGLE_CLIENT_ID=<web client id> \
+STAGING_GOOGLE_IOS_CLIENT_ID=<ios client id> \
+STAGING_APNS_KEY_ID=<key id> \
+STAGING_APNS_TEAM_ID=<team id> \
+scripts/staging-configure-github.sh
+
+# Manual deploy while iterating; CI uses the same script on pushes to staging.
+scripts/staging-deploy.sh --all
+```
+
+Google does not provide a public automation API for standard OAuth consent
+screens/web/iOS client creation, so those remain console checkpoints; Apple
+key creation and final DNS confirmation are manual too. The bootstrap script
+prints the exact console links and required values. The target web hostname is
+`staging.timeblock.day`, with the Firebase-provided hosting URLs as fallback.
+No OAuth client secret, APNs private key, or service-account key is stored in
+GitHub: functions read secrets from GCP Secret Manager and CI authenticates
+through keyless Workload Identity Federation.
+
 ## iOS app
 
 The repo also builds the same SPA as a native iOS app via **Capacitor**

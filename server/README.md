@@ -40,6 +40,16 @@ After deploying this function, also:
 2. Deploy Firestore rules: `firebase deploy --only firestore:rules --project time-blocker-502417`
 3. Set `VITE_FIREBASE_*` in the SPA `.env` (see root `.env.example`).
 
+## Staging
+
+The staging backend is deployed by `scripts/staging-deploy.sh` in the repo
+root. Unlike the production commands above, staging stores
+`GOOGLE_CLIENT_SECRET` and `APNS_KEY_B64` in Secret Manager and passes only
+secret references to Cloud Functions. `la` also sets `LA_ALLOWED_ORIGINS` to
+the staging hosting origins; when it is unset the code preserves the existing
+production default of `https://timeblock.day`. See the root README's Staging
+environment section for bootstrap order and manual OAuth/Apple/DNS checkpoints.
+
 ## Local dev
 
 ```bash

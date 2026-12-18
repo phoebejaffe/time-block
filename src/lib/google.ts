@@ -70,17 +70,26 @@ type TokenPayload = {
 const PRODUCTION_CLIENT_ID =
   '597708660954-lcc1jjlb2da9ffkgj3viaa5arkt4ktqj.apps.googleusercontent.com'
 
-function getClientId(): string {
-  if (import.meta.env.DEV) {
-    const id = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined
-    if (!id || id.includes('your-client-id')) {
-      throw new Error(
-        'Missing VITE_GOOGLE_CLIENT_ID. Copy .env.example to .env and set your OAuth client ID.',
-      )
-    }
-    return id
+export function resolveGoogleClientId(
+  envClientId: string | undefined,
+  isDev: boolean,
+): string {
+  if (envClientId && !envClientId.includes('your-client-id')) {
+    return envClientId
+  }
+  if (isDev) {
+    throw new Error(
+      'Missing VITE_GOOGLE_CLIENT_ID. Copy .env.example to .env and set your OAuth client ID.',
+    )
   }
   return PRODUCTION_CLIENT_ID
+}
+
+function getClientId(): string {
+  return resolveGoogleClientId(
+    import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined,
+    import.meta.env.DEV,
+  )
 }
 
 function getAuthEndpoint(): string {
