@@ -1,5 +1,12 @@
-import type { CSSProperties, ReactNode, Ref, SyntheticEvent } from 'react'
+import {
+  useContext,
+  type CSSProperties,
+  type ReactNode,
+  type Ref,
+  type SyntheticEvent,
+} from 'react'
 import { createPortal } from 'react-dom'
+import { FixedMenuPortalClassNameContext } from './fixedMenuPortalClassNameContext'
 
 function stopMenuEventPropagation(event: SyntheticEvent) {
   event.stopPropagation()
@@ -25,11 +32,16 @@ export function FixedMenuPortal({
   children,
   ...aria
 }: FixedMenuPortalProps) {
+  const inheritedClassName = useContext(FixedMenuPortalClassNameContext)
   if (!open) return null
   return createPortal(
     <div
       ref={dropdownRef}
-      className={['task-new-menu-dropdown-fixed', className]
+      className={[
+        'task-new-menu-dropdown-fixed',
+        inheritedClassName,
+        className,
+      ]
         .filter(Boolean)
         .join(' ')}
       style={style}
