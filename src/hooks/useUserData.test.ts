@@ -68,6 +68,7 @@ vi.mock('../lib/userDataSync', () => ({
     'targetCalendarId',
     'pushedEvents',
     'pushSnapshots',
+    'calendarAutoSyncs',
     'savedCalendarUsers',
     'settings',
     'usage',
