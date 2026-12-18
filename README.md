@@ -90,19 +90,20 @@ The idempotent setup scripts live in `scripts/`:
 
 ```bash
 # Creates/checks the project, billing link, APIs, Firestore, Storage bucket,
-# service accounts, Cloud Tasks queue, secret containers, Firebase web app,
+# service accounts, Cloud Tasks queue, secret containers, Firebase web/iOS apps,
 # hosting site, rules, Auth provider config, and GitHub Workload Identity.
 scripts/staging-bootstrap.sh
 
-# Uploads secret values from local files without printing them.
-STAGING_OAUTH_CLIENT_JSON=/path/to/downloaded-client.json \
+# Uploads secret values without printing them. The Firebase-generated Google
+# OAuth client secret is read automatically when the secret has no version yet;
+# STAGING_OAUTH_CLIENT_JSON=/path/to/downloaded-client.json is an optional override.
 STAGING_APNS_KEY_PATH=/path/to/AuthKey_XXXXXXXXXX.p8 \
 scripts/staging-upload-secrets.sh
 
 # Publishes non-secret client/Firebase/config values to the GitHub "staging"
-# environment used by .github/workflows/deploy-staging.yml.
-STAGING_GOOGLE_CLIENT_ID=<web client id> \
-STAGING_GOOGLE_IOS_CLIENT_ID=<ios client id> \
+# environment used by .github/workflows/deploy-staging.yml. The Google web/iOS
+# client ids are auto-discovered unless STAGING_GOOGLE_CLIENT_ID or
+# STAGING_GOOGLE_IOS_CLIENT_ID is supplied as an override.
 STAGING_APNS_KEY_ID=<key id> \
 STAGING_APNS_TEAM_ID=<team id> \
 scripts/staging-configure-github.sh
@@ -111,10 +112,12 @@ scripts/staging-configure-github.sh
 scripts/staging-deploy.sh --all
 ```
 
-Google does not provide a public automation API for standard OAuth consent
-screens/web/iOS client creation, so those remain console checkpoints; Apple
-key creation and final DNS confirmation are manual too. The bootstrap script
-prints the exact console links and required values. The target web hostname is
+Firebase provisioning creates the web/iOS apps and their Google OAuth clients
+automatically. Consent-screen configuration and disposable test users remain
+console checkpoints; Apple key creation and final DNS confirmation are manual
+too. Create manual OAuth clients only if validation shows a generated client
+lacks a required JavaScript origin. The bootstrap script prints the exact
+console links and required values. The target web hostname is
 `staging.timeblock.day`, with the Firebase-provided hosting URLs as fallback.
 No OAuth client secret, APNs private key, or service-account key is stored in
 GitHub: functions read secrets from GCP Secret Manager and CI authenticates

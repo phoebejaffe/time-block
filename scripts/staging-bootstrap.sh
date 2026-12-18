@@ -1,7 +1,7 @@
 #!/bin/bash
 # Provision the isolated staging GCP/Firebase project. Safe to re-run; every
-# cloud resource creation is checked first. OAuth clients, consent-screen
-# choices, Apple keys, and final DNS records remain explicit manual steps.
+# cloud resource creation is checked first. Consent-screen choices/test users,
+# Apple keys, and final DNS records remain explicit manual steps.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -89,7 +89,7 @@ fi
 log "Enabling Google Cloud APIs"
 gcloud services enable \
   artifactregistry.googleapis.com \
-  calendar.googleapis.com \
+  calendar-json.googleapis.com \
   cloudbuild.googleapis.com \
   cloudfunctions.googleapis.com \
   cloudresourcemanager.googleapis.com \
@@ -108,6 +108,8 @@ gcloud services enable \
   securetoken.googleapis.com \
   serviceusage.googleapis.com \
   storage.googleapis.com \
+  --project "$PROJECT"
+gcloud services enable \
   sts.googleapis.com \
   --project "$PROJECT"
 
@@ -126,12 +128,14 @@ BUCKET_BODY="$(mktemp)"
 trap 'rm -f "$BUCKET_BODY"' EXIT
 BUCKET_STATUS="$(curl -sS -o "$BUCKET_BODY" -w '%{http_code}' \
   -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H "x-goog-user-project: $PROJECT" \
   "https://firebasestorage.googleapis.com/v1alpha/projects/$PROJECT/defaultBucket" || true)"
 if [[ "$BUCKET_STATUS" == "404" ]]; then
   REGION_UPPER="$(printf '%s' "$REGION" | tr '[:lower:]' '[:upper:]')"
   BUCKET_STATUS="$(curl -sS -o "$BUCKET_BODY" -w '%{http_code}' \
     -X POST \
     -H "Authorization: Bearer $ACCESS_TOKEN" \
+    -H "x-goog-user-project: $PROJECT" \
     -H 'Content-Type: application/json' \
     -d "{\"location\":\"$REGION_UPPER\"}" \
     "https://firebasestorage.googleapis.com/v1alpha/projects/$PROJECT/defaultBucket")"
@@ -233,6 +237,18 @@ if [[ -z "$APP_ID" ]]; then
   exit 1
 fi
 
+log "Creating the Firebase iOS app if needed"
+IOS_APPS_JSON="$(firebase --json --non-interactive --project "$PROJECT" apps:list IOS)"
+IOS_APP_ID="$(printf '%s' "$IOS_APPS_JSON" | node -e 'const x=JSON.parse(require("fs").readFileSync(0,"utf8")); const apps=x.result||[]; console.log(apps.find((a)=>a.bundleId==="day.timeblock.app")?.appId||apps[0]?.appId||"")')"
+if [[ -z "$IOS_APP_ID" ]]; then
+  IOS_CREATE_JSON="$(firebase --json --non-interactive --project "$PROJECT" apps:create IOS "Time Block Staging iOS" --bundle-id day.timeblock.app)"
+  IOS_APP_ID="$(printf '%s' "$IOS_CREATE_JSON" | node -e 'const x=JSON.parse(require("fs").readFileSync(0,"utf8")); console.log(x.result?.appId||"")')"
+fi
+if [[ -z "$IOS_APP_ID" ]]; then
+  echo "Could not create or find the staging Firebase iOS app." >&2
+  exit 1
+fi
+
 log "Ensuring the default Firebase Hosting site exists"
 SITES_JSON="$(firebase --json --non-interactive --project "$PROJECT" hosting:sites:list)"
 SITE_EXISTS="$(printf '%s' "$SITES_JSON" | node -e 'const x=JSON.parse(require("fs").readFileSync(0,"utf8")); const sites=x.result?.sites||[]; const wanted=process.argv[1]; console.log(sites.some((s)=>(s.name||"").endsWith(`/sites/${wanted}`))?"1":"")' "$PROJECT")"
@@ -252,6 +268,7 @@ trap 'rm -f "$BUCKET_BODY" "$DOMAIN_BODY"' EXIT
 DOMAIN_STATUS="$(curl -sS -o "$DOMAIN_BODY" -w '%{http_code}' \
   -X POST \
   -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H "x-goog-user-project: $PROJECT" \
   -H 'Content-Type: application/json' \
   -d '{}' \
   "https://firebasehosting.googleapis.com/v1beta1/projects/$PROJECT/sites/$PROJECT/customDomains?customDomainId=$DOMAIN" || true)"
@@ -280,7 +297,7 @@ if ! gcloud iam workload-identity-pools describe "$WIF_POOL" --location=global -
 fi
 
 PROVIDER_NAME="projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/$WIF_POOL/providers/$WIF_PROVIDER"
-if ! gcloud iam workload-identity-pools providers describe-oidc "$WIF_PROVIDER" \
+if ! gcloud iam workload-identity-pools providers describe "$WIF_PROVIDER" \
   --location=global --workload-identity-pool="$WIF_POOL" --project "$PROJECT" >/dev/null 2>&1; then
   gcloud iam workload-identity-pools providers create-oidc "$WIF_PROVIDER" \
     --location=global \
@@ -305,7 +322,8 @@ for role in \
   roles/firebasehosting.admin \
   roles/firebaserules.admin \
   roles/firebasestorage.admin \
-  roles/run.sourceDeveloper; do
+  roles/run.sourceDeveloper \
+  roles/serviceusage.serviceUsageConsumer; do
   add_project_role "$DEPLOYER_SA" "$role"
 done
 add_service_account_role "$AUTH_SA" "$DEPLOYER_SA" roles/iam.serviceAccountUser
@@ -336,20 +354,22 @@ Manual checkpoints that Google/Apple do not fully automate:
      the Calendar scopes listed in README.md. Add only disposable test users.
   2. OAuth clients:
      https://console.cloud.google.com/apis/credentials?project=$PROJECT
-     Create a Web client with JavaScript origins:
+     Firebase provisioning creates Google-managed web/iOS clients; the generated
+     iOS client is in the iOS Firebase app config. No manual client is normally
+     needed. Create a Web client only if validation shows the generated client
+     lacks one of these JavaScript origins:
        https://$DOMAIN
        https://$PROJECT.web.app
        https://$PROJECT.firebaseapp.com
        http://localhost:3410
        http://127.0.0.1:3410
-     Create an iOS client for bundle id day.timeblock.app.
-  3. Upload the Web client secret and APNs key without echoing them:
-     STAGING_OAUTH_CLIENT_JSON=/path/to/downloaded-client.json \\
+  3. Upload the OAuth client secret and APNs key without echoing them. The
+     Firebase-generated OAuth client secret is read automatically on first use;
+     STAGING_OAUTH_CLIENT_JSON=/path/to/downloaded-client.json is an optional override.
      STAGING_APNS_KEY_PATH=/path/to/AuthKey_XXXXXXXXXX.p8 \\
      scripts/staging-upload-secrets.sh
-  4. Publish the non-secret configuration to GitHub Actions variables:
-     STAGING_GOOGLE_CLIENT_ID=<web client id> \\
-     STAGING_GOOGLE_IOS_CLIENT_ID=<ios client id> \\
+  4. Publish the non-secret configuration to GitHub Actions variables. Google
+     web/iOS client ids are auto-discovered unless explicitly supplied.
      STAGING_APNS_KEY_ID=<key id> \\
      STAGING_APNS_TEAM_ID=<team id> \\
      scripts/staging-configure-github.sh

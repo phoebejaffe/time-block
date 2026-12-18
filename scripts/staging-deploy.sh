@@ -9,13 +9,23 @@ cd "$(dirname "$0")/.."
 TARGET="all"
 case "${1:-}" in
   "") ;;
-  --all) ;;
-  --web) TARGET="web" ;;
-  --backend) TARGET="backend" ;;
+  --all|--web|--backend|--auth|--la) TARGET="${1#--}" ;;
   *)
-    echo "Usage: scripts/staging-deploy.sh [--all|--web|--backend]" >&2
+    echo "Usage: scripts/staging-deploy.sh [--all|--web|--backend|--auth|--la]" >&2
     exit 1
     ;;
+esac
+
+DEPLOY_AUTH=0
+DEPLOY_LA=0
+DEPLOY_RULES=0
+DEPLOY_WEB=0
+case "$TARGET" in
+  all) DEPLOY_AUTH=1; DEPLOY_LA=1; DEPLOY_RULES=1; DEPLOY_WEB=1 ;;
+  backend) DEPLOY_AUTH=1; DEPLOY_LA=1; DEPLOY_RULES=1 ;;
+  auth) DEPLOY_AUTH=1 ;;
+  la) DEPLOY_LA=1 ;;
+  web) DEPLOY_WEB=1 ;;
 esac
 
 PROJECT="${STAGING_PROJECT_ID:-${GCP_PROJECT_ID:-time-block-staging-502417}}"
@@ -74,20 +84,12 @@ firebase_cli() {
 
 require_cmd gcloud
 
-if [[ "$TARGET" != "web" ]]; then
+if ((DEPLOY_AUTH)); then
   require_value "Google OAuth web client id (STAGING_GOOGLE_CLIENT_ID or VITE_GOOGLE_CLIENT_ID)" "$GOOGLE_CLIENT_ID"
-  require_value "APNs key id (STAGING_APNS_KEY_ID or APNS_KEY_ID)" "$APNS_KEY_ID_VALUE"
-  require_value "APNs team id (STAGING_APNS_TEAM_ID or APNS_TEAM_ID)" "$APNS_TEAM_ID_VALUE"
-
   if ! secret_has_version "$OAUTH_SECRET"; then
     echo "Secret $OAUTH_SECRET has no versions. Run scripts/staging-upload-secrets.sh first." >&2
     exit 1
   fi
-  if ! secret_has_version "$APNS_SECRET"; then
-    echo "Secret $APNS_SECRET has no versions. Run scripts/staging-upload-secrets.sh first." >&2
-    exit 1
-  fi
-
   echo "==> Deploying auth to $PROJECT/$REGION"
   gcloud functions deploy auth \
     --gen2 \
@@ -103,6 +105,15 @@ if [[ "$TARGET" != "web" ]]; then
     --set-env-vars "^@^GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}@ALLOWED_ORIGINS=${HOSTED_ORIGINS}" \
     --set-secrets "GOOGLE_CLIENT_SECRET=${OAUTH_SECRET}:latest"
 
+fi
+
+if ((DEPLOY_LA)); then
+  require_value "APNs key id (STAGING_APNS_KEY_ID or APNS_KEY_ID)" "$APNS_KEY_ID_VALUE"
+  require_value "APNs team id (STAGING_APNS_TEAM_ID or APNS_TEAM_ID)" "$APNS_TEAM_ID_VALUE"
+  if ! secret_has_version "$APNS_SECRET"; then
+    echo "Secret $APNS_SECRET has no versions. Run scripts/staging-upload-secrets.sh first." >&2
+    exit 1
+  fi
   echo "==> Deploying la to $PROJECT/$REGION"
   gcloud functions deploy la \
     --gen2 \
@@ -118,14 +129,16 @@ if [[ "$TARGET" != "web" ]]; then
     --set-env-vars "^@^APNS_KEY_ID=${APNS_KEY_ID_VALUE}@APNS_TEAM_ID=${APNS_TEAM_ID_VALUE}@APNS_BUNDLE=${APNS_BUNDLE}@TASKS_QUEUE=projects/${PROJECT}/locations/${REGION}/queues/la-seams@LA_BASE_URL=${LA_URL}@TASKS_SA=${TASKS_SA}@FIREBASE_PROJECT_ID=${PROJECT}@LA_ALLOWED_ORIGINS=${HOSTED_ORIGINS}" \
     --set-secrets "APNS_KEY_B64=${APNS_SECRET}:latest"
 
+fi
+
+if ((DEPLOY_RULES)); then
   echo "==> Deploying Firestore and Storage rules"
   firebase_cli --config firebase.staging.json \
     --project "$PROJECT" \
     --non-interactive \
     deploy --only firestore:rules,storage
 fi
-
-if [[ "$TARGET" != "backend" ]]; then
+if ((DEPLOY_WEB)); then
   require_value "Google OAuth web client id (STAGING_GOOGLE_CLIENT_ID or VITE_GOOGLE_CLIENT_ID)" "$GOOGLE_CLIENT_ID"
   require_value "Google OAuth iOS client id (STAGING_GOOGLE_IOS_CLIENT_ID or VITE_GOOGLE_IOS_CLIENT_ID)" "$GOOGLE_IOS_CLIENT_ID"
   require_value "Firebase api key (STAGING_VITE_FIREBASE_API_KEY or VITE_FIREBASE_API_KEY)" "$FIREBASE_API_KEY_VALUE"

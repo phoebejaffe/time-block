@@ -15,6 +15,16 @@ WIF_PROVIDER="${STAGING_WIF_PROVIDER:-github-actions}"
 DEPLOYER_SA="github-staging-deployer@${PROJECT}.iam.gserviceaccount.com"
 APNS_BUNDLE="${STAGING_APNS_BUNDLE:-day.timeblock.app}"
 
+DEFER_APNS=0
+case "${1:-}" in
+  "") ;;
+  --defer-apns) DEFER_APNS=1 ;;
+  *)
+    echo "Usage: scripts/staging-configure-github.sh [--defer-apns]" >&2
+    exit 1
+    ;;
+esac
+
 require_cmd() {
   if ! command -v "$1" >/dev/null 2>&1; then
     echo "Missing required command: $1" >&2
@@ -35,13 +45,34 @@ require_cmd gh
 require_cmd firebase
 require_cmd gcloud
 require_cmd node
+require_cmd curl
+
+PROJECT_NUMBER="$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')"
+
+if [[ -z "${STAGING_GOOGLE_CLIENT_ID:-}" ]]; then
+  ACCESS_TOKEN="$(gcloud auth print-access-token)"
+  IDP_JSON="$(curl -fsS \
+    -H "Authorization: Bearer $ACCESS_TOKEN" \
+    -H "x-goog-user-project: $PROJECT" \
+    "https://identitytoolkit.googleapis.com/admin/v2/projects/$PROJECT/defaultSupportedIdpConfigs/google.com")"
+  STAGING_GOOGLE_CLIENT_ID="$(printf '%s' "$IDP_JSON" | node -e 'const x=JSON.parse(require("fs").readFileSync(0,"utf8")); process.stdout.write(x.clientId||"")')"
+fi
+
+if [[ -z "${STAGING_GOOGLE_IOS_CLIENT_ID:-}" ]]; then
+  IOS_APPS_JSON="$(firebase --json --non-interactive --project "$PROJECT" apps:list IOS)"
+  IOS_APP_ID="$(printf '%s' "$IOS_APPS_JSON" | node -e 'const x=JSON.parse(require("fs").readFileSync(0,"utf8")); const apps=x.result||[]; console.log(apps.find((a)=>a.bundleId==="day.timeblock.app")?.appId||apps[0]?.appId||"")')"
+  require_value "staging Firebase iOS app id" "$IOS_APP_ID"
+  IOS_SDK_JSON="$(firebase --json --non-interactive --project "$PROJECT" apps:sdkconfig IOS "$IOS_APP_ID")"
+  STAGING_GOOGLE_IOS_CLIENT_ID="$(printf '%s' "$IOS_SDK_JSON" | node -e 'const x=JSON.parse(require("fs").readFileSync(0,"utf8")); const c=x.result?.fileContents||""; const m=c.match(/<key>CLIENT_ID<\/key>\s*<string>([^<]+)/); process.stdout.write(m?.[1]||"")')"
+fi
 
 require_value STAGING_GOOGLE_CLIENT_ID "${STAGING_GOOGLE_CLIENT_ID:-}"
 require_value STAGING_GOOGLE_IOS_CLIENT_ID "${STAGING_GOOGLE_IOS_CLIENT_ID:-}"
-require_value STAGING_APNS_KEY_ID "${STAGING_APNS_KEY_ID:-}"
-require_value STAGING_APNS_TEAM_ID "${STAGING_APNS_TEAM_ID:-}"
+if (( ! DEFER_APNS )); then
+  require_value STAGING_APNS_KEY_ID "${STAGING_APNS_KEY_ID:-}"
+  require_value STAGING_APNS_TEAM_ID "${STAGING_APNS_TEAM_ID:-}"
+fi
 
-PROJECT_NUMBER="$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')"
 PROVIDER_NAME="projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/$WIF_POOL/providers/$WIF_PROVIDER"
 APPS_JSON="$(firebase --json --non-interactive --project "$PROJECT" apps:list WEB)"
 APP_ID="$(printf '%s' "$APPS_JSON" | node -e 'const x=JSON.parse(require("fs").readFileSync(0,"utf8")); const apps=x.result||[]; console.log(apps[0]?.appId||"")')"
@@ -96,12 +127,20 @@ set_var VITE_FIREBASE_AUTH_DOMAIN "$FIREBASE_AUTH_DOMAIN"
 set_var VITE_FIREBASE_PROJECT_ID "$FIREBASE_PROJECT_ID"
 set_var VITE_FIREBASE_APP_ID "$FIREBASE_APP_ID"
 set_var VITE_FIREBASE_STORAGE_BUCKET "$FIREBASE_STORAGE_BUCKET"
-set_var APNS_KEY_ID "$STAGING_APNS_KEY_ID"
-set_var APNS_TEAM_ID "$STAGING_APNS_TEAM_ID"
 set_var APNS_BUNDLE "$APNS_BUNDLE"
+if [[ -n "${STAGING_APNS_KEY_ID:-}" && -n "${STAGING_APNS_TEAM_ID:-}" ]]; then
+  set_var APNS_KEY_ID "$STAGING_APNS_KEY_ID"
+  set_var APNS_TEAM_ID "$STAGING_APNS_TEAM_ID"
+else
+  echo "APNs key/team variables deferred; re-run without --defer-apns after the key is created."
+fi
 
 if [[ -n "${STAGING_VITE_GOOGLE_API_KEY:-}" ]]; then
   set_var VITE_GOOGLE_API_KEY "$STAGING_VITE_GOOGLE_API_KEY"
 fi
 
-echo "GitHub staging environment variables are configured."
+if [[ -n "${STAGING_APNS_KEY_ID:-}" && -n "${STAGING_APNS_TEAM_ID:-}" ]]; then
+  echo "GitHub staging environment variables are configured."
+else
+  echo "Core GitHub staging environment variables are configured; APNs variables are still missing."
+fi

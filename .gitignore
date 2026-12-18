@@ -32,6 +32,9 @@ dist-ssr
 /.playwright-mcp/
 *.p8
 
+# Firebase CLI local deploy cache
+.firebase/
+
 # Personal project journal — kept locally, never committed
 HISTORY.md
 

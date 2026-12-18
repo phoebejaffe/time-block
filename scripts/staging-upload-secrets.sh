@@ -1,7 +1,7 @@
 #!/bin/bash
 # Upload staging backend secrets to GCP Secret Manager without printing them.
-# Inputs are files rather than command-line secret values so they do not land
-# in shell history or CI logs.
+# The Firebase-generated OAuth client secret can be read directly on first use;
+# optional input files avoid command-line secret values in shell history or CI logs.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -14,15 +14,6 @@ LA_SA="timeblock-la-runtime@${PROJECT}.iam.gserviceaccount.com"
 OAUTH_JSON="${STAGING_OAUTH_CLIENT_JSON:-}"
 APNS_KEY_PATH="${STAGING_APNS_KEY_PATH:-}"
 
-if [[ -z "$OAUTH_JSON" && -z "$APNS_KEY_PATH" ]]; then
-  cat >&2 <<'EOF'
-Nothing to upload. Set one or both inputs:
-  STAGING_OAUTH_CLIENT_JSON=/path/to/downloaded-oauth-client.json
-  STAGING_APNS_KEY_PATH=/path/to/AuthKey_XXXXXXXXXX.p8
-EOF
-  exit 1
-fi
-
 require_cmd() {
   if ! command -v "$1" >/dev/null 2>&1; then
     echo "Missing required command: $1" >&2
@@ -32,6 +23,7 @@ require_cmd() {
 
 require_cmd gcloud
 require_cmd node
+require_cmd curl
 
 ensure_secret() {
   local name="$1"
@@ -40,6 +32,10 @@ ensure_secret() {
       --replication-policy=automatic \
       --project "$PROJECT" >/dev/null
   fi
+}
+
+secret_has_version() {
+  [[ -n "$(gcloud secrets versions list "$1" --project "$PROJECT" --limit=1 --format='value(name)' 2>/dev/null)" ]]
 }
 
 umask 077
@@ -51,6 +47,22 @@ cleanup() {
 }
 trap cleanup EXIT
 
+if [[ -z "$OAUTH_JSON" ]]; then
+  if secret_has_version "$OAUTH_SECRET"; then
+    echo "OAuth client secret already has a version; leaving it unchanged."
+  else
+    echo "Reading the Firebase-generated Google OAuth client for initial setup."
+    OAUTH_JSON="$(mktemp)"
+    TEMP_FILES+=("$OAUTH_JSON")
+    ACCESS_TOKEN="$(gcloud auth print-access-token)"
+    curl -fsS \
+      -H "Authorization: Bearer $ACCESS_TOKEN" \
+      -H "x-goog-user-project: $PROJECT" \
+      -o "$OAUTH_JSON" \
+      "https://identitytoolkit.googleapis.com/admin/v2/projects/$PROJECT/defaultSupportedIdpConfigs/google.com"
+  fi
+fi
+
 if [[ -n "$OAUTH_JSON" ]]; then
   if [[ ! -f "$OAUTH_JSON" ]]; then
     echo "OAuth client JSON not found: $OAUTH_JSON" >&2
@@ -60,13 +72,13 @@ if [[ -n "$OAUTH_JSON" ]]; then
     const fs = require("fs")
     const x = JSON.parse(fs.readFileSync(process.argv[1], "utf8"))
     const c = x.web || x.installed || x
-    process.stdout.write(c.client_id || "")
+    process.stdout.write(c.client_id || c.clientId || "")
   ' "$OAUTH_JSON")"
   OAUTH_CLIENT_SECRET="$(node -e '
     const fs = require("fs")
     const x = JSON.parse(fs.readFileSync(process.argv[1], "utf8"))
     const c = x.web || x.installed || x
-    process.stdout.write(c.client_secret || "")
+    process.stdout.write(c.client_secret || c.clientSecret || "")
   ' "$OAUTH_JSON")"
   if [[ -z "$OAUTH_CLIENT_ID" || -z "$OAUTH_CLIENT_SECRET" ]]; then
     echo "Could not read client_id/client_secret from $OAUTH_JSON." >&2
