@@ -196,6 +196,9 @@ type StackAnchor = {
   at: string  // ISO datetime
   pinned?: boolean  // true: `at`'s date is one concrete occurrence;
                     // absent: `at` is a reusable wall-clock template
+  pinnedAt?: string // ISO timestamp of when the pin was placed; a pin set
+                    // after its occurrence already expired stays current
+                    // until unpinned (see §4.5)
 }
 ```
 
@@ -298,9 +301,13 @@ A pin is current while the group has `intendedEndAt` (an active run never
 loses its pin), and otherwise through the occurrence's currently resolved
 end plus one hour. Delaying or editing blocks therefore moves expiry with
 the occurrence end. An empty group has no end to expire against, so its pin
-remains until blocks give it one. After expiry the stored flag may remain in
-the synced document, but the group is treated as floating again and derived
-view copies strip the flag.
+remains until blocks give it one. A pin placed after that expiry had
+already passed — pinning a past day to view or update an earlier plan — is
+a deliberate back-dated pin instead: `pinnedAt` records when the pin was
+placed, and it stays current until manually unpinned rather than expiring
+on arrival. After expiry the stored flag may remain in the synced document,
+but the group is treated as floating again and derived view copies strip
+the flag.
 
 When the app needs the occurrence an unpinned template currently refers to —
 for calendar rendering, the sidebar occurrence chip and push state,
@@ -451,6 +458,24 @@ type PushSnapshot = {
   same key whether anchored from its start (evening day) or its end
   (morning day). Retained for ~31 days, then pruned (both on
   read and after every push/delete).
+- When an asynchronous calendar push or delete completes, merge its tracking
+  delta into the latest local state rather than replacing the whole array
+  captured when the operation began. Event identity is
+  `(calendarId, groupId, dayKey, eventId)`: rows added or changed by the
+  operation are applied, rows it removed are dropped, and concurrent rows
+  outside that delta are preserved.
+- Push/delete tracking bypasses the normal sync debounce — the Google-side
+  writes have already landed by the time the merge happens, so the updated
+  rows are flushed to Firestore immediately. A crash or close inside the
+  debounce window would leave the next "Update" blind to what was already
+  written: it would insert every event again (duplicates), or recreate
+  events the user just removed.
+- Every event the app writes also carries a private marker,
+  `extendedProperties.private = { timeblock: '1', timeblockGroupId,
+  timeblockTaskId, timeblockDayKey }`, stamped on insert and refreshed on
+  update (so events pushed before the marker existed pick it up on their
+  next update). Private extended properties are only visible to this OAuth
+  client — other apps and event guests never see them.
 - `PushSnapshot` is one row per `(calendarId, groupId, dayKey)` capturing a
   fingerprint of exactly what was written on the last *fully successful*
   push, so the UI can tell whether the current in-app stack still matches
@@ -922,7 +947,9 @@ Top to bottom:
        dashed, non-bold, and muted with no pin icon or close control; clicking it
        opens a small **Choose occurrence day** dialog with Today/Tomorrow
        quick choices and a month calendar, then **Pin <date>** confirms the
-       selection. A current pinned chip is solid green, semibold,
+       selection; selecting a day whose occurrence already ended shows a
+       warning that the plan stays pinned there until unpinned (§4.5). A
+       current pinned chip is solid green, semibold,
        and carries a pin icon plus an × control; × unpins the occurrence
        (§4.5). The summary's day offsets are relative to today, not the
        anchor day: a start or end time falling on a different local day than
@@ -2132,9 +2159,10 @@ Given a group id and a target calendar id (from the commit modal):
    calendar they were on). The primary button
    label stays **"Adding to calendar(s)"** / **"Updating calendar(s)"**
    (plural when more than one calendar is selected), not the step text.
-5. Merge the returned updated push-tracking rows into the synced store,
-   refresh the visible Google events from the API (so the newly
-   created/updated/removed events are reflected), and show a toast
+5. Merge the returned updated push-tracking rows into the synced store and
+   flush them to Firestore immediately — push tracking skips the usual sync
+   debounce (§4.8). Refresh the visible Google events from the API (so the
+   newly created/updated/removed events are reflected), and show a toast
    summarizing what happened (e.g. "Updated 2 and added 1 events on Google
    Calendar." / "Updated 6 events on Google Calendar across 2 Google
    Calendars." / "Calendar already up to date." / a partial-failure message
@@ -2177,7 +2205,8 @@ failures; non-quota errors (including other 403s) are not retried.
      (so if blocks were reordered/renamed, existing events get relabeled
      rather than orphaned). If a candidate exists and it still actually
      exists on Google, `update` it with the new title/start/end/`attendees`/
-     description/`location` (`sendUpdates: 'none'`) and re-tag
+     description/`location` (`sendUpdates: 'none'`), refresh its private
+     marker, and re-tag
      it as tracking this task id (counts as an "update"). The attendees
      list replaces the previous guests, so removing a chip uninvites that
      person (still without a Google email). If a candidate
@@ -2186,7 +2215,8 @@ failures; non-quota errors (including other 403s) are not retried.
      a new event (title = task title, start/end = resolved times,
      description = optional block `note` above the Time Block stamp,
      `location` = optional block `location`,
-     `attendees` from this group+calendar's chip list)
+     `attendees` from this group+calendar's chip list,
+     `extendedProperties.private` = the group/task/day marker, §4.8)
      with `sendUpdates: 'none'` and track it (counts as a "create").
      Guests are written onto the events but Google does **not** email them
      — not for Add, not for later title/time updates, and not when the
@@ -2557,9 +2587,9 @@ two systems cannot cancel or duplicate each other (§12.7).
   a longer agenda into two columns. The card is read-only, matching the
   Live Activity. Accessory rectangular pairs a small ring with the
   current/next rows; inline stays text-only (it also gives StandBy for
-  free). The container
-  background mirrors the activity card: a dark tint in dark mode, the
-  default material in light. The reload policy is `.after(nextBlockBoundary)`
+  free). The container background follows the same light/dark intent as the
+  activity card: a dark tint in dark mode, the default material in light.
+  The reload policy is `.after(nextBlockBoundary)`
   so the widget rolls onto the next block without needing the app open.
 - **Live Activity** (`TimeBlockActivityAttributes`): started when execution
   begins (`pushType: .token`), updated on each snapshot push while running,
@@ -2635,14 +2665,19 @@ two systems cannot cancel or duplicate each other (§12.7).
   lock-screen and Dynamic Island compact/expanded UIs — a read-only
   mini-agenda, no buttons. The lock-screen UI lists the previous block when
   one exists, the current block, and the next two upcoming blocks. Block
-  rows lead with their start times in a smaller fixed-width column. Only
-  the running block is highlighted white (title and time); every other
-  row — previous, upcoming, and anything before the plan starts — renders
-  grey.
-  The lock-screen card follows the system appearance: a dark tinted
-  background in dark mode, the system's default light material in light
-  mode, with plan-bar fills/tracks and the ring countdown's halo adapting
-  to match.
+  rows lead with their start times in a smaller fixed-width column. The
+  running block's row uses the card's primary foreground color (title and
+  time); previous and upcoming agenda rows render in the paired secondary
+  color.
+  The lock-screen card follows the system appearance, with reduced-luminance
+  presentations treated as dark. It paints its own translucent light or dark
+  background and pins the card's primary foreground color in the same render
+  pass, with hierarchical secondary foreground derived from that primary,
+  rather than relying on the system material and default foreground colors to
+  resolve together. The card therefore cannot become dark-on-dark when
+  ActivityKit renders the container and content with different appearance
+  decisions. Plan-bar fills/tracks, the ring countdown's halo, and the system
+  action foreground use the same effective appearance.
   It also has a clock-style filling ring (circular `ProgressView`) on the
   right with the block countdown inside, and a whole-plan progress bar
   along the bottom with tick marks at each block start. The progress bar

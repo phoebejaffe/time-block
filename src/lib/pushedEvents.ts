@@ -52,6 +52,28 @@ export function calendarEventDescription(
   return text ? `${text}\n\n${stamp}` : stamp
 }
 
+/**
+ * Private extendedProperties stamped on every Google event Time Block
+ * writes, so a sync can identify its own events — and which group/block/day
+ * they came from — without trusting synced push history. Private properties
+ * are only visible to this OAuth client, so nothing here leaks into what
+ * other apps or guests see.
+ */
+export function timeblockPushMarker(
+  groupId: string,
+  taskId: string,
+  dayKey: string,
+): { private: Record<string, string> } {
+  return {
+    private: {
+      timeblock: '1',
+      timeblockGroupId: groupId,
+      timeblockTaskId: taskId,
+      timeblockDayKey: dayKey,
+    },
+  }
+}
+
 export type PushedEvent = {
   calendarId: string
   eventId: string
@@ -78,6 +100,58 @@ export function prunePushedEvents(
     const t = new Date(e.pushedAt).getTime()
     return Number.isFinite(t) && t >= cutoff
   })
+}
+
+function pushedEventKey(event: PushedEvent): string {
+  return JSON.stringify([
+    event.calendarId,
+    event.groupId,
+    event.dayKey,
+    event.eventId,
+  ])
+}
+
+function samePushedEvent(a: PushedEvent, b: PushedEvent): boolean {
+  return (
+    a.calendarId === b.calendarId &&
+    a.eventId === b.eventId &&
+    a.taskId === b.taskId &&
+    a.groupId === b.groupId &&
+    a.dayKey === b.dayKey &&
+    a.pushedAt === b.pushedAt
+  )
+}
+
+/**
+ * Apply a completed calendar operation's tracking delta to the latest state.
+ * Rows absent from the result were removed by the operation; unchanged base
+ * rows are not replayed over any newer value already in current state.
+ */
+export function mergePushedEvents(
+  base: PushedEvent[],
+  result: PushedEvent[],
+  current: PushedEvent[],
+): PushedEvent[] {
+  const baseByKey = new Map(base.map((event) => [pushedEventKey(event), event]))
+  const resultByKey = new Map(
+    result.map((event) => [pushedEventKey(event), event]),
+  )
+  const removedKeys = new Set(
+    [...baseByKey.keys()].filter((key) => !resultByKey.has(key)),
+  )
+  const changedRows = [...resultByKey.entries()]
+    .filter(([key, event]) => {
+      const previous = baseByKey.get(key)
+      return !previous || !samePushedEvent(previous, event)
+    })
+    .map(([, event]) => event)
+  const changedKeys = new Set(changedRows.map(pushedEventKey))
+  const replacedKeys = new Set([...removedKeys, ...changedKeys])
+
+  return prunePushedEvents([
+    ...current.filter((event) => !replacedKeys.has(pushedEventKey(event))),
+    ...changedRows,
+  ])
 }
 
 function prunePushSnapshots(

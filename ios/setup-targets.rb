@@ -33,6 +33,9 @@ end
 
 # --- app target: plugin + shared sources -------------------------------------
 add_source(app, app_group, 'TimeBlockBridgePlugin.swift')
+add_source(app, app_group, 'LiveActivityEndOutbox.swift')
+add_source(app, app_group, 'LiveActivityLineage.swift')
+add_source(app, app_group, 'LibrarySoundSync.swift')
 shared = project.main_group.find_subpath('Shared') ||
          project.main_group.new_group('Shared', 'Shared')
 shared_refs = %w[
@@ -40,6 +43,7 @@ shared_refs = %w[
   TimeBlockActivityAttributes.swift
   TimeBlockAlarmStore.swift
   TimeBlockAlarmIntents.swift
+  PlanTimeline.swift
 ].map do |f|
   add_source(app, shared, f)
 end
@@ -118,6 +122,56 @@ unless app.copy_files_build_phases.any? { |p|
   bf.settings = { 'ATTRIBUTES' => ['RemoveHeadersOnCopy'] }
 end
 app.add_dependency(widget) unless app.dependencies.any? { |d| d.target == widget }
+
+# --- unit test target ---------------------------------------------------------
+# XCTest coverage intentionally focuses on iOS-specific data/behavior seams
+# (snapshot contracts, rollover selection, alarm persistence, Live Activity
+# lineage/outboxes), not SwiftUI layout or OS delivery behavior.
+TEST_TARGET_NAME = 'AppTests'
+tests = project.targets.find { |t| t.name == TEST_TARGET_NAME }
+unless tests
+  tests = project.new_target(:unit_test_bundle, TEST_TARGET_NAME, :ios, '18.0')
+end
+tests.add_dependency(app) unless tests.dependencies.any? { |d| d.target == app }
+test_group = project.main_group.find_subpath(TEST_TARGET_NAME) ||
+             project.main_group.new_group(TEST_TARGET_NAME, TEST_TARGET_NAME)
+%w[
+  TestFixtures.swift
+  WidgetSnapshotStoreTests.swift
+  TimeBlockAlarmStoreTests.swift
+  PlanTimelineTests.swift
+  LiveActivityLineageTests.swift
+  LiveActivityEndOutboxTests.swift
+  LibrarySoundSyncTests.swift
+].each { |f| add_source(tests, test_group, f) }
+tests.build_configurations.each do |c|
+  c.build_settings.merge!(
+    'ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES' => 'YES',
+    'BUNDLE_LOADER' => '$(TEST_HOST)',
+    'CODE_SIGN_STYLE' => 'Automatic',
+    'CURRENT_PROJECT_VERSION' => '1',
+    'GENERATE_INFOPLIST_FILE' => 'YES',
+    'IPHONEOS_DEPLOYMENT_TARGET' => '18.0',
+    'LD_RUNPATH_SEARCH_PATHS' => [
+      '$(inherited)',
+      '@executable_path/Frameworks',
+      '@loader_path/Frameworks',
+    ],
+    'MARKETING_VERSION' => '1.0',
+    'PRODUCT_BUNDLE_IDENTIFIER' => "#{APP_BUNDLE_ID}.tests",
+    'PRODUCT_NAME' => '$(TARGET_NAME)',
+    'SWIFT_VERSION' => '5.0',
+    'TARGETED_DEVICE_FAMILY' => '1,2',
+    'TEST_HOST' => '$(BUILT_PRODUCTS_DIR)/App.app/App',
+    'TEST_TARGET_NAME' => 'App',
+  )
+end
+
+# A shared scheme is required for headless `xcodebuild test`: the auto-created
+# App scheme builds the app but does not reliably discover the test bundle.
+scheme = Xcodeproj::XCScheme.new
+scheme.configure_with_targets(app, tests, launch_target: true)
+scheme.save_as(PROJECT, 'App')
 
 # --- capacitor.config.json: register the app-target plugin -------------------
 config_json = File.join(ROOT, 'App', 'capacitor.config.json')

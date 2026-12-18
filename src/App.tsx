@@ -1546,6 +1546,7 @@ export default function App() {
   ): Promise<boolean> {
     const group = plan.plan.groups.find((g) => g.id === groupId)
     if (!group) return false
+    const basePushedEvents = userData.pushedEvents
     if (session.offline) {
       show('info', "You're offline — reconnect to sync to Google Calendar.")
       return false
@@ -1555,7 +1556,7 @@ export default function App() {
       new Date(),
       executingGroupId,
     )
-    const isUpdate = hasPushedGroupOnDay(userData.pushedEvents, groupId, dayKey)
+    const isUpdate = hasPushedGroupOnDay(basePushedEvents, groupId, dayKey)
     if (calendarIds.length === 0 && !isUpdate) {
       show('info', 'Choose at least one calendar.')
       return false
@@ -1585,7 +1586,7 @@ export default function App() {
         groupId,
         group.tasks,
         anchor,
-        userData.pushedEvents,
+        basePushedEvents,
         userData.firebaseUser?.uid ?? null,
         setCommitProgress,
         guestsByCalendar,
@@ -1598,6 +1599,7 @@ export default function App() {
         plan.setCalendarGuests(groupId, persisted)
       }
       userData.applyCalendarSync(
+        basePushedEvents,
         pushedEvents,
         pushSnapshots,
         removedCalendarIds.map((calendarId) => ({
@@ -1656,6 +1658,7 @@ export default function App() {
   async function handleDeleteFromCalendar(groupId: string) {
     const group = plan.plan.groups.find((g) => g.id === groupId)
     if (!group) return
+    const basePushedEvents = userData.pushedEvents
     if (session.offline) {
       show('info', "You're offline — reconnect to manage calendar events.")
       return
@@ -1665,9 +1668,9 @@ export default function App() {
       new Date(),
       executingGroupId,
     )
-    if (!hasPushedGroupOnDay(userData.pushedEvents, groupId, dayKey)) return
+    if (!hasPushedGroupOnDay(basePushedEvents, groupId, dayKey)) return
     const calendarNames = calendarNamesForPushedGroupDay(
-      userData.pushedEvents,
+      basePushedEvents,
       calendars.calendars,
       groupId,
       dayKey,
@@ -1694,7 +1697,7 @@ export default function App() {
       const { removed, failures, pushedEvents } = await deleteGroupFromCalendar(
         groupId,
         dayKey,
-        userData.pushedEvents,
+        basePushedEvents,
         (progress) => {
           const step =
             progress.current === 0
@@ -1709,7 +1712,12 @@ export default function App() {
           })
         },
       )
-      userData.applyCalendarDelete(pushedEvents, groupId, dayKey)
+      userData.applyCalendarDelete(
+        basePushedEvents,
+        pushedEvents,
+        groupId,
+        dayKey,
+      )
       await calendars.refreshEvents()
 
       if (failures.length > 0) {

@@ -24,6 +24,21 @@ struct PlanSurface {
     var isStale = false
 }
 
+/// Live Activities can resolve their container material and content
+/// environment independently on current iOS versions. The lock-screen card
+/// therefore derives every appearance-dependent color from this one value
+/// rather than letting the background and foreground drift apart.
+private func planUsesDarkAppearance(
+    colorScheme: ColorScheme,
+    isLuminanceReduced: Bool
+) -> Bool {
+    colorScheme == .dark || isLuminanceReduced
+}
+
+private func planCardBackgroundColor(dark: Bool) -> Color {
+    dark ? Color.black.opacity(0.75) : Color.white.opacity(0.82)
+}
+
 private func surface(for context: LAContext) -> PlanSurface {
     PlanSurface(
         groupName: context.attributes.groupName,
@@ -36,33 +51,26 @@ private func surface(for context: LAContext) -> PlanSurface {
 func currentBlock(_ surface: PlanSurface)
     -> WidgetSnapshot.Block?
 {
-    let now = Date()
-    return surface.group.blocks.first { $0.startAt <= now && $0.endAt > now && !$0.done }
+    PlanTimeline.currentBlock(in: surface.group.blocks, at: Date())
 }
 
 func nextBlock(_ surface: PlanSurface)
     -> WidgetSnapshot.Block?
 {
-    let now = Date()
-    return surface.group.blocks.first { $0.startAt > now && !$0.done }
+    PlanTimeline.nextBlock(in: surface.group.blocks, at: Date())
 }
 
 
 func upcomingBlocks(_ surface: PlanSurface)
     -> [WidgetSnapshot.Block]
 {
-    let now = Date()
-    return surface.group.blocks.filter { $0.startAt > now && !$0.done }
+    PlanTimeline.upcomingBlocks(in: surface.group.blocks, at: Date())
 }
 
 func previousBlock(_ surface: PlanSurface)
     -> WidgetSnapshot.Block?
 {
-    guard let current = currentBlock(surface),
-          let index = surface.group.blocks.firstIndex(where: { $0.id == current.id }),
-          index > 0
-    else { return nil }
-    return surface.group.blocks[index - 1]
+    PlanTimeline.previousBlock(in: surface.group.blocks, at: Date())
 }
 
 /// Whole-plan span (first block start → last block end) for the bottom
@@ -70,10 +78,7 @@ func previousBlock(_ surface: PlanSurface)
 func planInterval(_ surface: PlanSurface)
     -> ClosedRange<Date>?
 {
-    guard let start = surface.group.blocks.first?.startAt,
-          let end = surface.group.blocks.last?.endAt, start < end
-    else { return nil }
-    return start...end
+    PlanTimeline.planInterval(in: surface.group.blocks)
 }
 
 func planSummary(_ surface: PlanSurface) -> String? {
@@ -146,8 +151,8 @@ private struct PlanBarSegment: Identifiable {
 /// thick flat fill of the raw color reads much duller than the ring's thin
 /// arc of the same hue. On a light card the raw color already reads well,
 /// and lightening would wash the fill out.
-private func lightenedFillColor(_ hex: String, scheme: ColorScheme) -> Color? {
-    if scheme == .light { return Color(hex: hex) }
+private func lightenedFillColor(_ hex: String, dark: Bool) -> Color? {
+    if !dark { return Color(hex: hex) }
     var raw = hex.trimmingCharacters(in: .whitespacesAndNewlines)
     if raw.hasPrefix("#") { raw.removeFirst() }
     guard raw.count == 6, let value = UInt32(raw, radix: 16) else { return nil }
@@ -172,8 +177,8 @@ private func lightenedFillColor(_ hex: String, scheme: ColorScheme) -> Color? {
 /// Muted variant of a block color for the unfilled bar track: mostly the
 /// backing grey with enough hue to tell segments apart. The grey anchor
 /// follows the card (dark in dark mode, light in light mode).
-private func mutedTrackColor(_ hex: String, scheme: ColorScheme) -> Color {
-    let base = scheme == .dark ? 0.18 : 0.82
+private func mutedTrackColor(_ hex: String, dark: Bool) -> Color {
+    let base = dark ? 0.18 : 0.82
     var raw = hex.trimmingCharacters(in: .whitespacesAndNewlines)
     if raw.hasPrefix("#") { raw.removeFirst() }
     guard raw.count == 6, let value = UInt32(raw, radix: 16) else {
@@ -229,9 +234,15 @@ private struct PlanBarAlarmTick: Identifiable {
 struct PlanBar: View {
     let surface: PlanSurface
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.isLuminanceReduced) private var isLuminanceReduced
     private let barHeight: CGFloat = 5
 
     private var accentColor: Color { accent(surface) }
+    private var usesDarkAppearance: Bool {
+        planUsesDarkAppearance(
+            colorScheme: colorScheme,
+            isLuminanceReduced: isLuminanceReduced)
+    }
 
     /// The bar avoids `.position()` entirely: Live Activities render
     /// out-of-process from an archived view tree, and geometry-positioned
@@ -393,9 +404,9 @@ struct PlanBar: View {
                 widthFraction: CGFloat(visualDuration(of: block) / total),
                 compressed: block.endAt.timeIntervalSince(block.startAt) > 45 * 60,
                 isLast: index == blocks.count - 1,
-                color: lightenedFillColor(block.color ?? surface.group.color, scheme: colorScheme)
+                color: lightenedFillColor(block.color ?? surface.group.color, dark: usesDarkAppearance)
                     ?? accentColor,
-                trackColor: mutedTrackColor(block.color ?? surface.group.color, scheme: colorScheme))
+                trackColor: mutedTrackColor(block.color ?? surface.group.color, dark: usesDarkAppearance))
         }
     }
 }
@@ -462,6 +473,13 @@ struct BlockRing: View {
     let diameter: CGFloat
     let showsTimer: Bool
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.isLuminanceReduced) private var isLuminanceReduced
+
+    private var usesDarkAppearance: Bool {
+        planUsesDarkAppearance(
+            colorScheme: colorScheme,
+            isLuminanceReduced: isLuminanceReduced)
+    }
 
     var body: some View {
         let now = Date()
@@ -501,7 +519,7 @@ struct BlockRing: View {
             } else if let next = nextBlock(surface) {
                 ZStack {
                     Circle().stroke(
-                        Color.secondary.opacity(0.35),
+                        (usesDarkAppearance ? Color.white : Color.black).opacity(0.35),
                         lineWidth: max(2, diameter / 15))
                     if showsTimer {
                         pieTimer(Date()...next.startAt)
@@ -521,7 +539,7 @@ struct BlockRing: View {
             .lineLimit(1)
             .minimumScaleFactor(0.6)
             .shadow(
-                color: colorScheme == .dark ? .black.opacity(0.7) : .white.opacity(0.85),
+                color: usesDarkAppearance ? .black.opacity(0.7) : .white.opacity(0.85),
                 radius: 2)
     }
 }
@@ -611,17 +629,26 @@ private struct ActivityContent: View {
     let context: LAContext
     @Environment(\.activityFamily) private var activityFamily
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.isLuminanceReduced) private var isLuminanceReduced
 
     var body: some View {
+        let usesDark = planUsesDarkAppearance(
+            colorScheme: colorScheme,
+            isLuminanceReduced: isLuminanceReduced)
+        let foregroundColor: Color = usesDark ? .white : .black
         if activityFamily == .small {
             SmallFamilyView(surface: surface(for: context))
         } else {
             LockScreenView(surface: surface(for: context))
                 .padding(14)
-                // The card stays deliberately tinted in dark mode only; light
-                // mode uses the system's default light material.
-                .activityBackgroundTint(
-                    colorScheme == .dark ? .black.opacity(0.75) : nil)
+                // Hierarchical secondary styles derive from this explicit
+                // primary color, keeping foreground and background paired in
+                // the same render pass. The inner background preserves that
+                // pair even when the outer system tint resolves incorrectly.
+                .foregroundStyle(foregroundColor)
+                .background(planCardBackgroundColor(dark: usesDark))
+                .activityBackgroundTint(planCardBackgroundColor(dark: usesDark))
+                .activitySystemActionForegroundColor(foregroundColor)
         }
     }
 }

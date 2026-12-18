@@ -100,7 +100,8 @@ the iOS 26+ system-alarm path; older SDKs still build the notification
 fallback path. After `cap add`/`cap sync` regenerates the project,
 re-run `ruby ios/setup-targets.rb` (needs `gem install xcodeproj`) — it
 re-wires the bridge plugin, alarm helper/intent sources, bundled alarm
-sounds, and the `TimeBlockWidget` extension target into the pbxproj. The
+sounds, the `TimeBlockWidget` extension target, and the `AppTests` target +
+shared test scheme into the pbxproj. The
 `NSAlarmKitUsageDescription` permission string is already in
 `ios/App/App/Info.plist` — that's all AlarmKit needs (plus runtime
 `AlarmManager.requestAuthorization()`). There is no AlarmKit App ID
@@ -156,7 +157,8 @@ For every interaction and data field, see [`SPEC.md`](./SPEC.md). For navigating
 | -------------- | ------------------------ |
 | `npm run dev`  | Local development server |
 | `npm run build`| Typecheck + production build |
-| `npm run test` | Unit tests (Vitest) |
+| `npm run test` | Unit tests (Vitest) + Playwright e2e |
+| `npm run test:ios` | iOS XCTest suite on an available iPhone simulator |
 | `npm run lint` | Lint (oxlint) |
 | `npm run preview` | Preview the production build |
 | `npm run ios:sync` | Build web bundle + sync into the iOS project |

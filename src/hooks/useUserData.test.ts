@@ -18,6 +18,7 @@ import {
   saveUserState,
 } from '../lib/userDataSync'
 import { commitExecutionTransition } from '../lib/executionSync'
+import type { PushedEvent } from '../lib/pushedEvents'
 import { useUserData } from './useUserData'
 
 ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
@@ -240,6 +241,17 @@ function archiveWith(...plans: ArchivedPlan[]): PlanArchive {
 
 function planIds(archive: PlanArchive): string[] {
   return archive.folders.flatMap((f) => f.plans.map((p) => p.id)).sort()
+}
+
+function pushedEvent(eventId: string): PushedEvent {
+  return {
+    calendarId: 'cal',
+    eventId,
+    taskId: `task-${eventId}`,
+    groupId: 'g1',
+    dayKey: '2026-12-17',
+    pushedAt: new Date().toISOString(),
+  }
 }
 
 /** Every archive payload this session wrote to Firestore, in order. */
@@ -477,6 +489,129 @@ describe('archive load and remote apply', () => {
 })
 
 describe('field-scoped writes', () => {
+  it('merges calendar sync results with rows received remotely during the sync', async () => {
+    vi.useFakeTimers()
+    const v = view()
+    const base = [pushedEvent('base')]
+    const remote = pushedEvent('remote')
+    const local = pushedEvent('local')
+    const now = Date.now()
+
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: new Date(now - 2_000).toISOString(),
+        plan: defaultPlan(),
+        pushedEvents: base,
+      })
+    })
+    const capturedBase = v.current.pushedEvents
+
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: new Date(now - 1_000).toISOString(),
+        plan: defaultPlan(),
+        pushedEvents: [...base, remote],
+      })
+    })
+
+    act(() => {
+      v.current.applyCalendarSync(capturedBase, [...base, local], [])
+    })
+
+    expect(v.current.pushedEvents.map((event) => event.eventId).sort()).toEqual([
+      'base',
+      'local',
+      'remote',
+    ])
+  })
+
+  it('merges calendar delete results without dropping concurrent remote rows', async () => {
+    vi.useFakeTimers()
+    const v = view()
+    const base = [pushedEvent('deleted')]
+    const remote = pushedEvent('remote')
+    const now = Date.now()
+
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: new Date(now - 2_000).toISOString(),
+        plan: defaultPlan(),
+        pushedEvents: base,
+      })
+    })
+    const capturedBase = v.current.pushedEvents
+
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: new Date(now - 1_000).toISOString(),
+        plan: defaultPlan(),
+        pushedEvents: [...base, remote],
+      })
+    })
+
+    act(() => {
+      v.current.applyCalendarDelete(capturedBase, [], 'g1', '2026-12-17')
+    })
+
+    expect(v.current.pushedEvents).toEqual([remote])
+  })
+
+  it('flushes calendar sync tracking without waiting for the sync debounce', async () => {
+    vi.useFakeTimers()
+    const v = view()
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        plan: defaultPlan(),
+        pushedEvents: [],
+      })
+    })
+    vi.mocked(saveUserState).mockClear()
+
+    act(() => {
+      v.current.applyCalendarSync([], [pushedEvent('e1')], [])
+    })
+    // 50ms — well under the 2s debounce a normal edit would wait for.
+    await act(async () => {
+      vi.advanceTimersByTime(50)
+    })
+
+    expect(saveUserState).toHaveBeenCalledTimes(1)
+    const write = vi.mocked(saveUserState).mock.calls.at(-1)![1] as Record<
+      string,
+      unknown
+    >
+    expect(write.pushedEvents).toMatchObject([{ eventId: 'e1' }])
+  })
+
+  it('flushes calendar delete tracking without waiting for the sync debounce', async () => {
+    vi.useFakeTimers()
+    const v = view()
+    const base = [pushedEvent('e1')]
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        plan: defaultPlan(),
+        pushedEvents: base,
+      })
+    })
+    vi.mocked(saveUserState).mockClear()
+
+    act(() => {
+      v.current.applyCalendarDelete(base, [], 'g1', '2026-12-17')
+    })
+    await act(async () => {
+      vi.advanceTimersByTime(50)
+    })
+
+    expect(saveUserState).toHaveBeenCalledTimes(1)
+    const write = vi.mocked(saveUserState).mock.calls.at(-1)![1] as Record<
+      string,
+      unknown
+    >
+    expect(write.pushedEvents).toEqual([])
+  })
+
   it('writes only changed fields, so an incidental write cannot clobber plan data', async () => {
     vi.useFakeTimers()
     const v = view()

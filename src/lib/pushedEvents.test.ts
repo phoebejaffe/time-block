@@ -6,6 +6,7 @@ import {
   hasPushedTaskOnDay,
   isPushUnchanged,
   isTaskPushUnchanged,
+  mergePushedEvents,
   normalizePushedEvents,
   pickLoveEmoji,
   prunePushedEvents,
@@ -16,6 +17,19 @@ import {
 } from './pushedEvents'
 
 describe('pushedEvents', () => {
+  const pushedEvent = (
+    eventId: string,
+    overrides: Partial<PushedEvent> = {},
+  ): PushedEvent => ({
+    calendarId: 'cal',
+    eventId,
+    taskId: `task-${eventId}`,
+    groupId: 'group',
+    dayKey: '2026-12-17',
+    pushedAt: new Date().toISOString(),
+    ...overrides,
+  })
+
   it('prunes events older than about a month', () => {
     const now = Date.parse('2026-07-18T12:00:00.000Z')
     const events: PushedEvent[] = [
@@ -38,6 +52,52 @@ describe('pushedEvents', () => {
     ]
     const kept = prunePushedEvents(events, now)
     expect(kept.map((e) => e.eventId)).toEqual(['new'])
+  })
+
+  it('merges operation changes while preserving concurrent rows in the same scope', () => {
+    const base = [pushedEvent('base')]
+    const concurrent = pushedEvent('remote')
+    const local = pushedEvent('local')
+
+    const merged = mergePushedEvents(base, [...base, local], [
+      ...base,
+      concurrent,
+    ])
+
+    expect(merged.map((event) => event.eventId).sort()).toEqual([
+      'base',
+      'local',
+      'remote',
+    ])
+  })
+
+  it('removes rows the operation deleted and applies its updated row', () => {
+    const deleted = pushedEvent('deleted')
+    const old = pushedEvent('updated', { taskId: 'old-task' })
+    const updated = {
+      ...old,
+      taskId: 'new-task',
+      pushedAt: new Date().toISOString(),
+    }
+    const remote = pushedEvent('remote')
+
+    const merged = mergePushedEvents([deleted, old], [updated], [
+      deleted,
+      old,
+      remote,
+    ])
+
+    expect(merged).toEqual([remote, updated])
+  })
+
+  it('does not replay an unchanged base row over a newer current row', () => {
+    const base = pushedEvent('same', { pushedAt: '2026-12-17T10:00:00.000Z' })
+    const newer = { ...base, pushedAt: '2026-12-17T11:00:00.000Z' }
+    const added = pushedEvent('added')
+
+    const merged = mergePushedEvents([base], [base, added], [newer])
+
+    expect(merged).toEqual([newer, added])
   })
 
   it('detects updatable pushes and per-block sync state', () => {

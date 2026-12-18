@@ -5,6 +5,7 @@ import {
   calendarEventDescription,
   prunePushedEvents,
   stackPushFingerprint,
+  timeblockPushMarker,
   type PushSnapshot,
   type PushedEvent,
 } from './pushedEvents'
@@ -410,6 +411,7 @@ function eventResource(
   },
   userId: string | null | undefined,
   guests: CalendarGuest[] = [],
+  push: { groupId: string; taskId: string; dayKey: string },
 ): gapi.client.calendar.Event {
   return {
     summary: task.title,
@@ -421,6 +423,11 @@ function eventResource(
       email: guest.email,
       ...(guest.name ? { displayName: guest.name } : {}),
     })),
+    extendedProperties: timeblockPushMarker(
+      push.groupId,
+      push.taskId,
+      push.dayKey,
+    ),
   }
 }
 
@@ -679,7 +686,11 @@ export async function syncTasksToCalendar(
       kind: 'upsert',
       taskId: task.id,
       title: task.title,
-      resource: eventResource(task, userId, guests),
+      resource: eventResource(task, userId, guests, {
+        groupId,
+        taskId: task.id,
+        dayKey,
+      }),
       match,
     })
   }
@@ -759,6 +770,13 @@ export async function syncTasksToCalendar(
                       ...existing,
                       ...resource,
                       attendees: resource.attendees ?? [],
+                      extendedProperties: {
+                        ...existing.extendedProperties,
+                        // Private props are only visible to this OAuth
+                        // client, so replacing them wholesale just
+                        // refreshes our own marker.
+                        private: resource.extendedProperties?.private ?? {},
+                      },
                     },
                   }),
                 )

@@ -26,6 +26,22 @@ export type ChangelogEntry = {
 /** Newest first. */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: '2026-12-18',
+    kind: 'feature',
+    title: 'Pin a plan to a past day',
+    text: 'You can now pin a plan to a day that already passed — useful for updating an earlier plan on Google Calendar. The day picker warns before pinning a past day, and the plan stays pinned until you unpin it.',
+  },
+  {
+    date: '2026-12-17',
+    kind: 'fix',
+    text: 'A calendar push that finishes just before the app closes or the connection drops no longer loses track of the events it wrote, so a later update won’t add duplicates or bring back removed events.',
+  },
+  {
+    date: '2026-12-17',
+    kind: 'fix',
+    text: 'A calendar push or delete finishing on one device no longer loses tracking for events saved from another device, so later updates can reuse them instead of adding duplicates.',
+  },
+  {
     date: '2026-12-17',
     kind: 'fix',
     text: 'The calendar now shows an unpinned plan only on the day shown beside it in the plan list, instead of repeating it on other days you browse.',
@@ -83,6 +99,11 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   },
   {
     date: '2026-12-17',
+    kind: 'fix',
+    text: 'The iPhone Live Activity now keeps its text readable when its background changes appearance, including on the Always-On display.',
+  },
+  {
+    date: '2026-12-17',
     kind: 'feature',
     title: 'Plans and calendar share the phone screen',
     text: 'On phones, drag the divider farther to resize plans and calendar, or pull it to the bottom with a magnetic snap to hide the calendar; a floating Calendar button brings it back. Running plans show color-coded progress in a slim strip with a neutral light-gray surface and subtle shadow, plus a compact nearby-block view. The calendar date controls fit in a shorter bar, with borderless Previous/Next arrows. Tall plans use more of their lane and scroll their own blocks right up to the pane edges, and starting one centers it. The Add/Update calendar button sits beside Library block and Custom, and the “New to Time Block?” card no longer takes space in the plan list.',
@@ -91,7 +112,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: '2026-12-17',
     kind: 'feature',
     title: 'A clearer guide for getting started',
-    text: 'How Time Block works now explains blocks, plan timing, and running a plan in plain language, with interactive examples to try.',
+    text: 'How Time Block works now explains blocks, plan timing, and running a plan in plain language, with interactive examples to try. A floating getting-started prompt makes the guide easier to find.',
   },
   {
     date: '2026-12-16',

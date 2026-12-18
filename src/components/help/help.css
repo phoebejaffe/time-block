@@ -360,16 +360,27 @@
 }
 
 .help-nudge {
+  position: fixed;
+  left: 50%;
+  bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  z-index: var(--z-dropdown);
+  width: min(42rem, calc(100vw - 2rem));
+  transform: translateX(-50%);
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  margin: 0.5rem 0.6rem 0;
+  margin: 0;
   padding: 0.45rem 0.6rem;
   border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
   border-radius: 8px;
   background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  box-shadow: var(--shadow);
   font-size: 0.8rem;
   color: var(--ink);
+}
+
+.app-executing .help-nudge {
+  bottom: calc(var(--run-dock-top, 8.5rem) + 0.5rem);
 }
 
 .help-nudge-text {

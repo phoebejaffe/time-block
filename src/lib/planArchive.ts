@@ -1,5 +1,6 @@
 import {
   anchorOnDay,
+  cloneCheckpoint,
   createBlockGroup,
   createTask,
   normalizeBlockAlarms,
@@ -70,18 +71,6 @@ function snapshotTasks(tasks: Task[]): ArchivedPlanTask[] {
   return tasks.map(snapshotTaskFields)
 }
 
-function cloneCheckpoint(
-  checkpoint: BlockGroupCheckpoint,
-): BlockGroupCheckpoint {
-  return {
-    tasks: checkpoint.tasks.map(snapshotTaskFields),
-    savedAt: checkpoint.savedAt,
-    ...(checkpoint.anchor
-      ? { anchor: { kind: checkpoint.anchor.kind, at: checkpoint.anchor.at } }
-      : {}),
-  }
-}
-
 export function archivedPlanFromGroup(
   group: BlockGroup,
   archivedAt: string = new Date().toISOString(),
@@ -103,7 +92,7 @@ export function blockGroupFromArchivedPlan(
   archived: ArchivedPlan,
   day: Date = new Date(),
 ): BlockGroup {
-  const group = createBlockGroup({
+  return createBlockGroup({
     tasks: archived.tasks.map((t) => createTask(t)),
     anchor: anchorOnDay(archived.anchor, day),
     ...(archived.name ? { name: archived.name } : {}),
@@ -111,9 +100,8 @@ export function blockGroupFromArchivedPlan(
     ...(archived.calendarGuests
       ? { calendarGuests: archived.calendarGuests }
       : {}),
+    ...(archived.checkpoint ? { checkpoint: archived.checkpoint } : {}),
   })
-  if (!archived.checkpoint) return group
-  return { ...group, checkpoint: cloneCheckpoint(archived.checkpoint) }
 }
 
 function unfiledFolder(plans: ArchivedPlan[] = []): ArchiveFolder {

@@ -16,7 +16,31 @@ regenerates `capacitor.config.json`'s `packageClassList` from node_modules
 and silently drops `TimeBlockBridgePlugin`, leaving every bridge method
 `UNIMPLEMENTED`. After a bare `cap sync`/`cap update`, re-run
 `ruby ios/setup-targets.rb` manually to re-wire the bridge + widget
-extension into the pbxproj.
+extension + test target into the pbxproj.
+
+## Tests
+
+Run the iOS XCTest suite from the repo root with `npm run test:ios`. The
+script re-runs `setup-targets.rb`, picks an available iPhone simulator, and
+runs the shared `App` scheme headlessly. Set `TIMEBLOCK_IOS_DESTINATION` to
+a full xcodebuild destination string to use a specific simulator.
+
+Tests live in `App/AppTests/` and target iOS-specific contracts that are
+stable across visual redesigns: snapshot Codable compatibility and App
+Group persistence, occurrence rollover/current-next block selection,
+AlarmKit reconciliation state/signatures, Live Activity lineage and pending
+end outboxes, and custom alarm-sound synchronization/pruning. Keep them
+focused on those seams — don't add SwiftUI snapshot/layout tests or tests
+that merely assert OS framework delivery behavior. Logic that needs tests
+should usually be extracted into dependency-free types under `App/Shared/`
+or small app-target files (for example `LiveActivityEndOutbox.swift`,
+`LiveActivityLineage.swift`, and `LibrarySoundSync.swift`).
+
+When adding a test file or moving testable Swift code, add it to the
+relevant list in `setup-targets.rb`; the script is the source of truth for
+the manually wired targets because Capacitor operations can regenerate or
+drop pieces of the Xcode project. It also rewrites the shared `App` scheme
+so `xcodebuild test` discovers `AppTests`.
 
 ## Layout
 
@@ -105,7 +129,9 @@ extension into the pbxproj.
   activities (never app-created ones) — extension→LA sync was removed.
 - `App/Shared/` — `WidgetSnapshotStore.swift` (App Group files + Codable
   mirror of the v1 snapshot plus bounded persistent diagnostics),
-  `TimeBlockActivityAttributes.swift`, and the shared alarm store/intents;
+  `TimeBlockActivityAttributes.swift`, `PlanTimeline.swift` (dependency-free
+  occurrence rollover/current-next/done-block resolution), and the shared
+  alarm store/intents;
   compiled into **both** the app and widget targets — keep them
   dependency-free. Bundled `.caf` alarm sounds live in `App/App/Sounds/` and
   must be wired as app-target resources. Alarm diagnostics are viewable in
@@ -120,8 +146,9 @@ extension into the pbxproj.
   current-block focus plus a longer agenda (two columns on extra-large).
   Accessory rectangular shows a small ring beside current/next rows, and
   root-level `upcomingAlarms` in the snapshot feeds the widget's alarm ticks.
-- `setup-targets.rb` — re-adds all of the above to `App.xcodeproj` and
-  re-adds `TimeBlockBridgePlugin` to `capacitor.config.json`'s
+- `setup-targets.rb` — re-adds all of the above plus the `AppTests` target
+  and shared `App` test scheme to `App.xcodeproj`, and re-adds
+  `TimeBlockBridgePlugin` to `capacitor.config.json`'s
   `packageClassList` (Capacitor only auto-registers classes listed there;
   `cap sync`/`cap update` regenerate the list from node_modules plugins and
   drop it — calls then fail with `UNIMPLEMENTED`)

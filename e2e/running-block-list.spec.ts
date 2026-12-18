@@ -230,7 +230,6 @@ test('running Goal shows a small offset instead of a weekday for another day', a
 test('current block progress animates with time but jumps after schedule edits', async ({
   page,
 }) => {
-  await page.clock.install({ time: new Date() })
   await page.goto('/?e2e=running-block-list')
   await pauseClockAtCurrentTime(page)
 

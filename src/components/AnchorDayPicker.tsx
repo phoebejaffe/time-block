@@ -46,6 +46,8 @@ type AnchorDayPickerProps = {
   /** Whether the pin is still current; expired pins render as inference. */
   pinned: boolean
   disabled?: boolean
+  /** Whether pinning `day` lands on an already-expired occurrence. */
+  isBackDatedDay?: (day: Date) => boolean
   compactWeekday?: boolean
   underlined?: boolean
   onPinDay: (day: Date) => void
@@ -56,6 +58,7 @@ export function AnchorDayPicker({
   anchor,
   pinned,
   disabled = false,
+  isBackDatedDay,
   compactWeekday = false,
   underlined = false,
   onPinDay,
@@ -103,6 +106,7 @@ export function AnchorDayPicker({
   const chipLabel = compactWeekday
     ? formatCompactOccurrenceDayLabel(validAnchorDay)
     : formatOccurrenceDayLabel(validAnchorDay)
+  const backDated = isBackDatedDay?.(selectedDay) === true
   const stateCopy = pinned
     ? `Pinned to ${fullDate}`
     : `Inferred as ${fullDate}`
@@ -258,6 +262,12 @@ export function AnchorDayPicker({
             })}
           </div>
         </div>
+        {backDated && (
+          <div className="anchor-day-picker-warning">
+            {formatLocalDate(selectedDay)} has already passed — the plan stays
+            pinned to it until you unpin.
+          </div>
+        )}
         <div className="anchor-day-picker-actions">
           <button
             type="button"

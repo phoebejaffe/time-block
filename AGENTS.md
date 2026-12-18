@@ -85,6 +85,7 @@ npm run build    # tsc -b && vite build (typecheck is part of the build)
 npm run test     # unit tests + Playwright e2e
 npm run test:unit # Vitest unit tests only
 npm run test:e2e  # Playwright e2e tests only
+npm run test:ios  # XCTest iOS tests on an available iPhone simulator (macOS/Xcode only)
 npm run lint     # oxlint
 npm run preview  # preview a production build
 npm run ios:sync # build web bundle + copy into ios/
@@ -102,8 +103,10 @@ build has none — every `VITE_*` (including `VITE_LA_ENDPOINT`) compiles to
 `.env` from the main checkout into the worktree before building.
 
 The SPA deploys to GitHub Pages automatically when `production` is pushed,
-which triggers `.github/workflows/deploy.yml`. The workflow can also be run
-manually with `workflow_dispatch`; pushing to `main` alone does not deploy.
+which triggers `.github/workflows/deploy.yml`. Lint, unit tests, and the
+Playwright e2e suite gate the build job — a push that fails any of them does
+not deploy. The workflow can also be run manually with `workflow_dispatch`;
+pushing to `main` alone does not deploy.
 
 See `README.md` for first-time `.env` / Google Cloud / Firebase setup.
 `server/README.md` covers the token-exchange backend deploy.
