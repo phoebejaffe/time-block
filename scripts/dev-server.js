@@ -110,8 +110,18 @@ function leaseTime(lease) {
   return Number.isFinite(time) ? time : 0
 }
 
+function processIsAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return error.code === 'EPERM'
+  }
+}
+
 function canReuseLease(lease) {
-  return Date.now() - leaseTime(lease) > 30_000
+  return !processIsAlive(lease?.pid) || Date.now() - leaseTime(lease) > 30_000
 }
 
 function pruneMissingWorktrees(registry) {
@@ -131,33 +141,11 @@ async function allocatePort(commonDir, branch) {
     const free = new Map(
       await Promise.all(slotPorts.map(async (port) => [port, await isPortFree(port)])),
     )
-    const existing = Object.entries(registry.slots).find(([, lease]) => lease.path === root)
     const now = new Date().toISOString()
-
-    if (existing) {
-      const [key, lease] = existing
-      const port = Number(key)
-      if (!free.get(port)) {
-        throw new Error(
-          `This worktree is reserved on localhost:${port}, but that port is already in use. ` +
-            'If another agent is already serving it, use that URL; otherwise stop the process or run ' +
-            'node scripts/dev-server.js --release.',
-        )
-      }
-      registry.slots[key] = { ...lease, branch, updatedAt: now, pid: process.pid }
-      writeRegistry(file, registry)
-      return port
-    }
-
-    let port = slotPorts.find((candidate) => !registry.slots[String(candidate)] && free.get(candidate))
-    if (port === undefined) {
-      port = slotPorts
-        .filter((candidate) => {
-          const lease = registry.slots[String(candidate)]
-          return lease && free.get(candidate) && canReuseLease(lease)
-        })
-        .sort((left, right) => leaseTime(registry.slots[String(left)]) - leaseTime(registry.slots[String(right)]))[0]
-    }
+    const port = slotPorts.find((candidate) => {
+      const lease = registry.slots[String(candidate)]
+      return free.get(candidate) && (!lease || canReuseLease(lease))
+    })
     if (port === undefined) {
       throw new Error(
         `No worktree dev ports are available in ${slotStart}-${slotStart + slotCount - 1}. ` +

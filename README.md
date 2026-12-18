@@ -36,10 +36,10 @@ uses the production backend and data. Use `.env` for personal overrides or a
 separate development backend — never for secrets that must stay out of the
 browser bundle.
 
-In a linked git worktree, `npm run dev` reserves a reusable port from
-`3411` through `3418` instead, copies a missing `.env` from the primary
-checkout, and serves the page as `[branch] Time Block` so parallel dev
-tabs are easy to tell apart. The label is injected only by the dev server;
+In a linked git worktree, `npm run dev` reserves the lowest-numbered
+available port from `3411` through `3418` instead, copies a missing `.env`
+from the primary checkout, and serves the page as `[branch] Time Block`;
+parallel dev tabs are easy to tell apart. The label is injected only by the dev server;
 the app source and production build are unchanged. Port assignments live
 in the repo's `.git` metadata rather than the working tree. Inspect them
 with `node scripts/dev-server.js --list`, or release the current

@@ -80,7 +80,7 @@ signed-in user. Sign-in is mandatory — there's no local-only mode.
 ## Commands
 
 ```bash
-npm run dev      # primary checkout on localhost:3410; linked worktrees reserve localhost:3411-3418
+npm run dev      # primary checkout on localhost:3410; linked worktrees use the lowest available localhost:3411-3418 port
 npm run dev:plain # bypass the worktree dev wrapper and public-default injection
 npm run build    # tsc -b && vite build (typecheck is part of the build)
 npm run test     # unit tests + Playwright e2e
@@ -106,13 +106,13 @@ scripts/push-ios-device.sh [device] # sync + xcodebuild + devicectl install (dev
 you create a worktree for coding, install dependencies if needed and start
 `npm run dev` in the background before handing off unless the user asked
 otherwise. In a linked worktree, the dev wrapper copies a missing `.env`
-from the main checkout, reserves a stable port in `3411`-`3418`, and
-dev-only rewrites the served page title to `[branch] Time Block` without
-editing app source. Leases live in `.git/worktree-dev-ports.json`; inspect
+from the main checkout, reserves the lowest-numbered available port in
+`3411`-`3418`, and dev-only rewrites the served page title to
+`[branch] Time Block` without editing app source. Leases live in `.git/worktree-dev-ports.json`; inspect
 them with `node scripts/dev-server.js --list` and release the current
 worktree with `node scripts/dev-server.js --release` after stopping its
-server. If all eight ports are assigned, the oldest inactive lease may be
-reused. Report the URL when you start one.
+server. Ports become available again after their servers stop, so the next
+worktree uses the lowest free one. Report the URL when you start one.
 
 The SPA deploys to GitHub Pages automatically when `production` is pushed,
 which triggers `.github/workflows/deploy.yml`. Lint, unit tests, and the
