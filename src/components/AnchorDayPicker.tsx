@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import {
+  formatCompactOccurrenceDayLabel,
   formatLocalDate,
   formatOccurrenceDayLabel,
   localDateKey,
@@ -45,6 +46,7 @@ type AnchorDayPickerProps = {
   /** Whether the pin is still current; expired pins render as inference. */
   pinned: boolean
   disabled?: boolean
+  compactWeekday?: boolean
   onPinDay: (day: Date) => void
   onUnpin: () => void
 }
@@ -53,6 +55,7 @@ export function AnchorDayPicker({
   anchor,
   pinned,
   disabled = false,
+  compactWeekday = false,
   onPinDay,
   onUnpin,
 }: AnchorDayPickerProps) {
@@ -95,7 +98,9 @@ export function AnchorDayPicker({
   }, [])
 
   const fullDate = formatFullOccurrenceDate(validAnchorDay)
-  const chipLabel = formatOccurrenceDayLabel(validAnchorDay)
+  const chipLabel = compactWeekday
+    ? formatCompactOccurrenceDayLabel(validAnchorDay)
+    : formatOccurrenceDayLabel(validAnchorDay)
   const stateCopy = pinned
     ? `Pinned to ${fullDate}`
     : `Inferred as ${fullDate}`

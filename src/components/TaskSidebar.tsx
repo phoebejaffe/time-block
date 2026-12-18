@@ -29,8 +29,8 @@ import {
   blockLibraryKey,
   DEFAULT_GROUP_COLOR,
   createSavedBlock,
+  formatCompactOccurrenceDayLabel,
   formatDurationMinutes,
-  formatOccurrenceDayLabel,
   fromLocalTimeValue,
   getStackEndStatus,
   calendarEventColors,
@@ -2249,7 +2249,14 @@ export function BlockGroupPanel({
             {renderListMenu()}
           </div>
         )}
-        <div className="stack-anchor-row">
+        <div
+          className={[
+            'stack-anchor-row',
+            isExecutingPlan ? 'execution-time-row' : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
+        >
           {(
             <>
               <div className="segmented segmented-sm segmented-single">
@@ -2311,6 +2318,7 @@ export function BlockGroupPanel({
                   anchor={occurrenceDisplayAnchor}
                   pinned={anchorPinned}
                   disabled={busy}
+                  compactWeekday
                   onPinDay={(day) =>
                     onAnchorChange(pinAnchorOnDay(occurrenceDisplayAnchor, day))
                   }
@@ -2372,7 +2380,9 @@ export function BlockGroupPanel({
                       className="anchor-day-derived"
                       title="Derived from the start day"
                     >
-                      {formatOccurrenceDayLabel(new Date(group.intendedEndAt))}
+                      {formatCompactOccurrenceDayLabel(
+                        new Date(group.intendedEndAt),
+                      )}
                     </span>
                   </div>
                 )}
@@ -2413,8 +2423,7 @@ export function BlockGroupPanel({
                 <span className="execution-on-time-check" aria-hidden="true">
                   ✅
                 </span>{' '}
-                {endingVerb} on time at{' '}
-                <strong>{formatClockTime(endStatus.actualEnd, clockFmt)}</strong>
+                {endingVerb} on time
               </span>
             ) : (
               <span className="execution-ending-copy" role="status">

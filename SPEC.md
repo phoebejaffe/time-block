@@ -1653,15 +1653,18 @@ block list on desktop, or a compact agenda summary on mobile:
 7. **End time and delay**: while this group is running, the first timing row
    keeps the order **Starts**, scrubbable start-time input, and the
    occurrence-day chip, followed by **Goal:**, the scrubbable intended-end
-   time input, and its muted, display-only derived day label (weekday or
-   month/day); the goal day is not separately pinnable. The stack time range
-   is omitted while running. The second timing row shows the end status on
-   the left and the quiet grey **I'm delayed** chip on the right; its contents
-   may wrap on narrow screens. On-time/early status uses green text without a
+   time input, and its muted, display-only derived day label (three-letter
+   weekday or month/day); the goal day is not separately pinnable. Gaps
+   between these controls are compact. The stack time range is omitted while
+   running. The second timing row shows the end status on the left and the
+   compact quiet grey **I'm delayed** chip on the right; its contents may wrap
+   on narrow screens. On-time/early status uses green text without a
    surrounding panel, while late status remains red. Status copy shows
-   green **✅ Ending on time at …**, green **✨ Ending early at … (Xm early)**,
+   green **✅ Ending on time**, green **✨ Ending early at … (Xm early)**,
    or red **Ending late at … (Xm late)** — switching **Ending** → **Ended**
-   once wall-clock now is at or past the stack's actual end.
+   once wall-clock now is at or past the stack's actual end. If the mobile
+   plan card is too short for its timing rows, its lower status content clips
+   within the card rather than overflowing the plan lane.
 8. **End plan** (the running group's title-row button, expanded or
    collapsed) records an exact durable end for the active `runId`, clears
    the visible execution state and that group's

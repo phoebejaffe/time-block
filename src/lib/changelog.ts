@@ -33,7 +33,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-17',
     kind: 'fix',
-    text: 'Running plans show Starts, time, and day before Goal time and day; the ending status and “I’m delayed” now share the row below, without a box around on-time status.',
+    text: 'Running plan timing controls use tighter spacing, three-letter day labels, and a right-aligned Goal. “I’m delayed” is more compact, on-time status omits the finish time, and very short plans clip the status row inside the card.',
   },
   {
     date: '2026-12-17',

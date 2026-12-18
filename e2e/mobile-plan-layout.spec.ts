@@ -52,6 +52,38 @@ test('mobile layout stacks the run strip, plan pane, splitter, and calendar', as
   expect(metrics.laneScrollHeight).toBeGreaterThan(metrics.laneClientHeight)
 })
 
+test('very short running plans clip timing rows inside the plan card', async ({
+  page,
+}) => {
+  const group = page.locator(
+    '.block-group[data-group-id="e2e-mobile-running"]',
+  )
+  const anchor = group.locator(':scope > .stack-anchor')
+  const status = anchor.locator('.execution-end-row')
+  await expect(status).toBeVisible()
+
+  await group.evaluate((el) => {
+    el.style.maxHeight = '72px'
+  })
+
+  const geometry = await page.evaluate(() => {
+    const anchor = document.querySelector(
+      '.block-group[data-group-id="e2e-mobile-running"] > .stack-anchor',
+    )
+    const status = anchor?.querySelector('.execution-end-row')
+    if (!anchor || !status) return null
+    return {
+      anchorBottom: anchor.getBoundingClientRect().bottom,
+      statusBottom: status.getBoundingClientRect().bottom,
+      overflowY: getComputedStyle(anchor).overflowY,
+    }
+  })
+  expect(geometry).not.toBeNull()
+  if (!geometry) return
+  expect(geometry.overflowY).toBe('hidden')
+  expect(geometry.statusBottom).toBeGreaterThan(geometry.anchorBottom)
+})
+
 test('mobile calendar toolbar is compact with borderless date navigation', async ({
   page,
 }) => {

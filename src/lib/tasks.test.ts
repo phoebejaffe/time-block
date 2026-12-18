@@ -11,6 +11,7 @@ import {
   formatCalendarDay,
   formatCalendarRange,
   combineDurationMinutes,
+  formatCompactOccurrenceDayLabel,
   formatDurationMinutes,
   splitDurationMinutes,
   stepDurationMinutes,
@@ -638,6 +639,19 @@ describe('calendar date labels', () => {
         'timeGridThreeDay',
       ),
     ).toBe('Mon, July 20 – Wed, July 22')
+  })
+
+  it('uses three-letter weekdays for compact occurrence labels', () => {
+    const now = new Date(2026, 6, 24)
+    expect(formatCompactOccurrenceDayLabel(new Date(2026, 6, 21), now)).toBe(
+      'Tue',
+    )
+    expect(formatCompactOccurrenceDayLabel(new Date(2026, 6, 23), now)).toBe(
+      'Thu',
+    )
+    expect(formatCompactOccurrenceDayLabel(new Date(2026, 6, 3), now)).toBe(
+      'Jul 3',
+    )
   })
 })
 

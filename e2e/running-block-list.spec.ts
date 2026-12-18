@@ -59,29 +59,36 @@ test('running schedule separates target controls from status and delay', async (
   await expect(startTime).toBeVisible()
   await expect(goalTime).toBeVisible()
   await expect(startDay).toBeVisible()
+  await expect(startDay).toHaveText('Thu')
   await expect(row.locator('.stack-anchor-at')).toHaveCount(0)
   await expect(row.locator('.task-range')).toHaveCount(0)
   const intendedDay = intendedEnd.locator('.anchor-day-derived')
-  await expect(intendedDay).toHaveText(/^(Sun|Mon|Tues|Wed|Thurs|Fri|Sat)$/)
+  await expect(intendedDay).toHaveText(/^(Sun|Mon|Tue|Wed|Thu|Fri|Sat)$/)
   await expect(intendedDay).toHaveCSS('font-style', 'normal')
 
   const endStatus = page.locator('.execution-end-row-ok')
-  await expect(endStatus).toContainText('Ending on time at')
+  await expect(endStatus).toContainText('Ending on time')
   await expect(endStatus.locator('.execution-on-time-check')).toHaveText('✅')
+  await expect(endStatus.locator('.execution-ending-copy strong')).toHaveCount(0)
   const delayed = endStatus.getByRole('button', { name: /delayed/i })
   await expect(delayed).toBeVisible()
   await expect(endStatus).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
   await expect(endStatus).toHaveCSS('padding-top', '0px')
 
   const rowBox = await row.boundingBox()
+  const goalBox = await intendedEnd.boundingBox()
   const statusBox = await endStatus.boundingBox()
   const delayedBox = await delayed.boundingBox()
   expect(rowBox).not.toBeNull()
+  expect(goalBox).not.toBeNull()
   expect(statusBox).not.toBeNull()
   expect(delayedBox).not.toBeNull()
-  if (!rowBox || !statusBox || !delayedBox) {
+  if (!rowBox || !goalBox || !statusBox || !delayedBox) {
     throw new Error('Expected the execution row geometry to be measurable')
   }
+  expect(
+    Math.abs(goalBox.x + goalBox.width - (rowBox.x + rowBox.width)),
+  ).toBeLessThanOrEqual(2)
   expect(delayedBox.x).toBeGreaterThanOrEqual(rowBox.x)
   expect(statusBox.y).toBeGreaterThanOrEqual(rowBox.y + rowBox.height)
 

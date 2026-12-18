@@ -45,6 +45,8 @@ test.describe('overnight run started just after midnight', () => {
     )
     await expect(startDay).toBeVisible()
     await expect(goalDay).toBeVisible()
+    await expect(startDay).toHaveText(/^(Sun|Mon|Tue|Wed|Thu|Fri|Sat)$/)
+    await expect(goalDay).toHaveText(/^(Sun|Mon|Tue|Wed|Thu|Fri|Sat)$/)
     expect(await startDay.innerText()).not.toBe(await goalDay.innerText())
   })
 

@@ -1761,6 +1761,16 @@ export function formatOccurrenceDayLabel(
   return `${month} ${day.getDate()}`
 }
 
+export function formatCompactOccurrenceDayLabel(
+  date: Date,
+  now: Date = new Date(),
+): string {
+  const label = formatOccurrenceDayLabel(date, now)
+  if (label === 'Tues') return 'Tue'
+  if (label === 'Thurs') return 'Thu'
+  return label
+}
+
 export function formatLocalDate(isoOrDate: string | Date): string {
   const d = typeof isoOrDate === 'string' ? new Date(isoOrDate) : isoOrDate
   const month = new Intl.DateTimeFormat(undefined, { month: 'short' }).format(d)
