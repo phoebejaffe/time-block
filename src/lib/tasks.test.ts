@@ -22,6 +22,7 @@ import {
   hasCommittedOnDay,
   insertTasksAt,
   loadCommittedDays,
+  localDayOffset,
   localDateKey,
   markCommittedDay,
   migratePlan,
@@ -628,6 +629,24 @@ describe('formatDurationMinutes', () => {
 })
 
 describe('calendar date labels', () => {
+  it('calculates whole local-day offsets across calendar boundaries', () => {
+    expect(
+      localDayOffset(
+        new Date(2026, 2, 8, 23, 30),
+        new Date(2026, 2, 9, 1, 30),
+      ),
+    ).toBe(1)
+    expect(
+      localDayOffset(
+        new Date(2026, 2, 9, 1, 30),
+        new Date(2026, 2, 8, 23, 30),
+      ),
+    ).toBe(-1)
+    expect(
+      localDayOffset(new Date(2026, 6, 24, 8), new Date(2026, 6, 24, 22)),
+    ).toBe(0)
+  })
+
   it('uses custom short weekday names without year', () => {
     const date = new Date(2026, 6, 24)
     expect(shortWeekday(date)).toBe('Fri')

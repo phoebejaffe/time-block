@@ -6,7 +6,8 @@
 /* ------------------------------------------------------------------ */
 
 .mobile-run-bar {
-  --mobile-run-bar-bg: var(--surface-2);
+  --mobile-run-bar-bg: var(--surface);
+  --mobile-run-light: #ea580c;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -20,8 +21,14 @@
   border: 0;
   border-bottom: 1px solid var(--line);
   border-radius: 0;
-  box-shadow: 0 3px 8px color-mix(in srgb, var(--shadow-ink) 13%, transparent);
-  background: var(--mobile-run-bar-bg);
+  box-shadow: 0 3px 8px rgba(255, 255, 255, 0.22);
+  background-color: var(--surface-2);
+  background-image: linear-gradient(
+    to bottom,
+    var(--mobile-run-bar-bg) 0,
+    var(--mobile-run-bar-bg) calc(100% - 1rem),
+    transparent calc(100% - 1rem)
+  );
   color: var(--ink);
   cursor: pointer;
   font: inherit;
@@ -32,10 +39,9 @@
 .mobile-run-bar:hover {
   --mobile-run-bar-bg: color-mix(
     in srgb,
-    var(--surface-2) 90%,
+    var(--surface) 90%,
     var(--ink)
   );
-  background: var(--mobile-run-bar-bg);
 }
 
 .mobile-run-bar:active {
@@ -84,9 +90,13 @@
   width: 0.44rem;
   height: 0.44rem;
   border-radius: 999px;
-  background: var(--mobile-run-accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--mobile-run-accent) 16%, transparent);
+  background: var(--mobile-run-light);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--mobile-run-light) 18%, transparent);
   transform: translateY(-0.03rem);
+}
+
+:root[data-theme='dark'] .mobile-run-bar {
+  --mobile-run-light: #fb923c;
 }
 
 .mobile-run-bar-plan-name {

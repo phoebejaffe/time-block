@@ -29,7 +29,6 @@ import {
   blockLibraryKey,
   DEFAULT_GROUP_COLOR,
   createSavedBlock,
-  formatCompactOccurrenceDayLabel,
   formatDurationMinutes,
   fromLocalTimeValue,
   getStackEndStatus,
@@ -44,6 +43,7 @@ import {
   isTaskEmpty,
   isTaskInBlockLibrary,
   groupMatchesCheckpoint,
+  localDayOffset,
   occurrenceAnchorForNow,
   optionalColor,
   optionalLocation,
@@ -1499,6 +1499,12 @@ export function BlockGroupPanel({
     () => resolveStack(tasks, anchor),
     [tasks, anchor],
   )
+  const intendedEndDayOffset = group.intendedEndAt
+    ? localDayOffset(
+        new Date(occurrenceDisplayAnchor.at),
+        new Date(group.intendedEndAt),
+      )
+    : 0
   const collidingTasks = useMemo(() => collidingTaskIds(group), [group])
   const currentTaskId =
     isExecutingPlan
@@ -2252,6 +2258,7 @@ export function BlockGroupPanel({
         <div
           className={[
             'stack-anchor-row',
+            'stack-anchor-control-row',
             isExecutingPlan ? 'execution-time-row' : '',
           ]
             .filter(Boolean)
@@ -2259,7 +2266,7 @@ export function BlockGroupPanel({
         >
           {(
             <>
-              <div className="segmented segmented-sm segmented-single">
+              <div className="segmented segmented-sm segmented-single stack-anchor-toggle">
                 <button
                   type="button"
                   className="active"
@@ -2287,14 +2294,15 @@ export function BlockGroupPanel({
                   {anchor.kind === 'start' ? 'Starts' : 'Ends'}
                 </button>
               </div>
-              {!isExecutingPlan && (
-                <span className="muted stack-anchor-at" aria-hidden="true">
-                  at
-                </span>
-              )}
+              <span className="muted stack-anchor-at" aria-hidden="true">
+                at
+              </span>
               <label className="stack-anchor-time">
                 <span className="sr-only">
                   {anchor.kind === 'start' ? 'List starts at' : 'List ends at'}
+                </span>
+                <span className="stack-anchor-time-display" aria-hidden="true">
+                  {formatClockTime(new Date(anchor.at), clockFmt)}
                 </span>
                 <input
                   type="time"
@@ -2319,6 +2327,7 @@ export function BlockGroupPanel({
                   pinned={anchorPinned}
                   disabled={busy}
                   compactWeekday
+                  underlined
                   onPinDay={(day) =>
                     onAnchorChange(pinAnchorOnDay(occurrenceDisplayAnchor, day))
                   }
@@ -2333,6 +2342,7 @@ export function BlockGroupPanel({
                     anchor={occurrenceDisplayAnchor}
                     pinned={anchorPinned}
                     disabled={busy}
+                    underlined
                     onPinDay={(day) =>
                       onAnchorChange(
                         pinAnchorOnDay(occurrenceDisplayAnchor, day),
@@ -2352,6 +2362,15 @@ export function BlockGroupPanel({
                     <span className="execution-intended-label">Goal:</span>
                     <label className="stack-anchor-time execution-delay-intended">
                       <span className="sr-only">Intended end time</span>
+                      <span
+                        className="stack-anchor-time-display"
+                        aria-hidden="true"
+                      >
+                        {formatClockTime(
+                          new Date(group.intendedEndAt),
+                          clockFmt,
+                        )}
+                      </span>
                       <input
                         type="time"
                         step={timeStepMinutes * 60}
@@ -2376,14 +2395,20 @@ export function BlockGroupPanel({
                         onPointerDown={beginIntendedEndScrub}
                       />
                     </label>
-                    <span
-                      className="anchor-day-derived"
-                      title="Derived from the start day"
-                    >
-                      {formatCompactOccurrenceDayLabel(
-                        new Date(group.intendedEndAt),
-                      )}
-                    </span>
+                    {intendedEndDayOffset !== 0 && (
+                      <span
+                        className="anchor-day-derived"
+                        title={`${Math.abs(intendedEndDayOffset)} day${
+                          Math.abs(intendedEndDayOffset) === 1 ? '' : 's'
+                        } ${
+                          intendedEndDayOffset > 0 ? 'after' : 'before'
+                        } the start day`}
+                      >
+                        {intendedEndDayOffset > 0
+                          ? `+${intendedEndDayOffset}`
+                          : intendedEndDayOffset}
+                      </span>
+                    )}
                   </div>
                 )}
             </>

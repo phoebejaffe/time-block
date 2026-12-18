@@ -565,6 +565,10 @@ body.is-sidebar-resizing .main-panel {
   border-top: 0;
 }
 
+.block-group-running .stack-anchor {
+  gap: calc(0.15rem + 2px);
+}
+
 .stack-anchor-name-row {
   display: flex;
   align-items: center;
@@ -609,6 +613,56 @@ body.is-sidebar-resizing .main-panel {
   min-width: 0;
 }
 
+.stack-anchor-control-row {
+  gap: calc(0.3rem + 1px);
+}
+
+.stack-anchor-row .segmented.stack-anchor-toggle {
+  display: flex;
+  width: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.stack-anchor-row .segmented.stack-anchor-toggle button,
+.stack-anchor-row .segmented.stack-anchor-toggle button.active {
+  min-height: 1.58rem;
+  padding: 0 0.02rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink);
+  font-size: 0.75rem;
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-underline-offset: 3px;
+}
+
+.stack-anchor-row .segmented.stack-anchor-toggle button:not(:disabled):hover {
+  background: transparent;
+  color: var(--accent);
+}
+
+.stack-anchor-row .segmented.stack-anchor-toggle button::after {
+  content: '';
+  display: inline-block;
+  width: 0;
+  height: 0;
+  margin-left: 0.24rem;
+  border-top: 4px solid currentColor;
+  border-top-color: color-mix(in srgb, var(--ink) 56%, transparent);
+  border-right: 3px solid transparent;
+  border-left: 3px solid transparent;
+}
+
+.stack-anchor-row .segmented.stack-anchor-toggle button:disabled {
+  opacity: 1;
+  color: var(--ink);
+}
+
 .stack-anchor-time {
   flex: 0 0 auto;
   min-width: 0;
@@ -618,9 +672,8 @@ body.is-sidebar-resizing .main-panel {
 .stack-anchor-at,
 .stack-anchor-on {
   flex: 0 0 auto;
-  font-size: 0.85rem;
-  margin-inline: -0.12rem;
-  transform: translateY(-1px);
+  font-size: 0.75rem;
+  margin-inline: 0;
 }
 
 .stack-anchor-time input {
@@ -668,6 +721,12 @@ body.is-sidebar-resizing .main-panel {
   flex: 0 0 auto;
 }
 
+.anchor-day-chip-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.18rem;
+}
+
 .anchor-day-chip-pinned {
   border-color: var(--success-line);
   background: var(--success-wash);
@@ -695,6 +754,76 @@ body.is-sidebar-resizing .main-panel {
   font-weight: 400;
 }
 
+.anchor-day-chip-underlined {
+  height: 1.58rem;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.2;
+}
+
+.anchor-day-chip-underlined.anchor-day-chip-pinned {
+  background: transparent;
+  color: var(--ink);
+}
+
+.anchor-day-chip-underlined.anchor-day-chip-inferred {
+  color: var(--ink);
+}
+
+.anchor-day-chip-underlined .anchor-day-chip-main {
+  padding-inline: 0.08rem;
+  border-radius: 0;
+  line-height: 1.2;
+  text-decoration: none;
+}
+
+.anchor-day-chip-underlined.anchor-day-chip-pinned .anchor-day-chip-main {
+  padding-left: 0.08rem;
+}
+
+.anchor-day-chip-underlined .anchor-day-chip-value {
+  position: relative;
+  top: 1px;
+  font-size: 0.75rem;
+  line-height: 1.2;
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-underline-offset: 3px;
+}
+
+.anchor-day-chip-underlined.anchor-day-chip-pinned .anchor-day-chip-value {
+  gap: 0.06rem;
+  border-bottom: 1px solid var(--accent);
+  padding-bottom: 2px;
+  text-decoration: none;
+}
+
+.anchor-day-chip-underlined.anchor-day-chip-pinned .anchor-day-chip-value svg {
+  color: color-mix(in srgb, var(--ink) 68%, var(--ink-muted));
+}
+
+.anchor-day-chip-underlined.anchor-day-chip-inferred .anchor-day-chip-main::after {
+  content: '';
+  display: inline-block;
+  width: 0;
+  height: 0;
+  margin-left: 0.16rem;
+  border-top: 4px solid currentColor;
+  border-top-color: color-mix(in srgb, var(--ink-muted) 68%, transparent);
+  border-right: 3px solid transparent;
+  border-left: 3px solid transparent;
+}
+
+.anchor-day-chip-underlined .anchor-day-unpin {
+  width: 1rem;
+  margin-left: 0;
+  padding: 0 0.12rem;
+  border-radius: 0;
+}
+
 .anchor-day-chip-main:hover:not(:disabled),
 .anchor-day-unpin:hover:not(:disabled) {
   filter: brightness(0.92);
@@ -714,9 +843,13 @@ body.is-sidebar-resizing .main-panel {
 
 .anchor-day-derived {
   color: var(--ink-muted);
-  font-size: 0.68rem;
+  font-size: 0.58rem;
   font-weight: 400;
   line-height: 1;
+  position: relative;
+  top: -0.12rem;
+  margin-left: -0.08rem;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
@@ -1078,14 +1211,61 @@ body.is-sidebar-resizing .main-panel {
 }
 
 .stack-anchor .stack-anchor-time input {
-  padding: 0.28rem 0.2rem;
-  font-size: 0.75rem;
-  line-height: 1.2;
-  border-radius: 999px;
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  opacity: 0;
+  appearance: none;
+  -webkit-appearance: none;
   cursor: ns-resize;
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+}
+
+.stack-anchor .stack-anchor-time {
+  position: relative;
+  flex-direction: row;
+  align-items: center;
+  gap: 0;
+  min-height: 1.58rem;
+}
+
+.stack-anchor-time-display {
+  display: inline-block;
+  width: auto;
+  color: var(--ink);
+  font-size: 0.75rem;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-underline-offset: 3px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.stack-anchor-control-row .stack-anchor-time:has(input:focus-visible)
+  .stack-anchor-time-display {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.stack-anchor-time:has(input:disabled) .stack-anchor-time-display {
+  opacity: 0.55;
+}
+
+.stack-anchor .stack-anchor-time input::-webkit-date-and-time-value {
+  min-height: 1.2em;
+  margin: 0;
+  text-align: center;
 }
 
 .stack-anchor .stack-anchor-time input::-webkit-calendar-picker-indicator {
@@ -2340,6 +2520,12 @@ body.is-datetime-scrubbing .task-form-duration input {
   color: var(--ink-muted);
 }
 
+.stack-anchor-name-row .task-new-menu-btn {
+  width: 1.85rem;
+  height: 1.85rem;
+  border: 1px solid var(--line);
+}
+
 .task-new-menu-dropdown,
 .settings-menu-dropdown,
 .calendar-menu-dropdown,
@@ -3310,6 +3496,7 @@ body.is-datetime-scrubbing .task-form-duration input {
   background: color-mix(in srgb, var(--group-accent, var(--accent)) 16%, var(--group));
   border-color: color-mix(in srgb, var(--group-accent, var(--accent)) 40%, var(--line));
   border-left-color: var(--group-accent, var(--accent));
+  padding-top: calc(0.5rem - 2px);
   box-shadow:
     0 6px 14px rgba(0, 0, 0, 0.26),
     0 0 0 1px color-mix(in srgb, var(--group-accent, var(--accent)) 28%, transparent);
@@ -5293,27 +5480,21 @@ body.is-task-reordering .settings-modal-body {
 /* —— Execution mode —— */
 /* Live Activity publish in flight — cue to keep the app open a moment. */
 .execution-end-row {
-  margin-top: 0.2rem;
+  margin-top: 0;
   flex-wrap: wrap;
   align-items: center;
 }
 
 .execution-end-row-late {
-  margin-top: 0.2rem;
-  padding: 0.45rem 0.65rem;
-  border-radius: 8px;
-  background: var(--danger-wash);
-  color: var(--danger);
-  border: 1px solid var(--danger-line);
+  color: var(--danger-ink);
 }
 
 .execution-end-row-ok {
-  margin-top: 0.2rem;
   color: var(--success-ink);
 }
 
 .execution-time-row {
-  gap: 0.2rem;
+  gap: calc(0.3rem + 1px);
 }
 
 .execution-early-stars,
@@ -5342,14 +5523,14 @@ body.is-task-reordering .settings-modal-body {
   white-space: nowrap;
   padding: 0.18rem 0.45rem;
   font-size: 0.7rem;
-  border-color: color-mix(in srgb, var(--ink) 22%, transparent);
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  border-color: color-mix(in srgb, var(--ink) 26%, transparent);
+  background: transparent;
   color: var(--ink);
 }
 
 .execution-delayed-btn:not(:disabled):hover {
-  border-color: color-mix(in srgb, var(--ink) 40%, transparent);
-  background: color-mix(in srgb, var(--ink) 16%, transparent);
+  border-color: color-mix(in srgb, var(--ink) 48%, transparent);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
 }
 
 .execution-intended-end {
@@ -5357,7 +5538,7 @@ body.is-task-reordering .settings-modal-body {
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-start;
-  gap: 0.2rem;
+  gap: calc(0.3rem + 1px);
   margin-left: auto;
   min-width: 0;
 }
@@ -5373,6 +5554,9 @@ body.is-task-reordering .settings-modal-body {
   flex: 0 0 auto;
   width: auto;
   margin: 0;
+  padding: 0.22rem 0.52rem;
+  font-size: 0.75rem;
+  line-height: 1.2;
   white-space: nowrap;
 }
 

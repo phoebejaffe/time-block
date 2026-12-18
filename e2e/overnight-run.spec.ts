@@ -21,7 +21,7 @@ test.describe('overnight run started just after midnight', () => {
     await expect(runningCard.locator('.anchor-day-chip-pinned')).toBeVisible()
   })
 
-  test('locks the anchor toggle and shows separate start and goal days', async ({
+  test('locks the anchor toggle and shows a goal day offset', async ({
     page,
   }) => {
     const now = new Date()
@@ -46,8 +46,11 @@ test.describe('overnight run started just after midnight', () => {
     await expect(startDay).toBeVisible()
     await expect(goalDay).toBeVisible()
     await expect(startDay).toHaveText(/^(Sun|Mon|Tue|Wed|Thu|Fri|Sat)$/)
-    await expect(goalDay).toHaveText(/^(Sun|Mon|Tue|Wed|Thu|Fri|Sat)$/)
-    expect(await startDay.innerText()).not.toBe(await goalDay.innerText())
+    await expect(goalDay).toHaveText('+1')
+    await expect(goalDay).toHaveAttribute(
+      'title',
+      '1 day after the start day',
+    )
   })
 
   test('keeps the pinned day across end and restart', async ({ page }) => {

@@ -47,6 +47,7 @@ type AnchorDayPickerProps = {
   pinned: boolean
   disabled?: boolean
   compactWeekday?: boolean
+  underlined?: boolean
   onPinDay: (day: Date) => void
   onUnpin: () => void
 }
@@ -56,6 +57,7 @@ export function AnchorDayPicker({
   pinned,
   disabled = false,
   compactWeekday = false,
+  underlined = false,
   onPinDay,
   onUnpin,
 }: AnchorDayPickerProps) {
@@ -135,6 +137,7 @@ export function AnchorDayPicker({
         className={[
           'anchor-day-chip',
           pinned ? 'anchor-day-chip-pinned' : 'anchor-day-chip-inferred',
+          underlined ? 'anchor-day-chip-underlined' : '',
         ]
           .filter(Boolean)
           .join(' ')}
@@ -150,8 +153,10 @@ export function AnchorDayPicker({
           title={stateCopy}
           onClick={toggleOpen}
         >
-          {pinned && <PinIcon />}
-          <span>{chipLabel}</span>
+          <span className="anchor-day-chip-value">
+            {pinned && <PinIcon />}
+            <span>{chipLabel}</span>
+          </span>
         </button>
         {pinned && (
           <button

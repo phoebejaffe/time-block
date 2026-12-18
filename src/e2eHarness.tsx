@@ -947,7 +947,10 @@ function SettingsHarness() {
 function PanelHarness() {
   const scenario = new URLSearchParams(window.location.search).get('e2e')
   const menuClickThrough = scenario === 'menu-click-through'
-  const runningBlockList = scenario === 'running-block-list'
+  const runningBlockListNextDay = scenario === 'running-block-list-next-day'
+  const runningBlockList =
+    scenario === 'running-block-list' || runningBlockListNextDay
+  const runningBlockAnchorAt = new Date(Date.now() - 7 * 60_000)
   const [group, setGroup] = useState<BlockGroup>(() =>
     createBlockGroup({
       id: 'e2e-group',
@@ -956,7 +959,7 @@ function PanelHarness() {
         ? {
             anchor: {
               kind: 'start' as const,
-              at: new Date(Date.now() - 7 * 60_000).toISOString(),
+              at: runningBlockAnchorAt.toISOString(),
             },
           }
         : {}),
@@ -977,7 +980,13 @@ function PanelHarness() {
     const next = !running
     setRunning(next)
     setGroup((current) => {
-      if (next) return prepareGroupForExecution(current, new Date())
+      if (next) {
+        const prepared = prepareGroupForExecution(current, new Date())
+        if (!runningBlockListNextDay) return prepared
+        const nextDayGoal = new Date(prepared.anchor.at)
+        nextDayGoal.setDate(nextDayGoal.getDate() + 1)
+        return { ...prepared, intendedEndAt: nextDayGoal.toISOString() }
+      }
       const { intendedEndAt: _intendedEndAt, ...rest } = current
       return rest
     })

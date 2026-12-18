@@ -1749,6 +1749,11 @@ function utcDayNumber(date: Date): number {
     (24 * 60 * 60_000)
 }
 
+/** Whole local-calendar-day offset from `from` to `to`, independent of DST. */
+export function localDayOffset(from: Date, to: Date): number {
+  return utcDayNumber(to) - utcDayNumber(from)
+}
+
 /** Compact occurrence-day chip label: weekday near now, otherwise month/day. */
 export function formatOccurrenceDayLabel(
   date: Date,

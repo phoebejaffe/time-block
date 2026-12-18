@@ -1534,9 +1534,10 @@ block list on desktop, or a compact agenda summary on mobile:
    arranged in three columns: a small live dot and the plan name at the
    left, the current block bolded and centered (`Up next: …` before the
    first block, `Plan complete` after the last), and the compact countdown
-   at the right. The strip has a neutral light-gray surface and casts a
-   subtle downward shadow to separate it from the plan list. Beneath that
-   row are two linear progress tracks: the upper
+   at the right. The strip has a light surface over a gray lower band and a
+   soft white downward shadow to separate it from the plan list. Its live dot
+   is orange, independent of the plan accent. Beneath the text row are two
+   linear progress tracks: the upper
    track is the current block's elapsed fraction and the lower track is the
    same segmented whole-plan bar used by the desktop tray — one segment per
    non-disabled block, filled with each block's color or the plan color,
@@ -1650,18 +1651,22 @@ block list on desktop, or a compact agenda summary on mobile:
    Delay spacers omit the control but keep matching empty space so rows
    align; clicking a delay row's title still opens the editor. Cleared with
    `intendedEndAt` when execution ends.
-7. **End time and delay**: while this group is running, the first timing row
-   keeps the order **Starts**, scrubbable start-time input, and the
+7. **End time and delay**: in both planning and running views, the anchor
+   selector and editable time/day controls use an underlined text treatment;
+   the primary plan action, menu, and delay action use compact rounded
+   buttons. While running, the first timing row keeps the order **Starts**,
+   scrubbable start-time input, and the
    occurrence-day chip, followed by **Goal:**, the scrubbable intended-end
-   time input, and its muted, display-only derived day label (three-letter
-   weekday or month/day); the goal day is not separately pinnable. Gaps
-   between these controls are compact. The stack time range is omitted while
-   running. The second timing row shows the end status on the left and the
+   time input, and a tiny signed day offset only when the Goal falls on a
+   different calendar day (for example, **+1**); the goal day is not separately
+   pinnable. Gaps between these controls are compact. The stack time range is
+   omitted while running. The second timing row shows the end status on the left and the
    compact quiet grey **I'm delayed** chip on the right; its contents may wrap
    on narrow screens. On-time/early status uses green text without a
-   surrounding panel, while late status remains red. Status copy shows
-   green **✅ Ending on time**, green **✨ Ending early at … (Xm early)**,
-   or red **Ending late at … (Xm late)** — switching **Ending** → **Ended**
+   surrounding panel, while late status uses red text without a panel. Status
+   copy shows green **✅ Ending on time**, green **✨ Ending early at … (Xm
+   early)**, or red **Ending late at … (Xm late)** — switching **Ending** →
+   **Ended**
    once wall-clock now is at or past the stack's actual end. If the mobile
    plan card is too short, the block list yields its space and stays below the
    status; any content past the card edge is clipped by the card.

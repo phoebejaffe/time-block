@@ -204,13 +204,21 @@ test('compact run bar centers the current block over segmented plan progress', a
   await expect(segments).toHaveCount(14)
   const surface = await page.locator('.mobile-run-bar').evaluate((bar) => {
     const style = getComputedStyle(bar)
+    const liveDot = bar.querySelector('.mobile-run-bar-live-dot')
+    if (!liveDot) throw new Error('Expected the mobile run light')
     return {
       backgroundColor: style.backgroundColor,
+      backgroundImage: style.backgroundImage,
       boxShadow: style.boxShadow,
+      liveDotColor: getComputedStyle(liveDot).backgroundColor,
     }
   })
   expect(surface.backgroundColor).toBe('rgb(243, 243, 242)')
+  expect(surface.backgroundImage).toContain('linear-gradient')
+  expect(surface.backgroundImage).toContain('rgb(255, 252, 246)')
   expect(surface.boxShadow).toContain('0px 3px 8px')
+  expect(surface.boxShadow).toContain('rgba(255, 255, 255, 0.22)')
+  expect(surface.liveDotColor).toBe('rgb(234, 88, 12)')
 
   const segmentColors = await segments.evaluateAll((nodes) =>
     nodes.slice(0, 4).map((node) =>

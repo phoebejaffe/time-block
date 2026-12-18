@@ -28,6 +28,26 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-17',
     kind: 'fix',
+    text: 'The mobile run strip now has a gray progress band, a soft white shadow, and a clear orange live light.',
+  },
+  {
+    date: '2026-12-17',
+    kind: 'fix',
+    text: 'Running schedule controls now align more cleanly; the Goal shows only a small day offset when it falls on another day, and the pinned-day icon is quieter.',
+  },
+  {
+    date: '2026-12-17',
+    kind: 'fix',
+    text: 'Late running-plan status now uses clear red text without a surrounding panel.',
+  },
+  {
+    date: '2026-12-17',
+    kind: 'fix',
+    text: 'Plan timing controls now use consistent underlined text, compact rounded actions, and clearer spacing.',
+  },
+  {
+    date: '2026-12-17',
+    kind: 'fix',
     text: 'Block rows use one pixel less padding above and below, leaving a little more room in the plan list.',
   },
   {
