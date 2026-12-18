@@ -4,7 +4,8 @@
   "version": "1.2.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "node scripts/dev-server.js",
+    "dev:plain": "vite",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "test": "npm run test:unit && npm run test:e2e",

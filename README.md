@@ -27,6 +27,16 @@ npm run dev
 
 Open [http://localhost:3410](http://localhost:3410).
 
+In a linked git worktree, `npm run dev` reserves a reusable port from
+`3411` through `3418` instead, copies a missing `.env` from the primary
+checkout, and serves the page as `[branch] Time Block` so parallel dev
+tabs are easy to tell apart. The label is injected only by the dev server;
+the app source and production build are unchanged. Port assignments live
+in the repo's `.git` metadata rather than the working tree. Inspect them
+with `node scripts/dev-server.js --list`, or release the current
+worktree's assignment after stopping its server with
+`node scripts/dev-server.js --release`.
+
 ### 2. Google Cloud Console
 
 1. Create a project (or pick an existing one) in the [Google Cloud Console](https://console.cloud.google.com/).
@@ -40,6 +50,10 @@ Open [http://localhost:3410](http://localhost:3410).
 5. Under **Authorized JavaScript origins**, add:
    - `http://localhost:3410`
    - `http://127.0.0.1:3410`
+   - For parallel worktree dev servers, every origin from
+     `http://localhost:3411` through `http://localhost:3418` (eight
+     separate entries; Google does not support wildcard ports). Add the
+     corresponding `127.0.0.1` origins too if you use that hostname.
    - Your production origin (e.g. `https://timeblock.day`; before a custom domain, `https://<user>.github.io`)
 6. Copy the client ID into `.env`:
 
@@ -155,7 +169,8 @@ For every interaction and data field, see [`SPEC.md`](./SPEC.md). For navigating
 
 | Command        | Description              |
 | -------------- | ------------------------ |
-| `npm run dev`  | Local development server |
+| `npm run dev`  | Local development server; linked worktrees use reserved ports 3411-3418 |
+| `npm run dev:plain` | Run Vite directly, bypassing the worktree wrapper |
 | `npm run build`| Typecheck + production build |
 | `npm run test` | Unit tests (Vitest) + Playwright e2e |
 | `npm run test:ios` | iOS XCTest suite on an available iPhone simulator |
