@@ -488,6 +488,7 @@ test('preflight is read-only and disabled state does not start deletion', async 
   const preflight = responseRecorder()
   await handlers.handlePreflight({ body: { idToken: 'token' } }, preflight)
   assert.equal(preflight.statusCode, 503)
+  assert.equal(preflight.body.pending, false)
   assert.equal(db.docs.size, 0)
   assert.equal(readinessCalls, 0)
 
@@ -594,4 +595,35 @@ test('completed tombstones are idempotent and do not re-run destructive stages',
   assert.equal(response.statusCode, 200)
   assert.equal(response.body.alreadyComplete, true)
   assert.equal(deletionCalls, 0)
+})
+
+test('readiness-blocked preflight is definitively not started, but internal errors stay ambiguous', async () => {
+  const makeHandlers = (checkReadiness) =>
+    createAccountDeletionHandlers({
+      admin: {
+        auth: () => ({
+          verifyIdToken: async () => ({ uid: 'user-A', auth_time: NOW_SECONDS }),
+        }),
+      },
+      db: new FakeDb(),
+      deleteAccount: async () => ({ ok: true, remaining: [] }),
+      checkReadiness,
+      enabled: () => true,
+      now: () => NOW,
+    })
+
+  const blocked = responseRecorder()
+  await makeHandlers(async () => ({ ready: false, blockers: ['cloud-tasks'] }))
+    .handlePreflight({ body: { idToken: 'token' } }, blocked)
+  assert.equal(blocked.statusCode, 503)
+  assert.equal(blocked.body.pending, false)
+
+  // A readiness lookup crash lands in the catch-all: the client must treat
+  // it as ambiguous (no pending field) rather than proof nothing started.
+  const crashed = responseRecorder()
+  await makeHandlers(async () => {
+    throw new Error('cloud tasks unreachable')
+  }).handlePreflight({ body: { idToken: 'token' } }, crashed)
+  assert.equal(crashed.statusCode, 503)
+  assert.equal(Object.hasOwn(crashed.body, 'pending'), false)
 })

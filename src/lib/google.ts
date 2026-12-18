@@ -876,6 +876,22 @@ export async function signIn(): Promise<void> {
   startTokenRefreshLoop()
 }
 
+function googleSubFromIdToken(idToken: string): string | null {
+  try {
+    const segment = idToken.split('.')[1]
+    if (!segment) return null
+    const unpadded = segment.replace(/-/g, '+').replace(/_/g, '/')
+    const base64 = unpadded.padEnd(
+      unpadded.length + ((4 - (unpadded.length % 4)) % 4),
+      '=',
+    )
+    const payload = JSON.parse(atob(base64)) as { sub?: unknown }
+    return typeof payload.sub === 'string' ? payload.sub : null
+  } catch {
+    return null
+  }
+}
+
 export async function reauthenticateForAccountDeletion(): Promise<{
   uid: string
   googleAccessToken: string
@@ -894,6 +910,22 @@ export async function reauthenticateForAccountDeletion(): Promise<{
     throw new Error('Google sign-in did not return the credentials needed to verify your account.')
   }
 
+  // On iOS the reauth login itself switches the native SDK's signed-in
+  // account — before any credential validation runs. Detect a wrong-account
+  // pick from the id_token claims and sign the native session back out, so
+  // silent refreshes can't keep minting tokens for the wrong identity.
+  // (Web performs no SDK sign-in here, so it needs no equivalent cleanup.)
+  const expectedSub = user.providerData.find(
+    (info) => info?.providerId === 'google.com',
+  )?.uid
+  const actualSub = googleSubFromIdToken(payload.id_token)
+  const wrongAccount =
+    Boolean(expectedSub && actualSub) && expectedSub !== actualSub
+  if (wrongAccount && isIOS()) {
+    await iosSignOut().catch(() => {})
+    throw new Error('Choose the Google account currently signed in to Time Block.')
+  }
+
   try {
     await reauthenticateWithCredential(
       user,
@@ -906,6 +938,9 @@ export async function reauthenticateForAccountDeletion(): Promise<{
       'code' in error &&
       error.code === 'auth/user-mismatch'
     ) {
+      // Backstop for when the provider-data comparison could not run — the
+      // native session is just as corrupted in this case.
+      if (isIOS()) await iosSignOut().catch(() => {})
       throw new Error('Choose the Google account currently signed in to Time Block.')
     }
     throw error

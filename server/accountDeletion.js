@@ -401,7 +401,12 @@ export function createAccountDeletionHandlers({
         return
       }
       if (!enabled()) {
-        res.status(503).json({ ready: false, error: 'deletion_unavailable' })
+        // No tombstone exists (checked above), so this is a definitive
+        // "nothing has started" — clients holding a false pending marker
+        // may safely reset instead of locking behind a retry gate.
+        res
+          .status(503)
+          .json({ ready: false, error: 'deletion_unavailable', pending: false })
         return
       }
       const readiness = await checkReadiness(claims.uid)
@@ -409,6 +414,7 @@ export function createAccountDeletionHandlers({
         res.status(503).json({
           ready: false,
           error: 'deletion_unavailable',
+          pending: false,
           blockers: readiness.blockers,
         })
         return

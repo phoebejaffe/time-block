@@ -65,6 +65,7 @@ import {
 import { isIOS } from './lib/platform'
 import { hasPushedGroupOnDay } from './lib/pushedEvents'
 import {
+  AccountDeletionError,
   accountDeletionErrorMessage,
   clearPendingAccountDeletion,
   deleteAccountOnServer,
@@ -855,6 +856,8 @@ export default function App() {
     await userData.suspendSyncForAccountDeletion()
     userData.reset()
     runAlarms.cancelNow()
+    calendars.reset()
+    plan.clear()
     setCustomSoundRegistry({})
 
     const failures: string[] = []
@@ -931,6 +934,23 @@ export default function App() {
       setAccountDeletion({ phase: 'ready', uid: user.uid })
       return 'ready'
     } catch (error) {
+      if (
+        error instanceof AccountDeletionError &&
+        error.code === 'deletion_not_started' &&
+        accountDeletionLocked
+      ) {
+        // The server verified no tombstone exists, so deletion definitively
+        // never started — the pending marker is false and there is nothing
+        // to retry. Unlocking re-arms sync (useUserData re-arms when
+        // signedIn becomes truthy again) and returns the app to normal.
+        clearPendingAccountDeletion()
+        setAccountDeletion({
+          phase: 'idle',
+          uid: accountDeletion.uid,
+          error: accountDeletionErrorMessage(error),
+        })
+        return 'failed'
+      }
       setAccountDeletion({
         phase: accountDeletionLocked ? 'pending' : 'idle',
         uid: accountDeletion.uid,
@@ -974,12 +994,33 @@ export default function App() {
       await finishLocalAccountDeletion(uid)
     } catch (error) {
       const message = accountDeletionErrorMessage(error)
-      if (serverStarted) {
+      // recent_auth_required and deletion_unavailable are only sent before
+      // the tombstone is written, so they are definitive proof the server
+      // never started — the just-written pending marker is false and must
+      // not lock the app. Network failures, unreadable responses, and
+      // mid-cleanup deletion_failed/incomplete stay conservatively pending.
+      const neverStarted =
+        error instanceof AccountDeletionError &&
+        (error.code === 'recent_auth_required' ||
+          error.code === 'deletion_unavailable')
+      if (serverStarted && !neverStarted) {
         setAccountDeletion({ phase: 'pending', uid, error: message })
       } else {
+        if (neverStarted) clearPendingAccountDeletion()
         setAccountDeletion({ phase: 'ready', uid, error: message })
       }
     }
+  }
+
+  // Escape hatch for a device whose deletion session is gone: when the
+  // Firebase account no longer exists server-side, no sign-in can ever
+  // retry the server pass — local cleanup is the only remaining step and
+  // needs no auth. When the account does still exist (deletion never
+  // started), signing back in afterward re-syncs whatever the server kept,
+  // so clearing locally is never destructive beyond recovery.
+  async function handleClearDeviceWithoutSession() {
+    if (!accountDeletion.uid || accountDeletionBusy) return
+    await finishLocalAccountDeletion(accountDeletion.uid)
   }
 
   async function handleRetryAccountDeletion() {
@@ -2259,14 +2300,21 @@ export default function App() {
                   ? 'Cleaning up…'
                   : 'Retry local cleanup'}
               </button>
+            ) : currentDeletionSessionUid !== accountDeletion.uid ? (
+              <button
+                type="button"
+                className="btn btn-danger"
+                disabled={accountDeletionBusy}
+                onClick={() => void handleClearDeviceWithoutSession()}
+              >
+                Clear this device
+              </button>
             ) : (
               <button
                 type="button"
                 className="btn btn-danger"
                 disabled={
-                  accountDeletion.phase === 'deleting' ||
-                  accountDeletionBusy ||
-                  currentDeletionSessionUid !== accountDeletion.uid
+                  accountDeletion.phase === 'deleting' || accountDeletionBusy
                 }
                 onClick={() => void handleRetryAccountDeletion()}
               >
@@ -2277,15 +2325,21 @@ export default function App() {
                     : 'Retry deletion'}
               </button>
             )}
-            {currentDeletionSessionUid !== accountDeletion.uid && (
-              <p className="muted">
-                The original session is unavailable. Contact{' '}
-                <a href="mailto:privacy@timeblock.day">
-                  privacy@timeblock.day
-                </a>{' '}
-                and include that deletion is pending.
-              </p>
-            )}
+            {currentDeletionSessionUid !== accountDeletion.uid &&
+              accountDeletion.phase !== 'localCleanup' &&
+              accountDeletion.phase !== 'cleaningLocal' && (
+                <p className="muted">
+                  The original sign-in session is unavailable, so this device
+                  cannot check the server. Clearing this device removes its
+                  local Time Block data — server-side deletion continues
+                  independently, and if the account was never deleted you can
+                  sign back in to restore it. Otherwise contact{' '}
+                  <a href="mailto:privacy@timeblock.day">
+                    privacy@timeblock.day
+                  </a>{' '}
+                  and include that deletion is pending.
+                </p>
+              )}
           </section>
         </div>
       )}

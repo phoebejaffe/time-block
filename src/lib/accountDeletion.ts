@@ -120,6 +120,15 @@ export async function preflightAccountDeletion(
     idToken,
   )
   if (!response.ok || !body.ready) {
+    if (body.pending === false) {
+      // The server only sends an explicit pending:false after verifying no
+      // tombstone exists — a definitive "nothing started", unlike the
+      // ambiguous deletion_unavailable a network/lookup failure produces.
+      throw new AccountDeletionError(
+        'deletion_not_started',
+        'Account deletion is unavailable right now. No deletion has started; your account is unchanged.',
+      )
+    }
     throw new AccountDeletionError(
       'deletion_unavailable',
       'Account deletion is temporarily unavailable. Your account has not been deleted.',

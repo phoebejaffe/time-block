@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   ACCOUNT_DELETION_PENDING_KEY,
   ACCOUNT_LOCAL_STORAGE_KEYS,
@@ -10,6 +10,24 @@ import {
   readPendingAccountDeletion,
   savePendingAccountDeletion,
 } from './accountDeletion'
+
+async function loadWithEndpoint(endpoint = 'https://la.example.com') {
+  vi.resetModules()
+  vi.stubEnv('VITE_LA_ENDPOINT', endpoint)
+  return await import('./accountDeletion')
+}
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+afterEach(() => {
+  vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
+})
 
 function memoryStorage(seed: Record<string, string> = {}) {
   const values = new Map(Object.entries(seed))
@@ -75,5 +93,105 @@ describe('account deletion local state', () => {
       ),
     ).toBe('Deletion is still in progress.')
     expect(accountDeletionErrorMessage(new Error('offline'))).toBe('offline')
+  })
+})
+
+describe('preflightAccountDeletion', () => {
+  it('maps an explicit pending:false rejection to deletion_not_started', async () => {
+    const mod = await loadWithEndpoint()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        jsonResponse(
+          { ready: false, error: 'deletion_unavailable', pending: false },
+          503,
+        ),
+      ),
+    )
+
+    const error = await mod.preflightAccountDeletion('token').catch(
+      (caught: unknown) => caught,
+    )
+    // The re-imported module has its own class identity after resetModules.
+    expect(error).toBeInstanceOf(mod.AccountDeletionError)
+    expect((error as InstanceType<typeof mod.AccountDeletionError>).code).toBe(
+      'deletion_not_started',
+    )
+  })
+
+  it('keeps ambiguous unavailability as deletion_unavailable', async () => {
+    const { preflightAccountDeletion } = await loadWithEndpoint()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        jsonResponse({ ready: false, error: 'deletion_unavailable' }, 503),
+      ),
+    )
+
+    const error = await preflightAccountDeletion('token').catch(
+      (caught: unknown) => caught,
+    )
+    expect((error as AccountDeletionError).code).toBe('deletion_unavailable')
+  })
+
+  it('returns pending and completed status for retry decisions', async () => {
+    const { preflightAccountDeletion } = await loadWithEndpoint()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        jsonResponse({ ready: true, pending: true, version: 1 }),
+      ),
+    )
+
+    const result = await preflightAccountDeletion('token')
+    expect(result.pending).toBe(true)
+    expect(result.completed).toBeUndefined()
+  })
+})
+
+describe('deleteAccountOnServer', () => {
+  it('distinguishes definitive pre-tombstone rejections from incomplete deletion', async () => {
+    const { deleteAccountOnServer } = await loadWithEndpoint()
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        jsonResponse({ error: 'deletion_unavailable' }, 503),
+      ),
+    )
+    const unavailable = await deleteAccountOnServer('token').catch(
+      (caught: unknown) => caught,
+    )
+    expect((unavailable as AccountDeletionError).code).toBe(
+      'deletion_unavailable',
+    )
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        jsonResponse(
+          { error: 'deletion_incomplete', remaining: ['firebase-auth'] },
+          503,
+        ),
+      ),
+    )
+    const incomplete = await deleteAccountOnServer('token').catch(
+      (caught: unknown) => caught,
+    )
+    expect((incomplete as AccountDeletionError).code).toBe(
+      'deletion_incomplete',
+    )
+    expect((incomplete as AccountDeletionError).remaining).toEqual([
+      'firebase-auth',
+    ])
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ error: 'deletion_failed' }, 500)),
+    )
+    const failed = await deleteAccountOnServer('token').catch(
+      (caught: unknown) => caught,
+    )
+    expect((failed as AccountDeletionError).code).toBe('deletion_failed')
   })
 })

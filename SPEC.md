@@ -2320,7 +2320,21 @@ Incomplete operations return resource categories still requiring cleanup,
 keep the account sync-frozen on the initiating device, and expose Retry.
 The client freezes user/execution/archive writes and listeners, cancels
 pending retries, and awaits in-flight sync chains before the first delete
-request. After server success it signs out, clears account-scoped local
+request. Rejections the server only sends before the tombstone exists
+(`recent_auth_required`, `deletion_unavailable`) are definitive proof that
+nothing started, so the client discards the just-written pending marker and
+returns to the pre-delete state instead of locking; network failures and
+mid-cleanup errors stay conservatively locked. Preflight responses for a
+verified-absent tombstone carry an explicit `pending: false` even when
+deletion is disabled or unready, so a locked client can tell "never started"
+apart from an ambiguous outage; error paths that cannot confirm tombstone
+state omit the field. If the original sign-in session is unavailable on a
+locked device (the deleted account can never mint one again), the gate
+offers local cleanup without a server round-trip — safe in every case
+because a surviving account simply re-syncs on the next sign-in. After
+server success the client signs out, clears the in-memory plan and calendar
+state (so a subsequent sign-in to a different account cannot inherit them),
+clears account-scoped local
 storage, iOS alarms/notifications, Live Activities, App Group snapshot and
 action files, native pending-end entries, account-bearing diagnostic history,
 and cached `custom-*.wav` sounds. A sanitized native cleanup outcome remains
@@ -2329,7 +2343,10 @@ identifies the installation, not the deleted account. Device-only appearance
 and layout preferences also remain because they are not account data. If
 local cleanup fails after server success, a `local-cleanup` marker keeps the
 screen locked and allows local cleanup to be retried without claiming the
-server operation failed.
+server operation failed. On iOS, picking a different Google account at the
+re-verification prompt aborts deletion and signs the native Google session
+out, because the re-verification sign-in itself replaces that session and
+silent refreshes would otherwise mint tokens for the wrong identity.
 
 Time Block never deletes Google Calendar events during account deletion.
 Deleting the synced event-tracking records also means Time Block can no
