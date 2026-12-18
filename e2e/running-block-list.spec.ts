@@ -39,42 +39,49 @@ test('only the current block shows progress and checked-off blocks recede', asyn
   }
 })
 
-test('running schedule keeps goal and delay beside the start controls', async ({
+test('running schedule separates target controls from status and delay', async ({
   page,
 }) => {
   await page.goto('/?e2e=running-block-list')
   await page.getByRole('button', { name: 'Start run' }).click()
 
   const row = page.locator('.stack-anchor > .stack-anchor-row').first()
-  const delayed = row.getByRole('button', { name: /delayed/i })
   const intendedEnd = row.locator('.execution-intended-end')
-  await expect(delayed).toBeVisible()
   await expect(intendedEnd).toBeVisible()
-  await expect(intendedEnd).toContainText('Goal')
-  await expect(row.getByRole('button', { name: /Pinned to Thursday/i })).toBeVisible()
-  await expect(row.locator('.stack-anchor-at')).toHaveText('at')
-  const intendedDay = intendedEnd.locator('.anchor-day-derived')
-  await expect(intendedDay).toHaveText(
-    /^on (Sun|Mon|Tues|Wed|Thurs|Fri|Sat)$/,
+  await expect(intendedEnd.locator('.execution-intended-label')).toHaveText(
+    'Goal:',
   )
+  const startTime = row.getByRole('textbox', { name: 'List starts at' })
+  const startDay = row.getByRole('button', { name: /Pinned to Thursday/i })
+  const goalTime = intendedEnd.getByRole('textbox', {
+    name: 'Intended end time',
+  })
+  await expect(startTime).toBeVisible()
+  await expect(goalTime).toBeVisible()
+  await expect(startDay).toBeVisible()
+  await expect(row.locator('.stack-anchor-at')).toHaveCount(0)
+  await expect(row.locator('.task-range')).toHaveCount(0)
+  const intendedDay = intendedEnd.locator('.anchor-day-derived')
+  await expect(intendedDay).toHaveText(/^(Sun|Mon|Tues|Wed|Thurs|Fri|Sat)$/)
   await expect(intendedDay).toHaveCSS('font-style', 'normal')
 
   const endStatus = page.locator('.execution-end-row-ok')
   await expect(endStatus).toContainText('Ending on time at')
   await expect(endStatus.locator('.execution-on-time-check')).toHaveText('✅')
+  const delayed = endStatus.getByRole('button', { name: /delayed/i })
+  await expect(delayed).toBeVisible()
+  await expect(endStatus).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(endStatus).toHaveCSS('padding-top', '0px')
 
   const rowBox = await row.boundingBox()
   const statusBox = await endStatus.boundingBox()
   const delayedBox = await delayed.boundingBox()
-  const intendedEndBox = await intendedEnd.boundingBox()
   expect(rowBox).not.toBeNull()
   expect(statusBox).not.toBeNull()
   expect(delayedBox).not.toBeNull()
-  expect(intendedEndBox).not.toBeNull()
-  if (!rowBox || !statusBox || !delayedBox || !intendedEndBox) {
+  if (!rowBox || !statusBox || !delayedBox) {
     throw new Error('Expected the execution row geometry to be measurable')
   }
-  expect(intendedEndBox.x).toBeGreaterThanOrEqual(rowBox.x)
   expect(delayedBox.x).toBeGreaterThanOrEqual(rowBox.x)
   expect(statusBox.y).toBeGreaterThanOrEqual(rowBox.y + rowBox.height)
 

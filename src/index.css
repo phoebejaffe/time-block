@@ -5305,11 +5305,7 @@ body.is-task-reordering .settings-modal-body {
 
 .execution-end-row-ok {
   margin-top: 0.45rem;
-  padding: 0.45rem 0.65rem;
-  border-radius: 8px;
-  background: var(--success-wash);
   color: var(--success-ink);
-  border: 1px solid var(--success-line);
 }
 
 .execution-early-stars,

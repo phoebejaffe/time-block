@@ -33,7 +33,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-17',
     kind: 'fix',
-    text: 'Running plans put the start day and time, Goal time, and “I’m delayed” together in one row, with the on-time, early, or late status directly below.',
+    text: 'Running plans show Starts, time, and day before Goal time and day; the ending status and “I’m delayed” now share the row below, without a box around on-time status.',
   },
   {
     date: '2026-12-17',

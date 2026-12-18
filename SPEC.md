@@ -1650,15 +1650,15 @@ block list on desktop, or a compact agenda summary on mobile:
    Delay spacers omit the control but keep matching empty space so rows
    align; clicking a delay row's title still opens the editor. Cleared with
    `intendedEndAt` when execution ends.
-7. **End time and delay**: while this group is running, the anchor row keeps
-   the order **Starts**, the occurrence-day chip, **at**, and the scrubbable
-   start-time input. The stack time range follows, then a **Goal** time input
-   for the intended end with a small, muted, display-only derived day label
-   in the form **on Wed** (or the month/day when farther away); it is not
-   separately pinnable. **I'm delayed** remains a quiet grey chip at the end
-   of this row. The row may wrap on narrow screens. The end-status strip
-   remains below it, above the block list.
-   The status block shows
+7. **End time and delay**: while this group is running, the first timing row
+   keeps the order **Starts**, scrubbable start-time input, and the
+   occurrence-day chip, followed by **Goal:**, the scrubbable intended-end
+   time input, and its muted, display-only derived day label (weekday or
+   month/day); the goal day is not separately pinnable. The stack time range
+   is omitted while running. The second timing row shows the end status on
+   the left and the quiet grey **I'm delayed** chip on the right; its contents
+   may wrap on narrow screens. On-time/early status uses green text without a
+   surrounding panel, while late status remains red. Status copy shows
    green **✅ Ending on time at …**, green **✨ Ending early at … (Xm early)**,
    or red **Ending late at … (Xm late)** — switching **Ending** → **Ended**
    once wall-clock now is at or past the stack's actual end.

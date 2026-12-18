@@ -2280,20 +2280,11 @@ export function BlockGroupPanel({
                   {anchor.kind === 'start' ? 'Starts' : 'Ends'}
                 </button>
               </div>
-              {isExecutingPlan && (
-                <AnchorDayPicker
-                  anchor={occurrenceDisplayAnchor}
-                  pinned={anchorPinned}
-                  disabled={busy}
-                  onPinDay={(day) =>
-                    onAnchorChange(pinAnchorOnDay(occurrenceDisplayAnchor, day))
-                  }
-                  onUnpin={() => onAnchorChange(unpinAnchor(anchor))}
-                />
+              {!isExecutingPlan && (
+                <span className="muted stack-anchor-at" aria-hidden="true">
+                  at
+                </span>
               )}
-              <span className="muted stack-anchor-at" aria-hidden="true">
-                at
-              </span>
               <label className="stack-anchor-time">
                 <span className="sr-only">
                   {anchor.kind === 'start' ? 'List starts at' : 'List ends at'}
@@ -2315,7 +2306,17 @@ export function BlockGroupPanel({
                   onPointerDown={beginAnchorScrub}
                 />
               </label>
-              {!isExecutingPlan && (
+              {isExecutingPlan ? (
+                <AnchorDayPicker
+                  anchor={occurrenceDisplayAnchor}
+                  pinned={anchorPinned}
+                  disabled={busy}
+                  onPinDay={(day) =>
+                    onAnchorChange(pinAnchorOnDay(occurrenceDisplayAnchor, day))
+                  }
+                  onUnpin={() => onAnchorChange(unpinAnchor(anchor))}
+                />
+              ) : (
                 <>
                   <span className="muted stack-anchor-on" aria-hidden="true">
                     on
@@ -2333,14 +2334,14 @@ export function BlockGroupPanel({
                   />
                 </>
               )}
-              {stackSummary && (
+              {stackSummary && !isExecutingPlan && (
                 <span className="task-range muted">{stackSummary}</span>
               )}
               {isExecutingPlan &&
                 group.intendedEndAt &&
                 onIntendedEndChange && (
                   <div className="execution-intended-end">
-                    <span className="execution-intended-label">Goal</span>
+                    <span className="execution-intended-label">Goal:</span>
                     <label className="stack-anchor-time execution-delay-intended">
                       <span className="sr-only">Intended end time</span>
                       <input
@@ -2371,22 +2372,10 @@ export function BlockGroupPanel({
                       className="anchor-day-derived"
                       title="Derived from the start day"
                     >
-                      on {formatOccurrenceDayLabel(new Date(group.intendedEndAt))}
+                      {formatOccurrenceDayLabel(new Date(group.intendedEndAt))}
                     </span>
                   </div>
                 )}
-              {isExecutingPlan && onGotDelayed && (
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm execution-delayed-btn"
-                  disabled={busy}
-                  title="Insert an empty delay so later blocks shift later"
-                  onClick={onGotDelayed}
-                >
-                  I’m delayed
-                  <DelayedIcon />
-                </button>
-              )}
             </>
           )}
         </div>
@@ -2403,16 +2392,15 @@ export function BlockGroupPanel({
             ]
               .filter(Boolean)
               .join(' ')}
-            role={endStatus ? 'status' : undefined}
           >
             {endStatus?.kind === 'late' ? (
-              <span className="execution-ending-copy">
+              <span className="execution-ending-copy" role="status">
                 {endingVerb} late at{' '}
                 <strong>{formatClockTime(endStatus.actualEnd, clockFmt)}</strong>{' '}
                 ({formatDurationMinutes(endStatus.delayedMinutes)} late)
               </span>
             ) : endStatus?.kind === 'early' ? (
-              <span className="execution-ending-copy">
+              <span className="execution-ending-copy" role="status">
                 <span className="execution-early-stars" aria-hidden="true">
                   ✨
                 </span>{' '}
@@ -2421,7 +2409,7 @@ export function BlockGroupPanel({
                 ({formatDurationMinutes(endStatus.earlyMinutes)} early)
               </span>
             ) : endStatus?.kind === 'on-time' ? (
-              <span className="execution-ending-copy">
+              <span className="execution-ending-copy" role="status">
                 <span className="execution-on-time-check" aria-hidden="true">
                   ✅
                 </span>{' '}
@@ -2429,7 +2417,7 @@ export function BlockGroupPanel({
                 <strong>{formatClockTime(endStatus.actualEnd, clockFmt)}</strong>
               </span>
             ) : (
-              <span className="execution-ending-copy">
+              <span className="execution-ending-copy" role="status">
                 {endingVerb} at{' '}
                 <strong>
                   {formatClockTime(
@@ -2439,6 +2427,18 @@ export function BlockGroupPanel({
                   )}
                 </strong>
               </span>
+            )}
+            {onGotDelayed && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm execution-delayed-btn"
+                disabled={busy}
+                title="Insert an empty delay so later blocks shift later"
+                onClick={onGotDelayed}
+              >
+                I’m delayed
+                <DelayedIcon />
+              </button>
             )}
           </div>
         )}

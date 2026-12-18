@@ -21,7 +21,7 @@ test.describe('overnight run started just after midnight', () => {
     await expect(runningCard.locator('.anchor-day-chip-pinned')).toBeVisible()
   })
 
-  test('locks the anchor toggle and marks the summary relative to today', async ({
+  test('locks the anchor toggle and shows separate start and goal days', async ({
     page,
   }) => {
     const now = new Date()
@@ -38,11 +38,14 @@ test.describe('overnight run started just after midnight', () => {
       runningCard.getByRole('button', { name: /anchoring is locked/ }),
     ).toBeDisabled()
 
-    // The run started yesterday evening and ends this morning: only the start
-    // carries a day offset, pointing back at yesterday.
-    const offsets = runningCard.locator('.task-range .task-range-day-offset')
-    await expect(offsets).toHaveCount(1)
-    await expect(offsets.first()).toHaveText('-1')
+    // The run started yesterday evening and its goal is this morning.
+    const startDay = runningCard.locator('.anchor-day-chip-main')
+    const goalDay = runningCard.locator(
+      '.execution-intended-end .anchor-day-derived',
+    )
+    await expect(startDay).toBeVisible()
+    await expect(goalDay).toBeVisible()
+    expect(await startDay.innerText()).not.toBe(await goalDay.innerText())
   })
 
   test('keeps the pinned day across end and restart', async ({ page }) => {
