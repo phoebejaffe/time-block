@@ -31,7 +31,7 @@ function interactionBlocked(): boolean {
 }
 
 function slotHeightPx(scroller: HTMLElement): number {
-  const slot = scroller.querySelector('.fc-timegrid-slot') as HTMLElement | null
+  const slot = scroller.querySelector('.tb-slat-lane') as HTMLElement | null
   if (!slot) return 0
   const height = slot.getBoundingClientRect().height
   return height > 0 ? height : 0

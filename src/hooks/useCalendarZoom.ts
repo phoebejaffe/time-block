@@ -23,10 +23,19 @@ function touchMidY(a: Touch, b: Touch): number {
   return (a.clientY + b.clientY) / 2
 }
 
-/** Vertical scroller for the time-grid slots (not the all-day row). */
+/**
+ * Vertical scroller for the time-grid slots (not the all-day row). v7's
+ * internal scroller class is hashed, so walk up from a slat lane to the
+ * first vertically scrollable ancestor.
+ */
 export function findTimegridScroller(body: HTMLElement): HTMLElement | null {
-  const slots = body.querySelector('.fc-timegrid-slots')
-  return (slots?.closest('.fc-scroller') as HTMLElement | null) ?? null
+  let el = body.querySelector<HTMLElement>('.tb-slat-lane')?.parentElement
+  while (el && el !== body) {
+    const overflowY = getComputedStyle(el).overflowY
+    if (overflowY === 'auto' || overflowY === 'scroll') return el
+    el = el.parentElement
+  }
+  return null
 }
 
 /**

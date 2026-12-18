@@ -60,7 +60,7 @@ test.describe('overnight plan anchor toggle', () => {
     await page.goto('/?e2e=toggle-day')
     await expect(page.locator('.task-event')).toHaveCount(4)
 
-    await page.getByRole('button', { name: 'Next' }).click()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
     await expect(page.locator('.task-event')).toHaveCount(4)
     await expect(page.locator('.task-new-commit')).toHaveText(/Update calendar/)
     await page.getByRole('button', { name: 'Plan options' }).click()
@@ -107,7 +107,7 @@ test.describe('overnight plan anchor toggle', () => {
     await page.clock.install({ time: afternoon })
     await page.goto('/?e2e=toggle-day-sidebar')
 
-    await page.getByRole('button', { name: 'Next' }).click()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
     await page.locator('.block-group .task-new-commit').first().click()
 
     const dialog = page.getByRole('dialog', { name: 'Update calendar' })
@@ -124,14 +124,12 @@ test.describe('overnight plan anchor toggle', () => {
     page,
   }) => {
     await page.goto('/?e2e=toggle-day')
-    await expect(page.locator('.fc-timegrid-slots tr')).toHaveCount(108)
+    await expect(page.locator('.tb-slot-header')).toHaveCount(108)
 
     const classesAt = async (rowIndex: number) =>
       page
-        .locator('.fc-timegrid-slots tr')
+        .locator('.tb-slot-header')
         .nth(rowIndex)
-        .locator('td')
-        .first()
         .evaluate((el) => [...el.classList].sort())
 
     // The timeline opens two hours before the logical day and half an hour
@@ -149,7 +147,7 @@ test.describe('overnight plan anchor toggle', () => {
 
     const iconCountAt = async (rowIndex: number) =>
       page
-        .locator('.fc-timegrid-slots tr')
+        .locator('.tb-slot-header')
         .nth(rowIndex)
         .locator('.calendar-adjacent-slot-icon')
         .count()
@@ -160,10 +158,8 @@ test.describe('overnight plan anchor toggle', () => {
 
     const colorsAt = async (rowIndex: number) =>
       page
-        .locator('.fc-timegrid-slots tr')
+        .locator('.tb-slot-header')
         .nth(rowIndex)
-        .locator('td')
-        .first()
         .evaluate((el) => {
           const label = el.querySelector('.calendar-adjacent-slot-label')
           return {
@@ -199,7 +195,7 @@ test.describe('overnight plan anchor toggle', () => {
     const box = await target.boundingBox()
     if (!box) throw new Error('missing draggable event box')
     const rowHeight = await page
-      .locator('.fc-timegrid-slots tr')
+      .locator('.tb-slat-lane')
       .first()
       .evaluate((el) => el.getBoundingClientRect().height)
 
@@ -246,20 +242,20 @@ test.describe('overnight plan anchor toggle', () => {
     await page.clock.install({ time: now })
     await page.goto('/?e2e=toggle-day')
 
-    await page.getByRole('button', { name: 'Previous' }).click()
-    await expect(page.locator('.fc-timegrid-now-indicator-line')).toHaveCount(1)
+    await page.getByRole('button', { name: 'Previous', exact: true }).click()
+    await expect(page.locator('.tb-now-line')).toHaveCount(1)
 
     const errorPx = await page.evaluate(() => {
-      const slots = document.querySelector('.fc-timegrid-slots')
-      const line = document.querySelector('.fc-timegrid-now-indicator-line')
-      if (!slots || !line) throw new Error('missing time grid or now line')
+      const line = document.querySelector('.tb-now-line')
+      if (!line) throw new Error('missing now line')
       const activeRange = document.querySelector(
         '[data-testid="active-range"]',
       )?.textContent
       const activeStartMs = Date.parse(activeRange?.split('|')[0] ?? '')
       if (!Number.isFinite(activeStartMs)) throw new Error('missing active range')
-      const rows = Array.from(slots.querySelectorAll('tr'))
-      const slotsTop = slots.getBoundingClientRect().top
+      const rows = Array.from(document.querySelectorAll('.tb-slat-lane'))
+      if (!rows.length) throw new Error('missing slat lanes')
+      const slotsTop = rows[0]!.getBoundingClientRect().top
       const wallMinutes = (date: Date, baseDay: Date) => {
         const base = new Date(baseDay)
         base.setHours(0, 0, 0, 0)
@@ -338,7 +334,7 @@ test.describe('overnight plan anchor toggle', () => {
 
     await page.getByRole('button', { name: /tap to anchor from end/ }).click()
     await page.locator('.stack-anchor-row input[type="time"]').fill('08:00')
-    await page.getByRole('button', { name: 'Previous' }).click()
+    await page.getByRole('button', { name: 'Previous', exact: true }).click()
 
     await expect(page.locator('.anchor-day-chip-inferred')).toBeVisible()
     await expect(page.locator('.anchor-day-chip-main')).toHaveText(
@@ -363,12 +359,12 @@ test.describe('overnight plan anchor toggle', () => {
     await expect(page.locator('.anchor-day-chip-pinned')).toBeVisible()
     await expect(page.locator('.task-event')).toHaveCount(0)
 
-    await page.getByRole('button', { name: 'Next' }).click()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
     await expect(page.locator('.task-event')).toHaveCount(2)
 
     // The concrete occurrence also reaches backward into the following day's
     // previous-evening overflow instead of disappearing after midnight.
-    await page.getByRole('button', { name: 'Next' }).click()
+    await page.getByRole('button', { name: 'Next', exact: true }).click()
     await expect(page.locator('.task-event')).toHaveCount(2)
     const startDays = await page.locator('.task-event').evaluateAll((els) =>
       els.map((el) =>

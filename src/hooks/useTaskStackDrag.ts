@@ -1,8 +1,8 @@
 import { useEffect, useRef, type RefObject } from 'react'
 import type {
-  EventDragStartArg,
-  EventDragStopArg,
-} from '@fullcalendar/interaction'
+  EventDragStartInfo,
+  EventDragStopInfo,
+} from '@fullcalendar/react'
 
 const TASK_STACK_CLASS = 'task-event'
 /** Noninteractive 1-minute red line marking a configured block alarm. */
@@ -24,9 +24,9 @@ type StackDragState = {
   taskId: string
   eventId: string
   groupId: string
-  /** Horizontal placement of the subject harness (FC uses % left/right). */
-  harnessLeft: string
-  harnessRight: string
+  /** Horizontal placement of the subject harness (FC uses % insets). */
+  harnessStart: string
+  harnessEnd: string
 }
 
 type UseTaskStackDragOptions = {
@@ -80,9 +80,7 @@ export function useTaskStackDrag({
   }
 
   function slotHeightPx(shell: HTMLElement): number | null {
-    const slot = shell.querySelector<HTMLElement>(
-      '.fc-timegrid-body .fc-timegrid-slot',
-    )
+    const slot = shell.querySelector<HTMLElement>('.tb-slat-lane')
     if (!slot) return null
     const h = slot.getBoundingClientRect().height
     return h > 0 ? h : null
@@ -109,19 +107,21 @@ export function useTaskStackDrag({
       deltaMs == null ? '' : msToTranslateY(deltaMs, slotH)
     const mirrorTransform = msToTranslateY(mirrorNudgeMs, slotH)
 
-    const mirror = shell.querySelector<HTMLElement>('.fc-event-mirror')
+    const mirror = shell.querySelector<HTMLElement>('.task-event-mirror')
     if (mirror) {
       mirror.dataset.groupId = drag.groupId
       mirror.dataset.taskId = drag.taskId
       mirror.dataset.eventId = drag.eventId
       // FC forces mirrors to left:0/right:0 (full column). Restore the
       // subject's horizontal size so it matches the rest of the stack.
-      const mirrorHarness = mirror.closest<HTMLElement>(
-        '.fc-timegrid-event-harness',
-      )
+      // The mirror harness is the event element's parent — v7 subjects use
+      // logical inset properties while mirrors use physical left/right.
+      const mirrorHarness = mirror.parentElement
       if (mirrorHarness) {
-        mirrorHarness.style.left = drag.harnessLeft
-        mirrorHarness.style.right = drag.harnessRight
+        mirrorHarness.style.left = ''
+        mirrorHarness.style.right = ''
+        mirrorHarness.style.insetInlineStart = drag.harnessStart
+        mirrorHarness.style.insetInlineEnd = drag.harnessEnd
         mirrorHarness.style.width = ''
       }
       mirror.style.transform = mirrorTransform
@@ -132,7 +132,7 @@ export function useTaskStackDrag({
         `.${TASK_STACK_CLASS}, .${TASK_ALARM_LINE_CLASS}`,
       )
       .forEach((el) => {
-        if (el.classList.contains('fc-event-mirror')) return
+        if (el.classList.contains('task-event-mirror')) return
         if (el.dataset.groupId !== drag.groupId) return
         // Alarm lines are never mirrored — even the dragged block's lines
         // follow the stack shift. Only real task blocks skip the subject.
@@ -164,20 +164,22 @@ export function useTaskStackDrag({
     }
   }, [shellRef])
 
-  function handleEventDragStart(arg: EventDragStartArg) {
+  function handleEventDragStart(arg: EventDragStartInfo) {
     const taskId = arg.event.extendedProps.taskId as string | undefined
     const eventId = arg.event.extendedProps.eventId as string | undefined
     const groupId = arg.event.extendedProps.groupId as string | undefined
     if (!taskId || !eventId || !groupId) return
 
-    const harness = arg.el.closest<HTMLElement>('.fc-timegrid-event-harness')
+    // The event element's parent is the positioning harness (hashed internal
+    // classes in v7 — parentElement is the stable reference).
+    const harness = arg.el.parentElement
     arg.el.dataset.groupId = groupId
     stackDragRef.current = {
       taskId,
       eventId,
       groupId,
-      harnessLeft: harness?.style.left || '0%',
-      harnessRight: harness?.style.right || '0%',
+      harnessStart: harness?.style.insetInlineStart || '0%',
+      harnessEnd: harness?.style.insetInlineEnd || '0%',
     }
 
     const tick = () => {
@@ -190,7 +192,7 @@ export function useTaskStackDrag({
   }
 
   /** Stops tracking; keep transforms until finalize clears them. */
-  function handleEventDragStop(_arg: EventDragStopArg) {
+  function handleEventDragStop(_arg: EventDragStopInfo) {
     stopStackDragTracking()
   }
 

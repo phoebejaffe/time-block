@@ -28,7 +28,7 @@ test('help guide prioritizes library blocks and marks shifted calendar events di
     .click()
   await page.getByRole('button', { name: 'Blue' }).click()
   const packEvent = dialog
-    .locator('.help-calendar-demo .fc-event[data-task-id]')
+    .locator('.help-calendar-demo .task-event[data-task-id]')
     .filter({ hasText: 'Pack my bag' })
   await expect(packEvent).toHaveCSS(
     'background-color',
