@@ -377,6 +377,9 @@ export function usePlan(options?: { getDefaultAnchor?: () => StackAnchor }) {
               anchor = {
                 ...anchorOnDay(anchor, new Date(g.anchor.at)),
                 pinned: true,
+                ...(typeof g.anchor.pinnedAt === 'string'
+                  ? { pinnedAt: g.anchor.pinnedAt }
+                  : {}),
               }
             }
           }

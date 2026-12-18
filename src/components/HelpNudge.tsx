@@ -16,9 +16,11 @@ function nudgeHidden(): boolean {
  * interactive "How Time Block works" guide. Dismissed forever by the ×, or
  * implicitly by opening the help modal from anywhere.
  */
+const HELP_NUDGE_ENABLED = false
+
 export function HelpNudge() {
   const hidden = useSyncExternalStore(subscribeHelp, nudgeHidden)
-  if (hidden) return null
+  if (!HELP_NUDGE_ENABLED || hidden) return null
   return (
     <div className="help-nudge" role="note">
       <span className="help-nudge-text">

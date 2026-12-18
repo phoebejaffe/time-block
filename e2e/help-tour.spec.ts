@@ -13,7 +13,9 @@ test('help guide prioritizes library blocks and marks shifted calendar events di
   await expect(dialog.locator('.help-demo-run')).toHaveCSS('padding', '0px')
   const builder = dialog.locator('.help-plan-build')
   await expect(builder.getByRole('button', { name: /Ends at/ })).toBeVisible()
-  await expect(builder.getByText('1:15 PM')).toBeVisible()
+  await expect(builder.locator('.stack-anchor-time-display')).toHaveText(
+    '1:15 PM',
+  )
 
   await dialog.getByRole('button', { name: 'Library block' }).first().click()
   await page.getByRole('option', { name: /Pack my bag/ }).click()

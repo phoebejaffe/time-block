@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test'
 
+import { pauseClockAtCurrentTime } from './clock'
+
 test('only the current block shows progress and checked-off blocks recede', async ({
   page,
 }) => {
@@ -37,56 +39,188 @@ test('only the current block shows progress and checked-off blocks recede', asyn
   }
 })
 
-test('the delayed action shares a row with the intended end', async ({
+test('running schedule separates target controls from status and delay', async ({
   page,
 }) => {
   await page.goto('/?e2e=running-block-list')
+  const planRow = page.locator('.stack-anchor > .stack-anchor-row').first()
+  const planToggle = planRow.locator('.stack-anchor-toggle button')
+  const planDay = planRow.locator(
+    '.anchor-day-chip-inferred .anchor-day-chip-main',
+  )
+  const startTimeBeforeRun = planRow.getByRole('textbox', {
+    name: 'List starts at',
+  })
+  const planTimeDisplay = planRow.locator('.stack-anchor-time-display')
+  await expect(planToggle).toHaveCSS('text-decoration-line', 'underline')
+  await expect(planDay).toBeVisible()
+  await expect(startTimeBeforeRun).toHaveCSS('appearance', 'none')
+  await expect(planTimeDisplay).toHaveCSS('text-decoration-line', 'underline')
+  const planControlColor = await planTimeDisplay.evaluate(
+    (element) => getComputedStyle(element).color,
+  )
+  for (const control of [planToggle, planDay]) {
+    await expect(control).toHaveCSS('color', planControlColor)
+  }
+  await expect(
+    planDay.locator('.anchor-day-chip-value'),
+  ).toHaveCSS('text-decoration-line', 'underline')
+  expect(
+    await planToggle.evaluate(
+      (element) => getComputedStyle(element, '::after').borderTopWidth,
+    ),
+  ).toBe('4px')
+  expect(
+    await planDay.evaluate(
+      (element) => getComputedStyle(element, '::after').borderTopWidth,
+    ),
+  ).toBe('4px')
+
   await page.getByRole('button', { name: 'Start run' }).click()
 
-  const row = page.locator('.execution-intended-row')
-  const delayed = row.getByRole('button', { name: /delayed/i })
+  const row = page.locator('.stack-anchor > .stack-anchor-row').first()
   const intendedEnd = row.locator('.execution-intended-end')
-  await expect(delayed).toBeVisible()
+  const anchorToggle = row.locator('.stack-anchor-toggle button')
   await expect(intendedEnd).toBeVisible()
-  await expect(intendedEnd).toContainText('Intended End')
-  const intendedDay = intendedEnd.locator('.anchor-day-derived')
-  await expect(intendedDay).toHaveText(
-    /^on (Sun|Mon|Tues|Wed|Thurs|Fri|Sat)$/,
+  await expect(anchorToggle).toHaveText('Starts')
+  await expect(anchorToggle).toHaveCSS('text-decoration-line', 'underline')
+  await expect(intendedEnd.locator('.execution-intended-label')).toHaveText(
+    'Goal:',
   )
-  await expect(intendedDay).toHaveCSS('font-style', 'normal')
+  const startTime = row.getByRole('textbox', { name: 'List starts at' })
+  const startDay = row.getByRole('button', { name: /Pinned to Thursday/i })
+  const goalTime = intendedEnd.getByRole('textbox', {
+    name: 'Intended end time',
+  })
+  const startTimeDisplay = row.locator('.stack-anchor-time-display').first()
+  const goalTimeDisplay = intendedEnd.locator('.stack-anchor-time-display')
+  const startDayValue = startDay.locator('.anchor-day-chip-value')
+  await expect(startTime).toBeVisible()
+  await expect(goalTime).toBeVisible()
+  await expect(startTimeDisplay).toHaveCSS(
+    'text-decoration-line',
+    'underline',
+  )
+  await expect(goalTimeDisplay).toHaveCSS('text-decoration-line', 'underline')
+  await expect(startDay).toBeVisible()
+  await expect(startDay).toHaveText('Thu')
+  await expect(startDayValue).toHaveCSS('border-bottom-width', '1px')
+  await expect(startDayValue).toHaveCSS('top', '1px')
+  await expect(startDay).toHaveCSS('font-weight', '400')
+  const scheduleFontSize = await startTimeDisplay.evaluate(
+    (element) => getComputedStyle(element).fontSize,
+  )
+  for (const control of [anchorToggle, startDayValue]) {
+    await expect(control).toHaveCSS('font-size', scheduleFontSize)
+  }
+  const [pinColor, dayTextColor] = await Promise.all([
+    startDayValue.locator('svg').evaluate(
+      (element) => getComputedStyle(element).color,
+    ),
+    startDayValue.locator('span').evaluate(
+      (element) => getComputedStyle(element).color,
+    ),
+  ])
+  expect(pinColor).not.toBe(dayTextColor)
+  await expect(anchorToggle).toHaveCSS('opacity', '1')
+  await expect(row.locator('.stack-anchor-at')).toHaveText('at')
+  await expect(row.locator('.task-range')).toHaveCount(0)
+  const intendedDay = intendedEnd.locator('.anchor-day-derived')
+  const expectedDayOffset =
+    (await goalTime.inputValue()) < (await startTime.inputValue()) ? '+1' : null
+  if (expectedDayOffset) {
+    await expect(intendedDay).toHaveText(expectedDayOffset)
+  } else {
+    await expect(intendedDay).toHaveCount(0)
+  }
+  const scheduleColor = await startTimeDisplay.evaluate(
+    (element) => getComputedStyle(element).color,
+  )
+  for (const control of [anchorToggle, startDay, goalTimeDisplay]) {
+    await expect(control).toHaveCSS('color', scheduleColor)
+  }
 
   const endStatus = page.locator('.execution-end-row-ok')
-  await expect(endStatus).toContainText('Ending on time at')
+  await expect(endStatus).toContainText('Ending on time')
   await expect(endStatus.locator('.execution-on-time-check')).toHaveText('✅')
+  await expect(endStatus.locator('.execution-ending-copy strong')).toHaveCount(0)
+  const delayed = endStatus.getByRole('button', { name: /delayed/i })
+  await expect(delayed).toBeVisible()
+  await expect(endStatus).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(endStatus).toHaveCSS('padding-top', '0px')
+  const lateStatusStyles = await endStatus.evaluate((element) => {
+    const probe = document.createElement('div')
+    probe.className = 'execution-end-row execution-end-row-late'
+    element.parentElement?.append(probe)
+    const styles = getComputedStyle(probe)
+    const colorProbe = document.createElement('span')
+    colorProbe.style.color = 'var(--danger-ink)'
+    probe.append(colorProbe)
+    const result = {
+      backgroundColor: styles.backgroundColor,
+      borderTopWidth: styles.borderTopWidth,
+      color: styles.color,
+      expectedDangerColor: getComputedStyle(colorProbe).color,
+      paddingTop: styles.paddingTop,
+    }
+    probe.remove()
+    return result
+  })
+  expect(lateStatusStyles.backgroundColor).toBe('rgba(0, 0, 0, 0)')
+  expect(lateStatusStyles.borderTopWidth).toBe('0px')
+  expect(lateStatusStyles.color).toBe(lateStatusStyles.expectedDangerColor)
+  expect(lateStatusStyles.paddingTop).toBe('0px')
 
   const rowBox = await row.boundingBox()
+  const goalBox = await intendedEnd.boundingBox()
+  const statusBox = await endStatus.boundingBox()
   const delayedBox = await delayed.boundingBox()
-  const intendedEndBox = await intendedEnd.boundingBox()
   expect(rowBox).not.toBeNull()
+  expect(goalBox).not.toBeNull()
+  expect(statusBox).not.toBeNull()
   expect(delayedBox).not.toBeNull()
-  expect(intendedEndBox).not.toBeNull()
-  if (!rowBox || !delayedBox || !intendedEndBox) {
+  if (!rowBox || !goalBox || !statusBox || !delayedBox) {
     throw new Error('Expected the execution row geometry to be measurable')
   }
-  expect(intendedEndBox.x).toBeLessThan(delayedBox.x)
-  expect(Math.abs(delayedBox.y - intendedEndBox.y)).toBeLessThan(4)
   expect(
-    Math.abs(delayedBox.x + delayedBox.width - (rowBox.x + rowBox.width)),
-  ).toBeLessThan(2)
+    Math.abs(goalBox.x + goalBox.width - (rowBox.x + rowBox.width)),
+  ).toBeLessThanOrEqual(2)
+  expect(delayedBox.x).toBeGreaterThanOrEqual(rowBox.x)
+  expect(statusBox.y).toBeGreaterThanOrEqual(rowBox.y + rowBox.height)
 
   await delayed.click()
   await expect(page.locator('.task-card', { hasText: 'Delay' })).toHaveCount(1)
+})
+
+test('running Goal shows a small offset instead of a weekday for another day', async ({
+  page,
+}) => {
+  await page.goto('/?e2e=running-block-list-next-day')
+  await page.getByRole('button', { name: 'Start run' }).click()
+
+  const intendedDay = page.locator('.execution-intended-end .anchor-day-derived')
+  await expect(intendedDay).toHaveText('+1')
+  await expect(intendedDay).toHaveAttribute(
+    'title',
+    '1 day after the start day',
+  )
+  const goalTimeDisplay = page.locator(
+    '.execution-intended-end .stack-anchor-time-display',
+  )
+  const [offsetFontSize, goalTimeFontSize] = await Promise.all([
+    intendedDay.evaluate((element) => getComputedStyle(element).fontSize),
+    goalTimeDisplay.evaluate((element) => getComputedStyle(element).fontSize),
+  ])
+  expect(Number.parseFloat(offsetFontSize)).toBeLessThan(
+    Number.parseFloat(goalTimeFontSize),
+  )
 })
 
 test('current block progress animates with time but jumps after schedule edits', async ({
   page,
 }) => {
   await page.goto('/?e2e=running-block-list')
-  // Pause only after the harness mounts — pausing fake timers mid-boot
-  // stalls the lazy harness import and the page never renders.
-  await expect(page.locator('.e2e-harness')).toHaveCount(1)
-  await page.clock.install({ time: await page.evaluate(() => Date.now()) })
-  await page.clock.pauseAt(await page.evaluate(() => Date.now()))
+  await pauseClockAtCurrentTime(page)
 
   await page.evaluate(() => {
     const testWindow = window as Window & { progressTransitions?: number }

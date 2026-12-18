@@ -30,13 +30,13 @@ import {
   DEFAULT_GROUP_COLOR,
   createSavedBlock,
   formatDurationMinutes,
-  formatOccurrenceDayLabel,
   fromLocalTimeValue,
   getStackEndStatus,
   calendarEventColors,
   groupEventColors,
   groupSidebarAccentColor,
   isAnchorPinCurrent,
+  isBackDatedPinDay,
   isGroupEnabled,
   isGroupExecutableNow,
   isTaskDelay,
@@ -44,6 +44,7 @@ import {
   isTaskEmpty,
   isTaskInBlockLibrary,
   groupMatchesCheckpoint,
+  localDayOffset,
   occurrenceAnchorForNow,
   optionalColor,
   optionalLocation,
@@ -199,7 +200,11 @@ type TaskSidebarProps = {
   onSaveCheckpoint: (groupId: string) => void
   onRevertToCheckpoint: (groupId: string) => void
   onGotDelayed?: (groupId: string) => void
-  onExecutePlan?: (groupId: string) => void
+  onExecutePlan?: (
+    groupId: string,
+  ) => void | boolean | Promise<void | boolean>
+  /** Center a plan in the sidebar scrollport after Start plan succeeds. */
+  centerPlanOnExecute?: boolean
   /** When provided, the running group's button reads "End plan" and calls this. */
   onEndExecution?: () => void
   onIntendedEndChange?: (groupId: string, intendedEndAt: string) => void
@@ -268,10 +273,6 @@ type TaskSidebarProps = {
   ) => void
   /** Unread-dot state for the menu's What's new item. */
   changelogUnread?: boolean
-  /** When provided, a calendar toggle button renders in the header's
-      right slot. */
-  calendarOpen?: boolean
-  onToggleCalendar?: () => void
 }
 
 export function TaskSidebar({
@@ -292,6 +293,7 @@ export function TaskSidebar({
   onRevertToCheckpoint,
   onGotDelayed,
   onExecutePlan,
+  centerPlanOnExecute = false,
   onEndExecution,
   onIntendedEndChange,
   executingGroupId = null,
@@ -336,8 +338,6 @@ export function TaskSidebar({
   onReplacePlan,
   onCustomAddPasteMultiline,
   changelogUnread = false,
-  calendarOpen = false,
-  onToggleCalendar,
 }: TaskSidebarProps) {
   const [groupNameInput, setGroupNameInput] = useState('')
   const [modal, setModal] = useState<ModalKind | null>(null)
@@ -355,7 +355,10 @@ export function TaskSidebar({
   const [addToLibraryTask, setAddToLibraryTask] = useState<Task | null>(null)
   const [addToLibraryCategoryId, setAddToLibraryCategoryId] = useState('')
   const [addToLibraryCategoryName, setAddToLibraryCategoryName] = useState('')
-  const [scrollToGroupId, setScrollToGroupId] = useState<string | null>(null)
+  const [scrollToGroup, setScrollToGroup] = useState<{
+    id: string
+    block: 'nearest' | 'center'
+  } | null>(null)
   const blockGroupsRef = useRef<HTMLDivElement>(null)
   const [selectedCommitIds, setSelectedCommitIds] = useState<string[]>([])
   /** Snapshot of calendar order when the commit modal opens (selected first). */
@@ -403,18 +406,32 @@ export function TaskSidebar({
   }, [editingId, groups, onEditingIdChange])
 
   useLayoutEffect(() => {
-    if (!scrollToGroupId) return
+    if (!scrollToGroup) return
     const el = blockGroupsRef.current?.querySelector(
-      `[data-group-id="${scrollToGroupId}"]`,
+      `[data-group-id="${scrollToGroup.id}"]`,
     )
     if (!el) return
-    el.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
-    setScrollToGroupId(null)
-  }, [scrollToGroupId, groups])
+    const frame = window.requestAnimationFrame(() => {
+      el.scrollIntoView({ behavior: 'smooth', block: scrollToGroup.block })
+      setScrollToGroup(null)
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [scrollToGroup, groups])
 
   function handleAddFromArchive(archived: ArchivedPlan) {
     const id = onAddArchivedToHome(archived)
-    setScrollToGroupId(id)
+    setScrollToGroup({ id, block: 'nearest' })
+  }
+
+  function handleExecutePlan(groupId: string) {
+    if (!onExecutePlan) return
+    const centerAfterStart = (started: void | boolean) => {
+      if (centerPlanOnExecute && started !== false) {
+        setScrollToGroup({ id: groupId, block: 'center' })
+      }
+    }
+    const result = onExecutePlan(groupId)
+    void Promise.resolve(result).then(centerAfterStart, () => {})
   }
 
   function openModal(kind: ModalKind, groupId: string) {
@@ -540,19 +557,6 @@ export function TaskSidebar({
             />
             <h3>Time Block</h3>
           </div>
-          <div className="task-list-meta">
-            {onToggleCalendar && (
-              <button
-                type="button"
-                className="cal-toggle"
-                aria-pressed={calendarOpen}
-                title={calendarOpen ? 'Hide calendar' : 'Show calendar'}
-                onClick={onToggleCalendar}
-              >
-                ◷ Calendar
-              </button>
-            )}
-          </div>
         </div>
       )}
 
@@ -591,7 +595,7 @@ export function TaskSidebar({
               onGotDelayed ? () => onGotDelayed(group.id) : undefined
             }
             onExecutePlan={
-              onExecutePlan ? () => onExecutePlan(group.id) : undefined
+              onExecutePlan ? () => handleExecutePlan(group.id) : undefined
             }
             onEndExecution={
               executingGroupId === group.id ? onEndExecution : undefined
@@ -1496,6 +1500,12 @@ export function BlockGroupPanel({
     () => resolveStack(tasks, anchor),
     [tasks, anchor],
   )
+  const intendedEndDayOffset = group.intendedEndAt
+    ? localDayOffset(
+        new Date(occurrenceDisplayAnchor.at),
+        new Date(group.intendedEndAt),
+      )
+    : 0
   const collidingTasks = useMemo(() => collidingTaskIds(group), [group])
   const currentTaskId =
     isExecutingPlan
@@ -2246,10 +2256,18 @@ export function BlockGroupPanel({
             {renderListMenu()}
           </div>
         )}
-        <div className="stack-anchor-row">
+        <div
+          className={[
+            'stack-anchor-row',
+            'stack-anchor-control-row',
+            isExecutingPlan ? 'execution-time-row' : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
+        >
           {(
             <>
-              <div className="segmented segmented-sm segmented-single">
+              <div className="segmented segmented-sm segmented-single stack-anchor-toggle">
                 <button
                   type="button"
                   className="active"
@@ -2284,6 +2302,9 @@ export function BlockGroupPanel({
                 <span className="sr-only">
                   {anchor.kind === 'start' ? 'List starts at' : 'List ends at'}
                 </span>
+                <span className="stack-anchor-time-display" aria-hidden="true">
+                  {formatClockTime(new Date(anchor.at), clockFmt)}
+                </span>
                 <input
                   type="time"
                   step={timeStepMinutes * 60}
@@ -2301,78 +2322,115 @@ export function BlockGroupPanel({
                   onPointerDown={beginAnchorScrub}
                 />
               </label>
-              <span className="muted stack-anchor-on" aria-hidden="true">
-                on
-              </span>
-              <AnchorDayPicker
-                anchor={occurrenceDisplayAnchor}
-                pinned={anchorPinned}
-                disabled={busy}
-                onPinDay={(day) =>
-                  onAnchorChange(pinAnchorOnDay(occurrenceDisplayAnchor, day))
-                }
-                onUnpin={() => onAnchorChange(unpinAnchor(anchor))}
-              />
-              {stackSummary && (
+              {isExecutingPlan ? (
+                <AnchorDayPicker
+                  anchor={occurrenceDisplayAnchor}
+                  pinned={anchorPinned}
+                  disabled={busy}
+                  isBackDatedDay={(day) =>
+                    isBackDatedPinDay(
+                      tasks,
+                      occurrenceDisplayAnchor,
+                      day,
+                      occurrenceNow,
+                    )
+                  }
+                  compactWeekday
+                  underlined
+                  onPinDay={(day) =>
+                    onAnchorChange(pinAnchorOnDay(occurrenceDisplayAnchor, day))
+                  }
+                  onUnpin={() => onAnchorChange(unpinAnchor(anchor))}
+                />
+              ) : (
+                <>
+                  <span className="muted stack-anchor-on" aria-hidden="true">
+                    on
+                  </span>
+                  <AnchorDayPicker
+                    anchor={occurrenceDisplayAnchor}
+                    pinned={anchorPinned}
+                    disabled={busy}
+                    isBackDatedDay={(day) =>
+                      isBackDatedPinDay(
+                        tasks,
+                        occurrenceDisplayAnchor,
+                        day,
+                        occurrenceNow,
+                      )
+                    }
+                    underlined
+                    onPinDay={(day) =>
+                      onAnchorChange(
+                        pinAnchorOnDay(occurrenceDisplayAnchor, day),
+                      )
+                    }
+                    onUnpin={() => onAnchorChange(unpinAnchor(anchor))}
+                  />
+                </>
+              )}
+              {stackSummary && !isExecutingPlan && (
                 <span className="task-range muted">{stackSummary}</span>
               )}
+              {isExecutingPlan &&
+                group.intendedEndAt &&
+                onIntendedEndChange && (
+                  <div className="execution-intended-end">
+                    <span className="execution-intended-label">Goal:</span>
+                    <label className="stack-anchor-time execution-delay-intended">
+                      <span className="sr-only">Intended end time</span>
+                      <span
+                        className="stack-anchor-time-display"
+                        aria-hidden="true"
+                      >
+                        {formatClockTime(
+                          new Date(group.intendedEndAt),
+                          clockFmt,
+                        )}
+                      </span>
+                      <input
+                        type="time"
+                        step={timeStepMinutes * 60}
+                        value={toLocalTimeValue(group.intendedEndAt)}
+                        disabled={busy}
+                        onChange={(e) => {
+                          if (!group.intendedEndAt) return
+                          applyTimeInputChange(
+                            e.target.value,
+                            group.intendedEndAt,
+                            onIntendedEndChange,
+                          )
+                        }}
+                        onKeyDown={(e) => {
+                          if (!group.intendedEndAt) return
+                          handleTimeKeyDown(
+                            e,
+                            group.intendedEndAt,
+                            onIntendedEndChange,
+                          )
+                        }}
+                        onPointerDown={beginIntendedEndScrub}
+                      />
+                    </label>
+                    {intendedEndDayOffset !== 0 && (
+                      <span
+                        className="anchor-day-derived"
+                        title={`${Math.abs(intendedEndDayOffset)} day${
+                          Math.abs(intendedEndDayOffset) === 1 ? '' : 's'
+                        } ${
+                          intendedEndDayOffset > 0 ? 'after' : 'before'
+                        } the start day`}
+                      >
+                        {intendedEndDayOffset > 0
+                          ? `+${intendedEndDayOffset}`
+                          : intendedEndDayOffset}
+                      </span>
+                    )}
+                  </div>
+                )}
             </>
           )}
         </div>
-        {isExecutingPlan &&
-          (onGotDelayed || (group.intendedEndAt && onIntendedEndChange)) && (
-            <div className="execution-intended-row">
-              {group.intendedEndAt && onIntendedEndChange && (
-                <div className="execution-intended-end">
-                  <span className="execution-intended-label">Intended End</span>
-                  <label className="stack-anchor-time execution-delay-intended">
-                    <span className="sr-only">Intended end time</span>
-                    <input
-                      type="time"
-                      step={timeStepMinutes * 60}
-                      value={toLocalTimeValue(group.intendedEndAt)}
-                      disabled={busy}
-                      onChange={(e) => {
-                        if (!group.intendedEndAt) return
-                        applyTimeInputChange(
-                          e.target.value,
-                          group.intendedEndAt,
-                          onIntendedEndChange,
-                        )
-                      }}
-                      onKeyDown={(e) => {
-                        if (!group.intendedEndAt) return
-                        handleTimeKeyDown(
-                          e,
-                          group.intendedEndAt,
-                          onIntendedEndChange,
-                        )
-                      }}
-                      onPointerDown={beginIntendedEndScrub}
-                    />
-                  </label>
-                  <span
-                    className="anchor-day-derived"
-                    title="Derived from the start day"
-                  >
-                    on {formatOccurrenceDayLabel(new Date(group.intendedEndAt))}
-                  </span>
-                </div>
-              )}
-              {onGotDelayed && (
-                <button
-                  type="button"
-                  className="btn btn-ghost btn-sm execution-delayed-btn"
-                  disabled={busy}
-                  title="Insert an empty delay so later blocks shift later"
-                  onClick={onGotDelayed}
-                >
-                  I’m delayed
-                  <DelayedIcon />
-                </button>
-              )}
-            </div>
-          )}
         {isExecutingPlan && resolved.length > 0 && (
           <div
             className={[
@@ -2386,16 +2444,15 @@ export function BlockGroupPanel({
             ]
               .filter(Boolean)
               .join(' ')}
-            role={endStatus ? 'status' : undefined}
           >
             {endStatus?.kind === 'late' ? (
-              <span className="execution-ending-copy">
+              <span className="execution-ending-copy" role="status">
                 {endingVerb} late at{' '}
                 <strong>{formatClockTime(endStatus.actualEnd, clockFmt)}</strong>{' '}
                 ({formatDurationMinutes(endStatus.delayedMinutes)} late)
               </span>
             ) : endStatus?.kind === 'early' ? (
-              <span className="execution-ending-copy">
+              <span className="execution-ending-copy" role="status">
                 <span className="execution-early-stars" aria-hidden="true">
                   ✨
                 </span>{' '}
@@ -2404,15 +2461,14 @@ export function BlockGroupPanel({
                 ({formatDurationMinutes(endStatus.earlyMinutes)} early)
               </span>
             ) : endStatus?.kind === 'on-time' ? (
-              <span className="execution-ending-copy">
+              <span className="execution-ending-copy" role="status">
                 <span className="execution-on-time-check" aria-hidden="true">
                   ✅
                 </span>{' '}
-                {endingVerb} on time at{' '}
-                <strong>{formatClockTime(endStatus.actualEnd, clockFmt)}</strong>
+                {endingVerb} on time
               </span>
             ) : (
-              <span className="execution-ending-copy">
+              <span className="execution-ending-copy" role="status">
                 {endingVerb} at{' '}
                 <strong>
                   {formatClockTime(
@@ -2422,6 +2478,18 @@ export function BlockGroupPanel({
                   )}
                 </strong>
               </span>
+            )}
+            {onGotDelayed && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm execution-delayed-btn"
+                disabled={busy}
+                title="Insert an empty delay so later blocks shift later"
+                onClick={onGotDelayed}
+              >
+                I’m delayed
+                <DelayedIcon />
+              </button>
             )}
           </div>
         )}
@@ -2950,33 +3018,31 @@ export function BlockGroupPanel({
                   <span className="task-new-trigger-label">Custom</span>
                 </button>
               </div>
+              <button
+                type="button"
+                className={commitButtonClass}
+                onClick={onOpenCommit}
+                disabled={busy || (!isUpdate && tasks.length === 0)}
+                title={commitButtonTitle}
+              >
+                {commitLabel}
+                <CalendarIcon />
+              </button>
             </div>
           </li>
       </ul>
-      {(
+      {hasCheckpointDrift && (
         <div className="block-group-footer">
           <div className="task-new-list-actions">
-            {hasCheckpointDrift && (
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm task-new-revert"
-                disabled={busy}
-                title="Restore this plan's default blocks"
-                onClick={() => onRevertToCheckpoint()}
-              >
-                <RevertIcon />
-                Revert
-              </button>
-            )}
             <button
               type="button"
-              className={commitButtonClass}
-              onClick={onOpenCommit}
-              disabled={busy || (!isUpdate && tasks.length === 0)}
-              title={commitButtonTitle}
+              className="btn btn-ghost btn-sm task-new-revert"
+              disabled={busy}
+              title="Restore this plan's default blocks"
+              onClick={() => onRevertToCheckpoint()}
             >
-              {commitLabel}
-              <CalendarIcon />
+              <RevertIcon />
+              Revert
             </button>
           </div>
         </div>

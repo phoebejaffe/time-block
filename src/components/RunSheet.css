@@ -1,10 +1,10 @@
 /* ------------------------------------------------------------------ */
 /* RunSheetContent — the expanded face of the run tray, rendered inside */
 /* the tray card when it grows into the run sheet. Theme-following and */
-/* deliberately neutral: no plan-color tinting of the chrome. Layout   */
-/* top→bottom: scrollable flat block list (hairline-separated rows),   */
-/* upcoming alarms, the always-visible current-block hero, then the    */
-/* delay/end actions.                                                  */
+/* deliberately neutral: no plan-color tinting of the chrome. Desktop   */
+/* layout top→bottom: scrollable flat block list, upcoming alarms, the  */
+/* always-visible current-block hero, then the delay/end actions. The   */
+/* phone summary swaps the full list for neighboring agenda rows.       */
 /* ------------------------------------------------------------------ */
 
 /* The content root fills the tray card (.run-tray.is-expanded), which */
@@ -86,6 +86,110 @@
 .run-sheet-close:hover {
   background: color-mix(in srgb, var(--ink) 13%, transparent);
   color: var(--run-sheet-ink);
+}
+
+/* ---- phone summary variant ----------------------------------------- */
+/* The mobile sheet trades the full editable list for a compact agenda:
+   one previous block, the current hero, and the next two blocks. */
+
+.run-sheet-content.is-summary .run-sheet-scroll {
+  flex: 0 0 auto;
+  overflow: visible;
+  padding-bottom: 0;
+}
+
+.run-sheet-summary-head {
+  align-items: flex-start;
+}
+
+.run-sheet-summary-head .run-sheet-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  color: var(--run-sheet-muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.run-sheet-summary-head .run-sheet-live-dot {
+  width: 0.42rem;
+  height: 0.42rem;
+  border-radius: 999px;
+  background: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.run-sheet-summary-head-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.16rem;
+}
+
+.run-sheet-summary-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.run-sheet-summary-head .run-sheet-plan-meta {
+  margin-left: 0;
+}
+
+.run-sheet-hero.is-summary {
+  align-items: center;
+  gap: 1.1rem;
+  padding-top: calc(0.75rem + 2px);
+}
+
+.run-sheet-content.is-summary .run-sheet-ring-wrap {
+  --run-tray-ring-size: 5.1rem;
+}
+
+.run-sheet-summary-agenda {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: 0.5rem;
+  row-gap: 0.24rem;
+}
+
+.run-sheet-summary-row {
+  display: contents;
+  color: var(--run-sheet-muted);
+  font-size: 0.74rem;
+  line-height: 1.25;
+}
+
+.run-sheet-summary-time {
+  font-variant-numeric: tabular-nums;
+}
+
+.run-sheet-summary-label {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.run-sheet-summary-label.is-empty {
+  font-style: italic;
+}
+
+.run-sheet-summary-current {
+  display: contents;
+}
+
+.run-sheet-summary-current .run-sheet-summary-time {
+  color: var(--run-sheet-muted);
+  font-size: 0.74rem;
+}
+
+.run-sheet-summary-current .run-sheet-hero-title {
+  min-width: 0;
 }
 
 .run-sheet-list {
@@ -468,15 +572,11 @@
   .run-sheet-list-head,
   .run-sheet-row,
   .run-sheet-alarm,
-  .run-sheet-alarms-head {
-    padding-inline: calc(1rem + env(safe-area-inset-left, 0px))
-      calc(1rem + env(safe-area-inset-right, 0px));
-  }
-
+  .run-sheet-alarms-head,
   .run-sheet-hero,
   .run-sheet-footer {
-    padding-inline: calc(1rem + env(safe-area-inset-left, 0px))
-      calc(1rem + env(safe-area-inset-right, 0px));
+    padding-inline: calc(0.65rem + env(safe-area-inset-left, 0px))
+      calc(0.65rem + env(safe-area-inset-right, 0px));
   }
 }
 
@@ -488,5 +588,4 @@
   .run-sheet-hero-title {
     font-size: 1.12rem;
   }
-
 }
