@@ -80,10 +80,10 @@ signed-in user. Sign-in is mandatory — there's no local-only mode.
 ## Commands
 
 ```bash
-npm run dev      # local dev server (localhost:3410; sites may select a range fallback)
+npm run dev      # local dev server on localhost:3410; set PORT to choose another port (fails if busy)
 npm run build    # tsc -b && vite build (typecheck is part of the build)
 npm run test     # unit tests + Playwright e2e
-npm run test:unit # Vitest unit tests only
+npm run test:unit # Vitest tests plus Node tests for server/laRotation.test.js
 npm run test:e2e  # Playwright e2e tests only
 npm run test:ios  # XCTest iOS tests on an available iPhone simulator (macOS/Xcode only)
 npm run lint     # oxlint

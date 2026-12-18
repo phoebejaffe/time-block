@@ -4,10 +4,12 @@ import { deleteField } from 'firebase/firestore'
 import { getFirebaseAuth, isFirebaseConfigured } from '../lib/firebase'
 import { linkFirebaseFromGoogleSession } from '../lib/google'
 import {
+  InvalidSyncedDataError,
   canonicalSerialize,
   migrateLegacyPlanArchive,
   savePlanArchive,
   saveUserState,
+  SYNC_DOC_KEYS,
   subscribePlanArchive,
   subscribeUserState,
   type ExecutionOwner,
@@ -25,7 +27,6 @@ import {
   type PushedEvent,
 } from '../lib/pushedEvents'
 import {
-  defaultPlan,
   defaultBlockLibrary,
   migratePlan,
   normalizeBlockLibrary,
@@ -90,26 +91,6 @@ import {
 /** Wait for a pause in edits before pushing — most edits arrive in bursts. */
 const PUSH_DEBOUNCE_MS = 2_000
 const PUSH_RETRY_DELAYS_MS = [1_000, 5_000, 15_000, 60_000, 300_000]
-
-/**
- * Top-level user-doc fields the sync owns. `planArchive` is the legacy
- * inline-archive key: never emitted by syncFieldMap, but tracked so the
- * next write deletes it after migration, matching the old whole-doc wipe.
- */
-const SYNC_DOC_KEYS = [
-  'plan',
-  'blockLibrary',
-  'targetCalendarId',
-  'pushedEvents',
-  'pushSnapshots',
-  'savedCalendarUsers',
-  'settings',
-  'usage',
-  'billing',
-  'customSounds',
-  'changelogSeen',
-  'planArchive',
-] as const
 
 /** The field set a push writes — same shape as the old whole-doc payload. */
 function syncFieldMap(s: {
@@ -802,9 +783,17 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       customSounds?: unknown
       changelogSeen?: unknown
     }) => {
-      skipNextPushRef.current = true
       const migrated = migratePlan(remote.plan)
-      const appliedPlan = migrated ?? defaultPlan()
+      if (!migrated) {
+        setStatus('error')
+        setSyncError(
+          'The synced plan is invalid. Your current data was kept; try again after the account data is repaired.',
+        )
+        setLoading(true)
+        return false
+      }
+      skipNextPushRef.current = true
+      const appliedPlan = migrated
       onRemotePlanRef.current(appliedPlan)
       const appliedBlockLibrary =
         remote.blockLibrary != null
@@ -888,6 +877,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
         skipNextPushRef.current = false
       }
       lastSyncedAtRef.current = remote.updatedAt
+      return true
     },
     [reconcileExecutionState],
   )
@@ -992,21 +982,23 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     async (uid: string, archive = stateRef.current.planArchive) => {
       const updatedAt = new Date().toISOString()
       const allowDestructive = archiveDestructiveWriteRef.current === archive
-      lastArchiveSyncedAtRef.current = updatedAt
-      const write = archiveWriteChainRef.current.then(() => {
+      let saved = false
+      const write = archiveWriteChainRef.current.then(async () => {
         if (
           !allowDestructive &&
           planArchiveShrinks(archive, stateRef.current.planArchive)
         ) {
           return
         }
-        return savePlanArchive(uid, {
+        await savePlanArchive(uid, {
           updatedAt,
           planArchive: archive,
         })
+        saved = true
       })
       archiveWriteChainRef.current = write.catch(() => undefined)
       await write
+      if (saved) lastArchiveSyncedAtRef.current = updatedAt
     },
     [],
   )
@@ -1136,6 +1128,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
           // whose content fields are byte-identical to what the doc last
           // held carry no new information — only the mirror changed.
           let contentChanged = true
+          let nextRemoteContent: Map<string, string> | null = null
           if (remote.fieldHashes) {
             contentChanged = false
             const previousHashes = lastRemoteContentRef.current
@@ -1149,22 +1142,27 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
                 break
               }
             }
-            lastRemoteContentRef.current = new Map(
-              Object.entries(remote.fieldHashes),
-            )
+            nextRemoteContent = new Map(Object.entries(remote.fieldHashes))
           }
           const isNewer =
             !lastSyncedAtRef.current ||
             new Date(remote.updatedAt) > new Date(lastSyncedAtRef.current)
           if (isNewer && contentChanged) {
-            applyRemote(remote)
+            if (!applyRemote(remote)) return
+            if (nextRemoteContent) {
+              lastRemoteContentRef.current = nextRemoteContent
+            }
             if (remote.legacyPlanArchive != null) {
               startLegacyArchiveMigration(uid, remote.legacyPlanArchive)
             }
           } else {
+            if (nextRemoteContent) {
+              lastRemoteContentRef.current = nextRemoteContent
+            }
             if (isNewer) lastSyncedAtRef.current = remote.updatedAt
             reconcileExecutionState('userdoc-mirror-only')
           }
+          setSyncError(null)
           setStatus('synced')
           setLoading(false)
         } else if (!seededRef.current) {
@@ -1193,7 +1191,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       (err) => {
         setStatus('error')
         setSyncError(err.message)
-        setLoading(false)
+        setLoading(err instanceof InvalidSyncedDataError)
       },
     )
 

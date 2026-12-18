@@ -183,11 +183,8 @@ export function canonicalSerialize(value: unknown): string {
   return JSON.stringify(value) ?? 'null'
 }
 
-/** Top-level user-content fields the freshness hash covers. Must stay in
- * sync with the keys the debounced push writes (SYNC_DOC_KEYS in
- * useUserData) plus the legacy inline-archive key — and must never include
- * the execution mirror fields or updatedAt. */
-export const SYNC_CONTENT_HASH_KEYS = [
+/** User-doc content keys used for both field writes and freshness hashes. */
+export const SYNC_DOC_KEYS = [
   'plan',
   'blockLibrary',
   'targetCalendarId',
@@ -201,6 +198,9 @@ export const SYNC_CONTENT_HASH_KEYS = [
   'changelogSeen',
   'planArchive',
 ] as const
+
+/** Execution mirror fields and updatedAt are deliberately excluded. */
+export const SYNC_CONTENT_HASH_KEYS = SYNC_DOC_KEYS
 
 /** Hash the raw document's content fields for mirror-echo detection. */
 export function contentFieldHashes(
@@ -216,6 +216,21 @@ export function contentFieldHashes(
 export type PlanArchiveSyncPayload = {
   updatedAt: string
   planArchive: PlanArchive
+}
+
+export class InvalidSyncedDataError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'InvalidSyncedDataError'
+  }
+}
+
+function isValidUpdatedAt(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length > 0 &&
+    Number.isFinite(Date.parse(value))
+  )
 }
 
 class UserDataSyncError extends Error {
@@ -247,8 +262,20 @@ export function subscribeUserState(
         return
       }
       const data = snap.data() as Partial<SyncPayload> & { planArchive?: unknown }
-      if (!data.updatedAt || !data.plan) {
-        onData(null)
+      if (!isValidUpdatedAt(data.updatedAt)) {
+        onError(
+          new InvalidSyncedDataError(
+            'Synced user data has an invalid updatedAt value.',
+          ),
+        )
+        return
+      }
+      if (!data.plan || typeof data.plan !== 'object') {
+        onError(
+          new InvalidSyncedDataError(
+            'Synced user data is missing a valid plan.',
+          ),
+        )
         return
       }
       const executionOwner = normalizeExecutionOwner(data.executionOwner)
@@ -324,7 +351,11 @@ export async function fetchPlanArchive(
   const snap = await getDoc(planArchiveDocRef(uid))
   if (!snap.exists()) return null
   const data = snap.data() as Partial<PlanArchiveSyncPayload>
-  if (!data.updatedAt) return null
+  if (!isValidUpdatedAt(data.updatedAt)) {
+    throw new InvalidSyncedDataError(
+      'Synced archive data has an invalid updatedAt value.',
+    )
+  }
   return {
     updatedAt: data.updatedAt,
     planArchive:
@@ -348,8 +379,12 @@ export function subscribePlanArchive(
         return
       }
       const data = snap.data() as Partial<PlanArchiveSyncPayload>
-      if (!data.updatedAt) {
-        onData(null)
+      if (!isValidUpdatedAt(data.updatedAt)) {
+        onError(
+          new InvalidSyncedDataError(
+            'Synced archive data has an invalid updatedAt value.',
+          ),
+        )
         return
       }
       onData({

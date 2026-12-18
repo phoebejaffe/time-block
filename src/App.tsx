@@ -1195,7 +1195,16 @@ export default function App() {
     })
   }
 
-  /** Returns true when the commit modal should close (full success). */
+  async function refreshEventsAfterCalendarWrite(): Promise<string | null> {
+    try {
+      await calendars.refreshEvents()
+      return null
+    } catch (err) {
+      return formatError(err)
+    }
+  }
+
+  /** Returns true when the commit modal should close (full write success). */
   async function handleCommit(
     groupId: string,
     calendarIds: string[],
@@ -1265,7 +1274,10 @@ export default function App() {
           dayKey,
         })),
       )
-      await calendars.refreshEvents()
+      const refreshError = await refreshEventsAfterCalendarWrite()
+      const refreshNote = refreshError
+        ? ` The in-app calendar could not refresh (${refreshError}); reload to see the latest events.`
+        : ''
 
       if (failures.length > 0) {
         const detail = failures
@@ -1279,7 +1291,7 @@ export default function App() {
           okParts.length > 0
             ? `Partly synced (${okParts.join(', ')}). Failed: `
             : "Couldn't sync some events: "
-        show('error', `${prefix}${detail}`)
+        show('error', `${prefix}${detail}${refreshNote}`)
         return false
       }
 
@@ -1301,7 +1313,8 @@ export default function App() {
         }
         syncMessage += '.'
       }
-      show('success', syncMessage)
+      if (refreshError) show('info', syncMessage + refreshNote)
+      else show('success', syncMessage)
       return true
     } catch (err) {
       show('error', `Couldn't sync calendar: ${formatError(err)}`)
@@ -1375,7 +1388,10 @@ export default function App() {
         groupId,
         dayKey,
       )
-      await calendars.refreshEvents()
+      const refreshError = await refreshEventsAfterCalendarWrite()
+      const refreshNote = refreshError
+        ? ` The in-app calendar could not refresh (${refreshError}); reload to see the latest events.`
+        : ''
 
       if (failures.length > 0) {
         const detail = failures
@@ -1385,16 +1401,16 @@ export default function App() {
           removed > 0
             ? `Removed ${removed}, but couldn't remove all events: `
             : "Couldn't remove from calendar: "
-        show('error', `${prefix}${detail}`)
+        show('error', `${prefix}${detail}${refreshNote}`)
         return
       }
 
-      show(
-        'success',
+      const deleteMessage =
         removed > 0
           ? `Removed ${removed} from Google Calendar.`
-          : 'Nothing left on Google Calendar for this day.',
-      )
+          : 'Nothing left on Google Calendar for this day.'
+      if (refreshError) show('info', deleteMessage + refreshNote)
+      else show('success', deleteMessage)
     } catch (err) {
       show('error', `Couldn't remove from calendar: ${formatError(err)}`)
     } finally {

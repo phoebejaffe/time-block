@@ -40,15 +40,56 @@ function mockGapiCalendar(options?: {
 }) {
   const store = new Map<
     string,
-    { id: string; summary: string; start: string; end: string }
+    {
+      id: string
+      summary: string
+      start: string
+      end: string
+      extendedProperties?: { private?: Record<string, string> }
+    }
   >()
-  const calls = { list: 0, get: 0, insert: 0, update: 0, delete: 0 }
+  const calls = {
+    list: 0,
+    eventList: 0,
+    get: 0,
+    insert: 0,
+    update: 0,
+    delete: 0,
+  }
   let nextId = 1
   let listFailures = options?.rateLimitListTimes ?? 0
   let insertFailures = options?.rateLimitInsertTimes ?? 0
   let updateFailures = options?.rateLimitUpdateTimes ?? 0
 
   const events = {
+    list: async ({
+      privateExtendedProperty = [],
+    }: {
+      calendarId: string
+      privateExtendedProperty?: string[]
+    }) => {
+      calls.eventList += 1
+      const filters = privateExtendedProperty.map((entry) => {
+        const separator = entry.indexOf('=')
+        return [entry.slice(0, separator), entry.slice(separator + 1)] as const
+      })
+      return {
+        result: {
+          items: [...store.values()]
+            .filter((event) =>
+              filters.every(
+                ([key, value]) =>
+                  event.extendedProperties?.private?.[key] === value,
+              ),
+            )
+            .map((event) => ({
+              id: event.id,
+              status: 'confirmed',
+              extendedProperties: event.extendedProperties,
+            })),
+        },
+      }
+    },
     get: async ({ eventId }: { calendarId: string; eventId: string }) => {
       calls.get += 1
       const event = store.get(eventId)
@@ -60,6 +101,7 @@ function mockGapiCalendar(options?: {
           summary: event.summary,
           start: { dateTime: event.start },
           end: { dateTime: event.end },
+          extendedProperties: event.extendedProperties,
         },
       }
     },
@@ -67,7 +109,12 @@ function mockGapiCalendar(options?: {
       resource,
     }: {
       calendarId: string
-      resource: { summary?: string; start?: { dateTime?: string }; end?: { dateTime?: string } }
+      resource: {
+        summary?: string
+        start?: { dateTime?: string }
+        end?: { dateTime?: string }
+        extendedProperties?: { private?: Record<string, string> }
+      }
     }) => {
       calls.insert += 1
       if (insertFailures > 0) {
@@ -80,6 +127,7 @@ function mockGapiCalendar(options?: {
         summary: resource.summary ?? '',
         start: resource.start?.dateTime ?? '',
         end: resource.end?.dateTime ?? '',
+        extendedProperties: resource.extendedProperties,
       })
       return { result: { id } }
     },
@@ -89,7 +137,10 @@ function mockGapiCalendar(options?: {
     }: {
       calendarId: string
       eventId: string
-      resource: { summary?: string }
+      resource: {
+        summary?: string
+        extendedProperties?: { private?: Record<string, string> }
+      }
     }) => {
       calls.update += 1
       if (updateFailures > 0) {
@@ -98,7 +149,11 @@ function mockGapiCalendar(options?: {
       }
       const event = store.get(eventId)
       if (!event) throw { status: 404 }
-      store.set(eventId, { ...event, summary: resource.summary ?? event.summary })
+      store.set(eventId, {
+        ...event,
+        summary: resource.summary ?? event.summary,
+        extendedProperties: resource.extendedProperties,
+      })
       return { result: { id: eventId } }
     },
     delete: async ({ eventId }: { calendarId: string; eventId: string }) => {

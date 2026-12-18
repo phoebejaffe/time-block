@@ -53,9 +53,12 @@ so `xcodebuild test` discovers `AppTests`.
   logs show clean delivery) but never *draws* them on continuously-presented
   surfaces — drawer or lock screen — and ended activities' presentations
   linger as zombies. A priority-10 APNs update push is the one transport
-  that forces a re-render (verified on-device). The app publishes
-  `{pushToken, env, state}` to `/schedule` (plugin emits `laPushToken` on
-  issue + rotation); the function stores `laPush/{activityId}` in Firestore
+  that forces a re-render (verified on-device). The app publishes the
+  activity `token`, `env`, and `state` to `/schedule` (the web request also
+  includes `idToken` and `activityId`; native publishing uses
+  `installationId` plus `pushToStartToken` as its credential). The plugin
+  emits `laPushToken` on issue + rotation; the function stores
+  `laPush/{activityId}` in Firestore
   and schedules one Cloud Task per future block boundary; `/send` reads the
   doc at fire time (mid-run edits propagate) and pushes. State changes push
   immediately from `/schedule` — always `event: update`, never `end`

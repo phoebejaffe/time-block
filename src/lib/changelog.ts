@@ -27,6 +27,21 @@ export type ChangelogEntry = {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-18',
+    kind: 'fix',
+    text: 'A calendar change is no longer reported as failed just because the in-app calendar view could not refresh afterward.',
+  },
+  {
+    date: '2026-12-18',
+    kind: 'fix',
+    text: 'If synced plan data cannot be read, Time Block keeps the current plan instead of replacing it with a default.',
+  },
+  {
+    date: '2026-12-18',
+    kind: 'fix',
+    text: 'Calendar updates can recover Time Block events when local sync history is missing and remove duplicates left by overlapping updates.',
+  },
+  {
+    date: '2026-12-18',
     kind: 'feature',
     title: 'Pin a plan to a past day',
     text: 'You can now pin a plan to a day that already passed — useful for updating an earlier plan on Google Calendar. The day picker warns before pinning a past day, and the plan stays pinned until you unpin it.',

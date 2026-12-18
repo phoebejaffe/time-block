@@ -70,7 +70,6 @@ export function usePlan(options?: { getDefaultAnchor?: () => StackAnchor }) {
           return {
             groups: [
               createBlockGroup({
-                id: prev.groups[0]?.id,
                 anchor: getDefaultAnchorRef.current(),
               }),
             ],

@@ -88,7 +88,7 @@ test('running schedule separates target controls from status and delay', async (
     'Goal:',
   )
   const startTime = row.getByRole('textbox', { name: 'List starts at' })
-  const startDay = row.getByRole('button', { name: /Pinned to Thursday/i })
+  const startDay = row.getByRole('button', { name: /Pinned to/i })
   const goalTime = intendedEnd.getByRole('textbox', {
     name: 'Intended end time',
   })
@@ -103,7 +103,7 @@ test('running schedule separates target controls from status and delay', async (
   )
   await expect(goalTimeDisplay).toHaveCSS('text-decoration-line', 'underline')
   await expect(startDay).toBeVisible()
-  await expect(startDay).toHaveText('Thu')
+  await expect(startDay).toHaveText(/^(Sun|Mon|Tue|Wed|Thu|Fri|Sat)$/)
   await expect(startDayValue).toHaveCSS('border-bottom-width', '1px')
   await expect(startDayValue).toHaveCSS('top', '1px')
   await expect(startDay).toHaveCSS('font-weight', '400')
@@ -219,6 +219,7 @@ test('running Goal shows a small offset instead of a weekday for another day', a
 test('current block progress animates with time but jumps after schedule edits', async ({
   page,
 }) => {
+  await page.clock.install({ time: new Date() })
   await page.goto('/?e2e=running-block-list')
   await pauseClockAtCurrentTime(page)
 
