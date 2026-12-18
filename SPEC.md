@@ -484,6 +484,13 @@ type PushSnapshot = {
   marked events. Both scans are scoped to the exact calendar, group, and day;
   a failed initial scan prevents writes, while a failed final scan reports
   an incomplete sync and retains the operation's tracking rows for retry.
+  A discovered marker event is only adopted into tracking — and so becomes
+  eligible for reuse, relabeling, or deletion — when the device can account
+  for it: either it is already in the synced push history, or its marker
+  task id belongs to a block the local plan still contains. A marker for an
+  unknown block is another device's newer push that this plan hasn't caught
+  up with yet; it is left strictly untouched and untracked, so a stale plan
+  can never delete or repurpose a newer device's real calendar events.
 - `PushSnapshot` is one row per `(calendarId, groupId, dayKey)` capturing a
   fingerprint of exactly what was written on the last *fully successful*
   push, so the UI can tell whether the current in-app stack still matches
@@ -2068,11 +2075,16 @@ whenever the calendar's visible date range changes.
   with a sync error rather than being treated as absent and replaced by a
   default archive.
 - **On sign-in**, subscribe to that document in real time:
-  - If it exists and its `updatedAt` is newer than the last value this tab
-    itself wrote, replace all local state with the remote values
+  - If it exists and its content fields differ from what this tab last
+    applied or wrote, replace all local state with the remote values
     (edits from another device "just show up," typically within a couple
-    of seconds) — **unless the snapshot's content fields are identical to
-    what this tab already holds.** Content equality is decided by hashing
+    of seconds). Freshness is decided by content, never by comparing
+    `updatedAt` stamps: the stamp comes from the writing device's own
+    clock, so a clock-skewed peer's genuine edit can arrive stamped
+    "older" — rejecting it would mask the edit permanently and overwrite
+    it with stale local data on the next push. The document only changes
+    when someone writes it, so a content change is always news. Content
+    equality is decided by hashing
     each synced field canonically and comparing against the last applied
     or written snapshot. Execution transactions bump the main doc's
     `updatedAt` without changing non-execution content; treating that echo
@@ -2116,7 +2128,10 @@ whenever the calendar's visible date range changes.
   reduce the plan count or folder count are rejected unless they came from an
   explicit destructive action (such as deleting a plan, deleting a folder, or
   importing a replacement archive). Incoming snapshots always apply when
-  their `updatedAt` is newer than the last synced write — a smaller remote
+  their content differs from the last applied or written archive — like the
+  main document, freshness is decided by content rather than the writer's
+  `updatedAt` clock, so a clock-skewed device's delete still propagates.
+  A smaller remote
   archive can only have been produced by an explicit destructive write on
   another device, so accepting it is how deletes propagate (rejecting it
   stranded the delete and let the next local push resurrect the plan).

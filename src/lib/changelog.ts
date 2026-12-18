@@ -27,6 +27,16 @@ export type ChangelogEntry = {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-18',
+    kind: 'fix',
+    text: 'Edits made on your other devices now reliably show up, even when a device clock is slightly off.',
+  },
+  {
+    date: '2026-12-18',
+    kind: 'fix',
+    text: 'Updating a plan on Google Calendar no longer removes events that were added from another device.',
+  },
+  {
+    date: '2026-12-18',
     kind: 'feature',
     title: 'A clearer first look at Time Block',
     text: 'The homepage now explains more clearly how Time Block helps you back plan, run the plan, and adjust when things take longer — with a live demo you can drag and edit.',

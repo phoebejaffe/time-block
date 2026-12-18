@@ -695,6 +695,31 @@ export async function syncTasksToCalendar(
   const resolved = resolveStack(tasks, anchor)
   const dayKey = stackDayKey(tasks, anchor)
   let tracked = [...pushedEvents]
+  const activeTaskIds = new Set(
+    resolved
+      .filter((task) => !isTaskEmpty(task) && !isTaskDisabled(task))
+      .map((task) => task.id),
+  )
+  // A marker event is only this device's to act on when it is already in the
+  // synced push history, or it belongs to a block this plan still contains
+  // (enabled, empty, or disabled — all three are ours to manage). A marker
+  // for an unknown block is another device's newer push, and claiming it
+  // would let a stale plan delete or repurpose an event it knows nothing
+  // about. Unclaimed markers stay untracked so a later push, once the plan
+  // has caught up, does not inherit the same false claim.
+  const plannedTaskIds = new Set(resolved.map((task) => task.id))
+  const ownedEventIds = new Set(
+    pushedEvents
+      .filter(
+        (event) =>
+          event.calendarId === calendarId &&
+          event.groupId === groupId &&
+          event.dayKey === dayKey,
+      )
+      .map((event) => event.eventId),
+  )
+  const canAdjudicate = (marker: PushedEvent) =>
+    ownedEventIds.has(marker.eventId) || plannedTaskIds.has(marker.taskId)
   let updated = 0
   let created = 0
   let removed = 0
@@ -731,7 +756,9 @@ export async function syncTasksToCalendar(
   }
   for (const event of markerEvents) {
     const marker = markerTrackingRow(event, calendarId, groupId, dayKey)
-    if (marker) tracked = upsertMarkerTracking(tracked, marker)
+    if (marker && canAdjudicate(marker)) {
+      tracked = upsertMarkerTracking(tracked, marker)
+    }
   }
 
   const dayPool = tracked.filter(
@@ -1033,15 +1060,10 @@ export async function syncTasksToCalendar(
       groupId,
       dayKey,
     )
-    const activeTaskIds = new Set(
-      resolved
-        .filter((task) => !isTaskEmpty(task) && !isTaskDisabled(task))
-        .map((task) => task.id),
-    )
     const byTask = new Map<string, PushedEvent[]>()
     for (const event of finalMarkerEvents) {
       const marker = markerTrackingRow(event, calendarId, groupId, dayKey)
-      if (!marker) continue
+      if (!marker || !canAdjudicate(marker)) continue
       tracked = upsertMarkerTracking(tracked, marker)
       const rows = byTask.get(marker.taskId) ?? []
       rows.push(marker)

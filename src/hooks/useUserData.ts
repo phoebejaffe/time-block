@@ -232,7 +232,6 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
   const executionRunIdRef = useRef<string | null>(null)
   const executionRepairLogKeysRef = useRef(new Set<string>())
   const legacyMirrorRepairKeysRef = useRef(new Set<string>())
-  const lastSyncedAtRef = useRef<string | null>(null)
   /**
    * Canonical hashes of the user doc's raw content fields as last seen
    * (seeded from every listener snapshot and updated optimistically by our
@@ -258,7 +257,12 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
   const archivePushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const archiveWriteChainRef = useRef<Promise<void>>(Promise.resolve())
   const archiveDestructiveWriteRef = useRef<PlanArchive | null>(null)
-  const lastArchiveSyncedAtRef = useRef<string | null>(null)
+  /**
+   * Canonical serialization of the archive fragment as last applied or
+   * written. Like the user doc, archive freshness is decided by content
+   * rather than the writing device's `updatedAt` clock.
+   */
+  const lastArchiveContentRef = useRef<string | null>(null)
   const legacyPlanArchiveRef = useRef<unknown>(null)
   const archiveMigrateStartedRef = useRef(false)
   const archiveMigratePromiseRef = useRef<Promise<void> | null>(null)
@@ -745,20 +749,20 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
 
   const applyRemoteArchive = useCallback(
     (remote: { updatedAt: string; planArchive: PlanArchive }) => {
-      const isNewer =
-        !lastArchiveSyncedAtRef.current ||
-        new Date(remote.updatedAt) > new Date(lastArchiveSyncedAtRef.current)
-      if (!isNewer) return
       // No shrink guard here: a shrunk remote is always an explicit delete
       // on another device, because only allowDestructive writes can reduce
       // plan/folder counts (pushArchiveNow rejects implicit reductions).
       // Dropping it stranded remote deletes — and our next non-destructive
-      // push then re-uploaded the removed plan, resurrecting it.
-      skipNextArchivePushRef.current = true
+      // push then re-uploaded the removed plan, resurrecting it. A clock
+      // comparison could drop one the same way, so only an unchanged
+      // archive (our own echo) is skipped.
       const normalized = normalizePlanArchive(remote.planArchive)
+      const content = canonicalSerialize(normalized)
+      if (content === lastArchiveContentRef.current) return
+      skipNextArchivePushRef.current = true
       stateRef.current.planArchive = normalized
       setPlanArchive(normalized)
-      lastArchiveSyncedAtRef.current = remote.updatedAt
+      lastArchiveContentRef.current = content
     },
     [],
   )
@@ -876,7 +880,6 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       if (legacyEvents.length > 0 || legacySnapshots.length > 0) {
         skipNextPushRef.current = false
       }
-      lastSyncedAtRef.current = remote.updatedAt
       return true
     },
     [reconcileExecutionState],
@@ -933,7 +936,6 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       baseline.delete(key)
       lastRemoteContentRef.current.delete(key)
     }
-    lastSyncedAtRef.current = updatedAt
   }, [])
 
   const enqueuePushNow = useCallback(
@@ -998,7 +1000,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       })
       archiveWriteChainRef.current = write.catch(() => undefined)
       await write
-      if (saved) lastArchiveSyncedAtRef.current = updatedAt
+      if (saved) lastArchiveContentRef.current = canonicalSerialize(archive)
     },
     [],
   )
@@ -1070,7 +1072,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
             skipNextArchivePushRef.current = true
             stateRef.current.planArchive = normalized
             setPlanArchive(normalized)
-            lastArchiveSyncedAtRef.current = normalized.updatedAt
+            lastArchiveContentRef.current = canonicalSerialize(normalized)
             legacyPlanArchiveRef.current = null
             void pushArchiveNow(uid, normalized).then(settleOk).catch(settleErr)
             return
@@ -1127,6 +1129,14 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
           // plan/settings over edits the user hasn't synced yet. Snapshots
           // whose content fields are byte-identical to what the doc last
           // held carry no new information — only the mirror changed.
+          //
+          // `updatedAt` deliberately does NOT gate content: it is stamped
+          // from the writing device's own clock, so a device running ahead
+          // would reject a peer's genuine edit as "not newer", adopt its
+          // hashes as the new baseline (masking it from then on), and then
+          // overwrite it on the next local edit. The document is the single
+          // source of truth and only changes when someone writes, so a
+          // content change is always news worth applying.
           let contentChanged = true
           let nextRemoteContent: Map<string, string> | null = null
           if (remote.fieldHashes) {
@@ -1144,10 +1154,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
             }
             nextRemoteContent = new Map(Object.entries(remote.fieldHashes))
           }
-          const isNewer =
-            !lastSyncedAtRef.current ||
-            new Date(remote.updatedAt) > new Date(lastSyncedAtRef.current)
-          if (isNewer && contentChanged) {
+          if (contentChanged) {
             if (!applyRemote(remote)) return
             if (nextRemoteContent) {
               lastRemoteContentRef.current = nextRemoteContent
@@ -1159,7 +1166,6 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
             if (nextRemoteContent) {
               lastRemoteContentRef.current = nextRemoteContent
             }
-            if (isNewer) lastSyncedAtRef.current = remote.updatedAt
             reconcileExecutionState('userdoc-mirror-only')
           }
           setSyncError(null)
@@ -1673,8 +1679,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     planArchiveUnsubRef.current = null
     planArchiveLoadPromiseRef.current = null
     planArchiveLoadedRef.current = false
-    lastSyncedAtRef.current = null
-    lastArchiveSyncedAtRef.current = null
+    lastArchiveContentRef.current = null
     lastDocFieldsRef.current.clear()
     lastRemoteContentRef.current.clear()
     legacyPlanArchiveRef.current = null

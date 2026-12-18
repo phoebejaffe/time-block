@@ -281,8 +281,12 @@ testing.
   Live Activity/widget). The shared preset swatch grid is `ColorSwatchGrid`
   in `src/components/ColorSwatchGrid.tsx`; preset hexes live in
   `src/lib/colors.ts` (`PLAN_COLOR_PRESETS`, `BLOCK_COLOR_PRESETS`).
-- **Firestore sync is last-write-wins at the whole-document level** (one doc
-  per user at `users/{uid}`, no field-level merge). Local edits debounce
+- **Firestore sync is last-write-wins at the per-field level** (one doc
+  per user at `users/{uid}`; writes merge only fields whose serialized
+  content changed against a baseline). Incoming snapshots apply whenever
+  their content differs from what was last applied or written — never gate
+  on the writer's `updatedAt` clock, which would drop clock-skewed peers'
+  real edits. Local edits debounce
   ~2s before writing. Archived plans live in a separate Firestore fragment
   (`users/{uid}/fragments/planArchive`), lazy-loaded when the archive modal
   opens — not on initial sign-in. Home stays the live stack; Duplicate plan clones

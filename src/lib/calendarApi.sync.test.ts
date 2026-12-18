@@ -1033,6 +1033,70 @@ describe('syncTasksToCalendar — event markers', () => {
     expect(store.has('evt-other-day')).toBe(true)
   })
 
+  it('does not delete or repurpose a marker event for a block this plan does not know', async () => {
+    // Another device added block t9 and pushed it, but this device's plan
+    // has not caught up. The foreign event must survive verbatim: deleting
+    // or repurposing it would destroy a newer device's real calendar event.
+    const { calls, store } = mockGapiCalendar()
+    store.set('evt-foreign', {
+      id: 'evt-foreign',
+      summary: 'Other device push',
+      start: '2026-07-23T15:00:00.000Z',
+      end: '2026-07-23T16:00:00.000Z',
+      extendedProperties: marker('group-1', 't9', '2026-07-23'),
+    })
+
+    const result = await syncTasksToCalendar(
+      'cal-a',
+      'group-1',
+      tasks,
+      anchor,
+      [],
+    )
+
+    expect(store.get('evt-foreign')?.summary).toBe('Other device push')
+    expect(calls.filter((call) => call.method === 'delete')).toHaveLength(0)
+    expect(result.removed).toBe(0)
+    // t1 got its own fresh event instead of repurposing the foreign one,
+    // and the foreign event is not adopted into push tracking.
+    expect(result.created).toBe(1)
+    expect(result.pushedEvents.map((event) => event.eventId)).not.toContain(
+      'evt-foreign',
+    )
+  })
+
+  it('still removes an event this device pushed for a block that is gone', async () => {
+    // Regression guard for the adjudication claim: events already in the
+    // synced push history ARE ours to clean up. t2 was pushed before and
+    // the user has since deleted the block, so its event must be removed.
+    const { store } = mockGapiCalendar()
+    const first = await syncTasksToCalendar(
+      'cal-a',
+      'group-1',
+      [
+        { id: 't1', title: 'Focus', durationMinutes: 60 },
+        { id: 't2', title: 'Gone', durationMinutes: 30 },
+      ],
+      anchor,
+      [],
+    )
+    const t2EventId = first.pushedEvents.find(
+      (event) => event.taskId === 't2',
+    )!.eventId
+
+    const second = await syncTasksToCalendar(
+      'cal-a',
+      'group-1',
+      tasks,
+      anchor,
+      first.pushedEvents,
+    )
+
+    expect(store.has(t2EventId)).toBe(false)
+    expect(second.removed).toBe(1)
+    expect(second.pushedEvents.map((event) => event.taskId)).toEqual(['t1'])
+  })
+
   it('re-stamps a reused event on update, following the new task id', async () => {
     const { calls } = mockGapiCalendar()
     const first = await syncTasksToCalendar(

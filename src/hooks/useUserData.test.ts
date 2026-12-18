@@ -389,11 +389,13 @@ describe('archive load and remote apply', () => {
     expect(savePlanArchive).not.toHaveBeenCalled()
   })
 
-  it('applies newer remote deletes instead of resurrecting removed plans', async () => {
+  it('applies remote deletes even when the deleting device clock runs behind', async () => {
     // A shrunk remote is always an explicit delete on another device — only
     // allowDestructive writes can reduce plan/folder counts — so it must
-    // apply whenever it wins the updatedAt ordering, or the delete never
-    // propagates and our next push re-uploads the removed plan.
+    // apply whenever its content differs, or the delete never propagates
+    // and our next push re-uploads the removed plan. `updatedAt` is stamped
+    // from the writer's own clock, so a delete can legitimately arrive with
+    // a timestamp behind what we last saw; it must still apply.
     vi.useFakeTimers()
     const v = view()
     await loadRemoteArchive(
@@ -409,9 +411,10 @@ describe('archive load and remote apply', () => {
     )
 
     act(() => {
-      // Fewer plans AND fewer folders — an explicit delete + folder delete.
+      // Fewer plans AND fewer folders — an explicit delete + folder delete,
+      // stamped behind the initial load's timestamp.
       archiveOnData?.({
-        updatedAt: '2026-10-01T01:00:00.000Z',
+        updatedAt: '2026-09-01T01:00:00.000Z',
         planArchive: archiveWith(archivedPlan('a')),
       })
     })
@@ -419,10 +422,10 @@ describe('archive load and remote apply', () => {
     expect(v.current.planArchive.folders).toHaveLength(1)
 
     act(() => {
-      // A stale shrunk remote still loses on updatedAt ordering.
+      // A byte-identical re-delivery of that same delete is a no-op echo.
       archiveOnData?.({
-        updatedAt: '2026-09-01T00:00:00.000Z',
-        planArchive: defaultPlanArchive(),
+        updatedAt: '2026-09-01T01:00:00.000Z',
+        planArchive: archiveWith(archivedPlan('a')),
       })
     })
     expect(planIds(v.current.planArchive)).toEqual(['a'])
@@ -439,7 +442,7 @@ describe('archive load and remote apply', () => {
     expect(pushedArchives().at(-1)!.folders).toHaveLength(1)
   })
 
-  it('ignores remote echoes that are not newer than our own write', async () => {
+  it('ignores remote echoes whose content matches what we already hold', async () => {
     vi.useFakeTimers()
     const v = view()
     await loadRemoteArchive(v, archiveWith(archivedPlan('a')))
@@ -454,16 +457,11 @@ describe('archive load and remote apply', () => {
     const calls = pushedArchives().length
 
     act(() => {
-      // Echo of our own write — equal updatedAt, must not re-apply.
-      archiveOnData?.({ updatedAt: pushed.updatedAt, planArchive: pushed })
-      // Older snapshot must not re-apply either.
+      // Echo of our own write — same content, must not re-apply even when
+      // the stamp is newer (a mirror-style write can bump only updatedAt).
       archiveOnData?.({
-        updatedAt: '2026-09-01T00:00:00.000Z',
-        planArchive: archiveWith(
-          archivedPlan('a'),
-          archivedPlan('b'),
-          archivedPlan('c'),
-        ),
+        updatedAt: '2026-11-01T00:00:00.000Z',
+        planArchive: pushed,
       })
     })
     await flushPush()
@@ -1105,14 +1103,83 @@ describe('field-scoped writes', () => {
   })
 })
 
-describe('execution mirror echo freshness', () => {
-  function hashesFor(fields: Record<string, unknown>): Record<string, string> {
-    const hashes: Record<string, string> = {}
-    for (const [key, value] of Object.entries(fields)) {
-      hashes[key] = canonicalSerialize(value)
-    }
-    return hashes
+function hashesFor(fields: Record<string, unknown>): Record<string, string> {
+  const hashes: Record<string, string> = {}
+  for (const [key, value] of Object.entries(fields)) {
+    hashes[key] = canonicalSerialize(value)
   }
+  return hashes
+}
+
+describe('clock-skewed remote content', () => {
+  it('applies a peer edit whose updatedAt is behind what we last saw', async () => {
+    // Device clocks are unsynchronized. `updatedAt` is stamped by the
+    // writing device, so a genuine peer edit can arrive stamped behind our
+    // last write. The document only changes when someone writes to it, so
+    // a content change is always news: gating on the writer's clock would
+    // drop the edit, adopt its hashes as the baseline (masking it from
+    // then on), and overwrite it with our stale value on the next push.
+    vi.useFakeTimers()
+    const v = view()
+    const content = { plan: { groups: [createBlockGroup({ id: 'g1' })] } }
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        ...content,
+        fieldHashes: hashesFor(content),
+      })
+    })
+
+    const peerContent = {
+      plan: {
+        groups: [
+          createBlockGroup({ id: 'g1' }),
+          createBlockGroup({ id: 'g-peer' }),
+        ],
+      },
+    }
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-09-01T00:00:00.000Z',
+        ...peerContent,
+        fieldHashes: hashesFor(peerContent),
+      })
+      await Promise.resolve()
+    })
+
+    expect(v.plan.groups.map((g) => g.id)).toEqual(['g1', 'g-peer'])
+  })
+
+  it('still skips a byte-identical echo stamped with an older updatedAt', async () => {
+    vi.useFakeTimers()
+    const v = view()
+    const content = { plan: { groups: [createBlockGroup({ id: 'g1' })] } }
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        ...content,
+        fieldHashes: hashesFor(content),
+      })
+    })
+
+    // An unsynced local edit must survive content-identical re-deliveries.
+    v.editPlan({
+      groups: [{ ...createBlockGroup({ id: 'g1' }), name: 'Unsynced edit' }],
+    } as never)
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-09-01T00:00:00.000Z',
+        ...content,
+        fieldHashes: hashesFor(content),
+      })
+      await Promise.resolve()
+    })
+
+    expect((v.plan.groups[0] as { name?: string }).name).toBe('Unsynced edit')
+  })
+})
+
+describe('execution mirror echo freshness', () => {
 
   it('keeps the current plan and blocks writes for an invalid remote plan', async () => {
     vi.useFakeTimers()
