@@ -6,6 +6,11 @@
 /* ------------------------------------------------------------------ */
 
 .mobile-run-bar {
+  --mobile-run-bar-bg: color-mix(
+    in srgb,
+    var(--panel) 95%,
+    var(--shadow-ink)
+  );
   position: relative;
   display: flex;
   flex-direction: column;
@@ -24,12 +29,20 @@
       color-mix(in srgb, var(--mobile-run-accent) 7%, transparent),
       color-mix(in srgb, var(--mobile-run-accent) 3%, transparent)
     ),
-    var(--panel);
+    var(--mobile-run-bar-bg);
   color: var(--ink);
   cursor: pointer;
   font: inherit;
   text-align: left;
   -webkit-tap-highlight-color: transparent;
+}
+
+:root[data-theme='dark'] .mobile-run-bar {
+  --mobile-run-bar-bg: color-mix(
+    in srgb,
+    var(--panel) 90%,
+    var(--shadow-ink)
+  );
 }
 
 .mobile-run-bar:hover {
@@ -38,7 +51,7 @@
       color-mix(in srgb, var(--mobile-run-accent) 11%, transparent),
       color-mix(in srgb, var(--mobile-run-accent) 4%, transparent)
     ),
-    var(--panel);
+    var(--mobile-run-bar-bg);
 }
 
 .mobile-run-bar:active {
