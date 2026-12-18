@@ -48,6 +48,7 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         CAPPluginMethod(name: "installAlarmSound", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "removeLibrarySound", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "syncLibrarySounds", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "clearAccountState", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getPushToStartToken", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "syncLiveActivityTokens", returnType: CAPPluginReturnPromise),
@@ -539,10 +540,24 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
                 }
             }
             do {
-                let (_, response) = try await URLSession.shared.data(for: request)
+                let (data, response) = try await URLSession.shared.data(for: request)
                 let status = (response as? HTTPURLResponse)?.statusCode ?? -1
                 WidgetSnapshotStore.diag(
                     "LA \(activity.id) native publish → \(status)")
+                let errorCode =
+                    (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"]
+                    as? String
+                if
+                    (status == 410 && errorCode == "account_deleting")
+                        || (status == 401 && errorCode == "bad_device_token")
+                {
+                    await activity.end(nil, dismissalPolicy: .immediate)
+                    if self.nativePublishedTokens[activity.id] == tokenHex {
+                        self.nativePublishedTokens.removeValue(forKey: activity.id)
+                    }
+                    WidgetSnapshotStore.diag(
+                        "LA \(activity.id) locally ended after account publish was rejected")
+                }
             } catch {
                 if self.nativePublishedTokens[activity.id] == tokenHex {
                     self.nativePublishedTokens.removeValue(forKey: activity.id)
@@ -878,6 +893,128 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
     @objc func clearDiag(_ call: CAPPluginCall) {
         WidgetSnapshotStore.clearDiag()
         call.resolve()
+    }
+
+    private func clearLocalNotifications() async -> Bool {
+        let center = UNUserNotificationCenter.current()
+        let pending = await withCheckedContinuation {
+            (continuation: CheckedContinuation<[UNNotificationRequest], Never>) in
+            center.getPendingNotificationRequests {
+                continuation.resume(returning: $0)
+            }
+        }
+        center.removePendingNotificationRequests(
+            withIdentifiers: pending.map(\.identifier))
+        let delivered = await withCheckedContinuation {
+            (continuation: CheckedContinuation<[UNNotification], Never>) in
+            center.getDeliveredNotifications {
+                continuation.resume(returning: $0)
+            }
+        }
+        center.removeDeliveredNotifications(
+            withIdentifiers: delivered.map(\.request.identifier))
+
+        let remaining = await withCheckedContinuation {
+            (continuation: CheckedContinuation<[UNNotificationRequest], Never>) in
+            center.getPendingNotificationRequests {
+                continuation.resume(returning: $0)
+            }
+        }
+        let remainingDelivered = await withCheckedContinuation {
+            (continuation: CheckedContinuation<[UNNotification], Never>) in
+            center.getDeliveredNotifications {
+                continuation.resume(returning: $0)
+            }
+        }
+        return remaining.isEmpty && remainingDelivered.isEmpty
+    }
+
+    @objc func clearAccountState(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            var failures: [String] = []
+            let defaults = UserDefaults.standard
+            defaults.removeObject(forKey: "timeblock.laAccountUid")
+            defaults.removeObject(forKey: "timeblock.pendingLaEndIds")
+            defaults.removeObject(forKey: "timeblock.laEndpoint")
+
+            #if canImport(ActivityKit)
+            if #available(iOS 16.2, *) {
+                cancelPendingStart()
+                await endAllNow()
+                unprimedActivityIds.removeAll()
+            }
+            #endif
+            pushToStartTokenHex = nil
+            observedActivityIds.removeAll()
+            nativePublishedTokens.removeAll()
+
+            #if canImport(AlarmKit)
+            if #available(iOS 26.0, *) {
+                _ = await cancelAllAlarmKit()
+                do {
+                    let activeAlarms = try AlarmManager.shared.alarms
+                    if !activeAlarms.isEmpty {
+                        failures.append("alarms")
+                    }
+                } catch {
+                    failures.append("alarms")
+                }
+            }
+            #endif
+            do {
+                try TimeBlockAlarmStore.clearStateThrowing()
+            } catch {
+                failures.append("alarm-state")
+            }
+
+            if !(await clearLocalNotifications()) {
+                failures.append("notifications")
+            }
+
+            do {
+                try WidgetSnapshotStore.clearDeletionState()
+            } catch {
+                failures.append("app-group-state")
+            }
+
+            let soundsDirectory = librarySoundsDirectoryURL(create: false)
+            if FileManager.default.fileExists(atPath: soundsDirectory.path) {
+                do {
+                    let files = try FileManager.default.contentsOfDirectory(
+                        at: soundsDirectory,
+                        includingPropertiesForKeys: nil)
+                    for file in files where
+                        file.lastPathComponent.hasPrefix("custom-")
+                            && file.pathExtension.lowercased() == "wav"
+                    {
+                        do {
+                            try FileManager.default.removeItem(at: file)
+                        } catch {
+                            failures.append("custom-sounds")
+                        }
+                    }
+                } catch {
+                    failures.append("custom-sounds")
+                }
+            }
+
+            soundPreviewPlayer?.stop()
+            soundPreviewPlayer = nil
+            soundPreviewPlaybackId = nil
+
+            let cleanupResult = failures.isEmpty ? "complete" : "incomplete"
+            let failureSummary = Array(Set(failures)).sorted().joined(separator: ",")
+            WidgetSnapshotStore.diag(
+                "account deletion native cleanup \(cleanupResult)"
+                    + (failureSummary.isEmpty ? "" : ": \(failureSummary)"))
+
+            if failures.isEmpty {
+                call.resolve()
+            } else {
+                call.reject(
+                    "Could not clear local account state: \(Array(Set(failures)).sorted().joined(separator: ","))")
+            }
+        }
     }
 
     @objc func getStorefrontCountry(_ call: CAPPluginCall) {

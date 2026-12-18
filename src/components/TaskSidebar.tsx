@@ -79,7 +79,10 @@ import { FixedMenuPortal } from './FixedMenuPortal'
 import { AnchorDayPicker } from './AnchorDayPicker'
 import { HelpNudge } from './HelpNudge'
 import { BlockColorDot, ColorSwatchGrid } from './ColorSwatchGrid'
-import { SettingsMenu } from './SettingsMenu'
+import {
+  SettingsMenu,
+  type AccountDeletionUiState,
+} from './SettingsMenu'
 import { CommitCalendarInvite } from './CommitCalendarInvite'
 import { BlockLibraryModal } from './BlockLibraryModal'
 import { TaskFieldsForm } from './TaskFieldsForm'
@@ -272,6 +275,11 @@ type TaskSidebarProps = {
   ) => void
   /** Unread-dot state for the menu's What's new item. */
   changelogUnread?: boolean
+  accountDeletion: AccountDeletionUiState
+  accountDeletionLocked: boolean
+  onPreflightAccountDeletion: () => void
+  onConfirmAccountDeletion: () => void
+  onRetryAccountDeletion: () => void
 }
 
 export function TaskSidebar({
@@ -337,6 +345,11 @@ export function TaskSidebar({
   onReplacePlan,
   onCustomAddPasteMultiline,
   changelogUnread = false,
+  accountDeletion,
+  accountDeletionLocked,
+  onPreflightAccountDeletion,
+  onConfirmAccountDeletion,
+  onRetryAccountDeletion,
 }: TaskSidebarProps) {
   const [groupNameInput, setGroupNameInput] = useState('')
   const [modal, setModal] = useState<ModalKind | null>(null)
@@ -553,6 +566,11 @@ export function TaskSidebar({
               calendars={allCalendars}
               writableCalendars={writableCalendars}
               changelogUnread={changelogUnread}
+              accountDeletion={accountDeletion}
+              accountDeletionLocked={accountDeletionLocked}
+              onPreflightAccountDeletion={onPreflightAccountDeletion}
+              onConfirmAccountDeletion={onConfirmAccountDeletion}
+              onRetryAccountDeletion={onRetryAccountDeletion}
             />
             <h3>Time Block</h3>
           </div>

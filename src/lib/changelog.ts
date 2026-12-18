@@ -27,6 +27,12 @@ export type ChangelogEntry = {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-17',
+    kind: 'feature',
+    title: 'Delete your account from Settings',
+    text: 'You can permanently delete your Time Block account and synced data from Settings after confirming and verifying your Google sign-in. If cleanup is interrupted, sync stays paused while you retry. Google Calendar events remain in your Google account.',
+  },
+  {
+    date: '2026-12-17',
     kind: 'fix',
     text: 'The mobile run strip now has a gray progress band, a soft white shadow, and a clear orange live light.',
   },

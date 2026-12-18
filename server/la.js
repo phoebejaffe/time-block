@@ -49,6 +49,11 @@ import { CloudTasksClient } from '@google-cloud/tasks'
 import { OAuth2Client } from 'google-auth-library'
 import { http } from '@google-cloud/functions-framework'
 import {
+  createAccountDeletionService,
+  createAccountDeletionHandlers,
+  TOMBSTONE_COLLECTION,
+} from './accountDeletion.js'
+import {
   ACTIVITY_TTL_S,
   rotationDeadline,
   shouldArmRotateTask,
@@ -78,11 +83,27 @@ const TOKEN_MAX_LEN = 1024 // APNs tokens are hex; bound length only
 
 admin.initializeApp({
   credential: admin.credential.applicationDefault(),
-  projectId: process.env.FIREBASE_PROJECT_ID || 'time-blocker-502417',
+  projectId: process.env.FIREBASE_PROJECT_ID || process.env.GCLOUD_PROJECT,
 })
 const db = admin.firestore()
 const tasksClient = new CloudTasksClient()
 const oidc = new OAuth2Client()
+const deletionTombstoneRef = (uid) =>
+  db.collection(TOMBSTONE_COLLECTION).doc(uid)
+
+async function isAccountDeleting(uid) {
+  if (typeof uid !== 'string' || uid.length === 0) return false
+  return (await deletionTombstoneRef(uid).get()).exists
+}
+
+async function writeIfAccountActive(uid, ref, data, options = { merge: true }) {
+  return db.runTransaction(async (transaction) => {
+    const tombstone = await transaction.get(deletionTombstoneRef(uid))
+    if (tombstone.exists) return false
+    transaction.set(ref, data, options)
+    return true
+  })
+}
 
 // Terminal end marker for a whole execution run. ':' can't appear in
 // either id (both are ID_RE charset), so the key is unambiguous. Never
@@ -380,6 +401,7 @@ function rotateAlert(wire, nowS) {
 // token exists or it's dead (fall back to normal pushes — the old activity
 // may have minutes left), 'retry' on transient failure (Cloud Tasks retries).
 async function tryRotate(activityId, d, wire, nowS, staleAtS) {
+  if (await isAccountDeleting(d.uid)) return 'unavailable'
   if (!d.installationId) return 'unavailable'
   const snap = await db.doc(`laStart/${d.installationId}`).get()
   const p2s = snap.exists ? snap.data() : null
@@ -397,6 +419,7 @@ async function tryRotate(activityId, d, wire, nowS, staleAtS) {
     'input-push-token': 1,
     ...(staleAtS != null ? { 'stale-date': staleAtS } : {}),
   }
+  if (await isAccountDeleting(d.uid)) return 'unavailable'
   const r = await sendLaPush(
     { token: p2s.token, env: p2s.env ?? d.env },
     aps,
@@ -419,7 +442,9 @@ async function tryRotate(activityId, d, wire, nowS, staleAtS) {
     // later (the app may be dead at rotate time), and without this the
     // successor's ~8h clock would restart at publish time — pushing its
     // own rotation past the wall iOS already enforced.
-    await db.doc(`laRotate/${d.installationId}`).set(
+    const stored = await writeIfAccountActive(
+      d.uid,
+      db.doc(`laRotate/${d.installationId}`),
       {
         uid: d.uid,
         predecessorId: activityId,
@@ -432,6 +457,7 @@ async function tryRotate(activityId, d, wire, nowS, staleAtS) {
       },
       { merge: true },
     )
+    if (!stored) return 'unavailable'
     return 'rotated'
   }
   if (r.status === 410 || (r.status === 400 && r.resp.includes('BadDeviceToken'))) {
@@ -442,11 +468,10 @@ async function tryRotate(activityId, d, wire, nowS, staleAtS) {
 
 // Deferred "is the plan really over?" check — fires END_CHECK_DELAY_S
 // after a seams=0 publish; /send re-reads the doc and decides then.
-async function scheduleEndCheck(activityId) {
+async function scheduleEndCheck(activityId, checkAt) {
   const queue = process.env.TASKS_QUEUE
   const base = process.env.LA_BASE_URL
   const sa = process.env.TASKS_SA
-  const checkAt = Math.floor(Date.now() / 1000) + END_CHECK_DELAY_S
   try {
     await tasksClient.createTask({
       parent: queue,
@@ -559,6 +584,10 @@ async function handleSchedule(req, res) {
     res.status(401).json({ error: 'bad_token' })
     return
   }
+  if (await isAccountDeleting(uid)) {
+    res.status(410).json({ error: 'account_deleting' })
+    return
+  }
   if (ended) {
     const nowS = Math.floor(Date.now() / 1000)
     // The legacy activityId target is resolved first: if that doc carries
@@ -582,7 +611,9 @@ async function handleSchedule(req, res) {
     // durable: publishes of this run are suppressed and every queued
     // seam/rotate/endcheck task no-ops, even if the pushes below all fail.
     if (effectiveRunId) {
-      await endedRunRef(uid, effectiveRunId).set(
+      const stored = await writeIfAccountActive(
+        uid,
+        endedRunRef(uid, effectiveRunId),
         {
           uid,
           runId: effectiveRunId,
@@ -592,6 +623,10 @@ async function handleSchedule(req, res) {
         },
         { merge: true },
       )
+      if (!stored) {
+        res.status(410).json({ error: 'account_deleting' })
+        return
+      }
     }
 
     // Gather every doc of the run: the uid-scoped collection query keeps
@@ -733,7 +768,9 @@ async function handleSchedule(req, res) {
   // (laPush docs self-delete at terminal pushes). TTL keeps vanished-device
   // tokens from accumulating — refreshed on every publish.
   if (cleanInstallationId && cleanPushToStartToken) {
-    await db.doc(`laStart/${cleanInstallationId}`).set(
+    const stored = await writeIfAccountActive(
+      uid,
+      db.doc(`laStart/${cleanInstallationId}`),
       {
         uid,
         token: cleanPushToStartToken,
@@ -743,6 +780,10 @@ async function handleSchedule(req, res) {
       },
       { merge: true },
     )
+    if (!stored) {
+      res.status(410).json({ error: 'account_deleting' })
+      return
+    }
   }
   let seams
   try {
@@ -792,6 +833,8 @@ async function handleSchedule(req, res) {
     }
   }
   const nowSec = Math.floor(Date.now() / 1000)
+  const endCheckAt =
+    seams.length === 0 ? nowSec + END_CHECK_DELAY_S : null
   const docData = {
     uid,
     token,
@@ -800,6 +843,7 @@ async function handleSchedule(req, res) {
     seams,
     ended: false,
     bornAt: bornAtS,
+    endCheckAt,
     ...(runId ? { runId } : {}),
     ...(cleanInstallationId ? { installationId: cleanInstallationId } : {}),
     // Firestore TTL sweeps docs once expiresAt passes — the catch-all for
@@ -816,25 +860,26 @@ async function handleSchedule(req, res) {
     ),
     updatedAt: admin.firestore.FieldValue.serverTimestamp(),
   }
-  if (runId) {
-    // The end path writes its terminal marker BEFORE querying docs, so a
-    // transaction that re-reads the marker while writing the doc closes
-    // the race: either this write precedes the marker (and the end's
-    // query sees the doc) or the marker is visible here and the publish
-    // is suppressed — a zombie doc can never survive both.
-    const written = await db.runTransaction(async (t) => {
-      const marker = await t.get(endedRunRef(uid, runId))
-      if (marker.exists) return false
-      t.set(ref, docData, { merge: true })
-      return true
-    })
-    if (!written) {
+  // Serialize publish writes with deletion tombstones and terminal-run
+  // markers so neither a concurrent delete nor a run end can be undone.
+  const written = await db.runTransaction(async (transaction) => {
+    const tombstone = await transaction.get(deletionTombstoneRef(uid))
+    if (tombstone.exists) return 'deleting'
+    if (runId) {
+      const marker = await transaction.get(endedRunRef(uid, runId))
+      if (marker.exists) return 'ended'
+    }
+    transaction.set(ref, docData, { merge: true })
+    return 'written'
+  })
+  if (written !== 'written') {
+    if (written === 'deleting') {
+      res.status(410).json({ error: 'account_deleting' })
+    } else {
       console.log(`publish suppressed ${activityId} run=${runId} uid=${uid} — ended mid-publish`)
       res.json({ ok: true, endedRun: true })
-      return
     }
-  } else {
-    await ref.set(docData, { merge: true })
+    return
   }
   const created = await scheduleSeamTasks(activityId, seams)
   // The activity dies ~8h after birth. Rotation is always the standalone
@@ -904,7 +949,7 @@ async function handleSchedule(req, res) {
   // transient mid-edit state. Defer the end decision to a check task:
   // at fire time it re-reads the doc, so a plan that gained blocks back
   // is left alone while a genuinely finished one gets ended + dismissed.
-  if (seams.length === 0) await scheduleEndCheck(activityId)
+  if (endCheckAt != null) await scheduleEndCheck(activityId, endCheckAt)
   res.json({ ok: true, seams: seams.length, created })
 }
 
@@ -925,6 +970,10 @@ async function handleSend(req, res) {
     return
   }
   const d = snap.data()
+  if (typeof d.uid === 'string' && (await isAccountDeleting(d.uid))) {
+    res.status(204).send('')
+    return
+  }
 
   // Checked fresh for EVERY task type — seam, endcheck, rotate: tasks are
   // enqueued long before they fire, so an end that landed in between must
@@ -983,6 +1032,13 @@ async function handleSend(req, res) {
   // plan STILL has no future boundaries — blocks re-added in between
   // mean the publish was a transient state, not completion.
   if (endCheck) {
+    if (
+      Object.hasOwn(d, 'endCheckAt') &&
+      d.endCheckAt !== endCheck
+    ) {
+      res.status(204).send('')
+      return
+    }
     const stillDone =
       !d.ended && Array.isArray(d.seams) && !d.seams.some((s) => s > Date.now() / 1000)
     if (stillDone) {
@@ -1071,6 +1127,141 @@ async function handleSend(req, res) {
   res.status(502).send(r.resp || 'apns_error') // 5xx → Cloud Tasks retries
 }
 
+async function sendAccountDeletionEndPush(activity) {
+  if (
+    typeof activity.token !== 'string' ||
+    !activity.token ||
+    (activity.env !== 'sandbox' && activity.env !== 'production')
+  ) {
+    return false
+  }
+  let wire
+  try {
+    wire = toWireState(activity.state)
+  } catch {
+    return false
+  }
+  const nowS = Math.floor(Date.now() / 1000)
+  wire.startedAt = nowS - REF_EPOCH_S
+  const response = await sendLaPush(
+    activity,
+    {
+      timestamp: nowS,
+      event: 'end',
+      'dismissal-date': nowS,
+      'content-state': wire,
+    },
+    { expireAt: nowS + 300 },
+  )
+  return (
+    response.status === 200 ||
+    response.status === 410 ||
+    (response.status === 400 && response.resp.includes('BadDeviceToken'))
+  )
+}
+
+const deleteAccountData = createAccountDeletionService({
+  db,
+  auth: admin.auth(),
+  bucket: admin.storage().bucket(
+    process.env.FIREBASE_STORAGE_BUCKET ||
+      `${process.env.FIREBASE_PROJECT_ID || process.env.GCLOUD_PROJECT || 'unconfigured'}.firebasestorage.app`,
+  ),
+  tasksClient,
+  queue: process.env.TASKS_QUEUE,
+  sendEndPush: sendAccountDeletionEndPush,
+  deleteFieldValue: admin.firestore.FieldValue.delete(),
+})
+
+async function checkAccountDeletionReadiness(uid) {
+  const blockers = []
+  const projectId = process.env.FIREBASE_PROJECT_ID || ''
+  const bucketName = process.env.FIREBASE_STORAGE_BUCKET
+  const queue = process.env.TASKS_QUEUE
+
+  if (!projectId) blockers.push('project_not_configured')
+  if (!bucketName) blockers.push('storage_bucket_not_configured')
+  if (!queue) blockers.push('tasks_queue_not_configured')
+  if (!process.env.LA_BASE_URL?.startsWith('https://')) {
+    blockers.push('endpoint_not_configured')
+  } else if (projectId) {
+    try {
+      const endpoint = new URL(process.env.LA_BASE_URL)
+      const belongsToProject = endpoint.hostname.endsWith(
+        `-${projectId}.cloudfunctions.net`,
+      )
+      const isLaFunction = endpoint.pathname.replace(/\/+$/, '').endsWith('/la')
+      if (!belongsToProject || !isLaFunction) {
+        blockers.push('endpoint_wrong_project')
+      }
+    } catch {
+      blockers.push('endpoint_not_configured')
+    }
+  }
+  if (!process.env.TASKS_SA) blockers.push('tasks_service_account_not_configured')
+  if (projectId && queue && !queue.startsWith(`projects/${projectId}/`)) {
+    blockers.push('tasks_queue_wrong_project')
+  }
+  if (
+    projectId &&
+    bucketName &&
+    bucketName !== `${projectId}.firebasestorage.app` &&
+    bucketName !== `${projectId}.appspot.com`
+  ) {
+    blockers.push('storage_bucket_wrong_project')
+  }
+  if (
+    !process.env.APNS_KEY_B64 ||
+    !process.env.APNS_KEY_ID ||
+    !process.env.APNS_TEAM_ID ||
+    !process.env.APNS_BUNDLE
+  ) {
+    blockers.push('apns_not_configured')
+  } else {
+    try {
+      getApnsKey()
+    } catch {
+      blockers.push('apns_key_unavailable')
+    }
+  }
+
+  try {
+    await admin.auth().getUser(uid)
+  } catch {
+    blockers.push('auth_account_unavailable')
+  }
+  try {
+    await db.doc(`_accountDeletionHealth/${projectId}`).get()
+  } catch {
+    blockers.push('firestore_unavailable')
+  }
+  if (bucketName) {
+    try {
+      const [exists] = await admin.storage().bucket(bucketName).exists()
+      if (!exists) blockers.push('storage_bucket_unavailable')
+    } catch {
+      blockers.push('storage_bucket_unavailable')
+    }
+  }
+  if (queue) {
+    try {
+      await tasksClient.getQueue({ name: queue })
+    } catch {
+      blockers.push('tasks_queue_unavailable')
+    }
+  }
+
+  return { ready: blockers.length === 0, blockers }
+}
+
+const { handlePreflight, handleDelete } = createAccountDeletionHandlers({
+  admin,
+  db,
+  deleteAccount: deleteAccountData,
+  checkReadiness: checkAccountDeletionReadiness,
+  enabled: () => process.env.ACCOUNT_DELETION_ENABLED === 'true',
+})
+
 http('la', async (req, res) => {
   applyCors(req, res)
   if (req.method === 'OPTIONS') {
@@ -1087,6 +1278,10 @@ http('la', async (req, res) => {
       await handleSchedule(req, res)
     } else if (path.endsWith('/send')) {
       await handleSend(req, res)
+    } else if (path.endsWith('/delete-account/preflight')) {
+      await handlePreflight(req, res)
+    } else if (path.endsWith('/delete-account')) {
+      await handleDelete(req, res)
     } else {
       res.status(404).json({ error: 'not_found' })
     }

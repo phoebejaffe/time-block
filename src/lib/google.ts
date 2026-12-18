@@ -1,4 +1,9 @@
-import { GoogleAuthProvider, signInWithCredential, signOut as firebaseSignOut } from 'firebase/auth'
+import {
+  GoogleAuthProvider,
+  reauthenticateWithCredential,
+  signInWithCredential,
+  signOut as firebaseSignOut,
+} from 'firebase/auth'
 import type { AuthCredential } from 'firebase/auth'
 import { getFirebaseAuth, isFirebaseConfigured } from './firebase'
 import { isIOS } from './platform'
@@ -449,7 +454,10 @@ export function hasAccessToken(): boolean {
  * The code flow always shows consent, which makes Google reissue a
  * refresh token — that's what keeps users signed in long-term.
  */
-function requestAuthCode(scope: string): Promise<string> {
+function requestAuthCode(
+  scope: string,
+  selectAccount = false,
+): Promise<string> {
   return new Promise((resolve, reject) => {
     let settled = false
     const timer = setTimeout(() => {
@@ -470,6 +478,7 @@ function requestAuthCode(scope: string): Promise<string> {
         client_id: getClientId(),
         scope,
         include_granted_scopes: true,
+        select_account: selectAccount,
         ux_mode: 'popup',
         callback: (response) => {
           finish(() => {
@@ -865,6 +874,80 @@ export async function signIn(): Promise<void> {
   restoreDetail = 'Signed in with Google'
   restorePromise = Promise.resolve(true)
   startTokenRefreshLoop()
+}
+
+export async function reauthenticateForAccountDeletion(): Promise<{
+  uid: string
+  googleAccessToken: string
+}> {
+  await initGoogle()
+  const user = getFirebaseAuth().currentUser
+  if (!user) throw new Error('Sign in again before deleting your account.')
+  const uid = user.uid
+  const scope = `${READ_SCOPES} ${WRITE_SCOPE} ${OPENID_SCOPES}`
+  const payload = isIOS()
+    ? await iosSignIn(scope, true)
+    : await postAuth('/exchange', {
+        code: await requestAuthCode(scope, true),
+      })
+  if (!payload.id_token || !payload.access_token) {
+    throw new Error('Google sign-in did not return the credentials needed to verify your account.')
+  }
+
+  try {
+    await reauthenticateWithCredential(
+      user,
+      GoogleAuthProvider.credential(payload.id_token, payload.access_token),
+    )
+  } catch (error) {
+    if (
+      error &&
+      typeof error === 'object' &&
+      'code' in error &&
+      error.code === 'auth/user-mismatch'
+    ) {
+      throw new Error('Choose the Google account currently signed in to Time Block.')
+    }
+    throw error
+  }
+
+  if (getFirebaseAuth().currentUser?.uid !== uid) {
+    throw new Error('The signed-in account changed. Sign in again before deleting it.')
+  }
+  return { uid, googleAccessToken: payload.access_token }
+}
+
+export async function revokeGoogleGrant(token: string): Promise<void> {
+  if (!token) throw new Error('Google did not return a token to revoke.')
+  await postAuth('/revoke', { token })
+}
+
+export async function signOutAfterAccountDeletion(): Promise<void> {
+  stopTokenRefreshLoop()
+  restoreAttempted = false
+  restoreSucceeded = false
+  restoreDetail = null
+  sessionDegraded = false
+  lastRefresh = null
+  lastFocusCheckAt = 0
+  refreshInFlight = null
+  let failure: unknown
+  try {
+    if (isIOS()) await iosSignOut(true)
+  } catch (error) {
+    failure = error
+  }
+  try {
+    await signOutFirebase()
+  } catch (error) {
+    failure ??= error
+  } finally {
+    setGapiToken(null)
+    grantedScopes.clear()
+    clearStoredSession()
+    restorePromise = Promise.resolve(false)
+  }
+  if (failure) throw failure
 }
 
 /** Request write scope (incremental) when committing tasks to a calendar. */

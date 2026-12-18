@@ -2,6 +2,14 @@ rules_version = '2';
 
 service firebase.storage {
   match /b/{bucket}/o {
+    function accountActive(userId) {
+      return request.auth != null
+        && request.auth.uid == userId
+        && !firestore.exists(
+          /databases/(default)/documents/accountDeletionTombstones/$(userId)
+        );
+    }
+
     // Custom alarm sounds: users/{uid}/sounds/{customId}.wav
     // Upload is allowed while the user's customSounds registry (a map on
     // users/{uid}, capped at 25 entries by firestore.rules) is under the
@@ -21,11 +29,10 @@ service firebase.storage {
           ).data.get('customSounds', {})
           : {};
       }
-      allow read, delete: if request.auth != null
-        && request.auth.uid == userId;
-      allow list: if request.auth != null && request.auth.uid == userId;
+      allow read, delete: if accountActive(userId);
+      allow list: if accountActive(userId);
       allow create, update: if request.auth != null
-        && request.auth.uid == userId
+        && accountActive(userId)
         && request.resource.size < 4 * 1024 * 1024
         && request.resource.contentType.matches('audio/(wav|x-wav|x-wave|vnd\\.wave)')
         && soundFile.matches('^custom-[0-9a-fA-F-]+\\.wav$')

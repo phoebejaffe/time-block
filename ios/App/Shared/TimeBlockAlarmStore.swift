@@ -101,7 +101,17 @@ enum TimeBlockAlarmStore {
     }
 
     static func clearState() {
-        guard let url = stateURL else { return }
-        try? FileManager.default.removeItem(at: url)
+        try? clearStateThrowing()
+    }
+
+    static func clearStateThrowing() throws {
+        guard let url = stateURL else {
+            throw NSError(
+                domain: "TimeBlockAlarmStore",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "App Group container unavailable"])
+        }
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        try FileManager.default.removeItem(at: url)
     }
 }

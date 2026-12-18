@@ -2260,6 +2260,8 @@ touch the in-app plan/tasks at all — it only removes calendar-side events.
 | Custom alarm sounds | registry: Firestore `users/{uid}.customSounds`; audio: Firebase Storage `users/{uid}/sounds/` + iOS `~/Library/Sounds` cache | Yes (registry); files re-download per device |
 | Widget snapshot + pending-action queue (iOS) | App Group container files | Device-local (rebuilt from synced plan) |
 | Google OAuth session (access/refresh token, granted scopes) | `localStorage` (device) | No |
+| Pending account-deletion retry marker | `localStorage` (device; stores uid + server-pending/local-cleanup stage) | No |
+| Deletion tombstone | Firestore `accountDeletionTombstones/{uid}` (backend only) | No |
 | Sidebar width (desktop) | `localStorage` (device) | No |
 | Mobile split percentage | `localStorage` (device) | No |
 | Which calendars are toggled visible | Firestore `users/{uid}.settings.visibleCalendarIds` | Yes (missing = seed from Google selected/primary; hidden calendars from Settings are omitted from the picker) |
@@ -2267,6 +2269,95 @@ touch the in-app plan/tasks at all — it only removes calendar-side events.
 
 The app deliberately never persists "which day you're looking at" — every
 fresh load starts on today.
+
+### 10.1 Account deletion
+
+Settings → Delete account is a permanent, backend-owned operation. The user
+can export plans/library first, then must type `DELETE`, pass a read-only
+preflight, reauthenticate the **currently signed-in Firebase user** with
+Google, and successfully revoke the Google OAuth grant before the client
+starts deletion. The client never accepts a UID from form input; the backend
+derives it from a verified Firebase ID token and requires `auth_time` within
+five minutes for a new deletion. A pending operation can be retried without
+reauthenticating while Firebase still accepts the current ID token.
+
+The backend creates `accountDeletionTombstones/{uid}` before removing data.
+Firestore, Storage, and Live Activity write paths reject the account while
+the tombstone exists, including stale clients and device push-to-start
+credentials. A pending tombstone has **no TTL** and retains operation state,
+timestamps, a bounded task-progress cursor, and remaining resource
+categories. It remains until cleanup succeeds or an operator explicitly
+resolves it. The 48-hour TTL is written only after all server cleanup and
+Firebase Auth deletion succeed; Firestore TTL processing is asynchronous.
+The read-only preflight validates the current project, Storage bucket, Cloud
+Tasks queue, APNs configuration, endpoint project, and Firebase Auth
+availability without creating or changing a tombstone.
+
+Cleanup is ordered and retryable:
+
+1. Block `laStart` device credentials with the tombstone and mark their
+   records as deleting. This lets a device identify the account only so it
+   can locally end an activity that races deletion; it cannot publish.
+2. Attempt terminal APNs end pushes for `laPush` activities; preserve any
+   activity record whose end push fails.
+3. Delete only bounded, deterministic Cloud Task names derived from this
+   user's `laPush` and `laRotate` records (including known seam, end-check,
+   and rotation task variants), at most 2,000 per request. Persist a cursor
+   and keep all Live Activity records until every page is removed. Never
+   list or scan the shared queue. A Cloud Tasks API failure preserves
+   records and leaves Firebase Auth in place. Orphan tasks safely no-op
+   after the tombstone is created and expire at their scheduled horizon.
+4. Delete `laRotate`, successfully ended `laPush`, and (after activity
+   cleanup succeeds) `laEndedRuns`; delete sound files under
+   `users/{uid}/sounds/`; recursively delete `users/{uid}` and every
+   fragment document; then physically delete the now-disabled `laStart`
+   records.
+5. Delete Firebase Auth last, treating `auth/user-not-found` as success;
+   only then mark the tombstone complete and start its TTL.
+
+Incomplete operations return resource categories still requiring cleanup,
+keep the account sync-frozen on the initiating device, and expose Retry.
+The client freezes user/execution/archive writes and listeners, cancels
+pending retries, and awaits in-flight sync chains before the first delete
+request. After server success it signs out, clears account-scoped local
+storage, iOS alarms/notifications, Live Activities, App Group snapshot and
+action files, native pending-end entries, account-bearing diagnostic history,
+and cached `custom-*.wav` sounds. A sanitized native cleanup outcome remains
+for troubleshooting. The installation identifier is retained because it
+identifies the installation, not the deleted account. Device-only appearance
+and layout preferences also remain because they are not account data. If
+local cleanup fails after server success, a `local-cleanup` marker keeps the
+screen locked and allows local cleanup to be retried without claiming the
+server operation failed.
+
+Time Block never deletes Google Calendar events during account deletion.
+Deleting the synced event-tracking records also means Time Block can no
+longer identify which events it created; users manage those events in
+Google Calendar separately. A Live Activity on an offline device may remain
+visible until it reconnects or iOS expires it. Provider-managed backups and
+operational logs may persist for their normal retention period; residual
+Cloud Tasks contain no plan content and no-op against the tombstone.
+
+#### Rollout and recovery
+
+Never destructive-test a production account. Use a separate staging Firebase
+and GCP project, a disposable Google account, the project's default Storage
+bucket, its own `la` function/Cloud Tasks queue, and a production-compatible
+APNs test setup. Deploy tombstone-aware rules and preflight support first,
+then deploy the backend with `ACCOUNT_DELETION_ENABLED=false`. Validate
+preflight and disabled behavior, then run successful and injected-failure
+deletions, retry behavior, stale-client denial, task isolation, Calendar
+preservation, and rollback in staging. Enable deletion only after those
+checks pass; release the client last.
+
+Rollback must not remove tombstone-aware rules, disable backend handlers,
+or stop retrying pending tombstones. If cleanup is blocked, leave the
+tombstone in place, restore the required dependency/configuration, and let
+the same authenticated request retry. An operator may resolve a tombstone
+only after verifying every remaining resource category; pending tombstones
+must never be manually assigned an expiry as a workaround. The exact
+staging project, service accounts, rules/TTL setup, failure-injection
+checklist, and rollback commands live in `server/README.md`.
 
 ## 11. Rebuild checklist (suggested order of implementation)
 

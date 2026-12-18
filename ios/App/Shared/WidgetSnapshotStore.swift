@@ -118,6 +118,41 @@ enum WidgetSnapshotStore {
         try? FileManager.default.removeItem(at: url)
     }
 
+    static func clearDeletionState() throws {
+        guard container != nil else {
+            throw NSError(
+                domain: "WidgetSnapshotStore",
+                code: 2,
+                userInfo: [NSLocalizedDescriptionKey: "App Group container unavailable"])
+        }
+        diagLock.lock()
+        defer { diagLock.unlock() }
+
+        var failures: [String] = []
+        for (label, url) in [
+            ("snapshot", snapshotURL),
+            ("actions", actionsURL),
+            ("diagnostics", diagURL),
+            ("legacy-diagnostics", legacyDiagURL),
+        ] {
+            guard let url, FileManager.default.fileExists(atPath: url.path) else {
+                continue
+            }
+            do {
+                try FileManager.default.removeItem(at: url)
+            } catch {
+                failures.append(label)
+            }
+        }
+        if !failures.isEmpty {
+            throw NSError(
+                domain: "WidgetSnapshotStore",
+                code: 3,
+                userInfo: [NSLocalizedDescriptionKey:
+                    "Could not clear App Group state: \(failures.joined(separator: ","))"])
+        }
+    }
+
     /// Compatibility shim for older app builds; new diagnostics use readDiag
     /// so history survives instead of being consumed by the console poller.
     static func drainDiag() -> [String] {

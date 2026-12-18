@@ -58,6 +58,7 @@ export function useNativeBridge({
   executingGroupId,
   executionRunId,
   signedIn,
+  accountDeleting = false,
   executionStateReady,
   onAction,
   executionLiveActivityEnabled = true,
@@ -67,6 +68,8 @@ export function useNativeBridge({
   executingGroupId: string | null
   executionRunId: string | null
   signedIn: boolean
+  /** Block every native publish/retry while account deletion is in progress. */
+  accountDeleting?: boolean
   /** Wait until synced execution state is loaded before retiring persisted activities. */
   executionStateReady: boolean
   onAction: (action: PendingAction) => void
@@ -77,6 +80,8 @@ export function useNativeBridge({
 }) {
   const onActionRef = useRef(onAction)
   onActionRef.current = onAction
+  const accountDeletingRef = useRef(accountDeleting)
+  accountDeletingRef.current = accountDeleting
   const executingRef = useRef(executingGroupId)
   executingRef.current = executingGroupId
   const executionRunIdRef = useRef(executionRunId)
@@ -131,6 +136,7 @@ export function useNativeBridge({
     target: PendingLiveActivityEnd,
     source: 'direct' | 'outbox',
   ): void {
+    if (accountDeletingRef.current) return
     const key = endTargetKey(target)
     if (!target.activityId && !target.runId) return
     if (laEndInFlight.current.has(key)) return
@@ -190,6 +196,7 @@ export function useNativeBridge({
   }
 
   function drainPendingEnds(): void {
+    if (accountDeletingRef.current) return
     // Ends are account-scoped: replaying another user's entry under the
     // current sign-in would be accepted by the server as a no-op (its
     // runId/activityId don't exist there) and deleted — losing the
@@ -306,7 +313,11 @@ export function useNativeBridge({
     const drainPendingActions = async () => {
       try {
         const { actions } = await TimeBlockBridge.consumePendingActions()
-        if (!cancelled && actions.length > 0) {
+        if (
+          !cancelled &&
+          !accountDeletingRef.current &&
+          actions.length > 0
+        ) {
           console.log(`[TimeBlock] drained ${actions.length} pending action(s)`, actions)
           actions.forEach((a) => onActionRef.current(a))
         }
@@ -323,6 +334,7 @@ export function useNativeBridge({
     // and every rotation — force a republish so the scheduler always aims
     // at the live token.
     void TimeBlockBridge.addListener('laPushToken', (e) => {
+      if (accountDeletingRef.current) return
       const prevToken = laSeenTokens.current.get(e.activityId)
       laSeenTokens.current.set(e.activityId, e.token)
       // A credential the server already 410'd stays dead — same token,
@@ -366,6 +378,7 @@ export function useNativeBridge({
       })
       .catch(() => {})
     void TimeBlockBridge.addListener('laPushToStartToken', (e) => {
+      if (accountDeletingRef.current) return
       if (e.token === pushToStartToken.current) return
       pushToStartToken.current = e.token
       laPublishedGroup.current = null
@@ -376,18 +389,6 @@ export function useNativeBridge({
     // when the webview isn't running (locked-phone background launch).
     // The token re-sync is chained after it so the endpoint is persisted
     // before the plugin's native publishes can fire on a first launch.
-    void TimeBlockBridge.configureLaPublish({
-      endpoint: LA_ENDPOINT ?? null,
-      uid: getFirebaseAuth().currentUser?.uid ?? null,
-    })
-      .catch((e) =>
-        logDiagnostic('la', 'configure-fail', { err: String(e) }),
-      )
-      .finally(() => {
-        // Re-emit per-activity tokens — covers a push-started successor
-        // whose token arrived while the webview was still coming up.
-        void TimeBlockBridge.syncLiveActivityTokens().catch(() => {})
-      })
     // The backend stores push-to-start tokens under the installation id.
     void getDeviceIdentity()
       .then((id) => {
@@ -433,12 +434,25 @@ export function useNativeBridge({
     }
   }, [])
 
+  useEffect(() => {
+    if (!isIOS() || !signedIn || accountDeleting) return
+    void TimeBlockBridge.configureLaPublish({
+      endpoint: LA_ENDPOINT ?? null,
+      uid: getFirebaseAuth().currentUser?.uid ?? null,
+    })
+      .then(() => TimeBlockBridge.syncLiveActivityTokens())
+      .catch((e) =>
+        logDiagnostic('la', 'configure-fail', { err: String(e) }),
+      )
+  }, [signedIn, accountDeleting])
+
   // Block-start/finish notifications are disabled — the Live Activity is
   // the surface. Re-enabling = request permission here + swap
   // cancelAllBlockNotifications for syncBlockNotifications below.
 
   useEffect(() => {
     if (!isIOS() || !executionStateReady) return
+    if (accountDeleting) return
     // Edges (run start/end, token events, app resume) run immediately — the
     // debounce only coalesces content churn like mid-run edits and the
     // heartbeat repush.
@@ -782,7 +796,7 @@ export function useNativeBridge({
       clearTimeout(timer)
       if (boundaryTimer.current) clearTimeout(boundaryTimer.current)
     }
-  }, [groups, executingGroupId, executionRunId, signedIn, executionStateReady, executionLiveActivityEnabled, upcomingAlarms, laRetryTick, endLiveActivityForRun])
+  }, [groups, executingGroupId, executionRunId, signedIn, accountDeleting, executionStateReady, executionLiveActivityEnabled, upcomingAlarms, laRetryTick, endLiveActivityForRun])
 
   return { endLiveActivityForRun }
 }

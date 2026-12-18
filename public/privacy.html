@@ -83,7 +83,7 @@
       <a class="brand" href="./"><img src="./favicon.svg" alt="" /> Time Block</a>
 
       <h1>Privacy policy</h1>
-      <p class="updated">Last updated: December 16, 2026</p>
+      <p class="updated">Last updated: December 17, 2026</p>
 
       <p>
         Time Block is a small independent time-blocking app: you sign in with
@@ -112,10 +112,12 @@
 
       <h3>Identity and access</h3>
       <p>
-        Time Block has no accounts of its own — you sign in with Google. We
-        receive your basic Google profile (name, email address, profile
-        photo) and use it to identify your account and sync your data across
-        devices. Signing out removes the session from the device.
+        You sign in with Google, and Time Block creates a Firebase
+        Authentication account linked to that sign-in so your data can sync
+        across devices. We use your basic Google profile (name, email address,
+        and profile photo) to identify the account. Signing out removes the
+        session from that device; it does not delete the account or synced
+        data.
       </p>
 
       <h3>Google Calendar data</h3>
@@ -160,7 +162,10 @@
         your current and next block is written to an on-device App Group so
         the widget and Live Activity can show it, and block alerts are
         scheduled as local notifications. The widget snapshot, notifications,
-        and preferences stay on the device — with one exception, next.
+        and device-only appearance/layout preferences stay on the device.
+        Account deletion clears account-scoped local data and scheduled Time
+        Block alerts, but retains those device-only preferences and the
+        installation identifier.
       </p>
 
       <h3>Live Activities and push notifications (iOS)</h3>
@@ -294,11 +299,18 @@
           deleted in the app.
         </li>
         <li>
-          <strong>Deletion:</strong> you can delete your synced data by
-          asking us (see contact below) — that covers your plans, library,
-          archive, settings, uploaded sounds, and any operational Live
-          Activity data tied to your account. Events the app created stay on
-          your Google Calendar and can be deleted there.
+          <strong>Deletion:</strong> use Settings → Delete account to remove
+          your Time Block account and synced plans, block library, archive,
+          synced settings, uploaded sounds, sign-in/account data, and Live
+          Activity operational records. The flow verifies your current
+          account, then revokes Time Block's Google access before deletion
+          begins. It reports any cleanup that needs a retry. Contact us if
+          the in-app retry cannot finish (see below). Events Time Block created
+          stay on your Google Calendar; delete them there if you want them
+          removed. Deletion also removes Time Block's tracking records, so it
+          can no longer identify which calendar events it created.
+          A Live Activity on an offline device may remain visible until the
+          device reconnects or iOS expires it.
         </li>
         <li>
           <strong>Revocation:</strong> you can revoke Time Block's access to
@@ -311,19 +323,28 @@
 
       <h2 id="retention">Data retention</h2>
       <p>
-        We keep your synced data while your account is active. If you ask us
-        to delete it, we'll remove it from Firestore and Cloud Storage within
-        30 days. Backup and disaster-recovery copies maintained by Google
-        Cloud may persist for a short additional period before rotating out.
-        Uninstalling the app or clearing browser storage removes only the
-        on-device copy — ask us to remove the synced copy too.
+        We keep your synced data while your account is active. When you start
+        in-app deletion, Time Block blocks further account writes while the
+        backend removes account data and Firebase Authentication state. If a
+        service is temporarily unavailable, deletion stays pending until it
+        can be retried or support resolves the remaining cleanup; we do not
+        expire a pending deletion record. After successful deletion, a
+        minimal completion tombstone is eligible for removal after 48 hours
+        (the cloud cleanup may run later). Google Cloud backup and
+        disaster-recovery copies may persist for the provider's normal
+        retention period. Uninstalling the app or clearing browser storage
+        removes only the on-device copy — use Settings → Delete account to
+        remove the synced copy.
       </p>
       <p>
-        Some data expires on its own: Live Activity operational data (plan
-        state snapshots and push tokens) is deleted when a run ends or
-        shortly after — device push tokens after about 90 days of
-        disuse — and operational service logs rotate out within 30 days (see
-        Service logs, above).
+        Some data expires on its own: Live Activity state and activity push
+        tokens are removed when a card ends or expires; device push-to-start
+        tokens are removed after about 90 days of disuse, and terminal
+        suppression markers expire after 35 days. Operational service logs
+        rotate out within 30 days (see Service logs, above). During account
+        deletion, residual queued task metadata may remain until its
+        scheduled time (within the task service's scheduling horizon); it
+        contains no plan content and no-ops once deletion starts.
       </p>
 
       <h2 id="security">How we secure your data</h2>

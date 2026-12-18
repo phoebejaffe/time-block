@@ -8,7 +8,10 @@ import { MobileSplitHandle } from './components/MobileSplitHandle'
 import { RunSheetContent } from './components/RunSheet'
 import { RunTray } from './components/RunTray'
 import { BlockGroupPanel, TaskSidebar, type BlockGroupPanelProps } from './components/TaskSidebar'
-import { SettingsModal } from './components/SettingsModal'
+import {
+  SettingsModal,
+  type AccountDeletionUiState,
+} from './components/SettingsModal'
 import { defaultPlanArchive } from './lib/planArchive'
 import {
   setAlarmSoundOrder,
@@ -444,6 +447,11 @@ function ToggleDayHarness({ useFullSidebar = false }: { useFullSidebar?: boolean
             allCalendars={[OVERNIGHT_CALENDAR]}
             plan={{ groups: [group] }}
             onReplacePlan={noop}
+            accountDeletion={{ phase: 'idle' }}
+            accountDeletionLocked={false}
+            onPreflightAccountDeletion={noop}
+            onConfirmAccountDeletion={noop}
+            onRetryAccountDeletion={noop}
           />
         ) : (
           <BlockGroupPanel {...panelProps} />
@@ -718,6 +726,11 @@ function MobileLayoutHarness({
           allCalendars={[OVERNIGHT_CALENDAR]}
           plan={{ groups }}
           onReplacePlan={(next) => setGroups(next.groups)}
+          accountDeletion={{ phase: 'idle' }}
+          accountDeletionLocked={false}
+          onPreflightAccountDeletion={noop}
+          onConfirmAccountDeletion={noop}
+          onRetryAccountDeletion={noop}
         />
 
         {executingGroup && (
@@ -898,6 +911,8 @@ function SettingsHarness() {
     defaultAlarmSoundId: 'custom-bark',
     alarmSoundOrder: ['custom-bark', 'chime', 'custom-chirp'],
   }))
+  const [accountDeletion, setAccountDeletion] =
+    useState<AccountDeletionUiState>({ phase: 'idle' })
   useEffect(() => {
     setCustomSoundRegistry({
       'custom-bark': {
@@ -939,6 +954,11 @@ function SettingsHarness() {
       onReplacePlan={noop}
       planArchive={defaultPlanArchive()}
       onReplacePlanArchive={noop}
+      accountDeletion={accountDeletion}
+      accountDeletionLocked={false}
+      onPreflightAccountDeletion={() => setAccountDeletion({ phase: 'ready' })}
+      onConfirmAccountDeletion={noop}
+      onRetryAccountDeletion={noop}
       onClose={noop}
     />
   )

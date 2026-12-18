@@ -72,12 +72,18 @@ function expirySeconds(expires?: string): number | undefined {
 }
 
 /** Interactive native sign-in; also silently restores a previous sign-in. */
-export async function iosSignIn(scopes: string): Promise<IosTokenPayload> {
+export async function iosSignIn(
+  scopes: string,
+  forcePrompt = false,
+): Promise<IosTokenPayload> {
   await ensureIosAuth()
   const sl = await getSocialLogin()
   const res = await sl.login({
     provider: 'google',
-    options: { scopes: scopes.split(/\s+/).filter(Boolean) },
+    options: {
+      scopes: scopes.split(/\s+/).filter(Boolean),
+      ...(forcePrompt ? { forcePrompt: true } : {}),
+    },
   })
   const result = res.result
   if (result.responseType === 'offline') {
@@ -124,8 +130,13 @@ export async function iosRefreshSession(): Promise<IosTokenPayload> {
   }
 }
 
-export async function iosSignOut(): Promise<void> {
-  await ensureIosAuth().catch(() => {})
-  const sl = await getSocialLogin().catch(() => null)
-  await sl?.logout({ provider: 'google' }).catch(() => {})
+export async function iosSignOut(strict = false): Promise<void> {
+  if (strict) await ensureIosAuth()
+  else await ensureIosAuth().catch(() => {})
+  const sl = strict
+    ? await getSocialLogin()
+    : await getSocialLogin().catch(() => null)
+  if (!sl) return
+  if (strict) await sl.logout({ provider: 'google' })
+  else await sl.logout({ provider: 'google' }).catch(() => {})
 }

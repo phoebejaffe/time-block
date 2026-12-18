@@ -7,6 +7,7 @@ import {
   initGoogle,
   restoreSession,
   signIn as googleSignIn,
+  signOutAfterAccountDeletion as googleSignOutAfterAccountDeletion,
   signOut as googleSignOut,
   testRefreshNow,
   type SessionDiagnostics,
@@ -125,6 +126,16 @@ export function useGoogleSession() {
     return true
   }, [refreshDiagnostics])
 
+  const finishAccountDeletion = useCallback(async () => {
+    try {
+      await googleSignOutAfterAccountDeletion()
+    } finally {
+      refreshDiagnostics()
+      setSignedIn(false)
+      setError(null)
+    }
+  }, [refreshDiagnostics])
+
   return {
     ready,
     signedIn,
@@ -137,6 +148,7 @@ export function useGoogleSession() {
     setError,
     signIn,
     signOut,
+    finishAccountDeletion,
     testRefresh,
   }
 }

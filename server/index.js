@@ -101,13 +101,28 @@ async function handleRefresh(req, res) {
 
 async function handleRevoke(req, res) {
   const token = typeof req.body?.token === 'string' ? req.body.token : ''
-  if (token) {
-    await fetch(`${REVOKE_URL}?token=${encodeURIComponent(token)}`, {
+  if (!token) {
+    res.status(400).json({ error: 'missing_token' })
+    return
+  }
+  try {
+    const response = await fetch(`${REVOKE_URL}?token=${encodeURIComponent(token)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    }).catch(() => {})
+    })
+    if (response.ok) {
+      res.json({ ok: true })
+      return
+    }
+    const data = await response.json().catch(() => ({}))
+    if (response.status === 400 && data.error === 'invalid_token') {
+      res.json({ ok: true, alreadyRevoked: true })
+      return
+    }
+    res.status(502).json({ error: data.error || 'revoke_failed' })
+  } catch {
+    res.status(502).json({ error: 'revoke_unavailable' })
   }
-  res.json({ ok: true })
 }
 
 http('auth', async (req, res) => {

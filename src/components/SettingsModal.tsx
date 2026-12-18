@@ -93,6 +93,21 @@ type SettingsSectionId =
   | 'execution'
   | 'app'
 
+export type AccountDeletionUiState = {
+  phase:
+    | 'idle'
+    | 'checking'
+    | 'checkingPending'
+    | 'ready'
+    | 'reauthenticating'
+    | 'deleting'
+    | 'pending'
+    | 'localCleanup'
+    | 'cleaningLocal'
+    | 'complete'
+  error?: string
+}
+
 type SettingsModalProps = {
   settings: UserSettings
   onChangeSettings: (next: UserSettings) => void
@@ -116,6 +131,11 @@ type SettingsModalProps = {
   authSignedIn?: boolean
   authTestRefreshBusy?: boolean
   onAuthTestRefresh?: () => void
+  accountDeletion: AccountDeletionUiState
+  accountDeletionLocked: boolean
+  onPreflightAccountDeletion: () => void
+  onConfirmAccountDeletion: () => void
+  onRetryAccountDeletion: () => void
   onClose: () => void
 }
 
@@ -174,6 +194,11 @@ export function SettingsModal({
   authSignedIn,
   authTestRefreshBusy,
   onAuthTestRefresh,
+  accountDeletion,
+  accountDeletionLocked,
+  onPreflightAccountDeletion,
+  onConfirmAccountDeletion,
+  onRetryAccountDeletion,
   onClose,
 }: SettingsModalProps) {
   const [active, setActive] = useState<SettingsSectionId>('interface')
@@ -184,6 +209,11 @@ export function SettingsModal({
   const [dataError, setDataError] = useState<string | null>(null)
   const [uploadingSound, setUploadingSound] = useState(false)
   const [soundError, setSoundError] = useState<string | null>(null)
+  const [showDeleteAccount, setShowDeleteAccount] = useState(false)
+  const [deleteConfirmation, setDeleteConfirmation] = useState('')
+  useEffect(() => {
+    if (accountDeletion.phase !== 'ready') setDeleteConfirmation('')
+  }, [accountDeletion.phase])
   const [pendingSoundLabel, setPendingSoundLabel] = useState('')
   const [renamingSoundId, setRenamingSoundId] = useState<string | null>(null)
   const [renameSoundDraft, setRenameSoundDraft] = useState('')
@@ -1227,6 +1257,156 @@ export function SettingsModal({
                   defaultAlarmSoundId={settings.defaultAlarmSoundId}
                   onShowNotice={onShowNotice}
                 />
+
+                <h3 className="settings-section-title settings-section-title-spaced">
+                  Delete account
+                </h3>
+                {accountDeletion.phase === 'complete' ? (
+                  <p className="muted settings-section-hint">
+                    Account deletion and local cleanup completed.
+                  </p>
+                ) : accountDeletionLocked ? (
+                  <div className="settings-delete-card">
+                    <p>
+                      Deletion is not complete yet. Keep this account signed in
+                      on this device and retry to finish the remaining cleanup.
+                    </p>
+                    {accountDeletion.error && (
+                      <p className="settings-section-error" role="alert">
+                        {accountDeletion.error}
+                      </p>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-danger"
+                      disabled={
+                        accountDeletion.phase === 'checkingPending' ||
+                        accountDeletion.phase === 'deleting' ||
+                        accountDeletion.phase === 'cleaningLocal'
+                      }
+                      onClick={onRetryAccountDeletion}
+                    >
+                      {accountDeletion.phase === 'checkingPending'
+                        ? 'Checking deletion…'
+                        : accountDeletion.phase === 'localCleanup'
+                          ? 'Retry local cleanup'
+                          : accountDeletion.phase === 'cleaningLocal'
+                            ? 'Cleaning up…'
+                            : accountDeletion.phase === 'deleting'
+                              ? 'Deleting…'
+                              : 'Retry deletion'}
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <p className="muted settings-section-hint">
+                      Permanently remove your Time Block account and synced
+                      data. Export your plans or block library first if you
+                      want a copy.
+                    </p>
+                    {!showDeleteAccount ? (
+                      <button
+                        type="button"
+                        className="btn btn-danger-outline"
+                        onClick={() => setShowDeleteAccount(true)}
+                      >
+                        Delete account…
+                      </button>
+                    ) : (
+                      <div className="settings-delete-card">
+                        <p>
+                          This deletes your synced plans, block library,
+                          archived plans, synced settings, uploaded custom alarm
+                          sounds, sign-in/account data, and Live Activity
+                          operational data.
+                        </p>
+                        <p>
+                          Google Calendar events created by Time Block will
+                          remain in Google Calendar. Manage or delete those
+                          events there separately. Time Block will also lose
+                          the tracking data that identifies which events it
+                          previously created.
+                        </p>
+                        <p>
+                          A Live Activity on another offline device may stay
+                          visible until that device reconnects or iOS expires
+                          it.
+                        </p>
+                        {accountDeletion.error && (
+                          <p className="settings-section-error" role="alert">
+                            {accountDeletion.error}
+                          </p>
+                        )}
+                        {accountDeletion.phase === 'ready' ? (
+                          <>
+                            <label className="settings-delete-confirm">
+                              Type <strong>DELETE</strong> to continue
+                              <input
+                                autoComplete="off"
+                                value={deleteConfirmation}
+                                onChange={(event) =>
+                                  setDeleteConfirmation(event.target.value)
+                                }
+                                aria-label="Type DELETE to confirm account deletion"
+                              />
+                            </label>
+                            <button
+                              type="button"
+                              className="btn btn-danger"
+                              disabled={deleteConfirmation !== 'DELETE'}
+                              onClick={onConfirmAccountDeletion}
+                            >
+                              Continue with Google verification
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn btn-danger"
+                            disabled={
+                              accountDeletion.phase === 'checking' ||
+                              accountDeletion.phase === 'reauthenticating' ||
+                              accountDeletion.phase === 'deleting'
+                            }
+                            onClick={onPreflightAccountDeletion}
+                          >
+                            {accountDeletion.phase === 'checking'
+                              ? 'Checking service…'
+                              : accountDeletion.phase === 'reauthenticating'
+                                ? 'Verifying with Google…'
+                                : accountDeletion.phase === 'deleting'
+                                  ? 'Deleting…'
+                                  : 'Check availability'}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-sm"
+                          disabled={
+                            accountDeletion.phase === 'checking' ||
+                            accountDeletion.phase === 'reauthenticating' ||
+                            accountDeletion.phase === 'deleting' ||
+                            accountDeletionLocked
+                          }
+                          onClick={() => {
+                            setShowDeleteAccount(false)
+                            setDeleteConfirmation('')
+                          }}
+                        >
+                          Cancel
+                        </button>
+                        <p className="muted settings-section-hint">
+                          A small amount of service data and backups may remain
+                          for their normal retention period. Need help?{' '}
+                          <a href="mailto:privacy@timeblock.day">
+                            Contact privacy support
+                          </a>
+                          .
+                        </p>
+                      </div>
+                    )}
+                  </>
+                )}
               </section>
             )}
           </div>

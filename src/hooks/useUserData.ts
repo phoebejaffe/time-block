@@ -226,10 +226,12 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
   const [firebaseLinkFailed, setFirebaseLinkFailed] = useState(false)
 
   const skipNextPushRef = useRef(false)
+  const syncSuspendedRef = useRef(false)
   const pushPendingRef = useRef(false)
   const pushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const userWriteChainRef = useRef<Promise<void>>(Promise.resolve())
   const pushRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pushRetryResolveRef = useRef<(() => void) | null>(null)
   const executionRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const drainExecutionOutboxRef = useRef<((reason: string) => void) | null>(null)
   const executionRetryAttemptsRef = useRef(0)
@@ -243,6 +245,8 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
   const executionRunIdRef = useRef<string | null>(null)
   const executionRepairLogKeysRef = useRef(new Set<string>())
   const legacyMirrorRepairKeysRef = useRef(new Set<string>())
+  const userUnsubRef = useRef<(() => void) | null>(null)
+  const executionUnsubRef = useRef<(() => void) | null>(null)
   const lastSyncedAtRef = useRef<string | null>(null)
   /**
    * Canonical hashes of the user doc's raw content fields as last seen
@@ -369,6 +373,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
 
   const reconcileExecutionState = useCallback(
     (reason: string, planOverride?: Plan) => {
+      if (syncSuspendedRef.current) return
       const uid = firebaseUser?.uid
       const snapshot = executionSnapshotRef.current
       const authoritative = snapshot?.exists
@@ -603,7 +608,14 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
   const drainExecutionOutbox = useCallback(
     (reason: string) => {
       const uid = firebaseUser?.uid
-      if (!signedIn || !uid || executionDrainPromiseRef.current) return
+      if (
+        syncSuspendedRef.current ||
+        !signedIn ||
+        !uid ||
+        executionDrainPromiseRef.current
+      ) {
+        return
+      }
       if (!executionSnapshotResolvedRef.current) return
       const entries = executionOutboxForUid(uid)
       if (entries.length === 0) return
@@ -617,6 +629,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       let causalOffset = 0
       const drain = (async () => {
         for (const stored of entries) {
+          if (syncSuspendedRef.current) return
           const entry =
             stored.type === 'start'
               ? { ...stored, baseRevision: stored.baseRevision + causalOffset }
@@ -668,9 +681,10 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       executionDrainPromiseRef.current = drain
         .then(() => {
           executionRetryAttemptsRef.current = 0
-          setStatus('synced')
+          if (!syncSuspendedRef.current) setStatus('synced')
         })
         .catch((err) => {
+          if (syncSuspendedRef.current) return
           const attempt = executionRetryAttemptsRef.current
           const delayMs =
             PUSH_RETRY_DELAYS_MS[
@@ -690,6 +704,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
         })
         .finally(() => {
           executionDrainPromiseRef.current = null
+          if (syncSuspendedRef.current) return
           reconcileExecutionState('execution-outbox-drained')
           const hasNewEntries = executionOutboxForUid(uid).some(
             (entry) => !initialEntryIds.has(entry.id),
@@ -704,6 +719,10 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
   useEffect(() => {
     drainExecutionOutboxRef.current = drainExecutionOutbox
   }, [drainExecutionOutbox])
+
+  useEffect(() => {
+    if (signedIn && firebaseUser) syncSuspendedRef.current = false
+  }, [signedIn, firebaseUser])
 
   useEffect(() => {
     if (!signedIn || !isFirebaseConfigured()) {
@@ -885,9 +904,11 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
   )
 
   const pushNow = useCallback(async (uid: string) => {
+    if (syncSuspendedRef.current) return
     if (archiveMigratePromiseRef.current) {
       await archiveMigratePromiseRef.current
     }
+    if (syncSuspendedRef.current) return
     // Field-scoped write: only top-level fields that actually changed are
     // sent (merge), so an incidental write like changelogSeen can never
     // clobber a plan edit another device made moments ago — under the old
@@ -940,6 +961,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
 
   const enqueuePushNow = useCallback(
     (uid: string): Promise<void> => {
+      if (syncSuspendedRef.current) return Promise.resolve()
       const write = userWriteChainRef.current.then(() => pushNow(uid))
       userWriteChainRef.current = write.catch(() => undefined)
       return write
@@ -950,10 +972,12 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
   const pushWithRetry = useCallback(
     async (uid: string, reason: string): Promise<void> => {
       for (let attempt = 0; ; attempt += 1) {
+        if (syncSuspendedRef.current) return
         try {
           await enqueuePushNow(uid)
           return
         } catch (err) {
+          if (syncSuspendedRef.current) return
           if (attempt >= PUSH_RETRY_DELAYS_MS.length) {
             logDiagnostic('sync', 'push-retry-exhausted', {
               reason,
@@ -969,10 +993,13 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
             error: err instanceof Error ? err.message : String(err),
           })
           await new Promise<void>((resolve) => {
-            pushRetryTimerRef.current = setTimeout(() => {
+            const finish = () => {
               pushRetryTimerRef.current = null
+              pushRetryResolveRef.current = null
               resolve()
-            }, delayMs)
+            }
+            pushRetryResolveRef.current = finish
+            pushRetryTimerRef.current = setTimeout(finish, delayMs)
           })
         }
       }
@@ -982,10 +1009,12 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
 
   const pushArchiveNow = useCallback(
     async (uid: string, archive = stateRef.current.planArchive) => {
+      if (syncSuspendedRef.current) return
       const updatedAt = new Date().toISOString()
       const allowDestructive = archiveDestructiveWriteRef.current === archive
       lastArchiveSyncedAtRef.current = updatedAt
       const write = archiveWriteChainRef.current.then(() => {
+        if (syncSuspendedRef.current) return
         if (
           !allowDestructive &&
           planArchiveShrinks(archive, stateRef.current.planArchive)
@@ -1004,7 +1033,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
   )
 
   const startLegacyArchiveMigration = useCallback((uid: string, legacy: unknown) => {
-    if (archiveMigrateStartedRef.current) return
+    if (syncSuspendedRef.current || archiveMigrateStartedRef.current) return
     archiveMigrateStartedRef.current = true
     archiveMigratePromiseRef.current = migrateLegacyPlanArchive(
       uid,
@@ -1055,6 +1084,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       planArchiveUnsubRef.current = subscribePlanArchive(
         uid,
         (remote) => {
+          if (syncSuspendedRef.current) return
           if (remote) {
             applyRemoteArchive(remote)
             if (initial) {
@@ -1080,7 +1110,9 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
           skipNextArchivePushRef.current = true
           settleOk()
         },
-        settleErr,
+        (err) => {
+          if (!syncSuspendedRef.current) settleErr(err)
+        },
       )
     })
 
@@ -1109,6 +1141,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     const unsubscribe = subscribeUserState(
       uid,
       (remote) => {
+        if (syncSuspendedRef.current) return
         if (remote) {
           // Execution-mirror bookkeeping tracks every snapshot regardless
           // of whole-doc freshness: execution transactions rewrite the
@@ -1183,14 +1216,17 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
         }
       },
       (err) => {
+        if (syncSuspendedRef.current) return
         setStatus('error')
         setSyncError(err.message)
         setLoading(false)
       },
     )
+    userUnsubRef.current = unsubscribe
 
     return () => {
       unsubscribe()
+      if (userUnsubRef.current === unsubscribe) userUnsubRef.current = null
       seededRef.current = false
     }
   }, [signedIn, firebaseUser, applyRemote, pushNow, startLegacyArchiveMigration, reconcileExecutionState])
@@ -1213,6 +1249,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     const unsubscribe = subscribeExecutionState(
       firebaseUser.uid,
       (snapshot) => {
+        if (syncSuspendedRef.current) return
         executionSnapshotRef.current = snapshot
         executionSnapshotResolvedRef.current = true
         executionRevisionRef.current = snapshot.revision
@@ -1220,12 +1257,19 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
         reconcileExecutionState('execution-remote')
       },
       (err) => {
+        if (syncSuspendedRef.current) return
         setExecutionLoading(false)
         setStatus('error')
         setSyncError(err.message)
       },
     )
-    return () => unsubscribe()
+    executionUnsubRef.current = unsubscribe
+    return () => {
+      unsubscribe()
+      if (executionUnsubRef.current === unsubscribe) {
+        executionUnsubRef.current = null
+      }
+    }
   }, [signedIn, firebaseUser, reconcileExecutionState])
 
   useEffect(() => {
@@ -1235,7 +1279,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
 
   const flushExecutionNow = useCallback(
     (reason: string) => {
-      if (!signedIn || !firebaseUser) return
+      if (syncSuspendedRef.current || !signedIn || !firebaseUser) return
       setStatus('syncing')
       setSyncError(null)
       void pushWithRetry(firebaseUser.uid, reason)
@@ -1291,7 +1335,14 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
 
   // Debounced push whenever synced user data changes.
   useEffect(() => {
-    if (!signedIn || !firebaseUser || loading) return
+    if (
+      syncSuspendedRef.current ||
+      !signedIn ||
+      !firebaseUser ||
+      loading
+    ) {
+      return
+    }
     if (skipNextPushRef.current) {
       skipNextPushRef.current = false
       return
@@ -1330,7 +1381,14 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
 
   // Debounced push when archived plans change (after first load).
   useEffect(() => {
-    if (!signedIn || !firebaseUser || !planArchiveSyncEnabled) return
+    if (
+      syncSuspendedRef.current ||
+      !signedIn ||
+      !firebaseUser ||
+      !planArchiveSyncEnabled
+    ) {
+      return
+    }
     if (skipNextArchivePushRef.current) {
       skipNextArchivePushRef.current = false
       return
@@ -1389,6 +1447,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
   /** Atomically start/replace the synced run state — the id and owner never drift apart. */
   const setExecution = useCallback(
     (groupId: string, owner: ExecutionOwner) => {
+      if (syncSuspendedRef.current) return
       const previousTarget = currentExecutionRunRef()
       const endedAt = new Date().toISOString()
       const runId = newExecutionRunId()
@@ -1438,6 +1497,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
 
   /** Atomically end/clear the synced run state. */
   const clearExecution = useCallback(() => {
+    if (syncSuspendedRef.current) return
     const target = currentExecutionRunRef()
     const endedAt = new Date().toISOString()
     if (target) {
@@ -1480,6 +1540,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
 
   const queueExecutionOwnerPatch = useCallback(
     (deviceId: string, patch: ExecutionOwnerPatch, optimisticOwner: ExecutionOwner) => {
+      if (syncSuspendedRef.current) return
       const target = currentExecutionRunRef()
       if (!target || target.ownerDeviceId !== deviceId) return
       const uid = firebaseUser?.uid
@@ -1639,6 +1700,35 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     [],
   )
 
+  const suspendSyncForAccountDeletion = useCallback(async () => {
+    syncSuspendedRef.current = true
+    pushPendingRef.current = false
+    if (pushTimerRef.current) clearTimeout(pushTimerRef.current)
+    pushTimerRef.current = null
+    if (pushRetryTimerRef.current) clearTimeout(pushRetryTimerRef.current)
+    pushRetryTimerRef.current = null
+    pushRetryResolveRef.current?.()
+    pushRetryResolveRef.current = null
+    if (archivePushTimerRef.current) clearTimeout(archivePushTimerRef.current)
+    archivePushTimerRef.current = null
+    if (executionRetryTimerRef.current) clearTimeout(executionRetryTimerRef.current)
+    executionRetryTimerRef.current = null
+
+    userUnsubRef.current?.()
+    userUnsubRef.current = null
+    executionUnsubRef.current?.()
+    executionUnsubRef.current = null
+    planArchiveUnsubRef.current?.()
+    planArchiveUnsubRef.current = null
+
+    await Promise.allSettled([
+      userWriteChainRef.current,
+      archiveWriteChainRef.current,
+      executionDrainPromiseRef.current ?? Promise.resolve(),
+      archiveMigratePromiseRef.current ?? Promise.resolve(),
+    ])
+  }, [])
+
   // Bind the registry writer so uploadCustomSound/deleteCustomSound in
   // customSounds.ts persist through the normal debounced sync path.
   useEffect(() => {
@@ -1647,11 +1737,21 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
 
   /** Reset to blank, in-memory only — call on sign-out. */
   const reset = useCallback(() => {
+    syncSuspendedRef.current = true
     skipNextPushRef.current = false
     skipNextArchivePushRef.current = false
     pushPendingRef.current = false
     if (pushTimerRef.current) clearTimeout(pushTimerRef.current)
+    if (pushRetryTimerRef.current) clearTimeout(pushRetryTimerRef.current)
+    pushTimerRef.current = null
+    pushRetryTimerRef.current = null
+    pushRetryResolveRef.current?.()
+    pushRetryResolveRef.current = null
     if (archivePushTimerRef.current) clearTimeout(archivePushTimerRef.current)
+    userUnsubRef.current?.()
+    userUnsubRef.current = null
+    executionUnsubRef.current?.()
+    executionUnsubRef.current = null
     planArchiveUnsubRef.current?.()
     planArchiveUnsubRef.current = null
     planArchiveLoadPromiseRef.current = null
@@ -1745,6 +1845,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     patchSettings,
     applyCalendarSync,
     applyCalendarDelete,
+    suspendSyncForAccountDeletion,
     reset,
   }
 }

@@ -77,6 +77,10 @@ gcloud iam service-accounts add-iam-policy-binding \
 The APNs auth key: [developer.apple.com → Keys](https://developer.apple.com/account/resources/authkeys/list),
 scope **Sandbox & Production** (chosen at creation, can't be changed later —
 a single-environment key gets `BadEnvironmentKeyInToken`).
+Store the base64-encoded `.p8` value in Secret Manager as `la-apns-key`;
+grant the function runtime service account `roles/secretmanager.secretAccessor`
+on that secret. Do not pass the private key directly on the deploy command
+line.
 
 ### Deploy
 
@@ -85,8 +89,13 @@ LA_URL=https://us-west1-time-blocker-502417.cloudfunctions.net/la
 gcloud functions deploy la \
   --gen2 --project $PROJECT --region us-west1 --runtime nodejs22 \
   --source server --entry-point la --trigger-http --allow-unauthenticated \
-  --set-env-vars "^@^APNS_KEY_B64=$(base64 -i AuthKey_KID.p8 | tr -d '\n')@APNS_KEY_ID=<key id>@APNS_TEAM_ID=<team id>@APNS_BUNDLE=day.timeblock.app@TASKS_QUEUE=projects/$PROJECT/locations/us-west1/queues/la-seams@LA_BASE_URL=$LA_URL@TASKS_SA=$PROJECT_NUMBER-compute@developer.gserviceaccount.com@FIREBASE_PROJECT_ID=$PROJECT"
+  --memory=512MiB --timeout=540s \
+  --set-env-vars "^#^APNS_KEY_ID=<key-id>#APNS_TEAM_ID=<team-id>#APNS_BUNDLE=day.timeblock.app#TASKS_QUEUE=projects/$PROJECT/locations/us-west1/queues/la-seams#LA_BASE_URL=$LA_URL#TASKS_SA=$PROJECT_NUMBER-compute@developer.gserviceaccount.com#FIREBASE_PROJECT_ID=$PROJECT#FIREBASE_STORAGE_BUCKET=$PROJECT.firebasestorage.app#ACCOUNT_DELETION_ENABLED=false" \
+  --set-secrets APNS_KEY_B64=la-apns-key:latest
 ```
+
+Keep `ACCOUNT_DELETION_ENABLED=false` in this initial deployment; follow
+the staging-first sequence below before enabling deletion.
 
 `--allow-unauthenticated` is fine because both routes self-authenticate:
 `/send` verifies the OIDC token Cloud Tasks attaches, and `/schedule`
@@ -143,3 +152,191 @@ an `event: start` push on the push-to-start token (`attributes-type`,
 successor and wakes the app — the plugin publishes the successor's token
 natively (device credential, no webview needed) as a new `laPush` doc;
 then an `end` push removes the old card.
+
+## Account deletion: staging, rollout, and recovery
+
+The `la` function also owns authenticated `POST /delete-account/preflight`
+and `POST /delete-account` routes. Preflight is read-only. The delete route
+derives the uid from a verified Firebase ID token, requires a Google
+reauthentication timestamp no older than five minutes for a new operation,
+and permits retries for an existing pending tombstone. New operations are
+disabled unless `ACCOUNT_DELETION_ENABLED=true`; keep it false until staging
+validation is complete. The switch blocks new starts but deliberately does
+not block retries of pending operations.
+
+### Non-negotiable safety limits
+
+- **Never destructively test a production account.** Use a disposable
+  Google identity and a separate Firebase/GCP project, Auth configuration,
+  Firestore database, default Storage bucket, Cloud Tasks queue, and `la`
+  function. Do not point staging at production resources.
+- The preflight fails closed unless the Firebase project is explicit, the
+  Storage bucket name belongs to that project, the task queue belongs to
+  that project, and `LA_BASE_URL` is the `/la` Cloud Functions URL for the
+  same project. It also verifies Storage, queue, Firebase Auth, a parseable
+  APNs key/configuration, and a read-only Firestore health read. It cannot
+  validate destructive IAM permissions without mutating data, or guarantee
+  Apple's APNs service will accept or deliver a future push. Staging
+  deletion tests must validate the service account's cleanup permissions.
+- Set `ACCOUNT_DELETION_ENABLED=false` in the first backend deployment.
+  Do not release a client that exposes deletion before staging succeeds.
+- Pending `accountDeletionTombstones/{uid}` documents have no `expiresAt`.
+  Configure the Firestore TTL field policy for `expiresAt` on this
+  collection group so only completed tombstones are eventually removed.
+  The function writes that field only after Auth deletion succeeds; TTL
+  processing is asynchronous. Never add an expiry to a pending tombstone.
+- The tombstone blocks Live Activity writes immediately. The service marks
+  owned `laStart` records as deleting before APNs work, so a racing native
+  push-start can identify its account only to receive `account_deleting`
+  and end locally. Those credential records are physically deleted after
+  owned cleanup and before Firebase Auth deletion.
+- Cleanup queries only the four uid-scoped Live Activity collections. It
+  derives deterministic task names from owned `laPush`/`laRotate` records
+  and deletes at most 2,000 names per request, advancing a tombstone cursor
+  across retries. It does not enumerate the shared queue. It refuses more
+  than 1,000 owned documents per collection. A Cloud Tasks failure leaves
+  the tombstone pending and preserves activity records; Firebase Auth is
+  not deleted.
+- Do not delete the tombstone collection, disable tombstone-aware rules, or
+  roll back to a backend version that does not understand pending retries.
+  If new deletion starts must stop, set the kill switch false; keep the
+  deletion routes available for retries.
+
+### Staging setup
+
+Create a dedicated project first; never substitute the production project
+ID in these commands. Use that project's normal Firebase default bucket
+(`PROJECT.firebasestorage.app`, or its existing `PROJECT.appspot.com`
+bucket), an isolated queue, and the staging function URL. Keep all secrets
+in Secret Manager / deployment configuration; do not commit them.
+
+```bash
+PROJECT=YOUR_STAGING_PROJECT
+REGION=us-west1
+QUEUE=la-seams
+PROJECT_NUMBER=$(gcloud projects describe "$PROJECT" --format='value(projectNumber)')
+APNS_KEY_ID=STAGING_KEY_ID
+APNS_TEAM_ID=STAGING_TEAM_ID
+APNS_BUNDLE=STAGING_BUNDLE_ID
+APNS_SECRET=staging-apns-key
+
+gcloud services enable cloudfunctions.googleapis.com run.googleapis.com \
+  cloudbuild.googleapis.com artifactregistry.googleapis.com \
+  cloudtasks.googleapis.com secretmanager.googleapis.com \
+  firestore.googleapis.com storage.googleapis.com \
+  identitytoolkit.googleapis.com --project "$PROJECT"
+gcloud tasks queues create "$QUEUE" --location "$REGION" --project "$PROJECT"
+gcloud iam service-accounts add-iam-policy-binding \
+  "$PROJECT_NUMBER-compute@developer.gserviceaccount.com" \
+  --member="service-$PROJECT_NUMBER@gcp-sa-cloudtasks.iam.gserviceaccount.com" \
+  --role=roles/iam.serviceAccountTokenCreator --project "$PROJECT"
+
+# Set the expiresAt TTL policy on the tombstone collection group.
+gcloud firestore fields ttls update expiresAt \
+  --collection-group=accountDeletionTombstones \
+  --enable-ttl --project "$PROJECT"
+
+# Deploy tombstone-aware Firestore and Storage rules before the function.
+firebase deploy --only firestore:rules,storage --project "$PROJECT"
+```
+
+Before deployment, create `APNS_SECRET` in this project with the
+base64-encoded staging `.p8` key and grant the staging function runtime
+service account Secret Manager access to that secret. Do not reuse the
+production key or a production APNs topic for native staging tests.
+
+```bash
+gcloud secrets create "$APNS_SECRET" \
+  --replication-policy=automatic --project "$PROJECT"
+base64 -i AuthKey_STAGING.p8 | tr -d '\n' | \
+  gcloud secrets versions add "$APNS_SECRET" --data-file=- --project "$PROJECT"
+gcloud secrets add-iam-policy-binding "$APNS_SECRET" \
+  --member="serviceAccount:$PROJECT_NUMBER-compute@developer.gserviceaccount.com" \
+  --role=roles/secretmanager.secretAccessor --project "$PROJECT"
+```
+
+Grant the function's runtime service account only the permissions it needs:
+Firebase Auth user deletion, Firestore reads/deletes/recursive cleanup,
+Storage object deletion, Cloud Tasks queue inspection/task deletion, and
+logging. Keep Cloud Tasks' OIDC service account separate from the runtime
+identity unless the project already has an audited reason to combine them.
+
+Deploy the staging function disabled. Resolve the function URL from the
+staging project and use the matching URL in `LA_BASE_URL`:
+
+```bash
+LA_URL="https://${REGION}-${PROJECT}.cloudfunctions.net/la"
+gcloud functions deploy la \
+  --gen2 --project "$PROJECT" --region "$REGION" --runtime nodejs22 \
+  --source server --entry-point la --trigger-http --allow-unauthenticated \
+  --memory=512MiB --timeout=540s \
+  --set-env-vars "^#^APNS_KEY_ID=$APNS_KEY_ID#APNS_TEAM_ID=$APNS_TEAM_ID#APNS_BUNDLE=$APNS_BUNDLE#TASKS_QUEUE=projects/$PROJECT/locations/$REGION/queues/$QUEUE#LA_BASE_URL=$LA_URL#TASKS_SA=$PROJECT_NUMBER-compute@developer.gserviceaccount.com#FIREBASE_PROJECT_ID=$PROJECT#FIREBASE_STORAGE_BUCKET=$PROJECT.firebasestorage.app#ACCOUNT_DELETION_ENABLED=false" \
+  --set-secrets "APNS_KEY_B64=$APNS_SECRET:latest"
+```
+
+If the project uses the legacy `.appspot.com` default bucket, set
+`FIREBASE_STORAGE_BUCKET` to that exact bucket instead. If the resolved URL
+format is not the same-project `cloudfunctions.net` URL, do not bypass the
+preflight project check; update the reviewed endpoint validation for the
+chosen URL format first.
+
+Configure Google as a Firebase Authentication provider in staging. Use a
+disposable Google account that has no important Calendar data; the deletion
+flow preserves Calendar events, but test accounts should still be isolated.
+The staging Firebase Web app must be configured in the local build
+environment, and `VITE_LA_ENDPOINT` must point at the staging `la` URL.
+Staging must use an OAuth client authorized for its test origin. For native
+iOS end-to-end checks, use a distinct staging bundle ID, App Group, Firebase
+configuration, and APNs topic/key; do not reuse a production installation
+or production device credentials.
+
+### Ordered rollout
+
+1. **Rules first:** deploy tombstone-aware Firestore and Storage rules and
+   confirm that a synthetic tombstone blocks reads/writes in the staging
+   Firebase Emulator or staging project. A user cannot delete the Firestore
+   root document directly; Admin `recursiveDelete` owns server cleanup.
+2. **Backend disabled:** deploy `la` to staging with
+   `ACCOUNT_DELETION_ENABLED=false` and all project-local dependencies.
+   Verify preflight reports `deletion_unavailable` without creating a
+   tombstone, a new delete is rejected with the same code, and an existing
+   pending tombstone can still retry. Enable deletion in staging only after
+   these fail-closed checks, then verify a clean preflight before deleting
+   the disposable account.
+3. **Failure injection:** using disposable accounts, test Firestore,
+   Storage, Cloud Tasks, APNs end-push, and Auth failures. Confirm each
+   partial response lists the remaining category, pending tombstones have
+   no TTL, task failures preserve activity documents, and Auth remains until
+   every required category is clean.
+4. **End-to-end staging:** enable deletion only in staging. Verify a
+   successful delete, duplicate request, lost-response retry, stale-token
+   write denial, bounded user-scoped task cleanup, retained Google Calendar
+   events, and local retry UX. Add unrelated queue tasks and verify they are
+   untouched. Confirm the completed tombstone alone receives `expiresAt`.
+5. **Enable server:** after staging sign-off, deploy the production function
+   with `ACCOUNT_DELETION_ENABLED=false`, verify production preflight
+   without deleting an account, then set the switch true in a separate
+   reviewed change. Do not run a destructive production smoke test.
+6. **Client last:** release the web/iOS client only after the production
+   endpoint and rules are ready. An unavailable endpoint must leave the
+   user's data intact and present a retryable error.
+
+### Rollback and stuck operations
+
+If new starts need to be stopped, set `ACCOUNT_DELETION_ENABLED=false`.
+Pending tombstones remain enforced and retries remain enabled. Keep the
+backend version, rules, Firestore TTL policy, Storage access checks, and
+Cloud Tasks queue in place while pending operations exist. A client rollback
+must not restore sync for an account with a pending tombstone.
+
+For a partial failure, first restore the missing dependency or permission,
+then have the same account retry `POST /delete-account` with a valid Firebase
+ID token. The service is idempotent; Auth deletion remains last. If Auth was
+already removed and the final response was lost, a cached Firebase ID token
+may remain usable until it expires. If the user can no longer authenticate,
+an operator must verify the tombstone's `remaining` categories and inspect
+only that uid's four Live Activity collections, `users/{uid}`, and
+`users/{uid}/sounds/` before resolving anything. Do not scan the shared
+Cloud Tasks queue or manually expire a pending tombstone. Orphan tasks
+without an owned activity record are allowed to reach their schedule and
+no-op against the tombstone.

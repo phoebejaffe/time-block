@@ -1,7 +1,11 @@
 import { useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { BlockLibraryModal } from './BlockLibraryModal'
 import { FixedMenuPortal } from './FixedMenuPortal'
-import { SettingsModal } from './SettingsModal'
+import {
+  SettingsModal,
+  type AccountDeletionUiState,
+} from './SettingsModal'
+export type { AccountDeletionUiState } from './SettingsModal'
 import type { BlockLibrary, Plan } from '../lib/tasks'
 import type {
   PlanArchive,
@@ -55,6 +59,11 @@ type SettingsMenuProps = {
   writableCalendars: GoogleCalendar[]
   /** Show the unread dot on "What's new". */
   changelogUnread?: boolean
+  accountDeletion: AccountDeletionUiState
+  accountDeletionLocked: boolean
+  onPreflightAccountDeletion: () => void
+  onConfirmAccountDeletion: () => void
+  onRetryAccountDeletion: () => void
 }
 
 const SHARE_APP_URL = 'https://timeblock.day/'
@@ -96,6 +105,11 @@ export function SettingsMenu({
   calendars,
   writableCalendars,
   changelogUnread = false,
+  accountDeletion,
+  accountDeletionLocked,
+  onPreflightAccountDeletion,
+  onConfirmAccountDeletion,
+  onRetryAccountDeletion,
 }: SettingsMenuProps) {
   const [open, setOpen] = useState(false)
   const [libraryOpen, setLibraryOpen] = useState(false)
@@ -312,7 +326,14 @@ export function SettingsMenu({
           authSignedIn={authSignedIn}
           authTestRefreshBusy={authTestRefreshBusy}
           onAuthTestRefresh={onAuthTestRefresh}
-          onClose={() => setSettingsOpen(false)}
+          accountDeletion={accountDeletion}
+          accountDeletionLocked={accountDeletionLocked}
+          onPreflightAccountDeletion={onPreflightAccountDeletion}
+          onConfirmAccountDeletion={onConfirmAccountDeletion}
+          onRetryAccountDeletion={onRetryAccountDeletion}
+          onClose={() => {
+            if (!accountDeletionLocked) setSettingsOpen(false)
+          }}
         />
       )}
     </div>

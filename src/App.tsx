@@ -46,7 +46,7 @@ import {
   isPendingActionStale,
   TimeBlockBridge,
 } from './lib/nativeBridge'
-import { isFirebaseConfigured } from './lib/firebase'
+import { getFirebaseAuth, isFirebaseConfigured } from './lib/firebase'
 import { formatError } from './lib/errors'
 import { undoNoticeOptions, UNDO_MS_LONG } from './lib/notice'
 import {
@@ -57,9 +57,24 @@ import {
   subscribeChangelog,
 } from './lib/changelog'
 import { closeHelp, isHelpOpen, subscribeHelp } from './lib/helpModal'
-import { ensureWriteScope } from './lib/google'
+import {
+  ensureWriteScope,
+  reauthenticateForAccountDeletion,
+  revokeGoogleGrant,
+} from './lib/google'
 import { isIOS } from './lib/platform'
 import { hasPushedGroupOnDay } from './lib/pushedEvents'
+import {
+  accountDeletionErrorMessage,
+  clearPendingAccountDeletion,
+  deleteAccountOnServer,
+  preflightAccountDeletion,
+  readPendingAccountDeletionRecord,
+  savePendingAccountDeletion,
+  clearAccountLocalStorage,
+  type PendingAccountDeletion,
+} from './lib/accountDeletion'
+import { setCustomSoundRegistry } from './lib/customSounds'
 import {
   applyFontScale,
   applyThemePreference,
@@ -103,6 +118,50 @@ import {
 
 const LAST_SEEN_BUILD_TIME_KEY = 'time-block:last-seen-build-time'
 
+type AccountDeletionPhase =
+  | 'idle'
+  | 'checking'
+  | 'checkingPending'
+  | 'ready'
+  | 'reauthenticating'
+  | 'deleting'
+  | 'pending'
+  | 'localCleanup'
+  | 'cleaningLocal'
+  | 'complete'
+
+type AccountDeletionState = {
+  phase: AccountDeletionPhase
+  uid?: string
+  error?: string
+}
+
+function initialAccountDeletionState(): AccountDeletionState {
+  try {
+    const pending: PendingAccountDeletion | null =
+      readPendingAccountDeletionRecord()
+    if (!pending) return { phase: 'idle' }
+    return {
+      phase: pending.stage === 'local-cleanup' ? 'localCleanup' : 'pending',
+      uid: pending.uid,
+      error:
+        pending.stage === 'local-cleanup'
+          ? 'Synced data is deleted. Finish clearing this device.'
+          : 'Account deletion needs to be retried.',
+    }
+  } catch {
+    return { phase: 'idle' }
+  }
+}
+
+function currentFirebaseUser() {
+  try {
+    return getFirebaseAuth().currentUser
+  } catch {
+    return null
+  }
+}
+
 function shortLogId(value: string | null | undefined): string | null {
   return value ? value.slice(0, 8) : null
 }
@@ -126,12 +185,96 @@ function useOccurrenceNowMs(): number {
 export default function App() {
   const { notice, show, clear } = useNotice()
   const session = useGoogleSession()
+  const [accountDeletion, setAccountDeletion] = useState<AccountDeletionState>(
+    initialAccountDeletionState,
+  )
+  const accountDeletionLocked = [
+    'pending',
+    'checkingPending',
+    'deleting',
+    'localCleanup',
+    'cleaningLocal',
+  ].includes(accountDeletion.phase)
+  const accountDeletionBusy = [
+    'checking',
+    'checkingPending',
+    'reauthenticating',
+    'deleting',
+    'cleaningLocal',
+  ].includes(accountDeletion.phase)
+  const accountDeletionNeedsGate = [
+    'pending',
+    'checkingPending',
+    'deleting',
+    'localCleanup',
+    'cleaningLocal',
+  ].includes(accountDeletion.phase)
+  const currentDeletionSessionUid = currentFirebaseUser()?.uid ?? null
+  const accountDeletionGateRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!accountDeletionNeedsGate) return
+    const gate = accountDeletionGateRef.current
+    const previousFocus =
+      document.activeElement instanceof HTMLElement &&
+      document.activeElement !== document.body
+        ? document.activeElement
+        : null
+    const focusFrame = window.requestAnimationFrame(() => {
+      gate?.querySelector<HTMLElement>('#account-deletion-gate-title')?.focus()
+    })
+    const trapFocus = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        return
+      }
+      if (event.key !== 'Tab' || !gate) return
+      const focusable = [
+        ...gate.querySelectorAll<HTMLElement>(
+          'button:not(:disabled), a[href], input:not(:disabled), [tabindex="0"]',
+        ),
+      ]
+      if (focusable.length === 0) {
+        event.preventDefault()
+        gate.querySelector<HTMLElement>('#account-deletion-gate-title')?.focus()
+        return
+      }
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      if (!focusable.includes(document.activeElement as HTMLElement)) {
+        event.preventDefault()
+        const focusTarget = event.shiftKey ? last : first
+        focusTarget.focus()
+      } else if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+    window.addEventListener('keydown', trapFocus, true)
+    return () => {
+      window.cancelAnimationFrame(focusFrame)
+      window.removeEventListener('keydown', trapFocus, true)
+      window.requestAnimationFrame(() => {
+        if (previousFocus?.isConnected) previousFocus.focus()
+        else {
+          document
+            .querySelector<HTMLElement>('.app-gate button, .app-gate-menu button')
+            ?.focus()
+        }
+      })
+    }
+  }, [accountDeletionNeedsGate])
+  const syncSignedIn = session.signedIn && !accountDeletionLocked
   const settingsRef = useRef<UserSettings>(defaultUserSettings())
   const plan = usePlan({
     getDefaultAnchor: () => defaultAnchorFromSettings(settingsRef.current),
   })
   const userData = useUserData({
-    signedIn: session.signedIn,
+    signedIn: syncSignedIn,
     plan: plan.plan,
     onRemotePlan: plan.replacePlan,
   })
@@ -144,11 +287,13 @@ export default function App() {
   )
   const calendars = useCalendarEvents({
     // Offline sessions stay signed in for the cached plan but can't call gapi.
-    signedIn: session.signedIn && !session.offline,
+    signedIn:
+      session.signedIn && !session.offline && !accountDeletionLocked,
     onError: (message) => session.setError(message),
     hiddenIds,
     storedVisibleIds: userData.settings.visibleCalendarIds,
-    settingsReady: session.signedIn && !userData.loading,
+    settingsReady:
+      session.signedIn && !userData.loading && !accountDeletionLocked,
     onStoredVisibleIdsChange: (ids) => {
       userData.patchSettings({ visibleCalendarIds: ids })
     },
@@ -258,7 +403,8 @@ export default function App() {
   const { setSidebarWidth, sidebarStyle } = useSidebarWidth()
   const bodyStyle = { ...splitStyle, ...sidebarStyle }
 
-  const busy = session.busy || calendars.busy || commitBusy
+  const busy =
+    session.busy || calendars.busy || commitBusy || accountDeletionBusy
   const executingGroupId = userData.executingGroupId
   const occurrenceNowMs = useOccurrenceNowMs()
 
@@ -338,9 +484,10 @@ export default function App() {
     group: executingGroup,
     executingGroupId,
     executionOwner: userData.executionOwner,
-    signedIn: session.signedIn,
+    signedIn: syncSignedIn,
     syncLoading: userData.loading,
-    ownershipReady: session.ready && (!session.signedIn || !userData.loading),
+    ownershipReady:
+      session.ready && (!syncSignedIn || !userData.loading),
     defaultSoundId: userData.settings.defaultAlarmSoundId,
     onDeliveryChange: userData.setExecutionAlarmDelivery,
     onRunControlsChange: userData.setExecutionRunControls,
@@ -473,11 +620,14 @@ export default function App() {
     groups: plan.plan.groups,
     executingGroupId,
     executionRunId: userData.executionRunId,
-    signedIn: session.signedIn,
+    signedIn: syncSignedIn,
+    accountDeleting:
+      accountDeletionLocked || accountDeletion.phase === 'complete',
     executionStateReady: nativeExecutionStateReady,
     executionLiveActivityEnabled,
     upcomingAlarms: liveActivityAlarms,
     onAction: (action) => {
+      if (accountDeletionLocked) return
       // A tap only means something near when it happened — an action
       // queued while the app was dead must not mutate whatever run is live
       // when it finally drains.
@@ -693,6 +843,9 @@ export default function App() {
   async function handleSignIn() {
     clear()
     await session.signIn()
+    if (accountDeletion.phase === 'complete') {
+      setAccountDeletion({ phase: 'idle' })
+    }
   }
 
   function handleSignOut() {
@@ -702,6 +855,167 @@ export default function App() {
     plan.clear()
     userData.reset()
     clear()
+  }
+
+  async function finishLocalAccountDeletion(uid: string) {
+    try {
+      savePendingAccountDeletion(uid, 'local-cleanup')
+    } catch {
+      // Keep this screen locked even if browser storage is unavailable.
+    }
+    setAccountDeletion({ phase: 'cleaningLocal', uid })
+    await userData.suspendSyncForAccountDeletion()
+    userData.reset()
+    runAlarms.cancelNow()
+    setCustomSoundRegistry({})
+
+    const failures: string[] = []
+    try {
+      await session.finishAccountDeletion()
+    } catch {
+      failures.push('Google/Firebase sign-out')
+    }
+    if (isIOS()) {
+      try {
+        await TimeBlockBridge.clearAccountState()
+      } catch {
+        failures.push('iPhone alarms, Live Activities, or local files')
+      }
+    }
+    try {
+      clearAccountLocalStorage()
+    } catch {
+      failures.push('browser storage')
+    }
+
+    if (failures.length > 0) {
+      let retryMarkerSaved = true
+      try {
+        savePendingAccountDeletion(uid, 'local-cleanup')
+      } catch {
+        retryMarkerSaved = false
+      }
+      const recovery = retryMarkerSaved
+        ? 'Retry cleanup on this device.'
+        : 'Keep this screen open and contact privacy@timeblock.day before closing the app.'
+      const message = `Synced account data is deleted, but local cleanup remains: ${failures.join(', ')}. ${recovery}`
+      setAccountDeletion({ phase: 'localCleanup', uid, error: message })
+      return
+    }
+
+    setAccountDeletion({ phase: 'complete', uid })
+    show(
+      'success',
+      'Your Time Block account and synced data were deleted. Google Calendar events remain in Google Calendar.',
+    )
+  }
+
+  async function handleAccountDeletionPreflight(): Promise<
+    'ready' | 'pending' | 'complete' | 'failed'
+  > {
+    const user = currentFirebaseUser()
+    if (!user || (accountDeletion.uid && user.uid !== accountDeletion.uid)) {
+      setAccountDeletion({
+        phase: accountDeletionLocked ? 'pending' : 'idle',
+        uid: accountDeletion.uid,
+        error:
+          'Sign in with the same account that started deletion. If that account is no longer available, contact privacy@timeblock.day.',
+      })
+      return 'failed'
+    }
+    setAccountDeletion({
+      phase: accountDeletionLocked ? 'checkingPending' : 'checking',
+      uid: user.uid,
+    })
+    try {
+      const result = await preflightAccountDeletion(await user.getIdToken())
+      if (result.completed) {
+        await finishLocalAccountDeletion(user.uid)
+        return 'complete'
+      }
+      if (result.pending) {
+        savePendingAccountDeletion(user.uid, 'server-pending')
+        setAccountDeletion({ phase: 'pending', uid: user.uid })
+        await userData.suspendSyncForAccountDeletion()
+        return 'pending'
+      }
+      if (accountDeletionLocked) clearPendingAccountDeletion()
+      setAccountDeletion({ phase: 'ready', uid: user.uid })
+      return 'ready'
+    } catch (error) {
+      setAccountDeletion({
+        phase: accountDeletionLocked ? 'pending' : 'idle',
+        uid: accountDeletion.uid,
+        error: accountDeletionErrorMessage(error),
+      })
+      return 'failed'
+    }
+  }
+
+  async function handleConfirmAccountDeletion() {
+    const currentUid = currentFirebaseUser()?.uid
+    if (!currentUid || (accountDeletion.uid && currentUid !== accountDeletion.uid)) {
+      setAccountDeletion({
+        phase: 'ready',
+        uid: accountDeletion.uid,
+        error: 'The signed-in account changed. Start again with the same account.',
+      })
+      return
+    }
+    const uid = currentUid
+    setAccountDeletion({ phase: 'reauthenticating', uid })
+    let serverStarted = false
+    try {
+      const reauthenticated = await reauthenticateForAccountDeletion()
+      if (reauthenticated.uid !== uid) {
+        throw new Error('The signed-in account changed during verification.')
+      }
+      const user = currentFirebaseUser()
+      if (!user || user.uid !== uid) {
+        throw new Error('The signed-in account changed during verification.')
+      }
+      const idToken = await user.getIdToken(true)
+      await revokeGoogleGrant(reauthenticated.googleAccessToken)
+
+      savePendingAccountDeletion(uid, 'server-pending')
+      serverStarted = true
+      setAccountDeletion({ phase: 'deleting', uid })
+      await userData.suspendSyncForAccountDeletion()
+      runAlarms.cancelNow()
+      await deleteAccountOnServer(idToken)
+      await finishLocalAccountDeletion(uid)
+    } catch (error) {
+      const message = accountDeletionErrorMessage(error)
+      if (serverStarted) {
+        setAccountDeletion({ phase: 'pending', uid, error: message })
+      } else {
+        setAccountDeletion({ phase: 'ready', uid, error: message })
+      }
+    }
+  }
+
+  async function handleRetryAccountDeletion() {
+    if (accountDeletion.phase === 'localCleanup' && accountDeletion.uid) {
+      await finishLocalAccountDeletion(accountDeletion.uid)
+      return
+    }
+    const result = await handleAccountDeletionPreflight()
+    const user = currentFirebaseUser()
+    if (result === 'pending' && user) {
+      const uid = user.uid
+      try {
+        const idToken = await user.getIdToken()
+        await userData.suspendSyncForAccountDeletion()
+        await deleteAccountOnServer(idToken)
+        await finishLocalAccountDeletion(uid)
+      } catch (error) {
+        setAccountDeletion({
+          phase: 'pending',
+          uid,
+          error: accountDeletionErrorMessage(error),
+        })
+      }
+    }
   }
 
   function handleInsertTask(groupId: string, task: Task, index: number) {
@@ -1576,6 +1890,17 @@ export default function App() {
               calendars={calendars.calendars}
               writableCalendars={calendars.writableCalendars}
               changelogUnread={changelogUnread}
+              accountDeletion={accountDeletion}
+              accountDeletionLocked={accountDeletionLocked}
+              onPreflightAccountDeletion={() =>
+                void handleAccountDeletionPreflight()
+              }
+              onConfirmAccountDeletion={() =>
+                void handleConfirmAccountDeletion()
+              }
+              onRetryAccountDeletion={() =>
+                void handleRetryAccountDeletion()
+              }
             />
           </div>
           <div className="empty-state">
@@ -1735,6 +2060,17 @@ export default function App() {
             plan={plan.plan}
             onReplacePlan={plan.replacePlan}
             changelogUnread={changelogUnread}
+            accountDeletion={accountDeletion}
+            accountDeletionLocked={accountDeletionLocked}
+            onPreflightAccountDeletion={() =>
+              void handleAccountDeletionPreflight()
+            }
+            onConfirmAccountDeletion={() =>
+              void handleConfirmAccountDeletion()
+            }
+            onRetryAccountDeletion={() =>
+              void handleRetryAccountDeletion()
+            }
           />
 
           {mobileRunBarVisible && executingGroup && (
@@ -1884,6 +2220,87 @@ export default function App() {
       {helpOpen && <HowItWorksModal onClose={closeHelp} />}
 
       {notice && <NoticeToast notice={notice} />}
+
+      {accountDeletionNeedsGate && (
+        <div
+          ref={accountDeletionGateRef}
+          className="account-deletion-shield"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="account-deletion-gate-title"
+          aria-describedby="account-deletion-gate-description"
+        >
+          <section className="account-deletion-gate">
+            <span className="account-deletion-kicker">Account removal</span>
+            <h2 id="account-deletion-gate-title" tabIndex={-1}>
+              {accountDeletion.phase === 'deleting'
+                ? 'Deleting your account'
+                : accountDeletion.phase === 'cleaningLocal'
+                  ? 'Clearing this device'
+                  : accountDeletion.phase === 'localCleanup'
+                  ? 'Finish device cleanup'
+                  : 'Deletion needs another step'}
+            </h2>
+            <p
+              id="account-deletion-gate-description"
+              role="status"
+              aria-live="polite"
+            >
+              {accountDeletion.phase === 'deleting'
+                ? 'Keep Time Block open while the server removes synced data and account records.'
+                : accountDeletion.phase === 'cleaningLocal'
+                  ? 'The server deletion is complete. Time Block is clearing this device.'
+                  : accountDeletion.phase === 'localCleanup'
+                  ? 'Your server-side account data is deleted. Retry to clear remaining local account state.'
+                  : 'Sync is paused so deleted data cannot be recreated. Retry to check the server and finish cleanup.'}
+            </p>
+            {accountDeletion.error && (
+              <p className="account-deletion-error" role="alert">
+                {accountDeletion.error}
+              </p>
+            )}
+            {accountDeletion.phase === 'localCleanup' ||
+            accountDeletion.phase === 'cleaningLocal' ? (
+              <button
+                type="button"
+                className="btn btn-danger"
+                disabled={accountDeletion.phase === 'cleaningLocal'}
+                onClick={() => void handleRetryAccountDeletion()}
+              >
+                {accountDeletion.phase === 'cleaningLocal'
+                  ? 'Cleaning up…'
+                  : 'Retry local cleanup'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-danger"
+                disabled={
+                  accountDeletion.phase === 'deleting' ||
+                  accountDeletionBusy ||
+                  currentDeletionSessionUid !== accountDeletion.uid
+                }
+                onClick={() => void handleRetryAccountDeletion()}
+              >
+                {accountDeletion.phase === 'deleting'
+                  ? 'Deleting…'
+                  : accountDeletionBusy
+                    ? 'Checking…'
+                    : 'Retry deletion'}
+              </button>
+            )}
+            {currentDeletionSessionUid !== accountDeletion.uid && (
+              <p className="muted">
+                The original session is unavailable. Contact{' '}
+                <a href="mailto:privacy@timeblock.day">
+                  privacy@timeblock.day
+                </a>{' '}
+                and include that deletion is pending.
+              </p>
+            )}
+          </section>
+        </div>
+      )}
     </div>
   )
 }
