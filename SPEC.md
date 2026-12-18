@@ -1534,9 +1534,9 @@ block list on desktop, or a compact agenda summary on mobile:
    arranged in three columns: a small live dot and the plan name at the
    left, the current block bolded and centered (`Up next: …` before the
    first block, `Plan complete` after the last), and the compact countdown
-   at the right. The strip surface is lightly tinted with the running
-   plan's color and casts a subtle downward shadow to separate it from the
-   plan list. Beneath that row are two linear progress tracks: the upper
+   at the right. The strip has a neutral light-gray surface and casts a
+   subtle downward shadow to separate it from the plan list. Beneath that
+   row are two linear progress tracks: the upper
    track is the current block's elapsed fraction and the lower track is the
    same segmented whole-plan bar used by the desktop tray — one segment per
    non-disabled block, filled with each block's color or the plan color,

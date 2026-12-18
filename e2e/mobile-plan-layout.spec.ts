@@ -151,11 +151,11 @@ test('compact run bar centers the current block over segmented plan progress', a
   const surface = await page.locator('.mobile-run-bar').evaluate((bar) => {
     const style = getComputedStyle(bar)
     return {
-      planColor: style.getPropertyValue('--mobile-run-plan-color').trim(),
+      backgroundColor: style.backgroundColor,
       boxShadow: style.boxShadow,
     }
   })
-  expect(surface.planColor).toBe('#0f6e56')
+  expect(surface.backgroundColor).toBe('rgb(243, 243, 242)')
   expect(surface.boxShadow).toContain('0px 3px 8px')
 
   const segmentColors = await segments.evaluateAll((nodes) =>
