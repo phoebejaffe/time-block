@@ -547,10 +547,14 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
                 let errorCode =
                     (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"]
                     as? String
-                if
-                    (status == 410 && errorCode == "account_deleting")
-                        || (status == 401 && errorCode == "bad_device_token")
-                {
+                // Only account_deleting ends the activity locally — it is
+                // the server's authoritative statement that the account and
+                // its LA backend state are being torn down. A 401
+                // bad_device_token means this device's push-to-start token
+                // rotated past what laStart has registered (the webview
+                // re-registers it on the next foreground publish), so the
+                // activity and its server-side doc are still healthy.
+                if status == 410 && errorCode == "account_deleting" {
                     await activity.end(nil, dismissalPolicy: .immediate)
                     if self.nativePublishedTokens[activity.id] == tokenHex {
                         self.nativePublishedTokens.removeValue(forKey: activity.id)
