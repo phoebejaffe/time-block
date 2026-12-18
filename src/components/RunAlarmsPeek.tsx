@@ -52,7 +52,7 @@ export function RunAlarmsPeek({
             ? `Alarms are managed by ${executionOwner?.label ?? 'another iPhone'}.`
             : null
 
-  if (runAlarms.allAlarms.length === 0 || keyboardOpen) return null
+  if (runAlarms.upcomingAlarms.length === 0 || keyboardOpen) return null
 
   const peekLabel = ownershipNotice && !showAlarmTimes
     ? ownershipNotice
