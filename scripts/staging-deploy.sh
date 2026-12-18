@@ -102,7 +102,7 @@ if ((DEPLOY_AUTH)); then
     --allow-unauthenticated \
     --service-account="$AUTH_SA" \
     --build-service-account="$BUILD_SA_RESOURCE" \
-    --set-env-vars "^@^GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}@ALLOWED_ORIGINS=${HOSTED_ORIGINS}" \
+    --set-env-vars "^|^GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}|ALLOWED_ORIGINS=${HOSTED_ORIGINS}" \
     --set-secrets "GOOGLE_CLIENT_SECRET=${OAUTH_SECRET}:latest"
 
 fi
@@ -126,7 +126,7 @@ if ((DEPLOY_LA)); then
     --allow-unauthenticated \
     --service-account="$LA_SA" \
     --build-service-account="$BUILD_SA_RESOURCE" \
-    --set-env-vars "^@^APNS_KEY_ID=${APNS_KEY_ID_VALUE}@APNS_TEAM_ID=${APNS_TEAM_ID_VALUE}@APNS_BUNDLE=${APNS_BUNDLE}@TASKS_QUEUE=projects/${PROJECT}/locations/${REGION}/queues/la-seams@LA_BASE_URL=${LA_URL}@TASKS_SA=${TASKS_SA}@FIREBASE_PROJECT_ID=${PROJECT}@LA_ALLOWED_ORIGINS=${HOSTED_ORIGINS}" \
+    --set-env-vars "^|^APNS_KEY_ID=${APNS_KEY_ID_VALUE}|APNS_TEAM_ID=${APNS_TEAM_ID_VALUE}|APNS_BUNDLE=${APNS_BUNDLE}|TASKS_QUEUE=projects/${PROJECT}/locations/${REGION}/queues/la-seams|LA_BASE_URL=${LA_URL}|TASKS_SA=${TASKS_SA}|FIREBASE_PROJECT_ID=${PROJECT}|LA_ALLOWED_ORIGINS=${HOSTED_ORIGINS}" \
     --set-secrets "APNS_KEY_B64=${APNS_SECRET}:latest"
 
 fi
