@@ -42,6 +42,15 @@ test('only the current block shows progress and checked-off blocks recede', asyn
 test('running schedule separates target controls from status and delay', async ({
   page,
 }) => {
+  const afternoon = new Date()
+  afternoon.setHours(15, 0, 0, 0)
+  await page.clock.install({ time: afternoon })
+  const pinnedWeekday = new Intl.DateTimeFormat('en-US', {
+    weekday: 'long',
+  }).format(afternoon)
+  const pinnedShortWeekday = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][
+    afternoon.getDay()
+  ]
   await page.goto('/?e2e=running-block-list')
   const planRow = page.locator('.stack-anchor > .stack-anchor-row').first()
   const planToggle = planRow.locator('.stack-anchor-toggle button')
@@ -88,7 +97,9 @@ test('running schedule separates target controls from status and delay', async (
     'Goal:',
   )
   const startTime = row.getByRole('textbox', { name: 'List starts at' })
-  const startDay = row.getByRole('button', { name: /Pinned to Thursday/i })
+  const startDay = row.getByRole('button', {
+    name: new RegExp(`Pinned to ${pinnedWeekday}`, 'i'),
+  })
   const goalTime = intendedEnd.getByRole('textbox', {
     name: 'Intended end time',
   })
@@ -103,7 +114,7 @@ test('running schedule separates target controls from status and delay', async (
   )
   await expect(goalTimeDisplay).toHaveCSS('text-decoration-line', 'underline')
   await expect(startDay).toBeVisible()
-  await expect(startDay).toHaveText('Thu')
+  await expect(startDay).toHaveText(pinnedShortWeekday)
   await expect(startDayValue).toHaveCSS('border-bottom-width', '1px')
   await expect(startDayValue).toHaveCSS('top', '1px')
   await expect(startDay).toHaveCSS('font-weight', '400')
