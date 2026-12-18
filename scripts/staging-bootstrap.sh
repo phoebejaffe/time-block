@@ -328,6 +328,7 @@ gcloud iam service-accounts add-iam-policy-binding "$DEPLOYER_SA" \
 log "Granting scoped deploy permissions"
 for role in \
   roles/cloudfunctions.developer \
+  roles/run.admin \
   roles/firebasehosting.admin \
   roles/firebaserules.admin \
   roles/firebasestorage.admin \
