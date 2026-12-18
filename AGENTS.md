@@ -111,6 +111,24 @@ pushing to `main` alone does not deploy.
 See `README.md` for first-time `.env` / Google Cloud / Firebase setup.
 `server/README.md` covers the token-exchange backend deploy.
 
+## Faster feedback loops
+
+- During iteration, run the narrowest relevant test or check first; keep the
+  full required checks for the final diff.
+- `npm run test` runs unit tests and then Playwright e2e tests sequentially.
+  When wall-clock time matters and the machine has headroom, run
+  `npm run test:unit` and `npm run test:e2e` as separate concurrent processes.
+  Playwright already parallelizes its tests and browser projects; watch for
+  CPU contention before increasing that parallelism.
+- If installing on a phone is part of the requested work, start
+  `scripts/push-ios-device.sh` once the source changes are ready instead of
+  waiting for unrelated unit/e2e tests or read-only Git review to finish.
+  The push includes its own web build. Do not overlap it with `npm run build`,
+  `npm run ios:sync`, `npm run test:ios`, or another iOS build: these share
+  generated web/Xcode project files or run `setup-targets.rb`. Finish the
+  device push before staging or committing, then do the final status/diff
+  review so generated files are settled.
+
 ## How the app is wired together (start here)
 
 `src/App.tsx` is the only place that composes everything. It owns almost no
