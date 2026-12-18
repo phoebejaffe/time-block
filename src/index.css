@@ -5069,10 +5069,8 @@ body.is-task-reordering .settings-modal-body {
     flex: 0 0 auto;
   }
 
-  .app-body .block-group-running > .stack-anchor {
-    flex: 0 1 auto;
-    min-height: 0;
-    overflow: hidden;
+  .app-body .block-group-running {
+    overflow: clip;
   }
 
   .app-body .block-group .task-list {

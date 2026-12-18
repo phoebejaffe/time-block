@@ -33,7 +33,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-17',
     kind: 'fix',
-    text: 'Running plan timing controls use tighter spacing, three-letter day labels, and a right-aligned Goal. “I’m delayed” is more compact, on-time status omits the finish time, and very short plans clip the status row inside the card.',
+    text: 'Running plan timing controls use tighter spacing, three-letter day labels, and a right-aligned Goal. “I’m delayed” is more compact, on-time status omits the finish time, and block rows no longer cover status in short plans.',
   },
   {
     date: '2026-12-17',

@@ -1663,8 +1663,8 @@ block list on desktop, or a compact agenda summary on mobile:
    green **✅ Ending on time**, green **✨ Ending early at … (Xm early)**,
    or red **Ending late at … (Xm late)** — switching **Ending** → **Ended**
    once wall-clock now is at or past the stack's actual end. If the mobile
-   plan card is too short for its timing rows, its lower status content clips
-   within the card rather than overflowing the plan lane.
+   plan card is too short, the block list yields its space and stays below the
+   status; any content past the card edge is clipped by the card.
 8. **End plan** (the running group's title-row button, expanded or
    collapsed) records an exact durable end for the active `runId`, clears
    the visible execution state and that group's

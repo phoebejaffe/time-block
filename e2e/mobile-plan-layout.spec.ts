@@ -60,6 +60,7 @@ test('very short running plans clip timing rows inside the plan card', async ({
   )
   const anchor = group.locator(':scope > .stack-anchor')
   const status = anchor.locator('.execution-end-row')
+  const list = group.locator(':scope > .task-list')
   await expect(status).toBeVisible()
 
   await group.evaluate((el) => {
@@ -71,17 +72,22 @@ test('very short running plans clip timing rows inside the plan card', async ({
       '.block-group[data-group-id="e2e-mobile-running"] > .stack-anchor',
     )
     const status = anchor?.querySelector('.execution-end-row')
-    if (!anchor || !status) return null
+    const group = anchor?.parentElement
+    const list = group?.querySelector('.task-list')
+    if (!anchor || !status || !group || !list) return null
     return {
-      anchorBottom: anchor.getBoundingClientRect().bottom,
       statusBottom: status.getBoundingClientRect().bottom,
-      overflowY: getComputedStyle(anchor).overflowY,
+      groupBottom: group.getBoundingClientRect().bottom,
+      listTop: list.getBoundingClientRect().top,
+      overflow: getComputedStyle(group).overflow,
     }
   })
   expect(geometry).not.toBeNull()
   if (!geometry) return
-  expect(geometry.overflowY).toBe('hidden')
-  expect(geometry.statusBottom).toBeGreaterThan(geometry.anchorBottom)
+  expect(geometry.overflow).toBe('clip')
+  expect(geometry.statusBottom).toBeGreaterThan(geometry.groupBottom)
+  expect(geometry.listTop).toBeGreaterThanOrEqual(geometry.statusBottom)
+  await expect(list).toHaveCSS('min-height', '0px')
 })
 
 test('mobile calendar toolbar is compact with borderless date navigation', async ({
