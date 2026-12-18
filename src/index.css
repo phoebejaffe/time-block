@@ -1820,7 +1820,9 @@ body.is-datetime-scrubbing .task-form-duration input {
 .account-deletion-shield {
   position: fixed;
   inset: 0;
-  z-index: 110;
+  /* Above the foreground alarm (4000) and everything else — the gate is a
+     terminal safety lock, no normal-app surface may cover it. */
+  z-index: 5000;
   display: grid;
   place-items: center;
   padding: 1rem;

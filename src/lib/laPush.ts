@@ -57,7 +57,13 @@ async function postLa(
     body: JSON.stringify({ ...body, idToken }),
     signal: AbortSignal.timeout(12_000),
   })
-  if (!resp.ok) throw new Error(`la schedule → ${resp.status}`)
+  if (!resp.ok) {
+    const err = new Error(`la schedule → ${resp.status}`) as Error & {
+      status?: number
+    }
+    err.status = resp.status
+    throw err
+  }
   return (await resp.json().catch(() => undefined)) as
     | Record<string, unknown>
     | undefined
@@ -102,7 +108,25 @@ export async function endLiveActivityPush(
     | { activityId?: string; runId?: string; activityOnly?: boolean },
 ): Promise<void> {
   const body = typeof target === 'string' ? { activityId: target } : target
-  const response = await postLa({ ...body, ended: true })
+  let response: Record<string, unknown> | undefined
+  try {
+    response = await postLa({ ...body, ended: true })
+  } catch (err) {
+    // 410 only ever means account_deleting on this route: deletion itself
+    // end-pushes and deletes every owned activity, so the end is durably
+    // handled and the outbox entry must drop rather than retry forever.
+    // (Current servers accept ends as no-op successes outright; this covers
+    // version skew while an older server is still live.)
+    if (
+      err &&
+      typeof err === 'object' &&
+      'status' in err &&
+      err.status === 410
+    ) {
+      return
+    }
+    throw err
+  }
   if (response?.endedAccepted === false) {
     const err = new Error('la end was not durably accepted') as Error & {
       code?: string

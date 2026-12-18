@@ -5,6 +5,7 @@ import {
   createAccountDeletionService,
   hasRecentAuth,
   taskNamesForAccount,
+  TASK_HORIZON_SECONDS,
   TOMBSTONE_COLLECTION,
   TOMBSTONE_TTL_MS,
 } from './accountDeletion.js'
@@ -217,8 +218,7 @@ test('task names are derived only from owned activity records and bounded seams'
         }),
       },
     ],
-    [],
-    NOW_SECONDS,
+    NOW_SECONDS + TASK_HORIZON_SECONDS,
   )
   assert.deepEqual(page, {
     names: [
@@ -246,14 +246,12 @@ test('task cleanup paginates a task set above the per-request limit', () => {
   const first = taskNamesForAccount(
     'projects/test/queues/la',
     activities,
-    [],
-    NOW_SECONDS,
+    NOW_SECONDS + TASK_HORIZON_SECONDS,
   )
   const second = taskNamesForAccount(
     'projects/test/queues/la',
     activities,
-    [],
-    NOW_SECONDS,
+    NOW_SECONDS + TASK_HORIZON_SECONDS,
     first.nextOffset,
   )
   assert.equal(first.names.length, 2000)

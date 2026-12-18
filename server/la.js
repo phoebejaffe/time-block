@@ -585,6 +585,14 @@ async function handleSchedule(req, res) {
     return
   }
   if (await isAccountDeleting(uid)) {
+    // End requests converge as accepted no-ops: deletion itself end-pushes
+    // and deletes every owned activity, so a device outbox holding an end
+    // for this account can drop its entry instead of retrying a 410
+    // forever. Publishes stay rejected — no new state may be written.
+    if (ended) {
+      res.json({ ok: true, endedAccepted: true, matched: 0 })
+      return
+    }
     res.status(410).json({ error: 'account_deleting' })
     return
   }

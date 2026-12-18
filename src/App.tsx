@@ -868,7 +868,7 @@ export default function App() {
     }
     if (isIOS()) {
       try {
-        await TimeBlockBridge.clearAccountState()
+        await TimeBlockBridge.clearAccountState({ uid })
       } catch {
         failures.push('iPhone alarms, Live Activities, or local files')
       }
@@ -973,6 +973,7 @@ export default function App() {
     const uid = currentUid
     setAccountDeletion({ phase: 'reauthenticating', uid })
     let serverStarted = false
+    let grantRevoked = false
     try {
       const reauthenticated = await reauthenticateForAccountDeletion()
       if (reauthenticated.uid !== uid) {
@@ -984,6 +985,7 @@ export default function App() {
       }
       const idToken = await user.getIdToken(true)
       await revokeGoogleGrant(reauthenticated.googleAccessToken)
+      grantRevoked = true
 
       savePendingAccountDeletion(uid, 'server-pending')
       serverStarted = true
@@ -1007,7 +1009,13 @@ export default function App() {
         setAccountDeletion({ phase: 'pending', uid, error: message })
       } else {
         if (neverStarted) clearPendingAccountDeletion()
-        setAccountDeletion({ phase: 'ready', uid, error: message })
+        // The Google grant is revoked before the server call — a deletion
+        // that never started leaves the app without Calendar access, which
+        // must not fail silently.
+        const consequence = grantRevoked
+          ? `${message} Google access was revoked in preparation for deletion — sign out and back in to restore Calendar access, or retry deletion.`
+          : message
+        setAccountDeletion({ phase: 'ready', uid, error: consequence })
       }
     }
   }
@@ -1033,7 +1041,7 @@ export default function App() {
     if (result === 'pending' && user) {
       const uid = user.uid
       try {
-        const idToken = await user.getIdToken()
+        const idToken = await user.getIdToken(true)
         await userData.suspendSyncForAccountDeletion()
         await deleteAccountOnServer(idToken)
         await finishLocalAccountDeletion(uid)

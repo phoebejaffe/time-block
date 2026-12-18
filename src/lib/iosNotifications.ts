@@ -93,33 +93,6 @@ export async function cancelAllBlockNotifications(): Promise<void> {
   if (ours.length) await LocalNotifications.cancel({ notifications: ours })
 }
 
-export async function clearAccountNotifications(): Promise<void> {
-  const [{ notifications: pending }, { notifications: delivered }] =
-    await Promise.all([
-      LocalNotifications.getPending(),
-      LocalNotifications.getDeliveredNotifications(),
-    ])
-  const isTimeBlockNotification = (notification: {
-    extra?: Record<string, unknown>
-  }) =>
-    typeof notification.extra?.key === 'string' ||
-    notification.extra?.alarmNamespace === 'time-block-run-alarm'
-  const pendingIds = pending
-    .filter(isTimeBlockNotification)
-    .map((notification) => ({ id: notification.id }))
-  if (pendingIds.length) {
-    await LocalNotifications.cancel({ notifications: pendingIds })
-  }
-  const deliveredIds = delivered
-    .filter(isTimeBlockNotification)
-    .map((notification) => notification.id)
-  if (deliveredIds.length) {
-    await LocalNotifications.removeDeliveredNotificationsById({
-      ids: deliveredIds,
-    })
-  }
-}
-
 type ActionHandler = (action: PendingAction) => void
 
 /**

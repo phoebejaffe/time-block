@@ -324,8 +324,9 @@
       <h2 id="retention">Data retention</h2>
       <p>
         We keep your synced data while your account is active. When you start
-        in-app deletion, Time Block blocks further account writes while the
-        backend removes account data and Firebase Authentication state. If a
+        in-app deletion, Time Block blocks further account reads and writes
+        while the backend removes account data and Firebase Authentication
+        state. If a
         service is temporarily unavailable, deletion stays pending until it
         can be retried or support resolves the remaining cleanup; we do not
         expire a pending deletion record. After successful deletion, a

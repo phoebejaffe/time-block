@@ -207,7 +207,14 @@ export function readPendingAccountDeletionRecord(
   } catch {
     // Older builds stored the uid directly.
   }
-  return { uid: raw, stage: 'server-pending' }
+  // The legacy fallback still requires a plausible uid: corrupted storage
+  // (a JSON fragment, markup, whitespace-padded garbage) must not lock the
+  // app behind a deletion gate keyed to nonsense. Firebase uids are
+  // alphanumeric, at most 128 chars.
+  if (/^[A-Za-z0-9]{8,128}$/.test(raw)) {
+    return { uid: raw, stage: 'server-pending' }
+  }
+  return null
 }
 
 export function readPendingAccountDeletion(

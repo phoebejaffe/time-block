@@ -2313,9 +2313,16 @@ five minutes for a new deletion. A pending operation can be retried without
 reauthenticating while Firebase still accepts the current ID token.
 
 The backend creates `accountDeletionTombstones/{uid}` before removing data.
-Firestore, Storage, and Live Activity write paths reject the account while
-the tombstone exists, including stale clients and device push-to-start
-credentials. A pending tombstone has **no TTL** and retains operation state,
+Firestore read and write paths, Storage read and write paths, and Live
+Activity write paths reject the account while the tombstone exists,
+including stale clients and device push-to-start credentials. (Reads are
+blocked too, deliberately: sync must cut off completely so a resurrecting
+client can neither re-read nor re-write account data.) One exception:
+Live Activity **end** requests during deletion are accepted as no-op
+successes — deletion itself end-pushes and deletes every owned activity,
+so device end-outboxes on the account's other devices drain instead of
+retrying forever. Clients also treat a 410 response to an end request as
+terminal for the same reason (version skew with an older backend). A pending tombstone has **no TTL** and retains operation state,
 timestamps, a bounded task-progress cursor, and remaining resource
 categories. It remains until cleanup succeeds or an operator explicitly
 resolves it. The 48-hour TTL is written only after all server cleanup and
@@ -2332,8 +2339,12 @@ Cleanup is ordered and retryable:
 2. Attempt terminal APNs end pushes for `laPush` activities; preserve any
    activity record whose end push fails.
 3. Delete only bounded, deterministic Cloud Task names derived from this
-   user's `laPush` and `laRotate` records (including known seam, end-check,
-   and rotation task variants), at most 2,000 per request. Persist a cursor
+   user's `laPush` records (the known seam, end-check, and rotation task
+   variants — rotation tasks are named with the owning activity's own
+   birth, which the `laPush` record carries), at most 2,000 per request.
+   Owned records are enumerated in a deterministic order and the
+   seam-filter horizon is captured once on the tombstone, so retry attempts
+   paginate a stable task set. Persist a cursor
    and keep all Live Activity records until every page is removed. Never
    list or scan the shared queue. A Cloud Tasks API failure preserves
    records and leaves Firebase Auth in place. Orphan tasks safely no-op

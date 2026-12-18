@@ -113,8 +113,13 @@ export interface TimeBlockBridgePlugin {
    * prune against `sounds` only.
    */
   syncLibrarySounds(options: { sounds: string; keep?: string }): Promise<void>
-  /** Awaitably clear account-scoped native state during account deletion. */
-  clearAccountState(): Promise<void>
+  /**
+   * Awaitably clear account-scoped native state during account deletion.
+   * `uid` scopes the pending Live Activity end cleanup to the deleting
+   * account (ends queued for a different account survive); when omitted
+   * the plugin falls back to the last uid it stamped at sign-in.
+   */
+  clearAccountState(options?: { uid?: string }): Promise<void>
   /** Deep-link to this app's page in iOS Settings (alarm/notification permission recovery). */
   openSettings(): Promise<void>
   startLiveActivity(options: { activity: string }): Promise<void>

@@ -872,8 +872,38 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         Task { @MainActor in
             var failures: [String] = []
             let defaults = UserDefaults.standard
+            // The deleting account: JS passes it explicitly; fall back to
+            // the last uid that configured LA publishing (stamped at
+            // sign-in) before the key is removed below.
+            let deletingUid: String? = {
+                if let uid = call.getString("uid"), !uid.isEmpty { return uid }
+                let stored = defaults.string(forKey: "timeblock.laAccountUid")
+                return stored?.isEmpty == false ? stored : nil
+            }()
             defaults.removeObject(forKey: "timeblock.laAccountUid")
-            defaults.removeObject(forKey: "timeblock.pendingLaEndIds")
+            // Pending-end entries are uid-stamped per account — a wholesale
+            // wipe would drop ends another account queued on a shared
+            // device. Remove only the deleting account's entries; legacy
+            // unstamped entries count as the deleting account's (it was the
+            // account using the device, and stranding them forever is
+            // worse). When no uid is known at all, fall back to wiping
+            // everything — single-account devices are the common case and
+            // leftover deletion artifacts are worse than over-clearing.
+            if let deletingUid {
+                let remaining = laEndOutbox.entries().filter { entry in
+                    guard let stamped = entry["uid"], !stamped.isEmpty else {
+                        return false
+                    }
+                    return stamped != deletingUid
+                }
+                if remaining.isEmpty {
+                    defaults.removeObject(forKey: LiveActivityEndOutbox.defaultStorageKey)
+                } else {
+                    laEndOutbox.save(remaining)
+                }
+            } else {
+                defaults.removeObject(forKey: LiveActivityEndOutbox.defaultStorageKey)
+            }
             defaults.removeObject(forKey: "timeblock.laEndpoint")
 
             #if canImport(ActivityKit)
@@ -881,11 +911,22 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
                 cancelPendingStart()
                 await endAllNow()
                 unprimedActivityIds.removeAll()
+                // endAllNow awaits each end, so anything still active here
+                // genuinely failed to end — surface it like the alarm and
+                // notification categories instead of silently succeeding.
+                if activities.contains(where: { $0.activityState == .active }) {
+                    failures.append("live-activities")
+                }
             }
             #endif
             pushToStartTokenHex = nil
             observedActivityIds.removeAll()
             nativePublishedTokens.removeAll()
+            // The zombie reaper's first-seen grace is per-installation
+            // staleness machinery — a new account's activities must not
+            // inherit stale first-seen timestamps or a suppressed recheck.
+            laFirstSeenAt.removeAll()
+            laReapRecheckScheduled = false
 
             #if canImport(AlarmKit)
             if #available(iOS 26.0, *) {
@@ -935,11 +976,20 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
                 } catch {
                     failures.append("custom-sounds")
                 }
+                // The spike verification tone doesn't match the custom-*.wav
+                // pattern but is the same kind of account-adjacent leftover.
+                let spikeFile = soundsDirectory
+                    .appendingPathComponent("timeblock-spike-custom.caf")
+                if FileManager.default.fileExists(atPath: spikeFile.path) {
+                    do {
+                        try FileManager.default.removeItem(at: spikeFile)
+                    } catch {
+                        failures.append("custom-sounds")
+                    }
+                }
             }
 
-            soundPreviewPlayer?.stop()
-            soundPreviewPlayer = nil
-            soundPreviewPlaybackId = nil
+            teardownSoundPreviewPlayer()
 
             let cleanupResult = failures.isEmpty ? "complete" : "incomplete"
             let failureSummary = Array(Set(failures)).sorted().joined(separator: ",")

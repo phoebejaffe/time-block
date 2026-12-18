@@ -23,8 +23,7 @@ export function hasRecentAuth(
 export function taskNamesForAccount(
   queue,
   activities,
-  rotations,
-  nowSeconds,
+  horizonSeconds,
   offset = 0,
 ) {
   if (!queue) return { names: [], nextOffset: offset, hasMore: false }
@@ -32,7 +31,6 @@ export function taskNamesForAccount(
   const names = []
   let skipped = 0
   let hasMore = false
-  const horizon = nowSeconds + TASK_HORIZON_SECONDS
   const addName = (name) => {
     if (seen.has(name)) return true
     seen.add(name)
@@ -59,7 +57,7 @@ export function taskNamesForAccount(
             (seam) =>
               Number.isSafeInteger(seam) &&
               seam > 0 &&
-              seam <= horizon,
+              seam <= horizonSeconds,
           )
           .slice(0, MAX_TASKS_PER_ACTIVITY)
       : []
@@ -85,22 +83,12 @@ export function taskNamesForAccount(
     }
   }
 
-  if (!hasMore) {
-    for (const doc of rotations) {
-      const data = doc.data()
-      const predecessorId = data.predecessorId
-      if (
-        typeof predecessorId === 'string' &&
-        ACTIVITY_ID_RE.test(predecessorId) &&
-        Number.isSafeInteger(data.bornAt) &&
-        data.bornAt > 0 &&
-        !addName(`${queue}/tasks/la-${predecessorId}-rotate-${data.bornAt}`)
-      ) {
-        break
-      }
-    }
-  }
-
+  // Rotate tasks are armed only at publish time, named with the owning
+  // activity's own bornAt — the activities loop above already derives them
+  // correctly. (laRotate docs store the SUCCESSOR's birth, so a predecessor
+  // task name can never be reconstructed from them; any rotate task whose
+  // laPush doc is already gone no-ops to 204 when it fires and consumes
+  // itself, so orphans self-clean.)
   return { names, nextOffset: offset + names.length, hasMore }
 }
 
@@ -131,7 +119,10 @@ async function ownedDocs(db, collection, uid) {
   if (snapshot.docs.length > MAX_LA_DOCS_PER_COLLECTION) {
     throw new Error('live_activity_doc_bound_exceeded')
   }
-  return snapshot.docs
+  // No server-side orderBy (a composite index can't be assumed), so sort
+  // in memory: task-cursor pagination across retry attempts is only stable
+  // if every attempt enumerates the same docs in the same order.
+  return snapshot.docs.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
 }
 
 async function deleteTaskNames(tasksClient, queue, names, concurrency = 10) {
@@ -187,6 +178,13 @@ export function createAccountDeletionService({
           state: 'pending',
           createdAt: snapshot.data()?.createdAt ?? new Date(timestamp),
           updatedAt: new Date(timestamp),
+          // The task horizon is captured once for the whole deletion chain:
+          // recomputing it per retry would shift the seam filter window and
+          // reorder task derivation, invalidating the pagination cursor.
+          taskHorizon:
+            typeof snapshot.data()?.taskHorizon === 'number'
+              ? snapshot.data().taskHorizon
+              : Math.floor(timestamp / 1000) + TASK_HORIZON_SECONDS,
           ...(deleteFieldValue ? { expiresAt: deleteFieldValue } : {}),
         },
         { merge: true },
@@ -271,8 +269,9 @@ export function createAccountDeletionService({
       taskPage = taskNamesForAccount(
         queue,
         activities,
-        rotations,
-        Math.floor(now() / 1000),
+        typeof tombstone.taskHorizon === 'number'
+          ? tombstone.taskHorizon
+          : Math.floor(now() / 1000) + TASK_HORIZON_SECONDS,
         taskOffset,
       )
       await deleteTaskNames(tasksClient, queue, taskPage.names)
@@ -350,7 +349,9 @@ export function createAccountDeletionService({
         remaining: [],
         completedAt: new Date(now()),
         expiresAt: new Date(now() + TOMBSTONE_TTL_MS),
-        ...(deleteFieldValue ? { taskCursor: deleteFieldValue } : {}),
+        ...(deleteFieldValue
+          ? { taskCursor: deleteFieldValue, taskHorizon: deleteFieldValue }
+          : {}),
       },
       { merge: true },
     )
