@@ -37,6 +37,7 @@ import {
   groupEventColors,
   groupSidebarAccentColor,
   isAnchorPinCurrent,
+  isBackDatedPinDay,
   isGroupEnabled,
   isGroupExecutableNow,
   isTaskDelay,
@@ -2308,6 +2309,14 @@ export function BlockGroupPanel({
                 anchor={occurrenceDisplayAnchor}
                 pinned={anchorPinned}
                 disabled={busy}
+                isBackDatedDay={(day) =>
+                  isBackDatedPinDay(
+                    tasks,
+                    occurrenceDisplayAnchor,
+                    day,
+                    occurrenceNow,
+                  )
+                }
                 onPinDay={(day) =>
                   onAnchorChange(pinAnchorOnDay(occurrenceDisplayAnchor, day))
                 }

@@ -15,6 +15,12 @@ export type StackAnchor = {
    * is ignored outside the view that projected it onto a day.
    */
   pinned?: boolean
+  /**
+   * ISO timestamp of when the pin was placed. A pin set after its occurrence
+   * already expired is deliberate (e.g. pinning a past day to update it), so
+   * it stays current until unpinned instead of expiring on arrival.
+   */
+  pinnedAt?: string
 }
 
 /**
@@ -729,7 +735,14 @@ function normalizeAnchor(raw: unknown): StackAnchor {
     return {
       kind: (raw as StackAnchor).kind,
       at: (raw as StackAnchor).at,
-      ...((raw as StackAnchor).pinned === true ? { pinned: true } : {}),
+      ...((raw as StackAnchor).pinned === true
+        ? {
+            pinned: true,
+            ...(typeof (raw as StackAnchor).pinnedAt === 'string'
+              ? { pinnedAt: (raw as StackAnchor).pinnedAt }
+              : {}),
+          }
+        : {}),
     }
   }
   return defaultAnchor()
@@ -1047,13 +1060,21 @@ export const OCCURRENCE_WINDOW_GRACE_MS = 60 * 60_000
 /** Remove occurrence pinning, returning the reusable clock-time template. */
 export function unpinAnchor(anchor: StackAnchor): StackAnchor {
   if (anchor.pinned !== true) return { kind: anchor.kind, at: anchor.at }
-  const { pinned: _pinned, ...template } = anchor
+  const { pinned: _pinned, pinnedAt: _pinnedAt, ...template } = anchor
   return template
 }
 
 /** Move the anchor's clock time onto `day` and mark that occurrence explicit. */
-export function pinAnchorOnDay(anchor: StackAnchor, day: Date): StackAnchor {
-  return { ...anchorOnDay(anchor, day), pinned: true }
+export function pinAnchorOnDay(
+  anchor: StackAnchor,
+  day: Date,
+  now: Date = new Date(),
+): StackAnchor {
+  return {
+    ...anchorOnDay(anchor, day),
+    pinned: true,
+    pinnedAt: now.toISOString(),
+  }
 }
 
 function activeStackBounds(
@@ -1080,6 +1101,8 @@ function addLocalDays(date: Date, days: number): Date {
  * Whether the anchor's pin still represents the relevant occurrence. Future
  * pins stay valid until their occurrence would have ended plus the restart
  * grace; a live run stays pinned for as long as it carries `intendedEndAt`.
+ * A pin placed after its occurrence had already expired — a back-dated pin
+ * for updating a past plan — stays current until it is manually unpinned.
  */
 export function isAnchorPinCurrent(
   group: Pick<BlockGroup, 'tasks' | 'anchor'> & {
@@ -1093,7 +1116,31 @@ export function isAnchorPinCurrent(
   // Empty groups have no end to expire against yet; keep the explicit date
   // so pinning before adding blocks is not silently discarded.
   if (!bounds) return true
-  return now.getTime() <= bounds.endMs + OCCURRENCE_WINDOW_GRACE_MS
+  const expiryMs = bounds.endMs + OCCURRENCE_WINDOW_GRACE_MS
+  if (now.getTime() <= expiryMs) return true
+  const pinnedAtMs = Date.parse(group.anchor.pinnedAt ?? '')
+  return Number.isFinite(pinnedAtMs) && pinnedAtMs > expiryMs
+}
+
+/**
+ * Whether pinning `day` now would land on an occurrence whose expiry already
+ * passed — i.e. create a back-dated pin that stays until unpinned. Drives
+ * the picker's past-day warning.
+ */
+export function isBackDatedPinDay(
+  tasks: Task[],
+  anchor: StackAnchor,
+  day: Date,
+  now: Date = new Date(),
+): boolean {
+  const bounds = activeStackBounds(
+    tasks,
+    anchorOnDay(unpinAnchor(anchor), day),
+  )
+  return (
+    bounds !== null &&
+    now.getTime() > bounds.endMs + OCCURRENCE_WINDOW_GRACE_MS
+  )
 }
 
 /**

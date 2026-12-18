@@ -42,6 +42,7 @@ import {
   planGotDelayed,
   toggleAnchorPreservingStack,
   isAnchorPinCurrent,
+  isBackDatedPinDay,
   isGroupExecutableNow,
   occurrenceAnchorForNow,
   pinAnchorOnDay,
@@ -325,6 +326,7 @@ describe('migratePlan', () => {
             kind: 'start',
             at: '2026-07-18T08:00:00.000Z',
             pinned: true,
+            pinnedAt: '2026-07-18T07:00:00.000Z',
           },
         },
       ],
@@ -333,6 +335,7 @@ describe('migratePlan', () => {
       kind: 'start',
       at: '2026-07-18T08:00:00.000Z',
       pinned: true,
+      pinnedAt: '2026-07-18T07:00:00.000Z',
     })
   })
 
@@ -1766,6 +1769,80 @@ describe('execution helpers', () => {
     const ended = { ...group }
     delete (ended as { intendedEndAt?: string }).intendedEndAt
     expect(isAnchorPinCurrent(ended, new Date(2026, 6, 19, 12, 0, 0))).toBe(false)
+  })
+
+  it('keeps a back-dated pin current until unpinned', () => {
+    const template: StackAnchor = {
+      kind: 'start',
+      at: new Date(2026, 6, 18, 9, 0, 0).toISOString(),
+    }
+    const now = new Date(2026, 6, 24, 12, 0, 0)
+    const pinned = pinAnchorOnDay(template, new Date(2026, 6, 22), now)
+    const group = {
+      id: 'g',
+      tasks: [{ id: 'a', title: 'A', durationMinutes: 60 }],
+      anchor: pinned,
+    }
+    expect(isAnchorPinCurrent(group, now)).toBe(true)
+    expect(isAnchorPinCurrent(group, new Date(2026, 6, 28, 12, 0, 0))).toBe(
+      true,
+    )
+    const occurrence = occurrenceAnchorForNow(group.tasks, pinned, now)
+    expect(new Date(occurrence.at).getDate()).toBe(22)
+    expect(occurrence.pinned).toBe(true)
+  })
+
+  it('still expires a pin placed before its occurrence ended', () => {
+    const group = {
+      id: 'g',
+      tasks: [{ id: 'a', title: 'A', durationMinutes: 60 }],
+      anchor: {
+        kind: 'start' as const,
+        at: new Date(2026, 6, 19, 9, 0, 0).toISOString(),
+        pinned: true,
+        pinnedAt: new Date(2026, 6, 19, 8, 0, 0).toISOString(),
+      },
+    }
+    expect(isAnchorPinCurrent(group, new Date(2026, 6, 19, 10, 30, 0))).toBe(
+      true,
+    )
+    expect(isAnchorPinCurrent(group, new Date(2026, 6, 19, 11, 0, 1))).toBe(
+      false,
+    )
+  })
+
+  it('stamps pinnedAt on manual pins and strips it on unpin', () => {
+    const template: StackAnchor = {
+      kind: 'start',
+      at: new Date(2026, 6, 18, 22, 0, 0).toISOString(),
+    }
+    const pinnedAt = new Date(2026, 6, 24, 12, 0, 0)
+    const pinned = pinAnchorOnDay(template, new Date(2026, 6, 22), pinnedAt)
+    expect(pinned.pinnedAt).toBe(pinnedAt.toISOString())
+    expect(unpinAnchor(pinned)).toEqual({ kind: 'start', at: pinned.at })
+  })
+
+  it('flags pinning an already-expired occurrence day as back-dated', () => {
+    const dayTasks = [{ id: 'a', title: 'A', durationMinutes: 60 }]
+    const anchor: StackAnchor = {
+      kind: 'start',
+      at: new Date(2026, 6, 19, 9, 0, 0).toISOString(),
+    }
+    const now = new Date(2026, 6, 24, 12, 0, 0)
+    expect(
+      isBackDatedPinDay(dayTasks, anchor, new Date(2026, 6, 22), now),
+    ).toBe(true)
+    // Even today's already-ended occurrence counts as back-dated.
+    expect(
+      isBackDatedPinDay(dayTasks, anchor, new Date(2026, 6, 24), now),
+    ).toBe(true)
+    expect(
+      isBackDatedPinDay(dayTasks, anchor, new Date(2026, 6, 25), now),
+    ).toBe(false)
+    // An empty group has no end to expire against, so nothing is back-dated.
+    expect(isBackDatedPinDay([], anchor, new Date(2026, 6, 22), now)).toBe(
+      false,
+    )
   })
 
   it('projects floating groups but keeps current pins on their pinned day', () => {

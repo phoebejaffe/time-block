@@ -26,6 +26,12 @@ export type ChangelogEntry = {
 /** Newest first. */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: '2026-12-18',
+    kind: 'feature',
+    title: 'Pin a plan to a past day',
+    text: 'You can now pin a plan to a day that already passed — useful for updating an earlier plan on Google Calendar. The day picker warns before pinning a past day, and the plan stays pinned until you unpin it.',
+  },
+  {
     date: '2026-12-17',
     kind: 'fix',
     text: 'A calendar push that finishes just before the app closes or the connection drops no longer loses track of the events it wrote, so a later update won’t add duplicates or bring back removed events.',

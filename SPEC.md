@@ -195,6 +195,9 @@ type StackAnchor = {
   at: string  // ISO datetime
   pinned?: boolean  // true: `at`'s date is one concrete occurrence;
                     // absent: `at` is a reusable wall-clock template
+  pinnedAt?: string // ISO timestamp of when the pin was placed; a pin set
+                    // after its occurrence already expired stays current
+                    // until unpinned (see §4.5)
 }
 ```
 
@@ -297,9 +300,13 @@ A pin is current while the group has `intendedEndAt` (an active run never
 loses its pin), and otherwise through the occurrence's currently resolved
 end plus one hour. Delaying or editing blocks therefore moves expiry with
 the occurrence end. An empty group has no end to expire against, so its pin
-remains until blocks give it one. After expiry the stored flag may remain in
-the synced document, but the group is treated as floating again and derived
-view copies strip the flag.
+remains until blocks give it one. A pin placed after that expiry had
+already passed — pinning a past day to view or update an earlier plan — is
+a deliberate back-dated pin instead: `pinnedAt` records when the pin was
+placed, and it stays current until manually unpinned rather than expiring
+on arrival. After expiry the stored flag may remain in the synced document,
+but the group is treated as floating again and derived view copies strip
+the flag.
 
 When the app needs the occurrence an unpinned template currently refers to —
 for the sidebar occurrence chip and push state, execution starts, or
@@ -900,7 +907,9 @@ Top to bottom:
        dashed, non-bold, and muted with no pin icon or close control; clicking it
        opens a small **Choose occurrence day** dialog with Today/Tomorrow
        quick choices and a month calendar, then **Pin <date>** confirms the
-       selection. A current pinned chip is solid green, semibold,
+       selection; selecting a day whose occurrence already ended shows a
+       warning that the plan stays pinned there until unpinned (§4.5). A
+       current pinned chip is solid green, semibold,
        and carries a pin icon plus an × control; × unpins the occurrence
        (§4.5). The summary's day offsets are relative to today, not the
        anchor day: a start or end time falling on a different local day than

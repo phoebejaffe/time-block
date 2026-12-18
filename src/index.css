@@ -2500,6 +2500,18 @@ body.is-datetime-scrubbing .task-form-duration input {
   font-size: 0.72rem;
 }
 
+.anchor-day-picker-warning {
+  margin-top: 0.55rem;
+  padding: 0.36rem 0.46rem;
+  border: 1px solid var(--warn-line);
+  border-left: 3px solid var(--warn);
+  border-radius: 8px;
+  background: var(--warn-wash);
+  color: var(--warn-ink);
+  font-size: 0.7rem;
+  line-height: 1.35;
+}
+
 .block-library-block-menu {
   min-width: 0;
   width: max-content;
