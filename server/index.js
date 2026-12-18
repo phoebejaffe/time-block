@@ -1,4 +1,5 @@
 import { http } from '@google-cloud/functions-framework'
+import { isLoopbackWebOrigin } from './cors.js'
 
 const TOKEN_URL = 'https://oauth2.googleapis.com/token'
 const REVOKE_URL = 'https://oauth2.googleapis.com/revoke'
@@ -12,7 +13,10 @@ const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '')
 
 function applyCors(req, res) {
   const origin = req.get('origin')
-  if (origin && ALLOWED_ORIGINS.includes(origin)) {
+  if (
+    origin &&
+    (ALLOWED_ORIGINS.includes(origin) || isLoopbackWebOrigin(origin))
+  ) {
     res.set('Access-Control-Allow-Origin', origin)
     res.set('Vary', 'Origin')
   }

@@ -27,6 +27,8 @@ gcloud functions deploy auth \
 The client secret comes from Google Cloud console → APIs & Services →
 Credentials → the OAuth 2.0 web client. `ALLOWED_ORIGINS` is a comma-separated
 CORS allowlist (the `^@^` prefix switches gcloud's env-var delimiter to `@`).
+Loopback web origins (`localhost`, `127.0.0.1`, or `::1` on any port) are also
+accepted so local browser-preview proxies do not each need an allowlist entry.
 
 The `/exchange` response includes `id_token` when the client requests OpenID scopes
 (`openid email profile`). The SPA uses that to sign into Firebase Auth for Firestore sync.
