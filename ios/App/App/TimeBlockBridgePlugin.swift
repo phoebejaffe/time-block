@@ -191,6 +191,7 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
     /// Tokens already published natively this process — emit() fires the
     /// same token more than once (pushToken + first pushTokenUpdates yield).
     private var nativePublishedTokens = [String: String]()
+    private let laEndOutbox = LiveActivityEndOutbox()
 
     @objc func configureLaPublish(_ call: CAPPluginCall) {
         if let endpoint = call.getString("endpoint"), !endpoint.isEmpty {
@@ -209,71 +210,28 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         call.resolve()
     }
 
-    private func pendingLaEnds() -> [[String: String]] {
-        if let entries = UserDefaults.standard.array(forKey: "timeblock.pendingLaEndIds") as? [[String: String]] {
-            return entries.filter { !$0.isEmpty }
-        }
-        // v1 stored bare activity ids.
-        return (UserDefaults.standard.stringArray(forKey: "timeblock.pendingLaEndIds") ?? [])
-            .map { ["activityId": $0] }
-    }
-
-    private func pendingLaEndKey(_ entry: [String: String]) -> String {
-        if let runId = entry["runId"], !runId.isEmpty { return "run:\(runId)" }
-        let scope = entry["activityOnly"] == "1" ? "activity-only" : "activity"
-        return "\(scope):\(entry["activityId"] ?? "")"
-    }
-
-    private func savePendingLaEnds(_ entries: [[String: String]]) {
-        var seen = Set<String>()
-        let unique = entries.filter { seen.insert(pendingLaEndKey($0)).inserted }.suffix(20)
-        UserDefaults.standard.set(Array(unique), forKey: "timeblock.pendingLaEndIds")
-    }
-
     private func addPendingLaEnd(activityId: String, runId: String?, activityOnly: Bool = false) {
-        guard !activityId.isEmpty || runId?.isEmpty == false else { return }
-        var entry = [String: String]()
-        if !activityId.isEmpty { entry["activityId"] = activityId }
-        if let runId, !runId.isEmpty { entry["runId"] = runId }
-        if activityOnly { entry["activityOnly"] = "1" }
-        if let uid = UserDefaults.standard.string(forKey: "timeblock.laAccountUid"), !uid.isEmpty {
-            entry["uid"] = uid
-        }
-        savePendingLaEnds(pendingLaEnds() + [entry])
+        laEndOutbox.add(
+            activityId: activityId,
+            runId: runId,
+            activityOnly: activityOnly,
+            accountUid: UserDefaults.standard.string(forKey: "timeblock.laAccountUid"))
     }
 
     private func removePendingLaEnd(_ entry: [String: String]) {
-        let key = pendingLaEndKey(entry)
-        savePendingLaEnds(pendingLaEnds().filter { pendingLaEndKey($0) != key })
+        laEndOutbox.remove(entry)
     }
 
     /// Count one durable server non-acceptance against the entry, returning
     /// the new total. Transport failures stay uncounted: they retry on the
     /// next drain regardless, since connectivity eventually recovers.
     private func incrementPendingLaEndAttempt(_ entry: [String: String]) -> Int {
-        let key = pendingLaEndKey(entry)
-        var attempts = 0
-        savePendingLaEnds(pendingLaEnds().map { candidate in
-            guard pendingLaEndKey(candidate) == key else { return candidate }
-            var updated = candidate
-            attempts = (Int(candidate["attempts"] ?? "") ?? 0) + 1
-            updated["attempts"] = String(attempts)
-            return updated
-        })
-        return attempts
+        laEndOutbox.incrementAttempt(for: entry)
     }
 
     private func drainPendingLaEnds() {
         let accountUid = UserDefaults.standard.string(forKey: "timeblock.laAccountUid")
-        for entry in pendingLaEnds() {
-            // Account-scoped: an entry stamped for a different user stays
-            // dormant — replaying it now would resolve to the wrong account
-            // server-side and the original end would be lost. Unstamped
-            // entries predate account scoping and drain as before.
-            if let entryUid = entry["uid"], !entryUid.isEmpty,
-               let current = accountUid, !current.isEmpty, entryUid != current {
-                continue
-            }
+        for entry in laEndOutbox.entriesEligibleForDrain(currentAccountUid: accountUid) {
             publishLaEnd(entry: entry)
         }
     }
@@ -301,7 +259,7 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         ]
         if let activityId, !activityId.isEmpty { body["activityId"] = activityId }
         if let runId, !runId.isEmpty { body["runId"] = runId }
-        if entry["activityOnly"] == "1" || entry["activityOnly"] == "true" {
+        if LiveActivityEndOutbox.isActivityOnly(entry) {
             body["activityOnly"] = true
         }
         guard let bodyData = try? JSONSerialization.data(withJSONObject: body)
@@ -386,15 +344,11 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         _ activity: Activity<TimeBlockActivityAttributes>,
         snapshot: WidgetSnapshot?
     ) -> Bool {
-        guard let snapshot else { return false }
         let state = activity.content.state
-        let executingGroup = snapshot.groups.first { $0.executing }
-        let groupMatches = executingGroup?.id == state.group.id
-        if let activityRunId = state.executionRunId, !activityRunId.isEmpty,
-           let currentRunId = snapshot.executionRunId, !currentRunId.isEmpty {
-            return activityRunId != currentRunId
-        }
-        return !groupMatches
+        return LiveActivityLineage.isZombie(
+            activityRunId: state.executionRunId,
+            activityGroupId: state.group.id,
+            snapshot: snapshot)
     }
 
     @available(iOS 17.2, *)
@@ -570,9 +524,8 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
     /// Resolve a bare sound filename against Library/Sounds first, then the
     /// main bundle — the same search order the system documents.
     private func resolveSoundFile(_ soundFile: String?) -> (url: URL, location: String)? {
-        guard let soundFile,
-              !soundFile.isEmpty,
-              soundFile == (soundFile as NSString).lastPathComponent
+        guard LibrarySoundSync.isValidSoundFileName(soundFile),
+              let soundFile
         else { return nil }
         let libraryURL = librarySoundsDirectoryURL(create: false)
             .appendingPathComponent(soundFile)
@@ -657,8 +610,7 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         guard let urlString = call.getString("url"),
               let url = URL(string: urlString),
               let soundFile = call.getString("soundFile"),
-              !soundFile.isEmpty,
-              soundFile == (soundFile as NSString).lastPathComponent
+              LibrarySoundSync.isValidSoundFileName(soundFile)
         else {
             call.reject("Invalid install request")
             return
@@ -690,8 +642,7 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
 
     @objc func removeLibrarySound(_ call: CAPPluginCall) {
         guard let soundFile = call.getString("soundFile"),
-              !soundFile.isEmpty,
-              soundFile == (soundFile as NSString).lastPathComponent
+              LibrarySoundSync.isValidSoundFileName(soundFile)
         else {
             call.reject("Invalid sound file")
             return
@@ -707,26 +658,15 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
     /// `custom-*` files that are no longer wanted (deleted sounds, or
     /// sounds removed on another device).
     @objc func syncLibrarySounds(_ call: CAPPluginCall) {
-        struct DesiredSound: Decodable {
-            var name: String
-            var url: String
-        }
         // A missing/malformed payload must not decode to an empty desired
         // set — the prune pass below would delete every installed
         // custom-* sound. Only an explicit well-formed list may reconcile.
         guard let raw = call.getString("sounds"),
-              let decoded = try? JSONDecoder().decode(
-                  [DesiredSound].self, from: Data(raw.utf8))
+              let desired = LibrarySoundSync.desiredSounds(fromJSON: raw)
         else {
             call.reject("Invalid sounds payload")
             return
         }
-        let desired = decoded
-            .filter {
-                !$0.name.isEmpty
-                    && $0.name == ($0.name as NSString).lastPathComponent
-                    && URL(string: $0.url) != nil
-            }
         // `keep` whitelists every registered sound so an installed file
         // that no current alarm references isn't pruned and re-downloaded
         // on each reconcile. Older payloads omit it — fall back to the
@@ -736,26 +676,22 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         let keepNames: Set<String>
         if call.getValue("keep") != nil {
             guard let rawKeep = call.getString("keep"),
-                  let decodedKeep = try? JSONDecoder().decode(
-                      [String].self, from: Data(rawKeep.utf8))
+                  let decodedKeep = LibrarySoundSync.keepNames(fromJSON: rawKeep)
             else {
                 call.reject("Invalid keep payload")
                 return
             }
-            keepNames = Set(decodedKeep.filter {
-                !$0.isEmpty
-                    && $0 == ($0 as NSString).lastPathComponent
-            })
+            keepNames = decodedKeep
         } else {
-            keepNames = Set(desired.map(\.name))
+            keepNames = LibrarySoundSync.fallbackKeepNames(for: desired)
         }
         Task {
             let dir = self.librarySoundsDirectoryURL(create: true)
             let keep = keepNames
             let existing = (try? FileManager.default.contentsOfDirectory(
                 atPath: dir.path)) ?? []
-            for file in existing
-            where file.hasPrefix("custom-") && !keep.contains(file) {
+            for file in LibrarySoundSync.customFilesToPrune(
+                existing: existing, keep: keep) {
                 try? FileManager.default.removeItem(
                     at: dir.appendingPathComponent(file))
                 WidgetSnapshotStore.diag("library-sound pruned \(file)")
@@ -782,8 +718,7 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
 
     @objc func playAlarmSoundPreview(_ call: CAPPluginCall) {
         guard let soundFile = call.getString("soundFile"),
-              !soundFile.isEmpty,
-              soundFile == (soundFile as NSString).lastPathComponent
+              LibrarySoundSync.isValidSoundFileName(soundFile)
         else {
             call.reject("Invalid sound file")
             return

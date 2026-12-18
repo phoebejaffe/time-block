@@ -10,6 +10,7 @@
     "test": "npm run test:unit && npm run test:e2e",
     "test:unit": "vitest run && node --test server/laRotation.test.js",
     "test:e2e": "playwright test",
+    "test:ios": "scripts/test-ios.sh",
     "preview": "vite preview",
     "ios:sync": "VITE_LAB=off npm run build && npx cap sync ios && ruby ios/setup-targets.rb",
     "ios": "npm run ios:sync && npx cap open ios"

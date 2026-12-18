@@ -18,55 +18,16 @@ struct BlockEntry: TimelineEntry {
     var upcomingAlarms: [WidgetSnapshotAlarm]? = nil
 }
 
-/// Blocks for the baked occurrence inference selects at `date`. Executing
-/// groups and older snapshots carry only `blocks`; non-executing groups can
-/// roll through the ordered future occurrences without any app-side refresh.
-private func occurrenceBlocks(
-    for group: WidgetSnapshot.Group,
-    series: WidgetSnapshot.OccurrenceSeries?,
-    at date: Date
-) -> [WidgetSnapshot.Block] {
-    guard let series else { return group.blocks }
-    if date < series.currentExpiresAt { return group.blocks }
-    for occurrence in series.futureOccurrences {
-        if date < occurrence.expiresAt { return occurrence.blocks }
-    }
-    return []
-}
-
-/// Flattened (group, block) view of the snapshot's busiest stack. When
-/// several plans are enabled we surface the one whose stack owns `date`,
-/// preferring the executing group.
 private func resolveEntry(
     _ snapshot: WidgetSnapshot?, at date: Date
 ) -> BlockEntry {
-    guard let snapshot else {
-        return BlockEntry(date: date, group: nil, current: nil, next: nil)
-    }
-    let groups = snapshot.groups.map { original -> WidgetSnapshot.Group in
-        var group = original
-        group.blocks = occurrenceBlocks(
-            for: original,
-            series: snapshot.occurrences?[original.id],
-            at: date)
-        return group
-    }
-    let group =
-        groups.first(where: { $0.executing })
-        ?? groups.first(where: { g in
-            g.blocks.contains { $0.startAt <= date && $0.endAt > date }
-        })
-        ?? groups.max(by: {
-            ($0.blocks.last?.endAt ?? .distantPast) < ($1.blocks.last?.endAt ?? .distantPast)
-        })
-    guard let group else {
-        return BlockEntry(date: date, group: nil, current: nil, next: nil)
-    }
-    let current = group.blocks.first { $0.startAt <= date && $0.endAt > date && !$0.done }
-    let next = group.blocks.first { $0.startAt > date && !$0.done }
+    let selection = PlanTimeline.resolve(snapshot, at: date)
     return BlockEntry(
-        date: date, group: group, current: current, next: next,
-        upcomingAlarms: group.executing ? snapshot.upcomingAlarms : nil)
+        date: date,
+        group: selection.group,
+        current: selection.current,
+        next: selection.next,
+        upcomingAlarms: selection.upcomingAlarms)
 }
 
 struct TimeBlockProvider: TimelineProvider {
@@ -85,27 +46,7 @@ struct TimeBlockProvider: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping (Timeline<BlockEntry>) -> Void) {
         let snapshot = WidgetSnapshotStore.readSnapshot()
         let now = Date()
-        var dates: Set<Date> = [now]
-        // Entries at every block and occurrence-rollover boundary across all
-        // groups for the next 24h.
-        for group in snapshot?.groups ?? [] {
-            let series = snapshot?.occurrences?[group.id]
-            if let currentExpiresAt = series?.currentExpiresAt,
-               currentExpiresAt > now {
-                dates.insert(currentExpiresAt)
-            }
-            for block in group.blocks {
-                if block.startAt > now { dates.insert(block.startAt) }
-                if block.endAt > now { dates.insert(block.endAt) }
-            }
-            for occurrence in series?.futureOccurrences ?? [] {
-                if occurrence.expiresAt > now { dates.insert(occurrence.expiresAt) }
-                for block in occurrence.blocks {
-                    if block.startAt > now { dates.insert(block.startAt) }
-                    if block.endAt > now { dates.insert(block.endAt) }
-                }
-            }
-        }
+        let dates = PlanTimeline.boundaryDates(in: snapshot, now: now)
         let horizon = now.addingTimeInterval(24 * 3600)
         let entries = dates
             .filter { $0 <= horizon }

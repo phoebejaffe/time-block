@@ -51,33 +51,26 @@ private func surface(for context: LAContext) -> PlanSurface {
 func currentBlock(_ surface: PlanSurface)
     -> WidgetSnapshot.Block?
 {
-    let now = Date()
-    return surface.group.blocks.first { $0.startAt <= now && $0.endAt > now && !$0.done }
+    PlanTimeline.currentBlock(in: surface.group.blocks, at: Date())
 }
 
 func nextBlock(_ surface: PlanSurface)
     -> WidgetSnapshot.Block?
 {
-    let now = Date()
-    return surface.group.blocks.first { $0.startAt > now && !$0.done }
+    PlanTimeline.nextBlock(in: surface.group.blocks, at: Date())
 }
 
 
 func upcomingBlocks(_ surface: PlanSurface)
     -> [WidgetSnapshot.Block]
 {
-    let now = Date()
-    return surface.group.blocks.filter { $0.startAt > now && !$0.done }
+    PlanTimeline.upcomingBlocks(in: surface.group.blocks, at: Date())
 }
 
 func previousBlock(_ surface: PlanSurface)
     -> WidgetSnapshot.Block?
 {
-    guard let current = currentBlock(surface),
-          let index = surface.group.blocks.firstIndex(where: { $0.id == current.id }),
-          index > 0
-    else { return nil }
-    return surface.group.blocks[index - 1]
+    PlanTimeline.previousBlock(in: surface.group.blocks, at: Date())
 }
 
 /// Whole-plan span (first block start → last block end) for the bottom
@@ -85,10 +78,7 @@ func previousBlock(_ surface: PlanSurface)
 func planInterval(_ surface: PlanSurface)
     -> ClosedRange<Date>?
 {
-    guard let start = surface.group.blocks.first?.startAt,
-          let end = surface.group.blocks.last?.endAt, start < end
-    else { return nil }
-    return start...end
+    PlanTimeline.planInterval(in: surface.group.blocks)
 }
 
 func planSummary(_ surface: PlanSurface) -> String? {
