@@ -28,6 +28,11 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-17',
     kind: 'fix',
+    text: 'Block rows use one pixel less padding above and below, leaving a little more room in the plan list.',
+  },
+  {
+    date: '2026-12-17',
+    kind: 'fix',
     text: 'Running plans put the start day and time, Goal time, and “I’m delayed” together in one row, with the on-time, early, or late status directly below.',
   },
   {

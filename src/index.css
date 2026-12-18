@@ -2177,6 +2177,10 @@ body.is-datetime-scrubbing .task-form-duration input {
   cursor: default;
 }
 
+.block-group .task-list > .task-card:not(.task-card-new) {
+  padding-block: calc(0.35rem + 3px);
+}
+
 .task-card.is-editing,
 .task-card-new {
   padding-right: 0.5rem;
