@@ -88,7 +88,7 @@ test('running schedule separates target controls from status and delay', async (
     'Goal:',
   )
   const startTime = row.getByRole('textbox', { name: 'List starts at' })
-  const startDay = row.getByRole('button', { name: /Pinned to Thursday/i })
+  const startDay = row.getByRole('button', { name: /Pinned to /i })
   const goalTime = intendedEnd.getByRole('textbox', {
     name: 'Intended end time',
   })
@@ -103,7 +103,12 @@ test('running schedule separates target controls from status and delay', async (
   )
   await expect(goalTimeDisplay).toHaveCSS('text-decoration-line', 'underline')
   await expect(startDay).toBeVisible()
-  await expect(startDay).toHaveText('Thu')
+  const expectedPinnedWeekday = await page.evaluate(() =>
+    new Intl.DateTimeFormat(undefined, { weekday: 'short' }).format(
+      new Date(Date.now() - 7 * 60_000),
+    ),
+  )
+  await expect(startDay).toHaveText(expectedPinnedWeekday)
   await expect(startDayValue).toHaveCSS('border-bottom-width', '1px')
   await expect(startDayValue).toHaveCSS('top', '1px')
   await expect(startDay).toHaveCSS('font-weight', '400')

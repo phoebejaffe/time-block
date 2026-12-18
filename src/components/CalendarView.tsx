@@ -1317,17 +1317,44 @@ export function CalendarView({
           eventDurationEditable={false}
           eventLongPressDelay={TASK_EVENT_LONG_PRESS_MS}
           events={events}
-          eventsSet={() => {
+          eventsSet={(events) => {
             const shell = shellRef.current
             if (!shell) return
-            for (const el of shell.querySelectorAll<HTMLElement>(
-              '.task-event[data-task-id]',
-            )) {
-              const accent = resolvedTaskEventsRef.current.find(
-                (task) => task.eventId === el.dataset.eventId,
-              )?.planAccent
+            const eventsById = new Map(events.map((event) => [event.id, event]))
+            for (const el of shell.querySelectorAll<HTMLElement>('.cal-tg-event')) {
+              const event = eventsById.get(el.dataset.fcEventId ?? '')
+              if (!event) continue
+
+              const borderColor = event.extendedProps.borderColor
+              if (typeof borderColor === 'string') {
+                el.style.setProperty('--tb-event-border', borderColor)
+              } else {
+                el.style.removeProperty('--tb-event-border')
+              }
+
+              const eventId = event.extendedProps.eventId
+              const accent =
+                typeof eventId === 'string'
+                  ? resolvedTaskEventsRef.current.find(
+                      (task) => task.eventId === eventId,
+                    )?.planAccent
+                  : undefined
               if (accent) {
                 el.style.setProperty('--task-event-plan-accent', accent)
+              } else {
+                el.style.removeProperty('--task-event-plan-accent')
+              }
+
+              const harness = el.parentElement
+              if (!harness) continue
+              const isTask = event.extendedProps.source === 'task'
+              harness.classList.add('cal-event-harness')
+              harness.classList.toggle('task-event-harness', isTask)
+              for (const cls of COMPACT_EVENT_CLASSES) {
+                harness.classList.toggle(
+                  `harness-${cls}`,
+                  el.classList.contains(cls),
+                )
               }
             }
           }}
@@ -1348,6 +1375,7 @@ export function CalendarView({
             const groupId = info.event.extendedProps.groupId
             const taskId = info.event.extendedProps.taskId
             const eventId = info.event.extendedProps.eventId
+            info.el.dataset.fcEventId = info.event.id
             if (info.isMirror) {
               info.el.classList.add('task-event-mirror')
             }
