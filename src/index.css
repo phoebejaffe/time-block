@@ -3230,7 +3230,7 @@ body.is-datetime-scrubbing .task-form-duration input {
   width: 100%;
   min-width: 0;
   flex: 0 0 auto;
-  max-height: calc(100% - 16px);
+  max-height: calc(100% - 8px);
   padding: 0.5rem 0.65rem 0.6rem;
   border: 1px solid var(--line);
   border-left: 4px solid var(--group-accent, var(--accent));
@@ -5190,7 +5190,23 @@ body.is-task-reordering .settings-modal-body {
 
   .calendar-toolbar {
     min-height: 0;
-    padding: 0.1rem 0.15rem 0.1rem 0.05rem;
+    padding: 0 0.1rem 0 0.05rem;
+  }
+
+  .calendar-toolbar .btn-icon {
+    width: 2rem;
+    height: 2rem;
+  }
+
+  .calendar-toolbar .btn-icon.calendar-nav-btn {
+    width: 1.875rem;
+    height: 1.875rem;
+    border: 0;
+  }
+
+  .calendar-toolbar .btn-icon.calendar-nav-btn svg {
+    width: 14px;
+    height: 14px;
   }
 
   .calendar-toolbar-center {

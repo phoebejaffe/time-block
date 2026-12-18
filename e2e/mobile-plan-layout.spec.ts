@@ -52,6 +52,22 @@ test('mobile layout stacks the run strip, plan pane, splitter, and calendar', as
   expect(metrics.laneScrollHeight).toBeGreaterThan(metrics.laneClientHeight)
 })
 
+test('mobile calendar toolbar is compact with borderless date navigation', async ({
+  page,
+}) => {
+  const toolbar = await page.locator('.calendar-toolbar').boundingBox()
+  const arrows = page.locator(
+    '.calendar-nav-btn:not(.calendar-today-btn)',
+  )
+  expect(toolbar).not.toBeNull()
+  if (!toolbar) return
+  expect(toolbar.height).toBeLessThan(36)
+  await expect(arrows).toHaveCount(2)
+  for (const arrow of await arrows.all()) {
+    await expect(arrow).toHaveCSS('border-width', '0px')
+  }
+})
+
 test('new-user help nudge is suppressed', async ({ page }) => {
   await expect(page.locator('.help-nudge')).toHaveCount(0)
 })

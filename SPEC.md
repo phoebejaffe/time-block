@@ -805,14 +805,15 @@ There's a single breakpoint (~720px viewport width):
   under a slim fixed top bar carrying the app menu. The plan pane is above
   the calendar pane; while a plan is running, a compact run strip also sits
   directly under the fixed top bar and the two flexible panes divide what
-  remains. A horizontal separator between the panes drags vertically to
-  resize them, grows slightly under pointer/touch press as press feedback,
-  and is keyboard adjustable. The panes extend to the physical bottom edge
-  of the screen rather than reserving the bottom safe-area inset as empty
-  chrome; floating controls that need home-indicator clearance apply that
-  inset themselves. The stored split value is the calendar's
-  share of the flexible height (default 42%, clamped to 10–85%) and
-  persists per device. Inside the bottom 20% of the viewport, the drag
+  remains. The calendar date toolbar is compact, with borderless
+  Previous/Next controls. A horizontal separator between the panes drags
+  vertically to resize them, grows slightly under pointer/touch press as
+  press feedback, and is keyboard adjustable. The panes extend to the
+  physical bottom edge of the screen rather than reserving the bottom
+  safe-area inset as empty chrome; floating controls that need home-indicator
+  clearance apply that inset themselves. The stored split value is the
+  calendar's share of the flexible height (default 42%, clamped to 10–85%)
+  and persists per device. Inside the bottom 20% of the viewport, the drag
   immediately gives the separator a 50px magnetic undershoot target ahead
   of the pointer. Beyond the threshold, the separator's target travels
   three times as far as the pointer — each further pixel of pointer travel
@@ -1088,8 +1089,7 @@ Top to bottom:
        discards a never-named draft block outright.
        See §7.7 for duration/time interaction details.
      - **"Add new" row** (bottom of the list, when not actively adding or
-       editing — the plan card caps at the sidebar pane height minus 16px
-       (leaving 8px of clearance at both the top and bottom) and
+       editing — the plan card's maximum height is `calc(100% - 8px)` and
        over-long block lists scroll inside it, with this row pinned to
        the list's bottom edge):
        two side-by-side triggers — **"Library block"** opens a
