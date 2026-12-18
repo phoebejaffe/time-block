@@ -138,7 +138,8 @@ that's relevant to it.
 | --- | --- | --- |
 | `useGoogleSession` | `src/hooks/useGoogleSession.ts` | Google OAuth session (sign in/out, token refresh, ready/busy/error) |
 | `useCalendarEvents` | `src/hooks/useCalendarEvents.ts` | Google Calendar list + events for the visible date range, visible-calendar toggles |
-| `usePlan` | `src/hooks/usePlan.ts` | In-memory CRUD for the Plan (groups/tasks) — the local editing buffer |
+| `usePlan` | `src/hooks/usePlan.ts` | In-memory CRUD for the Plan (groups/tasks) — the local editing buffer, plus `localEditRevision` distinguishing local mutations from remote replacement |
+| `useCalendarAutoSync` | `src/hooks/useCalendarAutoSync.ts` | Automatic calendar-sync evaluation/feedback, local-vs-remote edit triggering, close warning, and the shared serialized write coordinator used by manual calendar operations |
 | `useUserData` | `src/hooks/useUserData.ts` | Everything synced via Firestore: plan (via a callback into `usePlan`), block library, archived plans, settings, saved calendar users, target calendar id, push history, executing group id + execution owner |
 | `useRunAlarms` | `src/hooks/useRunAlarms.ts` | Thin React binding for per-block run alarms; `src/lib/runAlarmScheduler.ts` owns the device-local state machine and serialized scheduling lifecycle |
 | `useNotice` | `src/hooks/useNotice.ts` | Bottom-of-screen toast state |
@@ -156,6 +157,7 @@ Domain model + pure logic (no React) lives in `src/lib/`:
 | `src/lib/planArchive.ts` | Archived plans + folders (`PlanArchive`); search, duplicate, move, reorder |
 | `src/lib/savedCalendarUsers.ts` | Address book (`SavedCalendarUser`) and per-calendar guests (`CalendarGuest`); normalize/merge/partition/label helpers |
 | `src/lib/calendarApi.ts` | Google Calendar API calls (list/create/update/delete), writable-calendar filter, and the push/sync algorithm (`syncTasksToCalendar`, `deleteGroupFromCalendar`) |
+| `src/lib/calendarAutoSync.ts` | Synced per-plan-day auto-sync settings, target/fingerprint helpers, and the shared debounced/serialized calendar-write coordinator |
 | `src/lib/calendarFit.ts` | Enabled-plan time range + scroll/zoom-out fit math for the time grid |
 | `src/lib/pushedEvents.ts` | `PushedEvent`/`PushSnapshot` tracking — what's been pushed to Google, for idempotent "Add"/"Update" and drift detection |
 | `src/lib/google.ts` | Session facade: web = GIS/`gapi` + OAuth exchange + refresh/scope logic; iOS branches to `googleIos.ts`; degraded-session classification |

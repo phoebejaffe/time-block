@@ -448,6 +448,12 @@ type PushSnapshot = {
   fingerprint: string    // JSON string; see below
   savedAt: string         // ISO
 }
+
+type CalendarAutoSync = {
+  groupId: string
+  dayKey: string
+  enabledAt: string       // ISO
+}
 ```
 
 - `PushedEvent` is one row per Google Calendar event the app created,
@@ -504,6 +510,12 @@ type PushSnapshot = {
   optional sixth `location` element is emitted only when the block has a
   location, so stacks without either keep matching older four-element
   fingerprints.
+- `CalendarAutoSync` is one synced row per `(groupId, dayKey)` recording
+  that this concrete pushed plan-day instance should be kept up to date
+  automatically (§8.5.2). It deliberately does not store calendar ids —
+  the target set is derived from that instance's push events/snapshots.
+  Rows follow push history's ~31-day retention, and deleting the instance
+  from calendar also deletes its auto-sync row.
 
 ### 4.9 Archived plans (whole-group templates, off Home)
 
@@ -1175,7 +1187,14 @@ Top to bottom:
        the last successful push on any of its calendars — a "re-push me" cue
        for renamed/retimed/reordered blocks — and renders as a dimmed,
        "soft-disabled" ghost (clickable but styled inert) while the stack
-       exactly matches every pushed calendar's fingerprint.
+       exactly matches every pushed calendar's fingerprint. When automatic
+       sync is enabled for this group+day (§8.5.2), the button instead reads
+       **"Auto-sync on"** beside the calendar icon; it shows a small spinner
+       during the debounce/write, and a warning badge plus a short error note
+       after a failed automatic write. A collapsed enabled group shows the
+       same circular-arrows mark, spinner, or warning in its header. Opening
+       the button always remains available for a manual retry or settings
+       change.
      - **Group footer** (below the task list, on the group's grey outer
        surface, right-aligned): an inline **Revert** button whenever the
        group has drifted from its saved checkpoint (§4.6).
@@ -1216,7 +1235,12 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
   button and chips; stored guests for that calendar stay so re-checking
   restores Invited. On a successful sync for a calendar, that row's chip
   list is saved on the group (`calendarGuests`). Partial failure does not
-  update guests for calendars that failed. The dialog is
+  update guests for calendars that failed. Below the scrolling calendar
+  list, always visible even when the list overflows, is a checkbox labeled
+  **"Keep calendar up to date with this plan"** — gray while unchecked and
+  green while checked. It is modal-local until a fully successful commit,
+  at which point it enables or disables automatic sync for that concrete
+  group+day (§8.5.2). The dialog is
   capped at 80% of the viewport height with the calendar list scrolling
   and Cancel + the matching commit label pinned at the bottom. The primary
   action is
@@ -1973,7 +1997,8 @@ whenever the calendar's visible date range changes.
 
 - One document per user at `users/{uid}` containing: `updatedAt` (ISO),
   `plan` (each group's checkpoint travels inline with it), `blockLibrary`,
-  `targetCalendarId`, `pushedEvents`, `pushSnapshots`, and a compatibility
+  `targetCalendarId`, `pushedEvents`, `pushSnapshots`, `calendarAutoSyncs`,
+  and a compatibility
   mirror of the active execution (`executingGroupId`, optional
   `executionOwner`, and optional `executionRunId`),
   `savedCalendarUsers` (address book of `{ id, name, email }` for calendar
@@ -2188,9 +2213,12 @@ Given a group id and a target calendar id (from the commit modal):
    calendar they were on). The primary button
    label stays **"Adding to calendar(s)"** / **"Updating calendar(s)"**
    (plural when more than one calendar is selected), not the step text.
-5. Merge the returned updated push-tracking rows into the synced store and
-   flush them to Firestore immediately — push tracking skips the usual sync
-   debounce (§4.8). Refresh the visible Google events from the API (so the
+5. On full success, persist the modal's **Keep calendar up to date with
+   this plan** choice for this group+day, batching that setting with the
+   returned push-tracking rows and flushing them to Firestore immediately —
+   push tracking and this enablement skip the usual sync debounce (§4.8).
+   A successful Update with no remaining target calendars necessarily turns
+   the setting off. Refresh the visible Google events from the API (so the
    newly created/updated/removed events are reflected), and show a toast
    summarizing what happened (e.g. "Updated 2 and added 1 events on Google
    Calendar." / "Updated 6 events on Google Calendar across 2 Google
@@ -2266,7 +2294,54 @@ failures; non-quota errors (including other 403s) are not retried.
    detection described in §8.3/§4.8.
 6. Prune push-tracking rows older than ~31 days as part of every push.
 
-#### 8.5.2 "Delete from calendar" (per group, per day)
+#### 8.5.2 Automatic calendar sync (per enabled group+day)
+
+Automatic sync is a frontend-only, one-way projection from the in-app plan
+onto Google Calendar. It never owns the plan template: enabling it applies
+only to the concrete `(groupId, dayKey)` instance that was just committed,
+and a floating template rolling into another day does not carry the setting
+or create that new day's events by itself.
+
+- **Enablement**: the commit modal checkbox is local while the dialog is
+  open. Only a fully successful manual commit writes or removes the synced
+  `CalendarAutoSync` row; partial failure leaves the previous setting in
+  place. The row is stored with the immediate push-tracking flush so a close
+  cannot persist the setting without the events/fingerprint it depends on.
+  "Delete from calendar" removes the row for that instance.
+- **Which calendars**: the target set is the union of calendars represented
+  in that group+day's push events and snapshots. Snapshot-only calendars are
+  included so a plan whose blocks were all emptied or disabled still has its
+  old events removed. Automatic writes reuse the group's stored per-calendar
+  guest lists and do not email guests.
+- **When it writes**: only local plan mutations on the current device trigger
+  evaluation. Remote Firestore plan echoes do not, so two open devices do not
+  race to write the same user edit. Evaluation compares the live push
+  fingerprint with every target calendar's snapshot; changes outside the
+  fingerprint (plan name/color, run-only `done`, alarm rules) therefore do
+  not cause Google writes.
+- **Debounce/serialization**: a dirty instance waits for one second of
+  editing inactivity, then runs once. Manual Add/Update/Delete operations
+  and automatic writes for that same group+day share one serialized write
+  chain, so their read/modify/write passes cannot interleave. Starting a
+  manual operation cancels a pending automatic pass and queues behind any
+  write already in flight. Edits made while an automatic write is running
+  schedule exactly one trailing pass; the write started is never aborted
+  mid-flight.
+- **Consent**: automatic writes never open an OAuth popup. If the current
+  Google session has not already granted calendar write access, the write
+  fails with a persistent error telling the user to open Auto-sync and run
+  Update once.
+- **Feedback**: success is quiet — no toast, stepped text, or progress bar.
+  The plan's Auto-sync button shows a spinner from the debounce through the
+  API write, then returns to its idle state. Failure shows one error toast,
+  leaves a persistent warning on the expanded plan and collapsed header, and
+  does not retry in a loop; the next local edit or manual Update retries.
+  Automatic failure does not block editing.
+- **Close safety**: the browser close warning appears while any serialized
+  calendar write is actually in progress. A still-debounced automatic write
+  is best-effort and may be lost if the tab closes first.
+
+#### 8.5.3 "Delete from calendar" (per group, per day)
 
 From a group's overflow menu (only enabled once something's tracked for
 that group+day, where the day is the same pinned-or-inferred occurrence
@@ -2279,7 +2354,8 @@ and toast the result. While deletions run, an info toast shows stepped
 progress (`Removing events from calendar: Removing 2 of 7` on one line,
 pluralizing "calendar" when more than one is involved) with a determinate
 bar along the toast’s bottom edge that eases between steps. This does not
-touch the in-app plan/tasks at all — it only removes calendar-side events.
+touch the in-app plan/tasks at all — it only removes calendar-side events —
+and it removes that group+day's automatic-sync setting.
 
 ## 9. Error handling conventions
 
@@ -2315,6 +2391,7 @@ touch the in-app plan/tasks at all — it only removes calendar-side events.
 | Native run-alarm schedules/sync state | AlarmKit / LocalNotifications + App Group/native state on the owner device | No |
 | Installation/device identity for execution ownership | iOS UserDefaults, with a `localStorage` web/fallback id | No |
 | Calendar push history (events + snapshots) | Firestore `users/{uid}.pushedEvents` / `.pushSnapshots` | Yes |
+| Calendar auto-sync settings | Firestore `users/{uid}.calendarAutoSyncs` | Yes |
 | Usage meter (`{monthKey, runs}`) | Firestore `users/{uid}.usage` | Yes |
 | Supporter entitlement (`{pro?}`) | Firestore `users/{uid}.billing` | Yes |
 | Custom alarm sounds | registry: Firestore `users/{uid}.customSounds`; audio: Firebase Storage `users/{uid}/sounds/` + iOS `~/Library/Sounds` cache | Yes (registry); files re-download per device |

@@ -38,6 +38,12 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-18',
     kind: 'feature',
+    title: 'Calendar can follow plan edits automatically',
+    text: 'When adding or updating a plan on Google Calendar, turn on “Keep calendar up to date with this plan” and later block edits update the same calendar events automatically. Reopen the plan’s calendar button any time to retry a sync or turn it off.',
+  },
+  {
+    date: '2026-12-18',
+    kind: 'feature',
     title: 'A clearer first look at Time Block',
     text: 'The homepage now explains more clearly how Time Block helps you back plan, run the plan, and adjust when things take longer — with a live demo you can drag and edit.',
   },

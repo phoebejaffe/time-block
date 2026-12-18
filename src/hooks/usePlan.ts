@@ -44,12 +44,22 @@ function mapGroup(
  */
 export function usePlan(options?: { getDefaultAnchor?: () => StackAnchor }) {
   const [plan, setPlan] = useState<Plan>(() => defaultPlan())
+  const [localEditRevision, setLocalEditRevision] = useState(0)
   const getDefaultAnchorRef = useRef(options?.getDefaultAnchor ?? defaultAnchor)
   getDefaultAnchorRef.current = options?.getDefaultAnchor ?? defaultAnchor
 
-  const updatePlan = useCallback((updater: (prev: Plan) => Plan) => {
-    setPlan((prev) => updater(prev))
-  }, [])
+  const updatePlan = useCallback(
+    (
+      updater: (prev: Plan) => Plan,
+      options?: { countsAsContentEdit?: boolean },
+    ) => {
+      setPlan((prev) => updater(prev))
+      if (options?.countsAsContentEdit !== false) {
+        setLocalEditRevision((revision) => revision + 1)
+      }
+    },
+    [],
+  )
 
   const addGroup = useCallback(() => {
     let id = ''
@@ -451,18 +461,23 @@ export function usePlan(options?: { getDefaultAnchor?: () => StackAnchor }) {
 
   const setCalendarGuests = useCallback(
     (groupId: string, guestsByCalendar: Record<string, CalendarGuest[]>) => {
-      updatePlan((prev) => ({
-        groups: mapGroup(prev.groups, groupId, (g) => {
-          const merged = mergeCalendarGuests(g.calendarGuests, guestsByCalendar)
-          if (!merged) {
-            if (!g.calendarGuests) return g
-            const next = { ...g }
-            delete next.calendarGuests
-            return next
-          }
-          return { ...g, calendarGuests: merged }
+      // Guest bookkeeping is plan metadata, not calendar-content editing; it
+      // must not itself schedule an automatic calendar rewrite.
+      updatePlan(
+        (prev) => ({
+          groups: mapGroup(prev.groups, groupId, (g) => {
+            const merged = mergeCalendarGuests(g.calendarGuests, guestsByCalendar)
+            if (!merged) {
+              if (!g.calendarGuests) return g
+              const next = { ...g }
+              delete next.calendarGuests
+              return next
+            }
+            return { ...g, calendarGuests: merged }
+          }),
         }),
-      }))
+        { countsAsContentEdit: false },
+      )
     },
     [updatePlan],
   )
@@ -508,6 +523,7 @@ export function usePlan(options?: { getDefaultAnchor?: () => StackAnchor }) {
 
   return {
     plan,
+    localEditRevision,
     addGroup,
     removeGroup,
     duplicateGroup,

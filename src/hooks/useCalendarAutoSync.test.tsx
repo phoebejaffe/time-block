@@ -1,0 +1,220 @@
+import { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+
+const apiMocks = vi.hoisted(() => ({
+  syncGroupToCalendars: vi.fn(),
+  hasWriteScope: vi.fn(),
+}))
+
+vi.mock('../lib/calendarApi', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/calendarApi')>()
+  return {
+    ...actual,
+    syncGroupToCalendars: apiMocks.syncGroupToCalendars,
+  }
+})
+
+vi.mock('../lib/google', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/google')>()
+  return {
+    ...actual,
+    hasWriteScope: apiMocks.hasWriteScope,
+  }
+})
+
+import { calendarAutoSyncKey } from '../lib/calendarAutoSync'
+import {
+  stackPushFingerprint,
+  type PushSnapshot,
+  type PushedEvent,
+} from '../lib/pushedEvents'
+import {
+  resolveStack,
+  stackDayKey,
+  type BlockGroup,
+} from '../lib/tasks'
+import {
+  useCalendarAutoSync,
+  type UseCalendarAutoSyncOptions,
+} from './useCalendarAutoSync'
+
+;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
+
+function testGroup(): BlockGroup {
+  const anchor = new Date()
+  anchor.setHours(9, 0, 0, 0)
+  return {
+    id: 'group-1',
+    tasks: [{ id: 'task-1', title: 'Write spec', durationMinutes: 30 }],
+    anchor: {
+      kind: 'start',
+      at: anchor.toISOString(),
+      pinned: true,
+      pinnedAt: new Date().toISOString(),
+    },
+  }
+}
+
+function pushedEvent(group: BlockGroup, dayKey: string): PushedEvent {
+  return {
+    calendarId: 'calendar-1',
+    eventId: 'event-1',
+    taskId: 'task-1',
+    groupId: group.id,
+    dayKey,
+    pushedAt: new Date().toISOString(),
+  }
+}
+
+function renderController() {
+  const group = testGroup()
+  const dayKey = stackDayKey(group.tasks, group.anchor)
+  const events = [pushedEvent(group, dayKey)]
+  const applyCalendarSync = vi.fn()
+  const show = vi.fn()
+  const container = document.createElement('div')
+  document.body.appendChild(container)
+  const root = createRoot(container)
+  let current: ReturnType<typeof useCalendarAutoSync>
+
+  function baseOptions(): UseCalendarAutoSyncOptions {
+    return {
+      plan: { groups: [group] },
+      localEditRevision: 0,
+      pushedEvents: events,
+      pushSnapshots: [],
+      calendarAutoSyncs: [
+        { groupId: group.id, dayKey, enabledAt: new Date().toISOString() },
+      ],
+      executingGroupId: null,
+      firebaseUid: 'uid-1',
+      signedIn: true,
+      offline: false,
+      userDataLoading: false,
+      refreshEvents: async () => {},
+      applyCalendarSync,
+      show,
+    }
+  }
+
+  function Probe(props: Partial<UseCalendarAutoSyncOptions>) {
+    current = useCalendarAutoSync({ ...baseOptions(), ...props })
+    return null
+  }
+
+  act(() => root.render(<Probe />))
+  return {
+    group,
+    dayKey,
+    events,
+    applyCalendarSync,
+    show,
+    get current() {
+      return current!
+    },
+    rerender(props: Partial<UseCalendarAutoSyncOptions>) {
+      act(() => root.render(<Probe {...props} />))
+    },
+    unmount() {
+      act(() => root.unmount())
+      container.remove()
+    },
+  }
+}
+
+function successfulSyncResult(
+  events: PushedEvent[],
+  group: BlockGroup,
+  dayKey: string,
+) {
+  const fingerprint = stackPushFingerprint(
+    group.anchor,
+    resolveStack(group.tasks, group.anchor),
+  )
+  const snapshot: PushSnapshot = {
+    calendarId: 'calendar-1',
+    groupId: group.id,
+    dayKey,
+    fingerprint,
+    savedAt: new Date().toISOString(),
+  }
+  return {
+    updated: 1,
+    created: 0,
+    removed: 0,
+    failures: [],
+    pushedEvents: events,
+    pushSnapshots: [snapshot],
+    removedCalendarIds: [],
+    successfulCalendarIds: ['calendar-1'],
+  }
+}
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.clearAllMocks()
+})
+
+describe('useCalendarAutoSync', () => {
+  it('does not write for the initially rendered plan, but syncs after a local edit revision', async () => {
+    vi.useFakeTimers()
+    apiMocks.hasWriteScope.mockReturnValue(true)
+    const view = renderController()
+    apiMocks.syncGroupToCalendars.mockResolvedValue(
+      successfulSyncResult(view.events, view.group, view.dayKey),
+    )
+    try {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2_000)
+      })
+      expect(apiMocks.syncGroupToCalendars).not.toHaveBeenCalled()
+
+      view.rerender({ localEditRevision: 1 })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(999)
+      })
+      expect(apiMocks.syncGroupToCalendars).not.toHaveBeenCalled()
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
+      expect(apiMocks.syncGroupToCalendars.mock.calls[0]![0]).toEqual([
+        'calendar-1',
+      ])
+      expect(view.applyCalendarSync).toHaveBeenCalledTimes(1)
+      expect(view.show).not.toHaveBeenCalledWith(
+        'error',
+        expect.stringContaining("Couldn't auto-sync calendar"),
+      )
+    } finally {
+      view.unmount()
+    }
+  })
+
+  it('fails persistently without opening consent when write scope is absent', async () => {
+    vi.useFakeTimers()
+    apiMocks.hasWriteScope.mockReturnValue(false)
+    const view = renderController()
+    try {
+      view.rerender({ localEditRevision: 1 })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_000)
+      })
+
+      expect(apiMocks.syncGroupToCalendars).not.toHaveBeenCalled()
+      const key = calendarAutoSyncKey(view.group.id, view.dayKey)
+      expect(view.current.calendarAutoSyncStates[key]).toMatchObject({
+        status: 'error',
+        message: expect.stringContaining('write permission'),
+      })
+      expect(view.show).toHaveBeenCalledWith(
+        'error',
+        expect.stringContaining('write permission'),
+      )
+    } finally {
+      view.unmount()
+    }
+  })
+})

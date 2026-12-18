@@ -73,6 +73,12 @@ import {
   type PushedEvent,
   type PushSnapshot,
 } from '../lib/pushedEvents'
+import {
+  calendarAutoSyncKey,
+  hasCalendarAutoSync,
+  type CalendarAutoSync,
+  type CalendarAutoSyncStateMap,
+} from '../lib/calendarAutoSync'
 import { useFixedMenu } from '../hooks/useFixedMenu'
 import { PLAN_COLOR_PRESETS } from '../lib/colors'
 import { isAnyMenuOpen, swallowNextClick } from '../lib/menuDismiss'
@@ -86,6 +92,7 @@ import { BlockLibraryModal } from './BlockLibraryModal'
 import { TaskFieldsForm } from './TaskFieldsForm'
 import {
   AlarmCountBadge,
+  AutoSyncIcon,
   BlockIcon,
   DelayedIcon,
   DisableBlockIcon,
@@ -218,6 +225,7 @@ type TaskSidebarProps = {
     groupId: string,
     calendarIds: string[],
     guestsByCalendar: Record<string, CalendarGuest[]>,
+    autoSyncEnabled: boolean,
   ) => Promise<boolean>
   onDeleteFromCalendar: (groupId: string) => Promise<void>
   onTaskEditPreview: (preview: {
@@ -245,6 +253,9 @@ type TaskSidebarProps = {
   onTargetCalendarChange: (id: string) => void
   pushedEvents: PushedEvent[]
   pushSnapshots: PushSnapshot[]
+  /** Synced plan-day auto-sync settings plus this device's transient writer state. */
+  calendarAutoSyncs?: CalendarAutoSync[]
+  calendarAutoSyncStates?: CalendarAutoSyncStateMap
   blockLibrary: BlockLibrary
   onReplaceBlockLibrary: (library: BlockLibrary) => void
   planArchive: PlanArchive
@@ -320,6 +331,8 @@ export function TaskSidebar({
   onTargetCalendarChange,
   pushedEvents,
   pushSnapshots,
+  calendarAutoSyncs = [],
+  calendarAutoSyncStates = {},
   blockLibrary,
   onReplaceBlockLibrary,
   planArchive,
@@ -374,6 +387,7 @@ export function TaskSidebar({
   const [commitLastGuestsByCalendar, setCommitLastGuestsByCalendar] = useState<
     Record<string, CalendarGuest[]>
   >({})
+  const [commitAutoSyncEnabled, setCommitAutoSyncEnabled] = useState(false)
 
   const defaultCommitCalendarId = useMemo(() => {
     if (
@@ -475,6 +489,9 @@ export function TaskSidebar({
       )
       setCommitGuestsByCalendar({ ...(group?.calendarGuests ?? {}) })
       setCommitLastGuestsByCalendar({ ...(group?.calendarGuests ?? {}) })
+      setCommitAutoSyncEnabled(
+        group ? hasCalendarAutoSync(calendarAutoSyncs, groupId, dayKey) : false,
+      )
     }
     setModal(kind)
   }
@@ -485,6 +502,7 @@ export function TaskSidebar({
     setCommitCalendarOrder([])
     setCommitGuestsByCalendar({})
     setCommitLastGuestsByCalendar({})
+    setCommitAutoSyncEnabled(false)
   }
 
   const modalDayKey = modalGroup ? stackDayKey(modalGroup.tasks, modalGroup.anchor) : ''
@@ -495,7 +513,12 @@ export function TaskSidebar({
   async function handleCommit() {
     if (selectedCommitIds.length === 0 && !modalIsUpdate) return
     if (!modalGroupId) return
-    const ok = await onCommit(modalGroupId, selectedCommitIds, commitGuestsByCalendar)
+    const ok = await onCommit(
+      modalGroupId,
+      selectedCommitIds,
+      commitGuestsByCalendar,
+      commitAutoSyncEnabled,
+    )
     if (ok) {
       closeModal()
     }
@@ -579,6 +602,8 @@ export function TaskSidebar({
             busy={busy}
             pushedEvents={pushedEvents}
             pushSnapshots={pushSnapshots}
+            calendarAutoSyncs={calendarAutoSyncs}
+            calendarAutoSyncStates={calendarAutoSyncStates}
             editingId={editingId}
             focusedTaskId={focusedTaskId}
             onEditingIdChange={onEditingIdChange}
@@ -717,6 +742,22 @@ export function TaskSidebar({
                 })
               )}
             </div>
+            <label
+              className={`auto-sync-choice${commitAutoSyncEnabled ? ' is-enabled' : ''}`}
+            >
+              <input
+                type="checkbox"
+                checked={commitAutoSyncEnabled}
+                disabled={busy}
+                onChange={(event) =>
+                  setCommitAutoSyncEnabled(event.target.checked)
+                }
+              />
+              <span className="auto-sync-choice-label">
+                <AutoSyncIcon />
+                Keep calendar up to date with this plan
+              </span>
+            </label>
             {busy && commitProgress && (
               <div
                 className="commit-progress"
@@ -976,6 +1017,8 @@ export type BlockGroupPanelProps = {
   busy?: boolean
   pushedEvents: PushedEvent[]
   pushSnapshots: PushSnapshot[]
+  calendarAutoSyncs?: CalendarAutoSync[]
+  calendarAutoSyncStates?: CalendarAutoSyncStateMap
   editingId: string | null
   focusedTaskId?: string | null
   onEditingIdChange: (id: string | null) => void
@@ -1095,6 +1138,8 @@ export function BlockGroupPanel({
   busy,
   pushedEvents,
   pushSnapshots,
+  calendarAutoSyncs = [],
+  calendarAutoSyncStates = {},
   editingId,
   focusedTaskId = null,
   onEditingIdChange,
@@ -1570,6 +1615,18 @@ export function BlockGroupPanel({
       </>
     )
   const dayKey = stackDayKey(tasks, anchor)
+  const autoSyncKey = calendarAutoSyncKey(group.id, dayKey)
+  const autoSyncEnabled = hasCalendarAutoSync(
+    calendarAutoSyncs,
+    group.id,
+    dayKey,
+  )
+  const autoSyncState = autoSyncEnabled
+    ? calendarAutoSyncStates[autoSyncKey]
+    : undefined
+  const autoSyncing = autoSyncState?.status === 'syncing'
+  const autoSyncFailed = autoSyncState?.status === 'error'
+  const autoSyncError = autoSyncFailed ? autoSyncState?.message : undefined
   const onCalendar = hasPushedGroupOnDay(pushedEvents, group.id, dayKey)
   const isUpdate = onCalendar
   const pushedCalendarIds = pushedCalendarIdsForGroupDay(
@@ -1593,18 +1650,29 @@ export function BlockGroupPanel({
         pushFingerprint,
       ),
     )
+  const commitButtonPrimary =
+    autoSyncing ||
+    (!autoSyncEnabled && isUpdate && !pushUnchanged)
   const commitButtonClass = [
     'btn btn-sm task-new-commit',
-    isUpdate && !pushUnchanged ? 'btn-primary' : 'btn-ghost',
-    pushUnchanged ? 'is-appearance-disabled' : '',
+    commitButtonPrimary ? 'btn-primary' : 'btn-ghost',
+    !autoSyncEnabled && pushUnchanged ? 'is-appearance-disabled' : '',
+    autoSyncEnabled ? 'task-new-commit-autosync' : '',
+    autoSyncFailed ? 'has-auto-sync-error' : '',
   ]
     .filter(Boolean)
     .join(' ')
-  const commitButtonTitle = pushUnchanged
-    ? 'Already up to date — open to change calendars'
-    : isUpdate
-      ? 'Push these changes to Google Calendar'
-      : undefined
+  const commitButtonTitle = autoSyncFailed
+    ? `Automatic sync failed${autoSyncError ? `: ${autoSyncError}` : ''} — open to retry.`
+    : autoSyncing
+      ? 'Keeping Google Calendar up to date…'
+      : autoSyncEnabled
+        ? 'Automatic calendar sync is on — open to change calendars or turn it off'
+        : pushUnchanged
+          ? 'Already up to date — open to change calendars'
+          : isUpdate
+            ? 'Push these changes to Google Calendar'
+            : undefined
   const endStatus = isExecutingPlan ? getStackEndStatus(group) : null
   const stackEndMs = isExecutingPlan
     ? (activeResolved.at(-1) ?? resolved.at(-1))?.end.getTime() ?? null
@@ -2164,6 +2232,20 @@ export function BlockGroupPanel({
                 <span className="block-group-collapsed-count">
                   {' '}
                   ({formatDurationMinutes(totalDurationMinutes)})
+                </span>
+              )}
+              {autoSyncEnabled && (
+                <span
+                  className={`collapsed-auto-sync${autoSyncFailed ? ' is-error' : ''}`}
+                  title={commitButtonTitle}
+                >
+                  {autoSyncFailed ? (
+                    <WarningIcon />
+                  ) : autoSyncing ? (
+                    <span className="spinner" aria-hidden />
+                  ) : (
+                    <AutoSyncIcon />
+                  )}
                 </span>
               )}
             </span>
@@ -3027,13 +3109,28 @@ export function BlockGroupPanel({
                 type="button"
                 className={commitButtonClass}
                 onClick={onOpenCommit}
-                disabled={busy || (!isUpdate && tasks.length === 0)}
+                disabled={busy || (!isUpdate && !autoSyncEnabled && tasks.length === 0)}
                 title={commitButtonTitle}
               >
-                {commitLabel}
+                {autoSyncing && <span className="spinner" aria-hidden />}
+                {autoSyncEnabled ? 'Auto-sync on' : commitLabel}
                 <CalendarIcon />
+                {autoSyncFailed && (
+                  <span className="auto-sync-error-badge" aria-hidden>
+                    <WarningIcon />
+                  </span>
+                )}
               </button>
             </div>
+            {autoSyncFailed && (
+              <div className="auto-sync-error-note" role="alert">
+                <WarningIcon />
+                <span>
+                  Automatic sync failed — open Auto-sync to retry.
+                  {autoSyncError ? ` ${autoSyncError}` : ''}
+                </span>
+              </div>
+            )}
           </li>
       </ul>
       {hasCheckpointDrift && (

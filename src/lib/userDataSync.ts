@@ -18,6 +18,10 @@ import {
   normalizePushedEvents,
 } from './pushedEvents'
 import {
+  normalizeCalendarAutoSyncs,
+  type CalendarAutoSync,
+} from './calendarAutoSync'
+import {
   normalizeSavedCalendarUsers,
   type SavedCalendarUser,
 } from './savedCalendarUsers'
@@ -124,6 +128,8 @@ export type SyncPayload = {
   targetCalendarId: string
   pushedEvents: PushedEvent[]
   pushSnapshots: PushSnapshot[]
+  /** Plan-day instances opted into automatic Google Calendar synchronization. */
+  calendarAutoSyncs: CalendarAutoSync[]
   /** Group currently being executed, if any. */
   executingGroupId: string | null
   /** Device that started the run; absent for legacy/interrupted sync. */
@@ -190,6 +196,7 @@ export const SYNC_DOC_KEYS = [
   'targetCalendarId',
   'pushedEvents',
   'pushSnapshots',
+  'calendarAutoSyncs',
   'savedCalendarUsers',
   'settings',
   'usage',
@@ -290,6 +297,7 @@ export function subscribeUserState(
           typeof data.targetCalendarId === 'string' ? data.targetCalendarId : '',
         pushedEvents: normalizePushedEvents(data.pushedEvents),
         pushSnapshots: normalizePushSnapshots(data.pushSnapshots),
+        calendarAutoSyncs: normalizeCalendarAutoSyncs(data.calendarAutoSyncs),
         executingGroupId:
           typeof data.executingGroupId === 'string' && data.executingGroupId
             ? data.executingGroupId

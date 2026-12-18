@@ -13,6 +13,9 @@ import { defaultUserSettings } from './userSettings'
 import { monthKeyOf } from './billing'
 
 const NOW = '2026-10-01T09:00:00.000Z'
+// Auto-sync rows are retention-pruned against wall clock, so raw fixtures
+// need a current timestamp even though most of this file uses fixed NOW.
+const AUTO_SYNC_ENABLED_AT = new Date().toISOString()
 
 const firestoreFake = vi.hoisted(() => ({
   listeners: new Map<
@@ -88,6 +91,14 @@ function rawUserDoc(): Record<string, unknown> {
         fingerprint: 'fp',
         savedAt: new Date().toISOString(),
       },
+    ],
+    calendarAutoSyncs: [
+      {
+        groupId: 'g1',
+        dayKey: '2026-10-01',
+        enabledAt: AUTO_SYNC_ENABLED_AT,
+      },
+      { bogus: true }, // dropped by normalizeCalendarAutoSyncs
     ],
     executingGroupId: 'g1',
     executionOwner: {
@@ -304,6 +315,13 @@ describe('SYNC_CONTENT_HASH_KEYS ↔ pushed field set invariant', () => {
         savedAt: NOW,
       },
     ],
+    calendarAutoSyncs: [
+      {
+        groupId: 'g1',
+        dayKey: '2026-10-01',
+        enabledAt: NOW,
+      },
+    ],
     executingGroupId: 'g1',
     executionOwner: {
       deviceId: 'dev-1',
@@ -411,6 +429,9 @@ describe('subscribeUserState', () => {
     expect(payload.pushedEvents).toHaveLength(1)
     expect(payload.pushedEvents[0]).toMatchObject({ eventId: 'e1' })
     expect(payload.pushSnapshots).toHaveLength(1)
+    expect(payload.calendarAutoSyncs).toEqual([
+      { groupId: 'g1', dayKey: '2026-10-01', enabledAt: AUTO_SYNC_ENABLED_AT },
+    ])
     expect(payload.savedCalendarUsers).toEqual([
       { id: 'u1', name: 'Ada', email: 'ada@example.com' },
     ])
@@ -460,6 +481,7 @@ describe('subscribeUserState', () => {
     expect(payload.targetCalendarId).toBe('')
     expect(payload.pushedEvents).toEqual([])
     expect(payload.pushSnapshots).toEqual([])
+    expect(payload.calendarAutoSyncs).toEqual([])
     expect(payload.executingGroupId).toBeNull()
     expect('executionOwner' in payload).toBe(false)
     expect('executionRunId' in payload).toBe(false)

@@ -625,6 +625,75 @@ describe('field-scoped writes', () => {
     expect(write.pushedEvents).toEqual([])
   })
 
+  it('flushes an enabled auto-sync row together with calendar push tracking', async () => {
+    vi.useFakeTimers()
+    const v = view()
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        plan: defaultPlan(),
+        pushedEvents: [],
+      })
+    })
+    vi.mocked(saveUserState).mockClear()
+
+    act(() => {
+      v.current.setCalendarAutoSyncEnabled('g1', '2026-12-17', true)
+      v.current.applyCalendarSync([], [pushedEvent('e1')], [])
+    })
+    await act(async () => {
+      vi.advanceTimersByTime(50)
+    })
+
+    expect(saveUserState).toHaveBeenCalledTimes(1)
+    const write = vi.mocked(saveUserState).mock.calls.at(-1)![1] as Record<
+      string,
+      unknown
+    >
+    expect(write.pushedEvents).toMatchObject([{ eventId: 'e1' }])
+    expect(write.calendarAutoSyncs).toMatchObject([
+      { groupId: 'g1', dayKey: '2026-12-17' },
+    ])
+  })
+
+  it('removes the auto-sync row when calendar delete tracking is applied', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(Date.parse('2026-10-01T00:00:00.000Z'))
+    const v = view()
+    const base = [pushedEvent('e1')]
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        plan: defaultPlan(),
+        pushedEvents: base,
+        calendarAutoSyncs: [
+          {
+            groupId: 'g1',
+            dayKey: '2026-12-17',
+            enabledAt: '2026-10-01T00:00:00.000Z',
+          },
+        ],
+      })
+    })
+    expect(v.current.calendarAutoSyncs).toHaveLength(1)
+    vi.mocked(saveUserState).mockClear()
+
+    act(() => {
+      v.current.applyCalendarDelete(base, [], 'g1', '2026-12-17')
+    })
+    await act(async () => {
+      vi.advanceTimersByTime(50)
+    })
+
+    expect(v.current.calendarAutoSyncs).toEqual([])
+    expect(saveUserState).toHaveBeenCalledTimes(1)
+    const write = vi.mocked(saveUserState).mock.calls.at(-1)![1] as Record<
+      string,
+      unknown
+    >
+    expect(write.calendarAutoSyncs).toEqual([])
+  })
+
   it('writes only changed fields, so an incidental write cannot clobber plan data', async () => {
     vi.useFakeTimers()
     const v = view()

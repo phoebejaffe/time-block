@@ -27,6 +27,12 @@ import {
   type PushedEvent,
 } from '../lib/pushedEvents'
 import {
+  normalizeCalendarAutoSyncs,
+  removeCalendarAutoSync,
+  upsertCalendarAutoSync,
+  type CalendarAutoSync,
+} from '../lib/calendarAutoSync'
+import {
   defaultBlockLibrary,
   migratePlan,
   normalizeBlockLibrary,
@@ -99,6 +105,7 @@ function syncFieldMap(s: {
   targetCalendarId: string
   pushedEvents: PushedEvent[]
   pushSnapshots: PushSnapshot[]
+  calendarAutoSyncs: CalendarAutoSync[]
   savedCalendarUsers: SavedCalendarUser[]
   settings: UserSettings
   usage: UsageMeter
@@ -112,6 +119,7 @@ function syncFieldMap(s: {
     targetCalendarId: s.targetCalendarId,
     pushedEvents: s.pushedEvents,
     pushSnapshots: s.pushSnapshots,
+    calendarAutoSyncs: s.calendarAutoSyncs,
     savedCalendarUsers: s.savedCalendarUsers,
     settings: s.settings,
     usage: s.usage,
@@ -179,6 +187,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
   const [targetCalendarId, setTargetCalendarIdState] = useState('')
   const [pushedEvents, setPushedEvents] = useState<PushedEvent[]>([])
   const [pushSnapshots, setPushSnapshots] = useState<PushSnapshot[]>([])
+  const [calendarAutoSyncs, setCalendarAutoSyncs] = useState<CalendarAutoSync[]>([])
   const [executingGroupId, setExecutingGroupIdState] = useState<string | null>(
     null,
   )
@@ -274,6 +283,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     targetCalendarId,
     pushedEvents,
     pushSnapshots,
+    calendarAutoSyncs,
     executingGroupId,
     executionOwner,
     savedCalendarUsers,
@@ -290,6 +300,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     targetCalendarId,
     pushedEvents,
     pushSnapshots,
+    calendarAutoSyncs,
     executingGroupId,
     executionOwner,
     savedCalendarUsers,
@@ -776,6 +787,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       targetCalendarId: unknown
       pushedEvents: unknown
       pushSnapshots: unknown
+      calendarAutoSyncs?: unknown
       executingGroupId?: unknown
       executionOwner?: unknown
       executionRunId?: unknown
@@ -822,6 +834,10 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
         remoteSnapshots.length > 0 ? remoteSnapshots : legacySnapshots
       setPushedEvents(appliedPushedEvents)
       setPushSnapshots(appliedPushSnapshots)
+      const appliedCalendarAutoSyncs = normalizeCalendarAutoSyncs(
+        remote.calendarAutoSyncs,
+      )
+      setCalendarAutoSyncs(appliedCalendarAutoSyncs)
       reconcileExecutionState('userdoc-remote', appliedPlan)
       const appliedSavedCalendarUsers = normalizeSavedCalendarUsers(
         remote.savedCalendarUsers,
@@ -850,6 +866,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
         targetCalendarId: appliedTargetCalendarId,
         pushedEvents: appliedPushedEvents,
         pushSnapshots: appliedPushSnapshots,
+        calendarAutoSyncs: appliedCalendarAutoSyncs,
         savedCalendarUsers: appliedSavedCalendarUsers,
         settings: appliedSettings,
         usage: appliedUsage,
@@ -1330,7 +1347,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     return () => {
       if (pushTimerRef.current) clearTimeout(pushTimerRef.current)
     }
-  }, [plan, blockLibrary, targetCalendarId, pushedEvents, pushSnapshots, executingGroupId, executionOwner, savedCalendarUsers, settings, usage, billing, customSounds, changelogSeen, signedIn, firebaseUser, loading, pushWithRetry])
+  }, [plan, blockLibrary, targetCalendarId, pushedEvents, pushSnapshots, calendarAutoSyncs, executingGroupId, executionOwner, savedCalendarUsers, settings, usage, billing, customSounds, changelogSeen, signedIn, firebaseUser, loading, pushWithRetry])
 
   // Mirror the synced registry into the module store customSounds.ts uses.
   useEffect(() => {
@@ -1609,6 +1626,17 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     setUsage((prev) => incrementUsage(prev, new Date()))
   }, [])
 
+  const setCalendarAutoSyncEnabled = useCallback(
+    (groupId: string, dayKey: string, enabled: boolean) => {
+      setCalendarAutoSyncs((prev) =>
+        enabled
+          ? upsertCalendarAutoSync(prev, groupId, dayKey)
+          : removeCalendarAutoSync(prev, groupId, dayKey),
+      )
+    },
+    [],
+  )
+
   const applyCalendarSync = useCallback(
     (
       baseEvents: PushedEvent[],
@@ -1657,6 +1685,9 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
           ? prev
           : clearGroupDayPushSnapshots(prev, groupId, dayKey),
       )
+      setCalendarAutoSyncs((prev) =>
+        removeCalendarAutoSync(prev, groupId, dayKey),
+      )
     },
     [],
   )
@@ -1693,6 +1724,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     setTargetCalendarIdState('')
     setPushedEvents([])
     setPushSnapshots([])
+    setCalendarAutoSyncs([])
     stateRef.current.executingGroupId = null
     stateRef.current.executionOwner = null
     executionRunIdRef.current = null
@@ -1733,6 +1765,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     targetCalendarId,
     pushedEvents,
     pushSnapshots,
+    calendarAutoSyncs,
     executingGroupId,
     executionOwner,
     executionRunId,
@@ -1765,6 +1798,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     replaceSavedCalendarUsers,
     replaceSettings,
     patchSettings,
+    setCalendarAutoSyncEnabled,
     applyCalendarSync,
     applyCalendarDelete,
     reset,
