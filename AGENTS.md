@@ -97,6 +97,12 @@ scripts/push-ios-device.sh [device] # sync + xcodebuild + devicectl install (dev
 [`ios/AGENTS.md`](ios/AGENTS.md) (loaded automatically when working under
 `ios/`). The iOS app is a Capacitor (iOS 18+) wrapper around the same SPA.
 
+**Use a git worktree for separate-branch coding.** Whenever coding work is
+meant to happen on a separate branch, do it in a git worktree rather than
+switching the main checkout, unless the user says otherwise or you have a
+specific reason working directly on the branch is better (for example,
+branch/history git operations). State that reason before proceeding.
+
 **Working in a git worktree:** `.env` is gitignored, so a fresh worktree
 build has none — every `VITE_*` (including `VITE_LA_ENDPOINT`) compiles to
 `undefined` and things like the `/schedule` publish silently no-op. Copy
