@@ -24,7 +24,7 @@
   border: 0;
   border-bottom: 1px solid var(--line);
   border-radius: 0;
-  box-shadow: 0 3px 8px color-mix(in srgb, var(--shadow-ink) 10%, transparent);
+  box-shadow: 0 3px 8px color-mix(in srgb, var(--shadow-ink) 13%, transparent);
   background:
     linear-gradient(
       color-mix(in srgb, var(--mobile-run-accent) 7%, transparent),
