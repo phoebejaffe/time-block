@@ -843,8 +843,12 @@ async function handleSchedule(req, res) {
   if (shouldArmRotateTask(bornAtS, seams, nowSec)) {
     await scheduleRotateTask(activityId, bornAtS, rotationDeadline(bornAtS))
   }
+  // Log only a uid prefix: enough to correlate one user's lines when
+  // debugging, without turning log excerpts into complete account keys
+  // when they get pasted into issues or threads. Correlation by uid for
+  // an active run is always possible via the laPush doc, which stores it.
   console.log(
-    `schedule ${activityId} uid=${uid} auth=${auth} env=${env} seams=${seams.length} created=${created} bornAt=${bornAtS}`,
+    `schedule ${activityId} uid8=${uid.slice(0, 8)} auth=${auth} env=${env} seams=${seams.length} created=${created} bornAt=${bornAtS}`,
   )
 
   // State changes (block marked done, plan edited, delays) must render
