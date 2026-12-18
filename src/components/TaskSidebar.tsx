@@ -2280,6 +2280,17 @@ export function BlockGroupPanel({
                   {anchor.kind === 'start' ? 'Starts' : 'Ends'}
                 </button>
               </div>
+              {isExecutingPlan && (
+                <AnchorDayPicker
+                  anchor={occurrenceDisplayAnchor}
+                  pinned={anchorPinned}
+                  disabled={busy}
+                  onPinDay={(day) =>
+                    onAnchorChange(pinAnchorOnDay(occurrenceDisplayAnchor, day))
+                  }
+                  onUnpin={() => onAnchorChange(unpinAnchor(anchor))}
+                />
+              )}
               <span className="muted stack-anchor-at" aria-hidden="true">
                 at
               </span>
@@ -2304,65 +2315,67 @@ export function BlockGroupPanel({
                   onPointerDown={beginAnchorScrub}
                 />
               </label>
-              <span className="muted stack-anchor-on" aria-hidden="true">
-                on
-              </span>
-              <AnchorDayPicker
-                anchor={occurrenceDisplayAnchor}
-                pinned={anchorPinned}
-                disabled={busy}
-                onPinDay={(day) =>
-                  onAnchorChange(pinAnchorOnDay(occurrenceDisplayAnchor, day))
-                }
-                onUnpin={() => onAnchorChange(unpinAnchor(anchor))}
-              />
+              {!isExecutingPlan && (
+                <>
+                  <span className="muted stack-anchor-on" aria-hidden="true">
+                    on
+                  </span>
+                  <AnchorDayPicker
+                    anchor={occurrenceDisplayAnchor}
+                    pinned={anchorPinned}
+                    disabled={busy}
+                    onPinDay={(day) =>
+                      onAnchorChange(
+                        pinAnchorOnDay(occurrenceDisplayAnchor, day),
+                      )
+                    }
+                    onUnpin={() => onAnchorChange(unpinAnchor(anchor))}
+                  />
+                </>
+              )}
               {stackSummary && (
                 <span className="task-range muted">{stackSummary}</span>
               )}
-            </>
-          )}
-        </div>
-        {isExecutingPlan &&
-          (onGotDelayed || (group.intendedEndAt && onIntendedEndChange)) && (
-            <div className="execution-intended-row">
-              {group.intendedEndAt && onIntendedEndChange && (
-                <div className="execution-intended-end">
-                  <span className="execution-intended-label">Intended End</span>
-                  <label className="stack-anchor-time execution-delay-intended">
-                    <span className="sr-only">Intended end time</span>
-                    <input
-                      type="time"
-                      step={timeStepMinutes * 60}
-                      value={toLocalTimeValue(group.intendedEndAt)}
-                      disabled={busy}
-                      onChange={(e) => {
-                        if (!group.intendedEndAt) return
-                        applyTimeInputChange(
-                          e.target.value,
-                          group.intendedEndAt,
-                          onIntendedEndChange,
-                        )
-                      }}
-                      onKeyDown={(e) => {
-                        if (!group.intendedEndAt) return
-                        handleTimeKeyDown(
-                          e,
-                          group.intendedEndAt,
-                          onIntendedEndChange,
-                        )
-                      }}
-                      onPointerDown={beginIntendedEndScrub}
-                    />
-                  </label>
-                  <span
-                    className="anchor-day-derived"
-                    title="Derived from the start day"
-                  >
-                    on {formatOccurrenceDayLabel(new Date(group.intendedEndAt))}
-                  </span>
-                </div>
-              )}
-              {onGotDelayed && (
+              {isExecutingPlan &&
+                group.intendedEndAt &&
+                onIntendedEndChange && (
+                  <div className="execution-intended-end">
+                    <span className="execution-intended-label">Goal</span>
+                    <label className="stack-anchor-time execution-delay-intended">
+                      <span className="sr-only">Intended end time</span>
+                      <input
+                        type="time"
+                        step={timeStepMinutes * 60}
+                        value={toLocalTimeValue(group.intendedEndAt)}
+                        disabled={busy}
+                        onChange={(e) => {
+                          if (!group.intendedEndAt) return
+                          applyTimeInputChange(
+                            e.target.value,
+                            group.intendedEndAt,
+                            onIntendedEndChange,
+                          )
+                        }}
+                        onKeyDown={(e) => {
+                          if (!group.intendedEndAt) return
+                          handleTimeKeyDown(
+                            e,
+                            group.intendedEndAt,
+                            onIntendedEndChange,
+                          )
+                        }}
+                        onPointerDown={beginIntendedEndScrub}
+                      />
+                    </label>
+                    <span
+                      className="anchor-day-derived"
+                      title="Derived from the start day"
+                    >
+                      on {formatOccurrenceDayLabel(new Date(group.intendedEndAt))}
+                    </span>
+                  </div>
+                )}
+              {isExecutingPlan && onGotDelayed && (
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm execution-delayed-btn"
@@ -2374,8 +2387,9 @@ export function BlockGroupPanel({
                   <DelayedIcon />
                 </button>
               )}
-            </div>
+            </>
           )}
+        </div>
         {isExecutingPlan && resolved.length > 0 && (
           <div
             className={[

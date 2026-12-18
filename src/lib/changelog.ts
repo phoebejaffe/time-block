@@ -28,6 +28,11 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-17',
     kind: 'fix',
+    text: 'Running plans put the start day and time, Goal time, and “I’m delayed” together in one row, with the on-time, early, or late status directly below.',
+  },
+  {
+    date: '2026-12-17',
+    kind: 'fix',
     text: 'Long plans now use more of the available pane height before their block lists scroll.',
   },
   {

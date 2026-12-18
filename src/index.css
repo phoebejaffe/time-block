@@ -5323,14 +5323,6 @@ body.is-task-reordering .settings-modal-body {
   font-variant-numeric: tabular-nums;
 }
 
-.execution-intended-row {
-  margin-top: 0.35rem;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem;
-}
-
 .execution-delayed-btn {
   width: auto;
   flex: 0 0 auto;

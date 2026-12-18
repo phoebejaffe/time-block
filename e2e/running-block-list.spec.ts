@@ -39,18 +39,20 @@ test('only the current block shows progress and checked-off blocks recede', asyn
   }
 })
 
-test('the delayed action shares a row with the intended end', async ({
+test('running schedule keeps goal and delay beside the start controls', async ({
   page,
 }) => {
   await page.goto('/?e2e=running-block-list')
   await page.getByRole('button', { name: 'Start run' }).click()
 
-  const row = page.locator('.execution-intended-row')
+  const row = page.locator('.stack-anchor > .stack-anchor-row').first()
   const delayed = row.getByRole('button', { name: /delayed/i })
   const intendedEnd = row.locator('.execution-intended-end')
   await expect(delayed).toBeVisible()
   await expect(intendedEnd).toBeVisible()
-  await expect(intendedEnd).toContainText('Intended End')
+  await expect(intendedEnd).toContainText('Goal')
+  await expect(row.getByRole('button', { name: /Pinned to Thursday/i })).toBeVisible()
+  await expect(row.locator('.stack-anchor-at')).toHaveText('at')
   const intendedDay = intendedEnd.locator('.anchor-day-derived')
   await expect(intendedDay).toHaveText(
     /^on (Sun|Mon|Tues|Wed|Thurs|Fri|Sat)$/,
@@ -62,19 +64,19 @@ test('the delayed action shares a row with the intended end', async ({
   await expect(endStatus.locator('.execution-on-time-check')).toHaveText('✅')
 
   const rowBox = await row.boundingBox()
+  const statusBox = await endStatus.boundingBox()
   const delayedBox = await delayed.boundingBox()
   const intendedEndBox = await intendedEnd.boundingBox()
   expect(rowBox).not.toBeNull()
+  expect(statusBox).not.toBeNull()
   expect(delayedBox).not.toBeNull()
   expect(intendedEndBox).not.toBeNull()
-  if (!rowBox || !delayedBox || !intendedEndBox) {
+  if (!rowBox || !statusBox || !delayedBox || !intendedEndBox) {
     throw new Error('Expected the execution row geometry to be measurable')
   }
-  expect(intendedEndBox.x).toBeLessThan(delayedBox.x)
-  expect(Math.abs(delayedBox.y - intendedEndBox.y)).toBeLessThan(4)
-  expect(
-    Math.abs(delayedBox.x + delayedBox.width - (rowBox.x + rowBox.width)),
-  ).toBeLessThan(2)
+  expect(intendedEndBox.x).toBeGreaterThanOrEqual(rowBox.x)
+  expect(delayedBox.x).toBeGreaterThanOrEqual(rowBox.x)
+  expect(statusBox.y).toBeGreaterThanOrEqual(rowBox.y + rowBox.height)
 
   await delayed.click()
   await expect(page.locator('.task-card', { hasText: 'Delay' })).toHaveCount(1)
