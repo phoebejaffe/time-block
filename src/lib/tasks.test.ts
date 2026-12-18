@@ -11,6 +11,7 @@ import {
   formatCalendarDay,
   formatCalendarRange,
   combineDurationMinutes,
+  formatCompactOccurrenceDayLabel,
   formatDurationMinutes,
   splitDurationMinutes,
   stepDurationMinutes,
@@ -21,6 +22,7 @@ import {
   hasCommittedOnDay,
   insertTasksAt,
   loadCommittedDays,
+  localDayOffset,
   localDateKey,
   markCommittedDay,
   migratePlan,
@@ -630,6 +632,24 @@ describe('formatDurationMinutes', () => {
 })
 
 describe('calendar date labels', () => {
+  it('calculates whole local-day offsets across calendar boundaries', () => {
+    expect(
+      localDayOffset(
+        new Date(2026, 2, 8, 23, 30),
+        new Date(2026, 2, 9, 1, 30),
+      ),
+    ).toBe(1)
+    expect(
+      localDayOffset(
+        new Date(2026, 2, 9, 1, 30),
+        new Date(2026, 2, 8, 23, 30),
+      ),
+    ).toBe(-1)
+    expect(
+      localDayOffset(new Date(2026, 6, 24, 8), new Date(2026, 6, 24, 22)),
+    ).toBe(0)
+  })
+
   it('uses custom short weekday names without year', () => {
     const date = new Date(2026, 6, 24)
     expect(shortWeekday(date)).toBe('Fri')
@@ -641,6 +661,19 @@ describe('calendar date labels', () => {
         'timeGridThreeDay',
       ),
     ).toBe('Mon, July 20 – Wed, July 22')
+  })
+
+  it('uses three-letter weekdays for compact occurrence labels', () => {
+    const now = new Date(2026, 6, 24)
+    expect(formatCompactOccurrenceDayLabel(new Date(2026, 6, 21), now)).toBe(
+      'Tue',
+    )
+    expect(formatCompactOccurrenceDayLabel(new Date(2026, 6, 23), now)).toBe(
+      'Thu',
+    )
+    expect(formatCompactOccurrenceDayLabel(new Date(2026, 6, 3), now)).toBe(
+      'Jul 3',
+    )
   })
 })
 

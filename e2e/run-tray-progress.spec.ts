@@ -1,14 +1,12 @@
 import { expect, test } from '@playwright/test'
 
+import { pauseClockAtCurrentTime } from './clock'
+
 test('run-tray progress animates with time but jumps after schedule edits', async ({
   page,
 }) => {
   await page.goto('/?e2e=run-tray-progress')
-  // Pause only after the harness mounts — pausing fake timers mid-boot
-  // stalls the lazy harness import and the page never renders.
-  await expect(page.locator('.e2e-harness')).toHaveCount(1)
-  await page.clock.install({ time: await page.evaluate(() => Date.now()) })
-  await page.clock.pauseAt(await page.evaluate(() => Date.now()))
+  await pauseClockAtCurrentTime(page)
 
   const upcomingRows = page.locator('.run-tray-queue .run-tray-queue-row')
   await expect(upcomingRows).toHaveCount(1)

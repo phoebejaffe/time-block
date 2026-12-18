@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import {
+  formatCompactOccurrenceDayLabel,
   formatLocalDate,
   formatOccurrenceDayLabel,
   localDateKey,
@@ -47,6 +48,8 @@ type AnchorDayPickerProps = {
   disabled?: boolean
   /** Whether pinning `day` lands on an already-expired occurrence. */
   isBackDatedDay?: (day: Date) => boolean
+  compactWeekday?: boolean
+  underlined?: boolean
   onPinDay: (day: Date) => void
   onUnpin: () => void
 }
@@ -56,6 +59,8 @@ export function AnchorDayPicker({
   pinned,
   disabled = false,
   isBackDatedDay,
+  compactWeekday = false,
+  underlined = false,
   onPinDay,
   onUnpin,
 }: AnchorDayPickerProps) {
@@ -98,7 +103,9 @@ export function AnchorDayPicker({
   }, [])
 
   const fullDate = formatFullOccurrenceDate(validAnchorDay)
-  const chipLabel = formatOccurrenceDayLabel(validAnchorDay)
+  const chipLabel = compactWeekday
+    ? formatCompactOccurrenceDayLabel(validAnchorDay)
+    : formatOccurrenceDayLabel(validAnchorDay)
   const backDated = isBackDatedDay?.(selectedDay) === true
   const stateCopy = pinned
     ? `Pinned to ${fullDate}`
@@ -134,6 +141,7 @@ export function AnchorDayPicker({
         className={[
           'anchor-day-chip',
           pinned ? 'anchor-day-chip-pinned' : 'anchor-day-chip-inferred',
+          underlined ? 'anchor-day-chip-underlined' : '',
         ]
           .filter(Boolean)
           .join(' ')}
@@ -149,8 +157,10 @@ export function AnchorDayPicker({
           title={stateCopy}
           onClick={toggleOpen}
         >
-          {pinned && <PinIcon />}
-          <span>{chipLabel}</span>
+          <span className="anchor-day-chip-value">
+            {pinned && <PinIcon />}
+            <span>{chipLabel}</span>
+          </span>
         </button>
         {pinned && (
           <button

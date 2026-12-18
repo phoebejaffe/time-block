@@ -176,10 +176,12 @@ export function RunTraySegments({
   run,
   group,
   nowMs,
+  ariaLabel = 'Plan progress',
 }: {
   run: RunSnapshot
   group: BlockGroup
   nowMs: number
+  ariaLabel?: string
 }) {
   const alarms = useMemo(
     () => resolveBlockAlarms(group, { includePast: true }),
@@ -260,7 +262,7 @@ export function RunTraySegments({
     <span
       className="run-tray-segbar"
       role="progressbar"
-      aria-label="Plan progress"
+      aria-label={ariaLabel}
       aria-valuemin={0}
       aria-valuemax={run.active.length}
       aria-valuenow={run.doneCount}

@@ -44,12 +44,58 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-17',
     kind: 'fix',
+    text: 'The mobile run strip now has a gray progress band, a soft white shadow, and a clear orange live light.',
+  },
+  {
+    date: '2026-12-17',
+    kind: 'fix',
+    text: 'Running schedule controls now align more cleanly; the Goal shows only a small day offset when it falls on another day, and the pinned-day icon is quieter.',
+  },
+  {
+    date: '2026-12-17',
+    kind: 'fix',
+    text: 'Late running-plan status now uses clear red text without a surrounding panel.',
+  },
+  {
+    date: '2026-12-17',
+    kind: 'fix',
+    text: 'Plan timing controls now use consistent underlined text, compact rounded actions, and clearer spacing.',
+  },
+  {
+    date: '2026-12-17',
+    kind: 'fix',
+    text: 'Block rows use one pixel less padding above and below, leaving a little more room in the plan list.',
+  },
+  {
+    date: '2026-12-17',
+    kind: 'fix',
+    text: 'Running plan timing controls use tighter spacing, three-letter day labels, and a right-aligned Goal. “I’m delayed” is more compact, on-time status omits the finish time, and block rows no longer cover status in short plans.',
+  },
+  {
+    date: '2026-12-17',
+    kind: 'fix',
+    text: 'Long plans now use more of the available pane height before their block lists scroll.',
+  },
+  {
+    date: '2026-12-17',
+    kind: 'fix',
+    text: 'The collapsed run bar no longer shows “0 alarms set” after a run’s last alarm has passed.',
+  },
+  {
+    date: '2026-12-17',
+    kind: 'fix',
     text: 'Live Activities from runs that already ended no longer get stuck in Notification Center with out-of-date text — Time Block now cleans up leftover activities itself, and long runs hand off to a fresh activity on schedule instead of minutes after starting.',
   },
   {
     date: '2026-12-17',
     kind: 'fix',
     text: 'The iPhone Live Activity now keeps its text readable when its background changes appearance, including on the Always-On display.',
+  },
+  {
+    date: '2026-12-17',
+    kind: 'feature',
+    title: 'Plans and calendar share the phone screen',
+    text: 'On phones, drag the divider farther to resize plans and calendar, or pull it to the bottom with a magnetic snap to hide the calendar; a floating Calendar button brings it back. Running plans show color-coded progress in a slim strip with a neutral light-gray surface and subtle shadow, plus a compact nearby-block view. The calendar date controls fit in a shorter bar, with borderless Previous/Next arrows. Tall plans use more of their lane and scroll their own blocks right up to the pane edges, and starting one centers it. The Add/Update calendar button sits beside Library block and Custom, and the “New to Time Block?” card no longer takes space in the plan list.',
   },
   {
     date: '2026-12-17',

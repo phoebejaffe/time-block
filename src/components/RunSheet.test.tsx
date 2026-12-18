@@ -57,4 +57,63 @@ describe('RunSheetContent', () => {
       container.remove()
     }
   })
+
+  it('summary mode shows one previous and two upcoming blocks without the full list', () => {
+    const group: BlockGroup = {
+      id: 'group',
+      name: 'Morning plan',
+      tasks: Array.from({ length: 5 }, (_, index) => ({
+        id: `task-${index + 1}`,
+        title: `Block ${index + 1}`,
+        durationMinutes: 15,
+      })),
+      anchor: {
+        kind: 'start',
+        at: new Date(Date.now() - 25 * 60_000).toISOString(),
+      },
+    }
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    try {
+      act(() => {
+        root.render(
+          <RunSheetContent
+            group={group}
+            summary
+            onClose={() => {}}
+            onEnd={() => {}}
+            onGotDelayed={() => {}}
+            onUpdateTask={() => {}}
+            onEditTask={() => {}}
+          />,
+        )
+      })
+
+      expect(container.querySelector('.run-sheet-list')).toBeNull()
+      expect(container.textContent).not.toContain('of 5 complete')
+      const currentRow = container.querySelector('.run-sheet-summary-current')
+      expect(currentRow?.textContent).toContain('Block 2')
+      expect(currentRow?.querySelector('.run-sheet-eyebrow')).toBeNull()
+      expect(currentRow?.querySelector('.run-sheet-hero-meta')).toBeNull()
+      expect(
+        currentRow?.querySelector('.run-sheet-summary-time')?.textContent,
+      ).toMatch(/\d{1,2}:\d{2}/)
+
+      const rows = Array.from(
+        container.querySelectorAll('.run-sheet-summary-row'),
+      ).map((row) => row.textContent)
+      expect(rows).toHaveLength(3)
+      expect(rows[0]).toContain('Block 1')
+      expect(rows[1]).toContain('Block 3')
+      expect(rows[2]).toContain('Block 4')
+      expect(container.textContent).not.toContain('Block 5')
+    } finally {
+      act(() => {
+        root.unmount()
+      })
+      container.remove()
+    }
+  })
 })

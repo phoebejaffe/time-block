@@ -1,7 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { BlockLibraryModal } from './components/BlockLibraryModal'
 import { CalendarView } from './components/CalendarView'
 import { HowItWorksModal } from './components/HowItWorksModal'
+import { MobileCalendarOpenButton } from './components/MobileCalendarOpenButton'
+import { MobileRunBar } from './components/MobileRunBar'
+import { MobileSplitHandle } from './components/MobileSplitHandle'
+import { RunSheetContent } from './components/RunSheet'
 import { RunTray } from './components/RunTray'
 import { BlockGroupPanel, TaskSidebar, type BlockGroupPanelProps } from './components/TaskSidebar'
 import { SettingsModal } from './components/SettingsModal'
@@ -16,6 +20,8 @@ import {
 } from './lib/userSettings'
 import type { CalendarEvent, GoogleCalendar } from './lib/calendarApi'
 import type { PushedEvent } from './lib/pushedEvents'
+import { useMobileCalendarEntryAnimation } from './hooks/useMobileCalendarEntryAnimation'
+import { useMobileSplit } from './hooks/useMobileSplit'
 import { usePlan } from './hooks/usePlan'
 import {
   applyGotDelayed,
@@ -465,6 +471,340 @@ function ToggleDayHarness({ useFullSidebar = false }: { useFullSidebar?: boolean
   )
 }
 
+
+/**
+ * Structural repro for the phone layout: real sidebar, split handle,
+ * calendar pane, compact top run bar, and expanded top run sheet without
+ * requiring Google/Firebase auth.
+ */
+const MOBILE_RUN_BLOCK_COLORS = ['#d97706', '#2563eb', '#be185d']
+
+function MobileLayoutHarness({
+  initiallyExecuting = true,
+}: {
+  initiallyExecuting?: boolean
+}) {
+  const [groups, setGroups] = useState<BlockGroup[]>(() => {
+    const running = prepareGroupForExecution(
+      createBlockGroup({
+        id: 'e2e-mobile-running',
+        name: 'Morning launch',
+        color: '#0f6e56',
+        anchor: {
+          kind: 'start',
+          at: new Date(Date.now() - 25 * 60_000).toISOString(),
+        },
+        tasks: Array.from({ length: 14 }, (_, index) =>
+          createTask({
+            title: `Launch block ${index + 1}`,
+            durationMinutes: 15,
+            color: MOBILE_RUN_BLOCK_COLORS[index],
+          }),
+        ),
+      }),
+      new Date(),
+    )
+    const short = createBlockGroup({
+      id: 'e2e-mobile-short',
+      name: 'Short errand',
+      color: '#7b5aa6',
+      anchor: {
+        kind: 'start',
+        at: new Date(Date.now() + 2 * 60 * 60_000).toISOString(),
+      },
+      tasks: [
+        createTask({ title: 'Pack bag', durationMinutes: 10 }),
+        createTask({ title: 'Walk there', durationMinutes: 20 }),
+        createTask({ title: 'Drop off', durationMinutes: 5 }),
+      ],
+    })
+    const collapsed = createBlockGroup({
+      id: 'e2e-mobile-collapsed',
+      name: 'Collapsed evening',
+      enabled: initiallyExecuting ? false : true,
+      anchor: initiallyExecuting
+        ? {
+            kind: 'end',
+            at: new Date(Date.now() + 8 * 60 * 60_000).toISOString(),
+          }
+        : {
+            // In the centering scenario this bottom plan is immediately
+            // startable, so its Start button can be exercised after scrolling.
+            kind: 'start',
+            at: new Date(Date.now() - 15 * 60_000).toISOString(),
+          },
+      tasks: [
+        createTask({ title: 'Dinner', durationMinutes: 45 }),
+        createTask({ title: 'Clean up', durationMinutes: 15 }),
+      ],
+    })
+    return [running, short, collapsed]
+  })
+  const [viewDate, setViewDate] = useState(() => startOfLocalDay())
+  const [focusDay, setFocusDay] = useState<{ day: Date } | null>(null)
+  const [runSheetOpen, setRunSheetOpen] = useState(false)
+  const [calendarOpen, setCalendarOpen] = useState(true)
+  const [focusCalendarOpenButton, setFocusCalendarOpenButton] = useState(false)
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const requestCalendarEntryAnimation = useMobileCalendarEntryAnimation({
+    bodyRef,
+    enabled: true,
+    visible: calendarOpen,
+  })
+  const openCalendar = useCallback(() => {
+    setFocusCalendarOpenButton(false)
+    requestCalendarEntryAnimation()
+    setCalendarOpen(true)
+  }, [requestCalendarEntryAnimation])
+  const collapseCalendar = useCallback(() => {
+    setFocusCalendarOpenButton(true)
+    setCalendarOpen(false)
+  }, [])
+  const { splitPercent, setSplitPercent, splitStyle } = useMobileSplit()
+  const settings = useMemo(() => defaultUserSettings(), [])
+  const [executingGroupId, setExecutingGroupId] = useState<string | null>(
+    initiallyExecuting ? 'e2e-mobile-running' : null,
+  )
+  const executingGroup = executingGroupId
+    ? groups.find((group) => group.id === executingGroupId)
+    : undefined
+
+  const occurrenceGroups = useMemo(
+    () => projectGroupsForCurrentOccurrence(groups, new Date(), executingGroup?.id),
+    [groups, executingGroup?.id],
+  )
+  const calendarGroups = useMemo(
+    () => projectGroupsForViewDay(groups, viewDate, new Date(), executingGroup?.id),
+    [groups, viewDate, executingGroup?.id],
+  )
+
+  function updateGroup(groupId: string, update: (group: BlockGroup) => BlockGroup) {
+    setGroups((current) =>
+      current.map((group) => (group.id === groupId ? update(group) : group)),
+    )
+  }
+
+  function handleDatesSet(
+    start: Date,
+    end: Date,
+    activeStart?: Date,
+    activeEnd?: Date,
+  ) {
+    void activeStart
+    void activeEnd
+    const preferred = focusDay?.day ?? null
+    const next = pickViewDate(start, end, new Date(), preferred)
+    setViewDate((prev) => (prev.getTime() === next.getTime() ? prev : next))
+    if (preferred && !(preferred >= start && preferred < end)) {
+      setFocusDay(null)
+    }
+  }
+
+  const sidebarSettings = settings
+  const emptyLibrary: BlockLibrary = { updatedAt: '', categories: [] }
+
+  async function executePlan(groupId: string) {
+    updateGroup(groupId, (group) => prepareGroupForExecution(group, new Date()))
+    setExecutingGroupId(groupId)
+  }
+
+  return (
+    <div className={['app', executingGroup ? 'app-executing' : ''].filter(Boolean).join(' ')}>
+      <div
+        className={[
+          'app-body',
+          executingGroup ? 'app-body-with-runbar' : '',
+          calendarOpen ? '' : 'app-body-calclosed',
+        ]
+          .filter(Boolean)
+          .join(' ')}
+        ref={bodyRef}
+        style={splitStyle}
+      >
+        <TaskSidebar
+          groups={occurrenceGroups}
+          canDeleteGroup={false}
+          writableCalendars={[OVERNIGHT_CALENDAR]}
+          onInsertTask={(groupId, task, index) =>
+            updateGroup(groupId, (group) => {
+              const at = Math.max(0, Math.min(index, group.tasks.length))
+              const tasks = [...group.tasks]
+              tasks.splice(at, 0, task)
+              return { ...group, tasks }
+            })
+          }
+          onAddBlocks={(groupId, inputs, index) =>
+            updateGroup(groupId, (group) => {
+              const inserted = inputs.map((input) => createTask(input))
+              const at = index ?? group.tasks.length
+              return {
+                ...group,
+                tasks: [
+                  ...group.tasks.slice(0, at),
+                  ...inserted,
+                  ...group.tasks.slice(at),
+                ],
+              }
+            })
+          }
+          onUpdate={(groupId, task) =>
+            updateGroup(groupId, (group) => ({
+              ...group,
+              tasks: group.tasks.map((item) => (item.id === task.id ? task : item)),
+            }))
+          }
+          onRemove={(groupId, id) =>
+            updateGroup(groupId, (group) => ({
+              ...group,
+              tasks: group.tasks.filter((task) => task.id !== id),
+            }))
+          }
+          onReorder={(groupId, from, to) =>
+            updateGroup(groupId, (group) => {
+              const tasks = [...group.tasks]
+              const [task] = tasks.splice(from, 1)
+              if (!task) return group
+              tasks.splice(to, 0, task)
+              return { ...group, tasks }
+            })
+          }
+          onAnchorChange={(groupId, anchor) =>
+            updateGroup(groupId, (group) => ({ ...group, anchor }))
+          }
+          onDeleteGroup={noop}
+          onDuplicateGroup={noop}
+          onArchiveGroup={noop}
+          onMoveGroup={noop}
+          onSaveCheckpoint={noop}
+          onRevertToCheckpoint={noop}
+          onGotDelayed={(groupId) =>
+            updateGroup(groupId, (group) => applyGotDelayed(group, new Date(), group.id === executingGroup?.id))
+          }
+          onExecutePlan={executePlan}
+          centerPlanOnExecute
+          onEndExecution={() => setExecutingGroupId(null)}
+          onIntendedEndChange={(groupId, intendedEndAt) =>
+            updateGroup(groupId, (group) => ({ ...group, intendedEndAt }))
+          }
+          executingGroupId={executingGroup?.id ?? null}
+          onAddGroup={noop}
+          onSetGroupEnabled={(groupId, enabled) =>
+            updateGroup(groupId, (group) => ({ ...group, enabled }))
+          }
+          onSetGroupName={(groupId, name) =>
+            updateGroup(groupId, (group) => ({ ...group, name }))
+          }
+          onSetGroupColor={(groupId, color) =>
+            updateGroup(groupId, (group) => ({ ...group, color }))
+          }
+          onCommit={async () => true}
+          onDeleteFromCalendar={async () => {}}
+          onTaskEditPreview={noop}
+          editingId={null}
+          onEditingIdChange={noop}
+          targetCalendarId={OVERNIGHT_CALENDAR.id}
+          onTargetCalendarChange={noop}
+          pushedEvents={[]}
+          pushSnapshots={[]}
+          blockLibrary={emptyLibrary}
+          onReplaceBlockLibrary={noop}
+          planArchive={defaultPlanArchive()}
+          onReplacePlanArchive={noop}
+          onAddArchivedToHome={() => 'e2e-archived-plan'}
+          savedCalendarUsers={[]}
+          onReplaceSavedCalendarUsers={noop}
+          settings={sidebarSettings}
+          onReplaceSettings={noop}
+          allCalendars={[OVERNIGHT_CALENDAR]}
+          plan={{ groups }}
+          onReplacePlan={(next) => setGroups(next.groups)}
+        />
+
+        {executingGroup && (
+          <div className="mobile-run-top">
+            <MobileRunBar
+              group={executingGroup}
+              onOpen={() => setRunSheetOpen(true)}
+            />
+          </div>
+        )}
+
+        {calendarOpen && (
+          <MobileSplitHandle
+            bodyRef={bodyRef}
+            splitPercent={splitPercent}
+            onSplitChange={setSplitPercent}
+            onCollapse={collapseCalendar}
+          />
+        )}
+
+        <main className="main-panel">
+          <CalendarView
+            googleEvents={[]}
+            calendars={[OVERNIGHT_CALENDAR]}
+            visibleCalendarIds={new Set([OVERNIGHT_CALENDAR.id])}
+            onToggleCalendar={noop}
+            groups={calendarGroups}
+            viewDate={viewDate}
+            onDatesSet={handleDatesSet}
+            onAnchorCommit={(groupId, anchor) =>
+              updateGroup(groupId, (group) => ({ ...group, anchor }))
+            }
+            onTaskClick={noop}
+            focusDay={focusDay}
+          />
+        </main>
+      </div>
+
+      {!calendarOpen && (
+        <MobileCalendarOpenButton
+          onOpen={openCalendar}
+          autoFocus={focusCalendarOpenButton}
+        />
+      )}
+
+      {runSheetOpen && (
+        <div
+          className="run-dock-scrim"
+          role="presentation"
+          onMouseDown={() => setRunSheetOpen(false)}
+        />
+      )}
+      {runSheetOpen && executingGroup && (
+        <div className="mobile-run-sheet-dock">
+          <RunTray
+            group={executingGroup}
+            expanded
+            sheetContent={
+              <RunSheetContent
+                group={executingGroup}
+                onClose={() => setRunSheetOpen(false)}
+                onEnd={() => setRunSheetOpen(false)}
+                onGotDelayed={() =>
+                  updateGroup(executingGroup.id, (group) =>
+                    applyGotDelayed(group, new Date(), true),
+                  )
+                }
+                onUpdateTask={(task) =>
+                  updateGroup(executingGroup.id, (group) => ({
+                    ...group,
+                    tasks: group.tasks.map((item) =>
+                      item.id === task.id ? task : item,
+                    ),
+                  }))
+                }
+                summary
+                onEditTask={noop}
+              />
+            }
+            onOpen={noop}
+          />
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function E2eHarness() {
   const scenario = new URLSearchParams(window.location.search).get('e2e')
   if (scenario === 'overnight-run') {
@@ -472,6 +812,12 @@ export function E2eHarness() {
   }
   if (scenario === 'run-tray-progress') {
     return <RunTrayProgressHarness />
+  }
+  if (scenario === 'mobile-layout') {
+    return <MobileLayoutHarness />
+  }
+  if (scenario === 'mobile-centering') {
+    return <MobileLayoutHarness initiallyExecuting={false} />
   }
   if (scenario === 'toggle-day') {
     return <ToggleDayHarness />
@@ -601,7 +947,10 @@ function SettingsHarness() {
 function PanelHarness() {
   const scenario = new URLSearchParams(window.location.search).get('e2e')
   const menuClickThrough = scenario === 'menu-click-through'
-  const runningBlockList = scenario === 'running-block-list'
+  const runningBlockListNextDay = scenario === 'running-block-list-next-day'
+  const runningBlockList =
+    scenario === 'running-block-list' || runningBlockListNextDay
+  const runningBlockAnchorAt = new Date(Date.now() - 7 * 60_000)
   const [group, setGroup] = useState<BlockGroup>(() =>
     createBlockGroup({
       id: 'e2e-group',
@@ -610,7 +959,7 @@ function PanelHarness() {
         ? {
             anchor: {
               kind: 'start' as const,
-              at: new Date(Date.now() - 7 * 60_000).toISOString(),
+              at: runningBlockAnchorAt.toISOString(),
             },
           }
         : {}),
@@ -631,7 +980,13 @@ function PanelHarness() {
     const next = !running
     setRunning(next)
     setGroup((current) => {
-      if (next) return prepareGroupForExecution(current, new Date())
+      if (next) {
+        const prepared = prepareGroupForExecution(current, new Date())
+        if (!runningBlockListNextDay) return prepared
+        const nextDayGoal = new Date(prepared.anchor.at)
+        nextDayGoal.setDate(nextDayGoal.getDate() + 1)
+        return { ...prepared, intendedEndAt: nextDayGoal.toISOString() }
+      }
       const { intendedEndAt: _intendedEndAt, ...rest } = current
       return rest
     })

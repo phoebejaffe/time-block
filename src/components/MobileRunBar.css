@@ -1,0 +1,204 @@
+/* ------------------------------------------------------------------ */
+/* MobileRunBar — the phone-sized ambient run readout. It is a thin    */
+/* strip in the top chrome rather than the desktop's floating bottom   */
+/* tray: plan/current-block copy, then current-block progress and the  */
+/* same segmented, per-block-color plan bar used by the run tray.      */
+/* ------------------------------------------------------------------ */
+
+.mobile-run-bar {
+  --mobile-run-bar-bg: var(--surface);
+  --mobile-run-light: #ea580c;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 3rem;
+  margin: 0;
+  padding: 0.36rem calc(0.8rem + env(safe-area-inset-right, 0px)) 0.44rem
+    calc(0.8rem + env(safe-area-inset-left, 0px));
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  box-shadow: 0 3px 8px rgba(255, 255, 255, 0.22);
+  background-color: var(--surface-2);
+  background-image: linear-gradient(
+    to bottom,
+    var(--mobile-run-bar-bg) 0,
+    var(--mobile-run-bar-bg) calc(100% - 1rem),
+    transparent calc(100% - 1rem)
+  );
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mobile-run-bar:hover {
+  --mobile-run-bar-bg: color-mix(
+    in srgb,
+    var(--surface) 90%,
+    var(--ink)
+  );
+}
+
+.mobile-run-bar:active {
+  filter: brightness(0.985);
+}
+
+.mobile-run-bar-open-hit {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.mobile-run-bar-open-hit:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* Equal outer columns keep the current block optically centered even when
+   the plan name and countdown have different lengths. */
+.mobile-run-bar-line {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0.4rem;
+  min-width: 0;
+  pointer-events: none;
+}
+
+.mobile-run-bar-plan {
+  display: flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.mobile-run-bar-live-dot {
+  flex: 0 0 auto;
+  width: 0.44rem;
+  height: 0.44rem;
+  border-radius: 999px;
+  background: var(--mobile-run-light);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--mobile-run-light) 18%, transparent);
+  transform: translateY(-0.03rem);
+}
+
+:root[data-theme='dark'] .mobile-run-bar {
+  --mobile-run-light: #fb923c;
+}
+
+.mobile-run-bar-plan-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-muted);
+  font-size: 0.72rem;
+  font-weight: 620;
+  line-height: 1.15;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.mobile-run-bar-title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 0.86rem;
+  font-weight: 720;
+  line-height: 1.15;
+  text-align: center;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.mobile-run-bar-meta {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-muted);
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.15;
+  text-align: right;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.mobile-run-bar-track,
+.mobile-run-bar-plan-progress {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  pointer-events: none;
+}
+
+.mobile-run-bar-track {
+  overflow: hidden;
+  border-radius: 999px;
+}
+
+.mobile-run-bar-track-block {
+  height: 4px;
+  background: color-mix(in srgb, var(--mobile-run-accent) 18%, transparent);
+}
+
+.mobile-run-bar-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  transform-origin: left center;
+  transition: transform 0.4s linear;
+}
+
+.mobile-run-bar-fill-block {
+  transform: scaleX(var(--mobile-run-block-progress, 0));
+  background: color-mix(in srgb, var(--mobile-run-accent) 82%, #ffffff);
+}
+
+.mobile-run-bar-plan-progress {
+  --run-tray-bar-height: 4px;
+}
+
+.mobile-run-bar-plan-progress .run-tray-segbar {
+  width: 100%;
+}
+
+.mobile-run-bar-plan-progress .run-tray-seg-tick {
+  height: 9px;
+}
+
+.mobile-run-bar-plan-progress .run-tray-seg-break {
+  width: 7px;
+  height: 9px;
+}
+
+.mobile-run-bar-plan-progress .run-tray-seg-break-outer {
+  stroke-width: 4;
+}
+
+.mobile-run-bar-plan-progress .run-tray-seg-break-inner {
+  stroke: color-mix(in srgb, var(--ink) 48%, transparent);
+  stroke-width: 1;
+}
+
+:root[data-theme='dark'] .mobile-run-bar-fill-block {
+  background: color-mix(in srgb, var(--mobile-run-accent) 78%, #ffffff);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mobile-run-bar-fill,
+  .mobile-run-bar .run-tray-seg-fill {
+    transition: none;
+  }
+}

@@ -90,10 +90,11 @@ Two data domains are kept deliberately separate:
    history of what's been pushed to Google Calendar (so the app can tell
    "Add" from "Update" and detect drift).
 2. **Device-local data** (kept in `localStorage`, never synced): whether the
-   browser remembers the Google session, the sidebar width, and whether the
-   mobile calendar sheet is open. A couple of legacy/local-only keys exist
-   purely as one-time migration sources into Firestore for users who used an
-   older, pre-sync version of the app (safe to omit in a rebuild).
+   browser remembers the Google session, the sidebar width, whether the
+   mobile calendar pane is hidden, and the mobile plan/calendar split. A
+   couple of legacy/local-only keys exist purely as one-time migration
+   sources into Firestore for users who used an older, pre-sync version of
+   the app (safe to omit in a rebuild).
 
 ## 4. Domain model
 
@@ -795,14 +796,16 @@ Three states, chosen by session/auth status:
      hairline bottom edge.
    - A **draggable resize handle** between them.
 
-   On mobile the calendar can be tucked away entirely: the **◷ Calendar**
-   pill in the plan pane's top bar slides the calendar in as a
-   right-edge sheet floating above the plan list (and back out). While
-   the sheet is open, tapping the exposed plan pane beside it dismisses
-   it like clicking outside a modal; the open/closed state persists per
-   device in `localStorage`
-   (`time-block:calendar-open`). On desktop the calendar is always
-   shown.
+   On mobile the two panes stack vertically: the plan pane occupies the
+   upper portion and the calendar the lower portion, with a horizontal
+   drag handle between them. Releasing the handle after dragging it into
+   the bottom 20% of the viewport hides the bottom calendar pane entirely;
+   pressing Escape while the handle is focused does the same. While it is
+   hidden, a **◷ Calendar** pill floats over the bottom-right of the
+   interface (receiving focus after an in-session collapse) and brings it
+   back at the retained split; the open/closed state persists per device
+   in `localStorage` (`time-block:calendar-open`). On desktop the calendar
+   is always shown.
 
 A slim error banner can appear above everything (session errors, sync
 errors, or missing-config warnings) and a toast/notice can appear
@@ -823,12 +826,38 @@ There's a single breakpoint (~720px viewport width):
   - The calendar toolbar's "Week" view option is only offered at this
     width or wider (an already-open week view auto-falls-back to a 3-day
     view if the window narrows below the breakpoint).
-- **Mobile (< breakpoint):** the plan list fills the whole pane under a
-  slim fixed top bar carrying the app menu and the **◷ Calendar**
-  toggle. The calendar doesn't share the grid — it's a fixed sheet that
-  slides in from the right edge above the plan pane, so there is no
-  split/resize handle on mobile. Its side shadow stays below the fixed
-  top bar.
+- **Mobile (< breakpoint):** the plan list and calendar share the height
+  under a slim fixed top bar carrying the app menu. The plan pane is above
+  the calendar pane; while a plan is running, a compact run strip also sits
+  directly under the fixed top bar and the two flexible panes divide what
+  remains. The calendar date toolbar is compact, with borderless
+  Previous/Next controls. A horizontal separator between the panes drags
+  vertically to resize them, grows slightly under pointer/touch press as
+  press feedback, and is keyboard adjustable. The panes extend to the
+  physical bottom edge of the screen rather than reserving the bottom
+  safe-area inset as empty chrome; floating controls that need home-indicator
+  clearance apply that inset themselves. The stored split value is the
+  calendar's share of the flexible height (default 42%, clamped to 10–85%)
+  and persists per device. Inside the bottom 20% of the viewport, the drag
+  immediately gives the separator a 50px magnetic undershoot target ahead
+  of the pointer. Beyond the threshold, the separator's target travels
+  three times as far as the pointer — each further pixel of pointer travel
+  adds two pixels of magnetic undershoot — until the calendar reaches zero
+  height or the separator reaches the bottom edge. The initial threshold
+  crossing chases that target with a fast, non-overshooting ease-out. Once
+  the initial pull has settled, further downward pull increases use a
+  springy, lightly underdamped motion that visibly overshoots before
+  settling; while dragging back up or out, the pull releases with an
+  ease-out. Releasing
+  the separator while the pointer is in that zone slides the separator and
+  the remaining calendar pane off the bottom edge as one accelerating unit
+  before hiding them, giving the plan pane the remaining height; pressing
+  Escape while the separator is focused also hides it. Activating the
+  floating bottom-right **◷ Calendar** pill slides the separator and
+  calendar pane back up from the bottom edge as one easing unit, restoring
+  the split it had before the collapse drag. These transitions are instant
+  under reduced motion. While hidden, the pill fades in over 0.3s when it
+  appears and receives focus after an in-session collapse.
 
 The sidebar's pixel width is persisted to `localStorage` (desktop only)
 and exposed to CSS via a custom property rather than inline per-element
@@ -841,17 +870,28 @@ Top to bottom:
 1. **Header row** — app name/logo mark, plus a Menu button on the
    far side (an icon-only hamburger-style trigger opening a dropdown; see
    §7.5 for its menu contents).
-2. **A one-time new-user nudge** — a dismissible popover floating at the
-   bottom center of the screen, above the app interface, pointing at
-   "How Time Block works" (§7.4). It stays above the run tray while a plan
-   is running. It is shown until the help modal has been opened once or
-   the nudge's "×" is tapped. Dismissal is device-local (`localStorage`),
-   not synced — worst case someone sees it once per device. Opening help
-   by any route (menu or nudge) counts as acknowledging it.
+2. **New-user nudge** — currently suppressed while its placement is
+   reconsidered; the `HelpNudge` implementation remains in the codebase but
+   renders nothing. If re-enabled, it is a small dismissible card pointing at
+   "How Time Block works" (§7.4), shown until the help modal has been
+   opened once or the card's "×" is tapped. Dismissal is device-local
+   (`localStorage`), not synced — worst case someone sees it once per
+   device. Opening help by any route (menu or nudge) counts as
+   acknowledging it.
 3. **A vertical list of full-width "plan" panels**, one per group in the
    plan (never wrapping into multiple columns, even when the sidebar is
    wide),
-   each independently either **expanded** or **collapsed**:
+   each independently either **expanded** or **collapsed**. On mobile this
+   list is the plan-to-plan scrollport inside the upper pane. An expanded
+   panel is capped slightly below the visible lane height so a small strip
+   of the neighboring plan (or empty lane) remains visible above or below;
+   the panel's header/anchor and footer stay fixed within the card while a
+   tall block list scrolls internally. The mobile lane fills the plan pane's
+   full height and clips hidden content directly at the pane boundary — no
+   inset rim or soft edge fade. Panels with few blocks
+   shrink to their natural content height instead of filling the lane.
+   Starting a plan scrolls that panel to the center of the available plan
+   lane.
    - **Collapsed** group (its `enabled` flag is off): a single compact row
      showing the group's name (or a synthesized "Unnamed
      N" label) followed by its total duration in parens if it has any
@@ -1076,7 +1116,7 @@ Top to bottom:
        discards a never-named draft block outright.
        See §7.7 for duration/time interaction details.
      - **"Add new" row** (bottom of the list, when not actively adding or
-       editing — the plan card caps at 95% of the sidebar pane height and
+       editing — the plan card's maximum height is `calc(100% - 8px)` and
        over-long block lists scroll inside it, with this row pinned to
        the list's bottom edge):
        two side-by-side triggers — **"Library block"** opens a
@@ -1107,23 +1147,22 @@ Top to bottom:
        remembered. Confirmed library blocks are inserted there in selection
        order, and a Custom placeholder is created there. Releasing outside the task
        list cancels the insertion. This interaction is available in planning,
-       including while a plan is running.
+       including while a plan is running. The same row carries the
+       group-level **"Add to calendar"** / **"Update calendar"** /
+       **"Update calendars"** button at its trailing edge (label swaps to
+       Update once anything has been pushed for this group on the current
+       occurrence day — the local date its first block starts on; plural when
+       that group+day was pushed to more than one calendar; disabled while
+       nothing has ever been pushed and the group has zero tasks) that opens
+       the commit modal (§7.4). Once pushed, the button mirrors sync state:
+       it takes the primary accent color whenever the live stack differs from
+       the last successful push on any of its calendars — a "re-push me" cue
+       for renamed/retimed/reordered blocks — and renders as a dimmed,
+       "soft-disabled" ghost (clickable but styled inert) while the stack
+       exactly matches every pushed calendar's fingerprint.
      - **Group footer** (below the task list, on the group's grey outer
-       surface, right-aligned): an inline **Revert**
-       button whenever the group has drifted from its saved checkpoint
-       (§4.6); then an **"Add to calendar"** / **"Update calendar"** /
-       **"Update calendars"** button (label swaps to Update once anything
-       has been pushed for this group on the current occurrence day — the
-       local date its first block starts on; plural when that
-       group+day was pushed to more than one calendar; disabled while
-       nothing has ever been pushed and the group has zero tasks) that
-       opens the commit modal (§7.4). Once pushed, the button mirrors
-       sync state: it takes the primary accent color whenever the live
-       stack differs from the last successful push on any of its
-       calendars — a "re-push me" cue for renamed/retimed/reordered
-       blocks — and renders as a dimmed, "soft-disabled" ghost
-       (clickable but styled inert) while the stack exactly matches
-       every pushed calendar's fingerprint.
+       surface, right-aligned): an inline **Revert** button whenever the
+       group has drifted from its saved checkpoint (§4.6).
 4. **"New plan +"** and **"Archived plans"** at the bottom of the group
    list, side by side. New plan appends a fresh empty group (anchored to
    "ends at" the Settings default time by default). Archived plans opens the archive
@@ -1299,8 +1338,7 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
   dates, empty time-reserving blocks and disabled blocks, saving/reverting a
   plan's usual version, organizing the block library, archiving and duplicating
   plans, guests, calendar navigation, Settings (including device-only
-  appearance), iPhone alarms and Live Activity, and layout. The first-use
-  nudge invites new users to learn the basics with interactive examples.
+  appearance), iPhone alarms and Live Activity, and layout.
   The pinned-day, empty/disabled, default, and library examples mount the
   production `BlockGroupPanel` against isolated in-memory fixtures; calendar
   navigation reuses `CalendarView`. The iPhone section pairs a block with a
@@ -1309,8 +1347,8 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
   Activity must be enabled in Settings. Archive, guest, Settings, and layout
   examples remain copy-led rather than embedding account-connected screens.
   The intro explains why visualizing time helps in a single short paragraph.
-  Opened from the app menu — or from the new-user nudge —
-  through a module-level open flag (`openHelp`/`subscribeHelp` in
+  Opened from the app menu — or from the dormant new-user nudge if it is
+  re-enabled — through a module-level open flag (`openHelp`/`subscribeHelp` in
   `src/lib/helpModal.ts`, same pattern as the changelog) with a single host
   in `App.tsx`. Copy follows the benefit-led, plain, direct rules: name
   visible controls and what people can do rather than implementation
@@ -1451,10 +1489,10 @@ duration, not the trailing controls) reorders it within its list:
 
 The Plan sidebar is for drafting multiple plans. A **run** puts one group
 against the clock: the running group's own card in the sidebar carries the
-run controls, and the **run tray** docks at the bottom as the ambient
-readout. Tapping the tray grows the very same card in place into the
-expanded **run sheet** with the full block list — tray and sheet are one
-element, not two surfaces:
+run controls, while a compact ambient readout stays visible outside it —
+the bottom **run tray** on desktop or the top **run strip** on mobile.
+Tapping that ambient surface opens the expanded **run sheet** — the full
+block list on desktop, or a compact agenda summary on mobile:
 
 1. **"Start plan"** (planning sidebar, to the right of the group's title
    when expanded) appears on an enabled group when wall-clock now belongs to
@@ -1479,102 +1517,132 @@ element, not two surfaces:
    `toggleAnchorPreservingStack` while preserving that occurrence, and mark
    the anchor `pinned: true`; set `intendedEndAt` from the resolved stack
    end if not already set for
-   this run; turn the group on (`enabled: true`) if it was collapsed; dock
-   the **run tray** at the bottom of the screen. The running group's own
+   this run; turn the group on (`enabled: true`) if it was collapsed; and
+   surface the ambient run control — the bottom **run tray** on desktop or
+   the compact top **run strip** on mobile. On mobile the started plan also
+   scrolls to the center of the upper plan lane. The running group's own
    card in the Plan sidebar still carries the detailed run controls below;
-   the tray is the compact way back into them.
-3. **Run tray** is a floating card docked bottom-center while a run is
-   active — the ambient "something is running" surface, styled after the
-   iOS Live Activity, themed with the rest of the app — a light card in
-   light mode, dark in dark mode — with neutral chrome: accent colors
-   survive only in the ring sweep and segment fills. The expanded run
-   sheet is this same card grown in place, so everything here about
-   width, docking, and surface applies to it too. On mobile (<720px) the
-   compact tray docks as a flush bottom bar instead: full width with
-   square corners and its bottom edge on the bezel. Ordinary mobile web
-   keeps the segmented progress bar low, with extra breathing room above
-   and below it. In the native iOS shell, where the bottom inset is needed
-   for the rounded screen corners and home-indicator area, compact mode
-   bottom-anchors that passive progress bar within the card's full-width
-   content padding and shortens the card so the text agenda and progress
-   ring end just above it. The expanded sheet keeps
-   rounded top corners. The plan pane runs full height underneath the
-   tray — a spacer at the end of the plan list (sized off the dock's
-   measured height) lets the last card scroll clear, as it does under the
-   floating tray on desktop. On desktop the calendar reserves matching
-   clearance below the time grid too, so its bottom edge and latest hours
-   stay above the floating tray instead of stopping behind it. The card
-   is a text agenda beside a right-hand column: every row leads with its
-   block's **start time** on a fixed-width muted column — the block
-   before the current one (dimmed) above the headline, the headline row
-   showing the current block's title
-   (`up next · …` between blocks, `Your plan is complete!` once the
-   stack is past), and the next upcoming block with its duration
-   below; the right
-   column carries a circular **progress ring** (Live-Activity-style sweep
-   of the current block's elapsed fraction starting at 12 o'clock with
-   the countdown inside; empty ring counting down to the next block
-   between blocks). A full-width **segmented
-   progress bar** runs under the text block — one segment per
+   the ambient surface is the compact way back into them.
+3. **Run surfaces while a run is active** — the detailed run sheet is
+   shared, but the compact ambient surface docks differently by form
+   factor.
+
+   **Desktop compact tray:** a floating card docked bottom-center while a
+   run is active — the ambient "something is running" surface, styled
+   after the iOS Live Activity, themed with the rest of the app — a light
+   card in light mode, dark in dark mode — with neutral chrome: accent
+   colors survive only in the ring sweep and segment fills. The card is a
+   text agenda beside a right-hand column: every row leads with its
+   block's **start time** on a fixed-width muted column — the block before
+   the current one (dimmed) above the headline, the headline row showing
+   the current block's title (`up next · …` between blocks, `Your plan is
+   complete!` once the stack is past), and the next upcoming block with
+   its duration below; the right column carries a circular **progress
+   ring** (Live-Activity-style sweep of the current block's elapsed
+   fraction starting at 12 o'clock with the countdown inside; empty ring
+   counting down to the next block between blocks). A full-width
+   **segmented progress bar** runs under the text block — one segment per
    non-disabled block, separated by narrow 1px gaps and filling elapsed
    portions with block/group accent while unreached portions keep a muted
-   but visible tint of that color; separate red vertical lines cross
-   the bar where each run alarm's fire time lands on the whole-run
-   compressed scale (matching the iOS Live Activity rather than clipping
-   marks inside their owning block); and Live-Activity compression applies:
-   segments longer than 45 minutes are
-   allotted a fixed 45-minute visual width and carry a zigzag compression
-   mark. The progress
-   bar eases forward as time passes; schedule edits move each segment
-   straight to its new position instead of animating from the old one. The
-   tray is one large open target — tapping
-   or clicking it expands the card into the **run sheet** while leaving the
-   run active.
-   **"I’m delayed"** (the running sidebar card's row action and the run
-   sheet's primary action) inserts an empty spacer titled
-   "Delay" with `delay: true`. When wall-clock now is inside a block, insert
-   immediately before that block (or before the previous active block when
-   still within 5 minutes of the current block's start), sized to the elapsed
-   time from that block's start to now rounded to the nearest 5 minutes
-   (minimum 5). When now is outside the stack, append at the end — after the
-   stack ends, size from stack end to now (minimum 5); otherwise use 5
-   minutes. Available for the whole run (not disabled by time).
-   The **run sheet** is the tray's expanded face: the same card element
-   grows upward in place (a height animation measured between the two
+   but visible tint of that color; separate red vertical lines cross the
+   bar where each run alarm's fire time lands on the whole-run compressed
+   scale (matching the iOS Live Activity rather than clipping marks inside
+   their owning block); and Live-Activity compression applies: segments
+   longer than 45 minutes are allotted a fixed 45-minute visual width and
+   carry a zigzag compression mark. The progress bar eases forward as time
+   passes; schedule edits move each segment straight to its new position
+   instead of animating from the old one. The tray is one large open
+   target — tapping or clicking it expands the card into the **run sheet**
+   while leaving the run active.
+
+   **Mobile compact strip:** on phones (<720px) there is no bottom tray or
+   bottom clearance spacer. Instead a short full-width strip sits in
+   normal flow directly under the fixed top chrome. Its single text row is
+   arranged in three columns: a small live dot and the plan name at the
+   left, the current block bolded and centered (`Up next: …` before the
+   first block, `Plan complete` after the last), and the compact countdown
+   at the right. The strip has a light surface over a gray lower band and a
+   soft white downward shadow to separate it from the plan list. Its live dot
+   is orange, independent of the plan accent. Beneath the text row are two
+   linear progress tracks: the upper
+   track is the current block's elapsed fraction and the lower track is the
+   same segmented whole-plan bar used by the desktop tray — one segment per
+   non-disabled block, filled with each block's color or the plan color,
+   with the same compression marks and alarm ticks. Both tracks update once
+   per second with time, expose progressbar semantics, and jump rather than
+   animate where reduced motion is requested. Tapping the strip opens the
+   run sheet as a fixed top overlay above the rest of the app (over a
+   dimming scrim, below the modal layer); the overlay is bottom-rounded,
+   sized to its summary content up to `min(88dvh, 46rem)`, and closes back
+   to the compact strip through its × button, Escape, or tapping the scrim.
+
+   **Desktop expansion:** the expanded run sheet is the same bottom-docked
+   card grown in place (a height animation measured between the two
    layouts — no separate overlay, no crossfade), keeping the tray's exact
    width, bottom anchoring, and theme-following surface, while a dimming
    scrim fades in behind it. Compact content and expanded content swap
-   inside the card with a short fade. Chrome is deliberately neutral (no
-   plan-color tinting). Expanded layout, top to bottom: the scrollable
-   full ordered block list headed by a green-dot "Running" kicker beside
-   the plan name, with the block count and run start–end range at the
-   right, followed by an × close button; the run's upcoming alarms
-   (read-only, struck through when muted
-   for this run; hidden when none remain or the run is web-owned — and
-   while the sheet is expanded the tray's alarms peek bar hides, since
-   the sheet lists them); the current/up-next hero pinned always-visible
-   at the bottom (larger ring, countdown, completion count, segmented
-   progress bar); and the footer actions.
-   List rows are flat — hairline-separated, no card chrome — and include
-   disabled blocks (crossed out as skipped), empty blocks, and
+   inside the card with a short fade. The plan pane runs full height
+   underneath the desktop tray — a spacer at the end of the plan list
+   (sized off the dock's measured height) lets the last card scroll clear,
+   and the desktop calendar reserves matching clearance below the time
+   grid so its bottom edge and latest hours stay above the floating tray
+   instead of stopping behind it.
+
+   **Shared expanded sheet:** chrome is deliberately neutral (no
+   plan-color tinting). On desktop the expanded layout, top to bottom, is:
+   the scrollable full ordered block list headed by a "Running" kicker
+   beside the plan name, with the block count and run start–end range at
+   the right, followed by an × close button; the run's upcoming alarms
+   (read-only, struck through when muted for this run; hidden when none
+   remain or the run is web-owned — and while the sheet is expanded the
+   ambient alarms peek bar hides, since the sheet lists them); the
+   current/up-next hero pinned always-visible at the bottom (larger ring,
+   countdown, completion count, segmented progress bar); and the footer
+   actions.
+   On phones the sheet uses a compact summary instead of the full ordered
+   list. Its header wraps onto two lines — the "Running" kicker and plan
+   name first, then the block count and run range — with the × close
+   button at the right. The hero pairs a larger circular block countdown
+   with a compact agenda: one previous block above and the next two
+   upcoming blocks below, both muted and smaller. The current or up-next
+   block remains bold and leads with its start time in the same left-hand
+   time column; because the ring carries the live countdown, the sheet omits
+   the state eyebrow, textual time-left/end meta, and completion count. The
+   segmented whole-plan bar, upcoming alarms, and footer actions remain.
+   Desktop list rows are flat — hairline-separated, no card chrome — and
+   include disabled blocks (crossed out as skipped), empty blocks, and
    delay spacers. Each row shows its time range and duration; non-delay,
    non-disabled blocks have the same done/pending toggle as the running
    group's sidebar card. Rows are live: the current block is highlighted
-   with a light background tinted from its own block color and carries
-   its elapsed progress along its bottom edge, upcoming blocks carry the
-   same thicker bottom edge in light grey, past blocks are dimmed, and
-   the sheet scrolls the current or next block into view when opened.
-   Tapping a row collapses the sheet and opens that block's normal inline
-   editor in the Plan sidebar rather than duplicating the editor inside
-   the sheet.
-   The footer keeps **I'm delayed** as the large primary action beside
-   **End run**. The × button, Escape, or tapping the scrim shrinks the
-   card back into the ambient tray.
+   with a light background tinted from its own block color and carries its
+   elapsed progress along its bottom edge, upcoming blocks carry the same
+   thicker bottom edge in light grey, past blocks are dimmed, and the
+   sheet scrolls the current or next block into view when opened. Tapping
+   a row collapses the sheet and opens that block's normal inline editor
+   in the Plan sidebar rather than duplicating the editor inside the
+   sheet. The footer keeps **I'm delayed** as the large primary action
+   beside **End run**. The × button, Escape, or tapping the scrim returns
+   to the ambient surface (the bottom tray on desktop, the top strip on
+   mobile).
+
+   **"I’m delayed"** (the running sidebar card's row action and the run
+   sheet's primary action) inserts an empty spacer titled "Delay" with
+   `delay: true`. When wall-clock now is inside a block, insert
+   immediately before that block (or before the previous active block when
+   still within 5 minutes of the current block's start), sized to the
+   elapsed time from that block's start to now rounded to the nearest 5
+   minutes (minimum 5). When now is outside the stack, append at the end —
+   after the stack ends, size from stack end to now (minimum 5); otherwise
+   use 5 minutes. Available for the whole run (not disabled by time).
+
 4. **Alarms**: when the running group has upcoming alarm rules, a small
-   theme-following **alarms peek bar** rides on the top edge of the run tray —
+   theme-following **alarms peek bar** accompanies the ambient run
+   surface — riding on the top edge of the bottom run tray on desktop, or
+   attached directly beneath the top run strip on mobile — with the label
    "N alarms set: <times>" (times via the shared alarm list format,
-   today unlabelled). Tapping it expands the bar upward into the run's
-   alarm list: one line per alarm (grey time · block · timing · ♪ sound),
+   today unlabelled). Tapping it expands the alarm list upward from the
+   desktop tray or downward in normal flow from the mobile strip: one line
+   per alarm (grey time · block · timing · ♪ sound),
    hairline-separated rows, an **All alarms** mute row on top, and a small
    suppressed note below. The owner device gets per-alarm and mute-all
    run toggles (strikethrough = disabled for this run); other devices see
@@ -1610,16 +1678,25 @@ element, not two surfaces:
    Delay spacers omit the control but keep matching empty space so rows
    align; clicking a delay row's title still opens the editor. Cleared with
    `intendedEndAt` when execution ends.
-7. **End time and delay**: while this group is running, a row under the
-   anchor row keeps the scrubbable **Intended End** time input on the left
-   and right-aligns **I'm delayed** as a quiet grey chip. The time input is
-   followed by a small, muted display-only derived day label in the form
-   **on Wed** (or the month/day when farther away); it is not separately
-   pinnable. The end-status strip sits below that row, above the block list.
-   The status block shows
-   green **✅ Ending on time at …**, green **✨ Ending early at … (Xm early)**,
-   or red **Ending late at … (Xm late)** — switching **Ending** → **Ended**
-   once wall-clock now is at or past the stack's actual end.
+7. **End time and delay**: in both planning and running views, the anchor
+   selector and editable time/day controls use an underlined text treatment;
+   the primary plan action, menu, and delay action use compact rounded
+   buttons. While running, the first timing row keeps the order **Starts**,
+   scrubbable start-time input, and the
+   occurrence-day chip, followed by **Goal:**, the scrubbable intended-end
+   time input, and a tiny signed day offset only when the Goal falls on a
+   different calendar day (for example, **+1**); the goal day is not separately
+   pinnable. Gaps between these controls are compact. The stack time range is
+   omitted while running. The second timing row shows the end status on the left and the
+   compact quiet grey **I'm delayed** chip on the right; its contents may wrap
+   on narrow screens. On-time/early status uses green text without a
+   surrounding panel, while late status uses red text without a panel. Status
+   copy shows green **✅ Ending on time**, green **✨ Ending early at … (Xm
+   early)**, or red **Ending late at … (Xm late)** — switching **Ending** →
+   **Ended**
+   once wall-clock now is at or past the stack's actual end. If the mobile
+   plan card is too short, the block list yields its space and stays below the
+   status; any content past the card edge is clipped by the card.
 8. **End plan** (the running group's title-row button, expanded or
    collapsed) records an exact durable end for the active `runId`, clears
    the visible execution state and that group's
