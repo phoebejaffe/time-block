@@ -974,7 +974,7 @@ body.is-sidebar-resizing .main-panel {
 
 .modal-form-commit .modal-actions {
   flex-shrink: 0;
-  padding-top: 0.35rem;
+  padding-top: 1rem;
   border-top: 1px solid var(--line);
   background: var(--surface);
 }
@@ -1002,7 +1002,7 @@ body.is-sidebar-resizing .main-panel {
   width: 1rem;
   height: 1rem;
   flex: 0 0 auto;
-  accent-color: var(--accent);
+  accent-color: color-mix(in srgb, var(--accent) 72%, white);
 }
 
 .auto-sync-choice-label {
