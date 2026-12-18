@@ -6,6 +6,7 @@ import {
   rotationDeadline,
   shouldArmRotateTask,
 } from './laRotation.js'
+import { upsertInstallationToken } from './laStartOwnership.js'
 
 const HOUR = 3600
 
@@ -61,4 +62,67 @@ test('does not arm when the wall is already past', () => {
 test('does not arm for boundary-free plans', () => {
   const born = 1_800_000_000
   assert.equal(shouldArmRotateTask(born, [], born), false)
+})
+
+function fakeDb(existingData = null) {
+  const writes = []
+  const ref = { path: 'laStart/device-1' }
+  const db = {
+    doc(path) {
+      assert.equal(path, ref.path)
+      return ref
+    },
+    async runTransaction(work) {
+      return work({
+        async get(readRef) {
+          assert.equal(readRef, ref)
+          return {
+            exists: existingData != null,
+            data: () => existingData,
+          }
+        },
+        set(writeRef, data, options) {
+          assert.equal(writeRef, ref)
+          writes.push({ data, options })
+        },
+      })
+    },
+  }
+  return { db, writes }
+}
+
+test('installation token registration creates a new owner transactionally', async () => {
+  const { db, writes } = fakeDb()
+  const data = { uid: 'user-1', token: 'token-1', env: 'production' }
+
+  assert.equal(
+    await upsertInstallationToken(db, 'laStart/device-1', data),
+    true,
+  )
+  assert.deepEqual(writes, [{ data, options: { merge: true } }])
+})
+
+test('installation token registration lets the same owner refresh its token', async () => {
+  const { db, writes } = fakeDb({ uid: 'user-1', token: 'old-token' })
+  const data = { uid: 'user-1', token: 'new-token', env: 'production' }
+
+  assert.equal(
+    await upsertInstallationToken(db, 'laStart/device-1', data),
+    true,
+  )
+  assert.deepEqual(writes, [{ data, options: { merge: true } }])
+})
+
+test('installation token registration cannot take over another uid', async () => {
+  const { db, writes } = fakeDb({ uid: 'user-1', token: 'token-1' })
+
+  assert.equal(
+    await upsertInstallationToken(db, 'laStart/device-1', {
+      uid: 'user-2',
+      token: 'attacker-token',
+      env: 'production',
+    }),
+    false,
+  )
+  assert.deepEqual(writes, [])
 })

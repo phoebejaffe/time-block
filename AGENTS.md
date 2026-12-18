@@ -84,7 +84,7 @@ npm run dev      # primary checkout on localhost:3410; linked worktrees use the 
 npm run dev:plain # bypass the worktree dev wrapper and public-default injection
 npm run build    # tsc -b && vite build (typecheck is part of the build)
 npm run test     # unit tests + Playwright e2e
-npm run test:unit # Vitest unit tests only
+npm run test:unit # Vitest tests plus Node tests for server/laRotation.test.js
 npm run test:e2e  # Playwright e2e tests only
 npm run test:ios  # XCTest iOS tests on an available iPhone simulator (macOS/Xcode only)
 npm run lint     # oxlint

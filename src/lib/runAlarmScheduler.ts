@@ -183,6 +183,8 @@ export class RunAlarmScheduler {
   private reconcileTimer: ReturnType<typeof setTimeout> | null = null
   private syncRetryTimer: ReturnType<typeof setTimeout> | null = null
   private syncRetryAttempts = 0
+  private cancelRetryTimer: ReturnType<typeof setTimeout> | null = null
+  private cancelRetryAttempts = 0
   private immediateReconcileRequested = false
   private clockInterval: ReturnType<typeof setInterval> | null = null
   private fireTimer: ReturnType<typeof setTimeout> | null = null
@@ -264,6 +266,7 @@ export class RunAlarmScheduler {
     // retries must not carry over.
     this.clearSyncRetryTimer()
     this.syncRetryAttempts = 0
+    this.clearCancelRetryTimer()
     logDiagnostic('alarm', 'run-armed', {
       groupId,
       startedAt: owner.startedAt,
@@ -356,6 +359,7 @@ export class RunAlarmScheduler {
     this.operationGeneration += 1
     if (this.reconcileTimer) clearTimeout(this.reconcileTimer)
     this.clearSyncRetryTimer()
+    this.clearCancelRetryTimer()
     if (this.clockInterval) clearInterval(this.clockInterval)
     if (this.fireTimer) clearTimeout(this.fireTimer)
     document.removeEventListener('visibilitychange', this.onForeground)
@@ -620,6 +624,7 @@ export class RunAlarmScheduler {
     this.reconcileTimer = null
     this.clearSyncRetryTimer()
     this.syncRetryAttempts = 0
+    this.clearCancelRetryTimer()
     this.operationGeneration += 1
     clearRunAlarmRecord()
     this.record = null
@@ -627,7 +632,16 @@ export class RunAlarmScheduler {
     this.delivery = 'unknown'
     this.schedulingWarning = null
     this.enqueueOperation(async () => {
-      await cancelAllRunAlarms()
+      try {
+        await cancelAllRunAlarms()
+        this.cancelRetryAttempts = 0
+      } catch (err) {
+        logDiagnostic('alarm', 'cancel-error', {
+          message: err instanceof Error ? err.message : String(err),
+        })
+        this.scheduleCancelRetry()
+        throw err
+      }
     })
     this.emit()
   }
@@ -671,9 +685,7 @@ export class RunAlarmScheduler {
     if (!this.computeIsOwner() || !group || !signedIn || syncLoading) return
     if (!groupHasAlarmRules(group)) {
       if (this.reconcileTimer) clearTimeout(this.reconcileTimer)
-      this.enqueueOperation(async () => {
-        await syncEmptyRunAlarmSurfaces()
-      })
+      this.enqueueOperation(() => this.reconcileNow())
       return
     }
     this.scheduleReconcile()
@@ -693,6 +705,12 @@ export class RunAlarmScheduler {
   private clearSyncRetryTimer(): void {
     if (this.syncRetryTimer) clearTimeout(this.syncRetryTimer)
     this.syncRetryTimer = null
+  }
+
+  private clearCancelRetryTimer(): void {
+    if (this.cancelRetryTimer) clearTimeout(this.cancelRetryTimer)
+    this.cancelRetryTimer = null
+    this.cancelRetryAttempts = 0
   }
 
   /**
@@ -716,6 +734,37 @@ export class RunAlarmScheduler {
     }, delayMs)
     logDiagnostic('alarm', 'sync-retry-scheduled', {
       attempt: this.syncRetryAttempts,
+      delayMs,
+    })
+  }
+
+  private scheduleCancelRetry(): void {
+    if (this.destroyed) return
+    if (this.cancelRetryAttempts >= SYNC_RETRY_DELAYS_MS.length) {
+      logDiagnostic('alarm', 'cancel-retry-exhausted')
+      return
+    }
+    const delayMs = SYNC_RETRY_DELAYS_MS[this.cancelRetryAttempts]!
+    this.cancelRetryAttempts += 1
+    if (this.cancelRetryTimer) clearTimeout(this.cancelRetryTimer)
+    this.cancelRetryTimer = setTimeout(() => {
+      this.cancelRetryTimer = null
+      this.enqueueOperation(async () => {
+        try {
+          await cancelAllRunAlarms()
+          this.cancelRetryAttempts = 0
+          logDiagnostic('alarm', 'cancel-retry-success')
+        } catch (err) {
+          logDiagnostic('alarm', 'cancel-retry-fail', {
+            message: err instanceof Error ? err.message : String(err),
+          })
+          this.scheduleCancelRetry()
+          throw err
+        }
+      })
+    }, delayMs)
+    logDiagnostic('alarm', 'cancel-retry-scheduled', {
+      attempt: this.cancelRetryAttempts,
       delayMs,
     })
   }

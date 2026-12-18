@@ -61,6 +61,21 @@ vi.mock('../lib/google', () => ({
 }))
 
 vi.mock('../lib/userDataSync', () => ({
+  InvalidSyncedDataError: class InvalidSyncedDataError extends Error {},
+  SYNC_DOC_KEYS: [
+    'plan',
+    'blockLibrary',
+    'targetCalendarId',
+    'pushedEvents',
+    'pushSnapshots',
+    'savedCalendarUsers',
+    'settings',
+    'usage',
+    'billing',
+    'customSounds',
+    'changelogSeen',
+    'planArchive',
+  ],
   canonicalSerialize: function canonicalSerialize(value: unknown): string {
     if (Array.isArray(value)) {
       return `[${value.map(canonicalSerialize).join(',')}]`
@@ -1099,6 +1114,30 @@ describe('execution mirror echo freshness', () => {
     return hashes
   }
 
+  it('keeps the current plan and blocks writes for an invalid remote plan', async () => {
+    vi.useFakeTimers()
+    const v = view()
+    const localPlan = v.plan
+    const invalidContent = { plan: { notGroups: true } }
+
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        ...invalidContent,
+        fieldHashes: hashesFor(invalidContent),
+      })
+      await Promise.resolve()
+    })
+
+    expect(v.plan).toBe(localPlan)
+    expect(v.current.loading).toBe(true)
+    expect(v.current.status).toBe('error')
+    expect(v.current.syncError).toContain('synced plan is invalid')
+
+    await flushPush()
+    expect(saveUserState).not.toHaveBeenCalled()
+  })
+
   it('does not overwrite unsaved plan edits when an execution-mirror echo arrives', async () => {
     vi.useFakeTimers()
     const v = view()
@@ -1248,6 +1287,30 @@ describe('execution mirror echo freshness', () => {
 })
 
 describe('local archive edits', () => {
+  it('does not advance archive freshness when a write fails', async () => {
+    vi.useFakeTimers()
+    const v = view()
+    await loadRemoteArchive(v, archiveWith(archivedPlan('initial')))
+    vi.mocked(savePlanArchive).mockRejectedValueOnce(new Error('offline'))
+
+    act(() => {
+      v.current.replacePlanArchive((current) =>
+        addArchivedPlan(current, archivedPlan('local')),
+      )
+    })
+    await flushPush()
+    const failedWrite = vi.mocked(savePlanArchive).mock.calls.at(-1)![1]
+
+    act(() => {
+      archiveOnData?.({
+        updatedAt: failedWrite.updatedAt,
+        planArchive: archiveWith(archivedPlan('remote')),
+      })
+    })
+
+    expect(planIds(v.current.planArchive)).toEqual(['remote'])
+  })
+
   it('applies updates against the just-loaded remote archive, not the last render', async () => {
     // Regression: archiving from Home awaited ensurePlanArchiveLoaded() and
     // then mutated the render-time (empty) archive, dropping every remotely

@@ -346,7 +346,12 @@ export function TaskSidebar({
 
   function openArchivedPlans() {
     setArchivedPlansOpen(true)
-    void onEnsurePlanArchiveLoaded?.()
+    const load = onEnsurePlanArchiveLoaded?.()
+    if (!load) return
+    void load.catch(() => {
+      setArchivedPlansOpen(false)
+      onShowNotice?.('Could not load archived plans.')
+    })
   }
   const [blockLibraryOpen, setBlockLibraryOpen] = useState(false)
   const [libraryFocusBlockId, setLibraryFocusBlockId] = useState<string | null>(

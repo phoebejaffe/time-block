@@ -437,6 +437,43 @@ describe('RunAlarmScheduler', () => {
     scheduler.destroy()
   })
 
+  it('retries alarm cancellation after the local run is cleared', async () => {
+    const scheduler = new RunAlarmScheduler(true)
+    const localOwner = owner('native-device')
+    const group = groupWithFutureAlarm()
+    scheduler.armRun(group.id, localOwner)
+    scheduler.setInput({
+      group,
+      executingGroupId: group.id,
+      executionOwner: localOwner,
+      signedIn: true,
+      syncLoading: false,
+      ownershipReady: true,
+      defaultSoundId: 'chime',
+    })
+    await vi.advanceTimersByTimeAsync(350)
+    await flushOperations()
+
+    bridge.cancelAlarms.mockRejectedValueOnce(new Error('cancel failed'))
+    scheduler.cancelNow()
+    await flushOperations()
+    expect(bridge.cancelAlarms).toHaveBeenCalledTimes(1)
+    scheduler.setInput({
+      group,
+      executingGroupId: null,
+      executionOwner: null,
+      signedIn: true,
+      syncLoading: false,
+      ownershipReady: true,
+      defaultSoundId: 'chime',
+    })
+
+    await vi.advanceTimersByTimeAsync(5_000)
+    await flushOperations()
+    expect(bridge.cancelAlarms).toHaveBeenCalledTimes(2)
+    scheduler.destroy()
+  })
+
   it('restores the retry budget when the input changes', async () => {
     bridge.syncAlarms.mockRejectedValue(new Error('down'))
     const scheduler = new RunAlarmScheduler(true)

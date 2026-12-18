@@ -18,6 +18,77 @@ export type PendingAction = {
   enqueuedAt?: string
 }
 
+const PENDING_ACTION_TYPES = new Set<PendingAction['type']>([
+  'done',
+  'delay',
+  'delay5',
+  'skip',
+  'openRun',
+])
+
+export function isPendingAction(value: unknown): value is PendingAction {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const action = value as Record<string, unknown>
+  if (
+    typeof action.type !== 'string' ||
+    !PENDING_ACTION_TYPES.has(action.type as PendingAction['type']) ||
+    typeof action.groupId !== 'string' ||
+    (action.type !== 'openRun' && action.groupId.length === 0)
+  ) {
+    return false
+  }
+  return (
+    (action.taskId === undefined ||
+      (typeof action.taskId === 'string' && action.taskId.length > 0)) &&
+    (action.alarmFireAt === undefined ||
+      (typeof action.alarmFireAt === 'string' &&
+        Number.isFinite(Date.parse(action.alarmFireAt)))) &&
+    (action.enqueuedAt === undefined ||
+      (typeof action.enqueuedAt === 'string' &&
+        Number.isFinite(Date.parse(action.enqueuedAt))))
+  )
+}
+
+function isNonEmptyToken(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length > 0 &&
+    value.length <= 1024 &&
+    value.trim() === value &&
+    !Array.from(value).some((character) => character.charCodeAt(0) < 0x20)
+  )
+}
+
+function isActivityEnvironment(
+  value: unknown,
+): value is 'sandbox' | 'production' {
+  return value === 'sandbox' || value === 'production'
+}
+
+export function isLaPushRegistration(
+  value: unknown,
+): value is LaPushRegistration {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const registration = value as Record<string, unknown>
+  return (
+    typeof registration.activityId === 'string' &&
+    /^[A-Za-z0-9_-]{1,200}$/.test(registration.activityId) &&
+    isNonEmptyToken(registration.token) &&
+    isActivityEnvironment(registration.env)
+  )
+}
+
+export function isLaPushToStartToken(
+  value: unknown,
+): value is LaPushToStartToken {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  const registration = value as Record<string, unknown>
+  return (
+    (registration.token === null || isNonEmptyToken(registration.token)) &&
+    isActivityEnvironment(registration.env)
+  )
+}
+
 /**
  * Whether a drained native action is too old to apply: a tap only means
  * something near when it happened — one queued while the app was dead

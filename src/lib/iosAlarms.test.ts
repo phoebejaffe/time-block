@@ -2,9 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LocalNotifications } from '@capacitor/local-notifications'
 import {
   fallbackAlarmNotificationSchemas,
+  cancelAllRunAlarms,
   reconcileFallbackAlarmNotifications,
   selectDelay5TargetId,
   syncFallbackAlarmNotifications,
+  syncEmptyRunAlarmSurfaces,
   syncLibrarySoundsForAlarms,
   RUN_ALARM_NOTIFICATION_NAMESPACE,
   type RunAlarmView,
@@ -97,6 +99,42 @@ describe('selectDelay5TargetId', () => {
     expect(
       selectDelay5TargetId(group([task('done', 30, { done: true })]), at('10:35')),
     ).toBeNull()
+  })
+})
+
+describe('cancelAllRunAlarms', () => {
+  it('attempts both surfaces and reports a native cancellation failure', async () => {
+    vi.mocked(TimeBlockBridge.cancelAlarms).mockRejectedValueOnce(
+      new Error('AlarmKit unavailable'),
+    )
+
+    await expect(cancelAllRunAlarms()).rejects.toThrow(
+      /native: Error: AlarmKit unavailable/,
+    )
+    expect(LocalNotifications.getPending).toHaveBeenCalled()
+  })
+
+  it('reports fallback cancellation failures after attempting native cleanup', async () => {
+    vi.mocked(LocalNotifications.getPending).mockRejectedValueOnce(
+      new Error('notification store unavailable'),
+    )
+
+    await expect(cancelAllRunAlarms()).rejects.toThrow(
+      /notification: Error: notification store unavailable/,
+    )
+    expect(TimeBlockBridge.cancelAlarms).toHaveBeenCalled()
+  })
+})
+
+describe('syncEmptyRunAlarmSurfaces', () => {
+  it('reports a failed surface so the scheduler can retry reconciliation', async () => {
+    vi.mocked(TimeBlockBridge.syncAlarms).mockRejectedValueOnce(
+      new Error('AlarmKit unavailable'),
+    )
+
+    await expect(syncEmptyRunAlarmSurfaces()).rejects.toThrow(
+      /native: Error: AlarmKit unavailable/,
+    )
   })
 })
 

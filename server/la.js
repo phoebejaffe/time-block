@@ -53,6 +53,7 @@ import {
   rotationDeadline,
   shouldArmRotateTask,
 } from './laRotation.js'
+import { upsertInstallationToken } from './laStartOwnership.js'
 
 const REF_EPOCH_S = 978307200 // 2001-01-01 → unix; APNs content-state Dates are offsets from this
 const DISMISS_AFTER_S = 600 // plan-complete cards linger 10min, then self-dismiss via event:end
@@ -733,7 +734,9 @@ async function handleSchedule(req, res) {
   // (laPush docs self-delete at terminal pushes). TTL keeps vanished-device
   // tokens from accumulating — refreshed on every publish.
   if (cleanInstallationId && cleanPushToStartToken) {
-    await db.doc(`laStart/${cleanInstallationId}`).set(
+    const claimed = await upsertInstallationToken(
+      db,
+      `laStart/${cleanInstallationId}`,
       {
         uid,
         token: cleanPushToStartToken,
@@ -741,8 +744,11 @@ async function handleSchedule(req, res) {
         expiresAt: new Date(Date.now() + LA_START_TTL_S * 1000),
         updatedAt: admin.firestore.FieldValue.serverTimestamp(),
       },
-      { merge: true },
     )
+    if (!claimed) {
+      res.status(403).json({ error: 'forbidden' })
+      return
+    }
   }
   let seams
   try {

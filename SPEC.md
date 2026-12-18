@@ -379,8 +379,8 @@ day but should be easy to reset).
   is no checkpoint yet or the current group has "drifted" from it.
 - **Drift** is computed by comparing the group's current tasks against the
   checkpoint's tasks, in order, by title/duration/empty-state/delay/disabled/`note`/`location`/`color`
-  and alarm pin/offset/sound/name (task and alarm ids ignored; differing lengths
-  always count as drifted), **and** — when
+  and alarm pin/offset/sound/name/disabled (task and alarm ids ignored;
+  differing lengths always count as drifted), **and** — when
   the checkpoint includes an `anchor` — by comparing anchor `kind` and local
   clock time (`HH:mm`). Changing Starts/Ends or the anchor time therefore
   shows Revert. Legacy checkpoints without `anchor` only compare tasks.
@@ -476,6 +476,14 @@ type PushSnapshot = {
   update (so events pushed before the marker existed pick it up on their
   next update). Private extended properties are only visible to this OAuth
   client — other apps and event guests never see them.
+- A group/day sync lists events by that private marker before planning
+  writes, so a missing local `PushedEvent` row can be recovered instead of
+  causing a duplicate insert. After writes, it lists again to reconcile
+  concurrent pushes: for each active task it keeps the event with the
+  lexicographically smallest Google event id and removes extra or obsolete
+  marked events. Both scans are scoped to the exact calendar, group, and day;
+  a failed initial scan prevents writes, while a failed final scan reports
+  an incomplete sync and retains the operation's tracking rows for retry.
 - `PushSnapshot` is one row per `(calendarId, groupId, dayKey)` capturing a
   fingerprint of exactly what was written on the last *fully successful*
   push, so the UI can tell whether the current in-app stack still matches
@@ -2055,7 +2063,9 @@ whenever the calendar's visible date range changes.
   the fragment on sign-in when present. Loading alone never writes the
   fragment — it is created by the first local archive edit or by the legacy
   migration, so a fresh load can't clobber a fragment another device just
-  created.
+  created. An existing fragment with an invalid `updatedAt` fails to load
+  with a sync error rather than being treated as absent and replaced by a
+  default archive.
 - **On sign-in**, subscribe to that document in real time:
   - If it exists and its `updatedAt` is newer than the last value this tab
     itself wrote, replace all local state with the remote values
@@ -2070,7 +2080,11 @@ whenever the calendar's visible date range changes.
     (where only `executingGroupId`/`executionRunId`/`executionOwner`
     changed) never replace local state at all — they only trigger execution
     reconciliation against the authoritative fragment, since the mirror
-    exists for legacy compatibility, not as an authority.
+    exists for legacy compatibility, not as an authority. A present user
+    document with an invalid `updatedAt` or a plan that cannot be migrated
+    is malformed, not a new account: keep the current plan, show a sync
+    error, and hold the loading gate until a valid snapshot arrives. Never
+    seed a default plan over that document.
   - If it doesn't exist yet (first-ever sign-in), seed it immediately from
     whatever's currently in memory (a fresh default plan, or migrated
     legacy `localStorage` data if present — see below) and mark the
@@ -2372,8 +2386,9 @@ A refresh failure is classified, never fatal:
 
 `src/lib/widgetSnapshot.ts` builds the serialized contract shared with the
 widget extension and Live Activity: `{version, generatedAt, upcomingAlarms?,
-occurrences?, groups[]}` where each group is `{id, name, color, executing,
-blocks[]}` and each block is `{id, title, startAt, endAt, kind:
+occurrences?, executionRunId?, groups[]}` where each group is
+`{id, name, color, executing, blocks[]}` and each block is
+`{id, title, startAt, endAt, kind:
 normal|empty|delay, done, color?}` — absolute resolved times, so Swift never
 reimplements stack logic. `occurrences` is passive-widget rollover data keyed
 by group id: `{currentExpiresAt, futureOccurrences[]}`, with each future
@@ -2386,11 +2401,13 @@ plan bar and ring can mark alarm fire times like the Live Activity does.
 It stays off the group, as does the keyed rollover data, so the group's
 wire shape remains identical to the one embedded in Live Activity states
 (whose `fireAt` fields the `la` backend rewrites).
-Older Swift decoders ignore the field, so `version` stays 1. Non-executing
-groups bake the occurrence that inference selects at snapshot time into
-`blocks`; their keyed `currentExpiresAt` is the first instant inference would
-roll away from it, and `futureOccurrences` contains up to seven following
-daily occurrences. Each `expiresAt` is the first instant the app's inference
+Older Swift decoders ignore these optional fields, so `version` stays 1.
+The root-level `executionRunId`, when present, identifies the active run for
+native zombie-reaper comparisons.
+Non-executing groups bake the occurrence that inference selects at snapshot
+time into `blocks`; their keyed `currentExpiresAt` is the first instant
+inference would roll away from it, and `futureOccurrences` contains up to
+seven following daily occurrences. Each `expiresAt` is the first instant the app's inference
 would select the next baked occurrence, including earlier transitions for
 overlapping long stacks and expired pins. The passive widget adds those
 instants to its WidgetKit timeline beside block boundaries, selects the
@@ -2524,7 +2541,10 @@ two systems cannot cancel or duplicate each other (§12.7).
   the same wire format, and is deduped per token; the server
   canonicalizes state before diffing so JS (ISO strings) and native
   (ref-epoch numbers) serializations don't ping-pong `stateChanged` into
-  extra pushes. Tasks only queue for seams inside Cloud Tasks' ~30-day
+  extra pushes. An installation id remains owned by the uid that first
+  registered it; `/schedule` transactionally rejects a different uid rather
+  than replacing that installation's push-to-start credential. Tasks only
+  queue for seams inside Cloud Tasks' ~30-day
   scheduling window and a per-publish count cap — the doc keeps the full
   seam list (the true last boundary marks completion), and farther seams
   arm when a later republish brings them into range. Every push carries an
