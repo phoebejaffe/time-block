@@ -105,7 +105,6 @@ import {
   pickViewDate,
   prepareGroupForExecution,
   projectGroupsForCurrentOccurrence,
-  projectGroupsForViewDay,
   resolveCalendarActionTarget,
   shiftAnchor,
   shouldAutoEndExecution,
@@ -408,17 +407,6 @@ export default function App() {
   const executingGroupId = userData.executingGroupId
   const occurrenceNowMs = useOccurrenceNowMs()
 
-  const viewDayGroups = useMemo(
-    () =>
-      projectGroupsForViewDay(
-        plan.plan.groups,
-        viewDate,
-        new Date(occurrenceNowMs),
-        executingGroupId,
-      ),
-    [plan.plan.groups, viewDate, executingGroupId, occurrenceNowMs],
-  )
-
   const occurrenceGroups = useMemo(
     () =>
       projectGroupsForCurrentOccurrence(
@@ -447,8 +435,8 @@ export default function App() {
 
   /** Calendar omits stack-drag anchor shift — siblings move via DOM transform. */
   const calendarGroups = useMemo(
-    () => applyTaskEditPreview(viewDayGroups, taskEditPreview),
-    [viewDayGroups, taskEditPreview],
+    () => applyTaskEditPreview(occurrenceGroups, taskEditPreview),
+    [occurrenceGroups, taskEditPreview],
   )
 
   const executingGroup = useMemo(

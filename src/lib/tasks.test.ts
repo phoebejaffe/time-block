@@ -54,7 +54,6 @@ import {
   getStackEndStatus,
   prepareGroupForExecution,
   projectGroupsForCurrentOccurrence,
-  projectGroupsForViewDay,
   resolveCalendarActionTarget,
   stackBoundaryDayOffsets,
   stackDayKey,
@@ -1790,89 +1789,6 @@ describe('execution helpers', () => {
     const ended = { ...group }
     delete (ended as { intendedEndAt?: string }).intendedEndAt
     expect(isAnchorPinCurrent(ended, new Date(2026, 6, 19, 12, 0, 0))).toBe(false)
-  })
-
-  it('projects floating groups but keeps current pins on their pinned day', () => {
-    const now = new Date(2026, 6, 19, 12, 0, 0)
-    const viewDate = new Date(2026, 6, 20, 12, 0, 0)
-    const pinned = createBlockGroup({
-      id: 'pinned',
-      tasks: [{ id: 'a', title: 'A', durationMinutes: 600 }],
-      anchor: {
-        kind: 'start',
-        at: new Date(2026, 6, 22, 22, 0, 0).toISOString(),
-        pinned: true,
-      },
-    })
-    const floating = createBlockGroup({
-      id: 'floating',
-      tasks: [{ id: 'b', title: 'B', durationMinutes: 30 }],
-      anchor: {
-        kind: 'start',
-        at: new Date(2026, 6, 18, 9, 0, 0).toISOString(),
-      },
-    })
-    const projected = projectGroupsForViewDay(
-      [pinned, floating],
-      viewDate,
-      now,
-    )
-    expect(projected[0]).toBe(pinned)
-    expect(new Date(projected[0]!.anchor.at).getDate()).toBe(22)
-    expect(new Date(projected[1]!.anchor.at).getDate()).toBe(20)
-    expect(projected[1]!.anchor.pinned).toBeUndefined()
-  })
-
-  it('reuses a floating group when projection does not change its anchor', () => {
-    const now = new Date(2026, 6, 19, 12, 0, 0)
-    const group = createBlockGroup({
-      id: 'floating',
-      tasks: [{ id: 'a', title: 'A', durationMinutes: 30 }],
-      anchor: {
-        kind: 'start',
-        at: new Date(2026, 6, 19, 9, 0, 0).toISOString(),
-      },
-    })
-    const [projected] = projectGroupsForViewDay([group], now, now)
-    expect(projected).toBe(group)
-  })
-
-  it('projects and unpins an expired pin', () => {
-    const now = new Date(2026, 6, 19, 12, 0, 0)
-    const viewDate = new Date(2026, 6, 19, 12, 0, 0)
-    const expired = createBlockGroup({
-      id: 'expired',
-      tasks: [{ id: 'a', title: 'A', durationMinutes: 30 }],
-      anchor: {
-        kind: 'start',
-        at: new Date(2026, 6, 18, 9, 0, 0).toISOString(),
-        pinned: true,
-      },
-    })
-    const [projected] = projectGroupsForViewDay([expired], viewDate, now)
-    expect(new Date(projected!.anchor.at).getDate()).toBe(19)
-    expect(projected!.anchor.pinned).toBeUndefined()
-  })
-
-  it('keeps an executing legacy group concrete while projecting other groups', () => {
-    const now = new Date(2026, 6, 19, 0, 15, 0)
-    const viewDate = new Date(2026, 6, 19, 12, 0, 0)
-    const executing = createBlockGroup({
-      id: 'executing',
-      tasks: [{ id: 'a', title: 'A', durationMinutes: 150 }],
-      anchor: {
-        kind: 'start',
-        at: new Date(2026, 6, 18, 22, 0, 0).toISOString(),
-      },
-    })
-    const [projected] = projectGroupsForViewDay(
-      [executing],
-      viewDate,
-      now,
-      'executing',
-    )
-    expect(projected).toBe(executing)
-    expect(new Date(projected!.anchor.at).getDate()).toBe(18)
   })
 
   it('projects unpinned groups onto the inferred occurrence rather than a stored date', () => {

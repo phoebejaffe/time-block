@@ -1178,9 +1178,10 @@ export function occurrenceAnchorForNow(
 }
 
 /**
- * Resolve the occurrence planning actions use right now. A current pin is
- * authoritative, an active run stays concrete even for legacy unpinned data,
- * and floating templates use the same now-based inference as execution.
+ * Resolve the occurrence rendering and planning actions use right now. A
+ * current pin is authoritative, an active run stays concrete even for legacy
+ * unpinned data, and floating templates use the same now-based inference as
+ * execution.
  */
 export function resolveCurrentOccurrenceAnchor(
   group: BlockGroup,
@@ -1220,42 +1221,6 @@ export function resolveCalendarActionTarget(
 ): { anchor: StackAnchor; dayKey: string } {
   const anchor = resolveCurrentOccurrenceAnchor(group, now, executingGroupId)
   return { anchor, dayKey: stackDayKey(group.tasks, anchor) }
-}
-
-export function resolveViewOccurrenceAnchor(
-  group: BlockGroup,
-  viewDate: Date,
-  now: Date = new Date(),
-  executingGroupId?: string | null,
-): StackAnchor {
-  if (
-    group.id === executingGroupId ||
-    isAnchorPinCurrent(group, now)
-  ) {
-    return group.anchor
-  }
-  const projected = anchorOnDay(unpinAnchor(group.anchor), viewDate)
-  return group.anchor.pinned !== true && projected.at === group.anchor.at
-    ? group.anchor
-    : projected
-}
-
-export function projectGroupsForViewDay(
-  groups: BlockGroup[],
-  viewDate: Date,
-  now: Date = new Date(),
-  executingGroupId?: string | null,
-): BlockGroup[] {
-  return groups.map((group) => {
-    const anchor = resolveViewOccurrenceAnchor(
-      group,
-      viewDate,
-      now,
-      executingGroupId,
-    )
-    if (anchor === group.anchor) return group
-    return { ...group, anchor }
-  })
 }
 
 export function shiftAnchor(anchor: StackAnchor, deltaMs: number): StackAnchor {

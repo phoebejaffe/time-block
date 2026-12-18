@@ -35,7 +35,6 @@ import {
   pickViewDate,
   prepareGroupForExecution,
   projectGroupsForCurrentOccurrence,
-  projectGroupsForViewDay,
   resolveCurrentOccurrenceAnchor,
   stackDayKey,
   startOfLocalDay,
@@ -276,7 +275,6 @@ function ToggleDayHarness({ useFullSidebar = false }: { useFullSidebar?: boolean
     [group],
     new Date(),
   )
-  const [viewGroup] = projectGroupsForViewDay([group], viewDate, new Date())
 
   function handleDatesSet(
     start: Date,
@@ -463,7 +461,7 @@ function ToggleDayHarness({ useFullSidebar = false }: { useFullSidebar?: boolean
           calendars={[OVERNIGHT_CALENDAR]}
           visibleCalendarIds={new Set([OVERNIGHT_CALENDAR.id])}
           onToggleCalendar={noop}
-          groups={[viewGroup]}
+          groups={[occurrenceGroup]}
           viewDate={viewDate}
           onDatesSet={handleDatesSet}
           onAnchorCommit={(groupId, anchor) =>
@@ -581,11 +579,6 @@ function MobileLayoutHarness({
     () => projectGroupsForCurrentOccurrence(groups, new Date(), executingGroup?.id),
     [groups, executingGroup?.id],
   )
-  const calendarGroups = useMemo(
-    () => projectGroupsForViewDay(groups, viewDate, new Date(), executingGroup?.id),
-    [groups, viewDate, executingGroup?.id],
-  )
-
   function updateGroup(groupId: string, update: (group: BlockGroup) => BlockGroup) {
     setGroups((current) =>
       current.map((group) => (group.id === groupId ? update(group) : group)),
@@ -757,7 +750,7 @@ function MobileLayoutHarness({
             calendars={[OVERNIGHT_CALENDAR]}
             visibleCalendarIds={new Set([OVERNIGHT_CALENDAR.id])}
             onToggleCalendar={noop}
-            groups={calendarGroups}
+            groups={occurrenceGroups}
             viewDate={viewDate}
             onDatesSet={handleDatesSet}
             onAnchorCommit={(groupId, anchor) =>

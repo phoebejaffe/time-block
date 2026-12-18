@@ -81,6 +81,7 @@ type CalendarViewProps = {
   calendars: GoogleCalendar[]
   visibleCalendarIds: Set<string>
   onToggleCalendar: (calendarId: string) => void
+  /** Plans already resolved to their pinned/executing/inferred occurrence. */
   groups: BlockGroup[]
   viewDate: Date
   onDatesSet: (
@@ -134,7 +135,7 @@ type ResolvedTaskEvent = {
 }
 
 type TaskEventSource = {
-  /** Unique per rendered occurrence; floating templates can have several. */
+  /** Unique per rendered occurrence; each group renders at most one. */
   key: string
   group: BlockGroup
 }
@@ -452,10 +453,9 @@ export function CalendarView({
             groups,
             viewDay,
             DAY_VIEW_OVERFLOW_DAYS,
-            executionAlarmState?.groupId,
           )
         : null,
-    [groups, viewDay, viewType, executionAlarmState?.groupId],
+    [groups, viewDay, viewType],
   )
   const taskEventSources = useMemo((): TaskEventSource[] => {
     if (dayOccurrenceLayout) {

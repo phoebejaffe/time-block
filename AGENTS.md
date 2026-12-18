@@ -169,15 +169,15 @@ testing.
 - **Stack resolution is pure and derived, never stored.** A group's task
   start/end times are always recomputed from `tasks` + `anchor` via
   `resolveStack` (`src/lib/tasks.ts`) — never persist a resolved time.
-- **Anchor dates are floating templates unless `pinned: true`.** Floating
-  groups are projected onto the viewed day with `projectGroupsForViewDay`
-  for calendar rendering; current pinned groups and the executing group must
-  keep their concrete date instead of being copied onto every viewed day.
-  Sidebar occurrence state must use `projectGroupsForCurrentOccurrence`,
-  and calendar commit/delete must share `resolveCalendarActionTarget`, so
-  actions target the pinned-or-now-inferred occurrence independent of
-  calendar navigation. Pins expire one hour after the resolved occurrence
-  end unless the run is still active.
+- **Anchor dates are floating templates unless `pinned: true`.** Sidebar and
+  calendar occurrence state must use `projectGroupsForCurrentOccurrence`;
+  the calendar renders only the current pinned/executing occurrence or the
+  floating template's now-inferred occurrence (including its overnight
+  spillover), never copies of the template on every viewed day. Calendar
+  commit/delete must share `resolveCalendarActionTarget`, so actions target
+  the same pinned-or-now-inferred occurrence independent of calendar
+  navigation. Pins expire one hour after the resolved occurrence end unless
+  the run is still active.
 - **The calendar view and the sidebar deliberately see different "preview"
   states during a stack drag.** `App.tsx` derives `calendarGroups` (never
   anchor-shifted — the calendar expresses a live drag purely via DOM

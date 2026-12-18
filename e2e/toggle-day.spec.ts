@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { wallClockMinutesFromDay } from '../src/lib/calendarOccurrences'
 import { formatCalendarDay, shortWeekday } from '../src/lib/tasks'
 
@@ -8,6 +8,12 @@ function wallClockDurationMinutes(startMs: number, endMs: number): number {
     wallClockMinutesFromDay(endMs, start) -
     wallClockMinutesFromDay(start, start)
   )
+}
+
+async function installAfternoonClock(page: Page) {
+  const afternoon = new Date()
+  afternoon.setHours(15, 0, 0, 0)
+  await page.clock.install({ time: afternoon })
 }
 
 /**
@@ -51,17 +57,15 @@ test.describe('overnight plan anchor toggle', () => {
     await expect(commit).toHaveText(/Update calendar/)
   })
 
-  test('a floating overnight occurrence appears on both viewed days', async ({
+  test('an unpinned overnight occurrence renders once and spills into both viewed days', async ({
     page,
   }) => {
-    const afternoon = new Date()
-    afternoon.setHours(15, 0, 0, 0)
-    await page.clock.install({ time: afternoon })
+    await installAfternoonClock(page)
     await page.goto('/?e2e=toggle-day')
-    await expect(page.locator('.task-event')).toHaveCount(4)
+    await expect(page.locator('.task-event')).toHaveCount(2)
 
     await page.getByRole('button', { name: 'Next' }).click()
-    await expect(page.locator('.task-event')).toHaveCount(4)
+    await expect(page.locator('.task-event')).toHaveCount(2)
     await expect(page.locator('.task-new-commit')).toHaveText(/Update calendar/)
     await page.getByRole('button', { name: 'Plan options' }).click()
     await expect(
@@ -70,8 +74,6 @@ test.describe('overnight plan anchor toggle', () => {
     await page.keyboard.press('Escape')
 
     const today = new Date().getDate()
-    const tomorrow = new Date()
-    tomorrow.setDate(tomorrow.getDate() + 1)
     const instances = await page.locator('.task-event').evaluateAll((els) =>
       els.map((el) => ({
         taskId: el instanceof HTMLElement ? el.dataset.taskId : undefined,
@@ -80,23 +82,34 @@ test.describe('overnight plan anchor toggle', () => {
         ),
       })),
     )
-    const firstTaskInstances = instances.filter(
-      (instance) => instance.taskId === instances[0]?.taskId,
-    )
-    expect(firstTaskInstances).toHaveLength(2)
-    expect(
-      firstTaskInstances
-        .map((instance) => new Date(instance.startMs).getDate())
-        .sort((a, b) => a - b),
-    ).toEqual([today, tomorrow.getDate()].sort((a, b) => a - b))
+    expect(instances).toHaveLength(2)
+    expect(new Set(instances.map((instance) => instance.taskId)).size).toBe(2)
     expect(
       new Set(
-        firstTaskInstances.map((instance) => {
-          const start = new Date(instance.startMs)
-          return `${start.getHours()}:${start.getMinutes()}`
-        }),
-      ).size,
-    ).toBe(1)
+        instances.map((instance) => new Date(instance.startMs).getDate()),
+      ),
+    ).toEqual(new Set([today]))
+  })
+
+  test('an unpinned plan does not repeat in multi-day views', async ({
+    page,
+  }) => {
+    await installAfternoonClock(page)
+    await page.goto('/?e2e=toggle-day')
+    await expect(page.locator('.task-event')).toHaveCount(2)
+
+    await page.getByRole('button', { name: 'Calendar options' }).click()
+    await page.getByRole('menuitemradio', { name: '3 Day' }).click()
+    await expect(page.locator('.task-event').first()).toBeVisible()
+    const eventIds = await page.locator('.task-event').evaluateAll((els) =>
+      els.map((el) =>
+        el instanceof HTMLElement ? el.dataset.eventId : undefined,
+      ),
+    )
+    expect(new Set(eventIds).size).toBe(2)
+
+    await page.getByRole('button', { name: 'Next' }).click()
+    await expect(page.locator('.task-event')).toHaveCount(0)
   })
 
   test('the commit modal remains an update after navigating away', async ({
@@ -123,8 +136,9 @@ test.describe('overnight plan anchor toggle', () => {
   test('only overflow gutter labels are marked as adjacent days', async ({
     page,
   }) => {
+    await installAfternoonClock(page)
     await page.goto('/?e2e=toggle-day')
-    await expect(page.locator('.fc-timegrid-slots tr')).toHaveCount(108)
+    await expect(page.locator('.fc-timegrid-slots tr')).toHaveCount(100)
 
     const classesAt = async (rowIndex: number) =>
       page
@@ -133,31 +147,12 @@ test.describe('overnight plan anchor toggle', () => {
         .locator('td')
         .first()
         .evaluate((el) => [...el.classList].sort())
-
-    // The timeline opens two hours before the logical day and half an hour
-    // after it (rounded to 1am). Rows are 15 minutes.
-    expect(await classesAt(0)).toContain(
-      'calendar-previous-day-slot-label-cell',
-    )
-    expect(await classesAt(8)).not.toContain(
-      'calendar-adjacent-slot-label-cell',
-    )
-    expect(await classesAt(96)).not.toContain(
-      'calendar-adjacent-slot-label-cell',
-    )
-    expect(await classesAt(104)).toContain('calendar-next-day-slot-label-cell')
-
     const iconCountAt = async (rowIndex: number) =>
       page
         .locator('.fc-timegrid-slots tr')
         .nth(rowIndex)
         .locator('.calendar-adjacent-slot-icon')
         .count()
-    expect(await iconCountAt(0)).toBe(0)
-    expect(await iconCountAt(8)).toBe(0)
-    expect(await iconCountAt(96)).toBe(0)
-    expect(await iconCountAt(104)).toBe(0)
-
     const colorsAt = async (rowIndex: number) =>
       page
         .locator('.fc-timegrid-slots tr')
@@ -171,8 +166,35 @@ test.describe('overnight plan anchor toggle', () => {
             text: label ? getComputedStyle(label).color : '',
           }
         })
+
+    // On the starting day the single occurrence opens only next-day overflow
+    // (through 1am). Rows are 15 minutes.
+    expect(await classesAt(0)).not.toContain(
+      'calendar-adjacent-slot-label-cell',
+    )
+    expect(await classesAt(95)).not.toContain(
+      'calendar-adjacent-slot-label-cell',
+    )
+    expect(await classesAt(96)).toContain('calendar-next-day-slot-label-cell')
+    expect(await iconCountAt(96)).toBe(0)
+    const nextColors = await colorsAt(96)
+
+    // Viewed from the following day, the same occurrence opens previous-day
+    // overflow instead of repeating as another evening occurrence.
+    await page.getByRole('button', { name: 'Next' }).click()
+    await expect(page.locator('.fc-timegrid-slots tr')).toHaveCount(104)
+    expect(await classesAt(0)).toContain(
+      'calendar-previous-day-slot-label-cell',
+    )
+    expect(await classesAt(8)).not.toContain(
+      'calendar-adjacent-slot-label-cell',
+    )
+    expect(await classesAt(103)).not.toContain(
+      'calendar-adjacent-slot-label-cell',
+    )
+    expect(await iconCountAt(0)).toBe(0)
     const previousColors = await colorsAt(0)
-    const nextColors = await colorsAt(104)
+
     expect(previousColors.background).not.toBe(nextColors.background)
     expect(previousColors.text).not.toBe(nextColors.text)
   })
@@ -181,6 +203,7 @@ test.describe('overnight plan anchor toggle', () => {
     page,
   }) => {
     await page.setViewportSize({ width: 1100, height: 700 })
+    await installAfternoonClock(page)
     await page.goto('/?e2e=toggle-day')
     await page.addStyleTag({
       content: '.e2e-harness { width: 1100px !important; }',
@@ -188,7 +211,7 @@ test.describe('overnight plan anchor toggle', () => {
     await page.evaluate(() => window.dispatchEvent(new Event('resize')))
 
     const windEvents = page.locator('.task-event', { hasText: 'Wind down' })
-    await expect(windEvents).toHaveCount(2)
+    await expect(windEvents).toHaveCount(1)
     const starts = await windEvents.evaluateAll((els) =>
       els.map((el) =>
         Number(el instanceof HTMLElement ? el.dataset.startMs : 0),
@@ -216,12 +239,13 @@ test.describe('overnight plan anchor toggle', () => {
     await expect(
       page.locator('.stack-anchor-row input[type="time"]'),
     ).toHaveValue('22:30')
-    await expect(page.locator('.task-event')).toHaveCount(4)
+    await expect(page.locator('.task-event')).toHaveCount(2)
   })
 
   test('shows Google events inside plan-opened overflow only', async ({
     page,
   }) => {
+    await installAfternoonClock(page)
     await page.goto('/?e2e=toggle-day')
 
     await expect(page.getByText('Next-day calendar event')).toHaveCount(1)
@@ -236,7 +260,7 @@ test.describe('overnight plan anchor toggle', () => {
       .map((iso) => Date.parse(iso))
     const dayStart = new Date()
     dayStart.setHours(0, 0, 0, 0)
-    expect(wallClockMinutesFromDay(activeStart, dayStart)).toBe(-120)
+    expect(wallClockMinutesFromDay(activeStart, dayStart)).toBe(0)
     expect(wallClockMinutesFromDay(activeEnd, dayStart)).toBe(25 * 60)
   })
 
@@ -295,6 +319,7 @@ test.describe('overnight plan anchor toggle', () => {
   test('active event-fetch range follows overflow as plans enable and disable', async ({
     page,
   }) => {
+    await installAfternoonClock(page)
     await page.goto('/?e2e=toggle-day')
     const readActiveHours = async () => {
       const [start, end] = (
@@ -305,8 +330,8 @@ test.describe('overnight plan anchor toggle', () => {
       return wallClockDurationMinutes(start, end) / 60
     }
 
-    await expect(page.locator('.task-event')).toHaveCount(4)
-    expect(await readActiveHours()).toBe(27)
+    await expect(page.locator('.task-event')).toHaveCount(2)
+    expect(await readActiveHours()).toBe(25)
 
     await page
       .getByRole('button', { name: 'Toggle overnight plan enabled' })
@@ -319,10 +344,10 @@ test.describe('overnight plan anchor toggle', () => {
     await page
       .getByRole('button', { name: 'Toggle overnight plan enabled' })
       .click()
-    await expect(page.locator('.task-event')).toHaveCount(4)
+    await expect(page.locator('.task-event')).toHaveCount(2)
     await expect
       .poll(() => readActiveHours())
-      .toBe(27)
+      .toBe(25)
   })
 
   test('an unpinned end anchor infers tomorrow after today\'s occurrence', async ({
@@ -346,9 +371,10 @@ test.describe('overnight plan anchor toggle', () => {
     )
   })
 
-  test('a pinned future occurrence does not float on the viewed day', async ({
+  test('a pinned future occurrence stays off unrelated viewed days', async ({
     page,
   }) => {
+    await installAfternoonClock(page)
     await page.goto('/?e2e=toggle-day')
     await expect(page.locator('.task-event').first()).toBeVisible()
 

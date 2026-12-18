@@ -1,6 +1,5 @@
 import { calendarSlotBounds } from './calendarFit'
 import {
-  anchorOnDay,
   isGroupEnabled,
   isTaskDisabled,
   localDateKey,
@@ -30,12 +29,6 @@ export type CalendarDayOccurrenceLayout = {
   occurrences: CalendarPlanOccurrence[]
   /** Visible occupied minutes relative to the logical viewed day's midnight. */
   range: { startMinutes: number; endMinutes: number } | null
-}
-
-function addLocalDays(day: Date, days: number): Date {
-  const next = startOfLocalDay(day)
-  next.setDate(next.getDate() + days)
-  return next
 }
 
 /**
@@ -115,63 +108,34 @@ function makeOccurrence(
   }
 }
 
-function floatingOccurrenceScanDays(
-  group: BlockGroup,
-  maxOverflowDays: number,
-): number {
-  const base = makeOccurrence(group, group.anchor)
-  if (!base) return 0
-  const spanDays = Math.max(
-    1,
-    Math.ceil((base.endMs - base.startMs) / DAY_MS),
-  )
-  // A long occurrence can reach the viewed day from several anchor days back,
-  // while overflow can reveal occurrences several anchor days forward.
-  return spanDays + Math.max(0, maxOverflowDays) + 1
-}
-
 /**
  * Resolve the enabled plan occurrences shown by a continuous Day-view
  * timeline, plus the occupied range that determines how far that timeline
  * extends before/after the logical day.
  *
- * Floating templates are daily wall-clock occurrences here: an overnight
- * template can therefore show both the tail of the occurrence that began on
- * the previous day and the occurrence that begins on the viewed day. Pinned
- * and executing groups remain single concrete occurrences.
+ * Each input group represents at most one concrete occurrence: callers pass
+ * the pinned/executing occurrence or the floating template's now-inferred
+ * occurrence. An overnight occurrence can spill into an adjacent viewed day,
+ * but it is never repeated as another daily instance.
  *
  * Expansion starts from the logical day and iterates to a fixed point: every
  * occurrence intersecting the current timeline is rendered in full, which can
  * reveal further occurrences. The configurable overflow horizon bounds that
- * iteration, so long or overlapping floating occurrences cannot expand the
- * timeline without limit.
+ * iteration, so long or overlapping occurrences cannot expand the timeline
+ * without limit.
  */
 export function resolveCalendarDayOccurrences(
-  groups: BlockGroup[],
+  occurrenceGroups: BlockGroup[],
   viewDate: Date,
   maxOverflowDays = DAY_VIEW_OVERFLOW_DAYS,
-  concreteGroupId?: string | null,
 ): CalendarDayOccurrenceLayout {
   const viewDay = startOfLocalDay(viewDate)
   const candidates: CalendarPlanOccurrence[] = []
 
-  for (const group of groups) {
+  for (const group of occurrenceGroups) {
     if (!isGroupEnabled(group)) continue
-
-    if (group.anchor.pinned === true || group.id === concreteGroupId) {
-      const occurrence = makeOccurrence(group, group.anchor)
-      if (!occurrence) continue
-      candidates.push(occurrence)
-      continue
-    }
-
-    const scanDays = floatingOccurrenceScanDays(group, maxOverflowDays)
-    for (let offset = -scanDays; offset <= scanDays; offset += 1) {
-      const anchor = anchorOnDay(group.anchor, addLocalDays(viewDay, offset))
-      const occurrence = makeOccurrence(group, anchor)
-      if (!occurrence) continue
-      candidates.push(occurrence)
-    }
+    const occurrence = makeOccurrence(group, group.anchor)
+    if (occurrence) candidates.push(occurrence)
   }
 
   let renderStartMinutes = 0

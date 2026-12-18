@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { resolveCalendarDayOccurrences } from './calendarOccurrences'
-import { createBlockGroup, createTask } from './tasks'
+import {
+  createBlockGroup,
+  createTask,
+  projectGroupsForCurrentOccurrence,
+} from './tasks'
 
 function at(day: number, hours: number, minutes = 0): string {
   return new Date(2026, 6, day, hours, minutes, 0, 0).toISOString()
@@ -19,36 +23,64 @@ function overnightGroup(anchorAt = at(20, 22), pinned = false) {
 }
 
 describe('resolveCalendarDayOccurrences', () => {
-  it('shows a floating overnight plan on both sides of midnight', () => {
+  it('renders an unpinned plan only on its inferred occurrence day', () => {
+    const floating = createBlockGroup({
+      id: 'floating',
+      tasks: [createTask({ title: 'Morning', durationMinutes: 150 })],
+      anchor: { kind: 'end', at: at(20, 8) },
+    })
+    const now = new Date(2026, 6, 20, 23, 0, 0)
+    const [occurrence] = projectGroupsForCurrentOccurrence([floating], now)
+
+    expect(new Date(occurrence!.anchor.at).getDate()).toBe(21)
+    expect(
+      resolveCalendarDayOccurrences(
+        [occurrence!],
+        new Date(2026, 6, 20, 12),
+      ).occurrences,
+    ).toHaveLength(0)
+    expect(
+      resolveCalendarDayOccurrences(
+        [occurrence!],
+        new Date(2026, 6, 21, 12),
+      ).occurrences,
+    ).toHaveLength(1)
+    expect(
+      resolveCalendarDayOccurrences(
+        [occurrence!],
+        new Date(2026, 6, 22, 12),
+      ).occurrences,
+    ).toHaveLength(0)
+  })
+
+  it('shows one overnight occurrence as previous-day spillover', () => {
     const group = overnightGroup()
     const tuesday = new Date(2026, 6, 21, 12, 0, 0, 0)
 
     const layout = resolveCalendarDayOccurrences([group], tuesday)
 
-    expect(layout.occurrences).toHaveLength(2)
+    expect(layout.occurrences).toHaveLength(1)
     expect(layout.occurrences.map((occurrence) => occurrence.anchor.at)).toEqual([
       at(20, 22),
-      at(21, 22),
     ])
     expect(layout.range).toEqual({
       startMinutes: -120,
-      endMinutes: 24 * 60 + 30,
+      endMinutes: 30,
     })
   })
 
-  it('includes the previous and current daily occurrences on the starting day too', () => {
+  it('shows the same overnight occurrence once on its starting day', () => {
     const group = overnightGroup()
     const monday = new Date(2026, 6, 20, 12, 0, 0, 0)
 
     const layout = resolveCalendarDayOccurrences([group], monday)
 
-    expect(layout.occurrences).toHaveLength(2)
+    expect(layout.occurrences).toHaveLength(1)
     expect(layout.occurrences.map((occurrence) => occurrence.anchor.at)).toEqual([
-      at(19, 22),
       at(20, 22),
     ])
     expect(layout.range).toEqual({
-      startMinutes: -120,
+      startMinutes: 22 * 60,
       endMinutes: 24 * 60 + 30,
     })
   })
@@ -63,14 +95,13 @@ describe('resolveCalendarDayOccurrences', () => {
 
     const layout = resolveCalendarDayOccurrences([group], tuesday)
 
-    expect(layout.occurrences).toHaveLength(2)
+    expect(layout.occurrences).toHaveLength(1)
     expect(layout.occurrences.map((occurrence) => occurrence.anchor.at)).toEqual([
       at(21, 1),
-      at(22, 1),
     ])
     expect(layout.range).toEqual({
       startMinutes: -90,
-      endMinutes: 25 * 60,
+      endMinutes: 60,
     })
   })
 

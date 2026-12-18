@@ -266,25 +266,25 @@ This resolution is pure and recomputed on every render from `tasks` +
 
 The anchor's `at` stores a full ISO datetime, but an **unpinned** anchor
 (`pinned` absent) is a reusable wall-clock template: only its clock time is
-semantic. The app displays a floating group's stack on whichever day the
-calendar grid is currently showing by re-applying that clock time to the
-visible day. One Day-view refinement follows from overnight spillover
-(§8.3): the continuous time grid resolves every daily wall-clock occurrence
-intersecting that timeline, so an overnight floating template can appear both
-as the tail of the occurrence that began on the previous day and as the
-occurrence beginning on the viewed day. That repetition is presentation-only;
-the sidebar, editing, execution inference, and push bookkeeping use the
-single pinned-or-now-inferred occurrence described below, independent of the
-viewed day. Browsing the calendar therefore changes what is visible, never
-which occurrence an action targets. Editing the time or dragging the stack
-still persists the resulting datetime for compatibility, but the date
-portion of an unpinned anchor does not make the plan specific to that
-date. Default: a new group uses the Settings default anchor (Starts/Ends +
-time; factory default is "ends at 9:00am today").
+semantic. The calendar renders a floating group's stack only for the single
+now-inferred occurrence described below, not by copying the template onto
+each viewed day. One Day-view refinement follows from overnight spillover
+(§8.3): when that occurrence intersects the continuous time grid it renders
+in full, so an overnight occurrence can appear as next-day spillover on its
+starting day and as previous-day spillover on the following day. That is the
+same occurrence crossing midnight, never a repeated daily instance. The
+sidebar, editing, execution inference, calendar rendering, and push
+bookkeeping all use the single pinned-or-now-inferred occurrence described
+below, independent of the viewed day. Browsing the calendar therefore changes
+what is visible, never which occurrence an action targets. Editing the time
+or dragging the stack still persists the resulting datetime for
+compatibility, but the date portion of an unpinned anchor does not make the
+plan specific to that date. Default: a new group uses the Settings default
+anchor (Starts/Ends + time; factory default is "ends at 9:00am today").
 
 A **pinned** anchor (`pinned: true`) names one concrete occurrence: the same
 clock time on the pinned local calendar day. While the pin is current, the
-group renders on that occurrence rather than floating onto every viewed day,
+group renders on that occurrence instead of the template's inferred day,
 and execution, restart, widget/Live Activity resolution, and Google Calendar
 Add/Update/Delete all use the pinned occurrence. Manual pinning moves the
 anchor's clock time onto the chosen local day; unpinning clears only the
@@ -303,9 +303,9 @@ the synced document, but the group is treated as floating again and derived
 view copies strip the flag.
 
 When the app needs the occurrence an unpinned template currently refers to —
-for the sidebar occurrence chip and push state, execution starts, or
-Google Calendar Add/Update/Delete — it infers which daily occurrence of
-that wall clock `now` refers to. It
+for calendar rendering, the sidebar occurrence chip and push state,
+execution starts, or Google Calendar Add/Update/Delete — it infers which
+daily occurrence of that wall clock `now` refers to. It
 builds candidates on the surrounding local calendar days needed to cover
 the stack duration rather than trusting any stale stored date. Active,
 imminent, and recently ended occurrences win: the nearest occurrence from
@@ -916,8 +916,8 @@ Top to bottom:
        word "on"; a compact occurrence-day chip; and, if the group has
        any tasks, a read-only summary of the whole stack's start–end time
        range. The chip shows the current pinned day, or the unpinned plan's
-       now-based inferred occurrence day from §4.5 rather than merely the
-       viewed day's projected copy. It labels that day by weekday when within
+       now-based inferred occurrence day from §4.5 rather than the day being
+       browsed. It labels that day by weekday when within
        six days of today, otherwise by short month/date. An unpinned chip is
        dashed, non-bold, and muted with no pin icon or close control; clicking it
        opens a small **Choose occurrence day** dialog with Today/Tomorrow
@@ -1766,13 +1766,13 @@ whenever the calendar's visible date range changes.
   in-app blocks, colored per calendar, with size-dependent CSS classes for
   very short events (≤5 min, ≤10 min, <30 min) so labels still fit.
 - **In-app block events** (one FullCalendar event per task, across all
-  *enabled* groups, positioned via §4.4's stack resolution: floating groups
-  are projected onto the day currently in view, while a current pinned group
-  or concrete execution occurrence stays on its own calendar day instead of
-  being copied onto every viewed day — including `empty`/spacer tasks, which render with
-  desaturated/muted colors instead of being omitted, and excluding
-  `disabled` tasks entirely): each carries the
-  block's `color` falling back to the group's color, saturated ~20% and
+  *enabled* groups, positioned via §4.4's stack resolution: a floating group
+  uses the same now-inferred occurrence as the sidebar and calendar actions,
+  while a current pinned group or concrete execution occurrence uses its own
+  concrete day; no occurrence is copied onto other viewed days. The rendered
+  set includes `empty`/spacer tasks, which use desaturated/muted colors
+  instead of being omitted, and excludes `disabled` tasks entirely): each
+  carries the block's `color` falling back to the group's color, saturated ~20% and
   darkened ~15% for calendar rendering only (pickers/sidebar/iOS keep the
   true color; spacers get the muted variant of that adjusted color), plus
   a 5px accent bar in the *group's* unmodified color along the left
@@ -1848,11 +1848,11 @@ whenever the calendar's visible date range changes.
   extends before or after the day. An occurrence intersecting the logical day
   renders in full through the overflow (clipped only at the overflow
   horizon), so a Monday-night → Tuesday-morning plan continues below midnight
-  on Monday and extends backward above midnight on Tuesday. Floating
-  templates resolve as daily wall-clock occurrences for this rendering and
-  can therefore show both the previous day's tail and the viewed day's later
-  occurrence; pinned and executing groups remain single concrete occurrences.
-  If widening the timeline reveals another enabled occurrence inside the
+  on Monday and extends backward above midnight on Tuesday. That is the same
+  pinned-or-inferred occurrence crossing midnight, not another daily copy;
+  browsing later days renders nothing unless the occurrence's spillover or
+  another enabled occurrence intersects the opened timeline. If widening the
+  timeline reveals another enabled occurrence inside the
   overflow, that occurrence also renders and can widen it further, bounded by
   the configured horizon. The current horizon is one adjacent day in either
   direction, but the calculation is parameterized by an overflow day count
@@ -1919,8 +1919,9 @@ whenever the calendar's visible date range changes.
   loading after sign-in, a small spinner appears just left of the calendars
   icon button.
 - **Sync status indicators per task**: while the task's group has been
-  pushed to Google Calendar for the day currently in view, its row (in both
-  sidebar and implicitly via what's fetched from Google) shows either a
+  pushed to Google Calendar for its current pinned-or-inferred occurrence
+  day, its row (in both sidebar and implicitly via what's fetched from
+  Google) shows either a
   "matches" checkmark (the live stack exactly matches the last successful
   push's fingerprint for that task) or an "out of sync" calendar icon
   (something changed since the push — title, time, or duration), placed

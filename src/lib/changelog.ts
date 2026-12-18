@@ -27,6 +27,11 @@ export type ChangelogEntry = {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-17',
+    kind: 'fix',
+    text: 'The calendar now shows an unpinned plan only on the day shown beside it in the plan list, instead of repeating it on other days you browse.',
+  },
+  {
+    date: '2026-12-17',
     kind: 'feature',
     title: 'Delete your account from Settings',
     text: 'You can permanently delete your Time Block account and synced data from Settings after confirming and verifying your Google sign-in. If cleanup is interrupted, sync stays paused while you retry. Google Calendar events remain in your Google account.',
