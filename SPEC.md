@@ -2360,10 +2360,12 @@ or create that new day's events by itself.
   preserve resolved event times do not queue a write. Scrubbing a time
   control also queues immediately, but an automatic pass never starts while
   a primary mouse button or touch/pen contact remains down; it starts after
-  every active pointer is released. If a mouse/pen release outside the
-  window is missed, the next movement whose button mask reports no primary
-  button clears that stale hold rather than suppressing writes forever.
-  Duration scrubbing still uses the
+  every active pointer is released. Native HTML5 block reordering can end
+  without a matching pointerup, so drop/dragend clear mouse/pen holds, and
+  a primary mouseup clears a mouse hold. If a mouse/pen release outside the
+  window is missed, the next movement whose button mask reports no primary button
+  clears that stale hold rather than suppressing writes forever. Duration
+  scrubbing still uses the
   one-second numeric inactivity window after its final applied tick. A new
   untitled Custom draft block suppresses automatic writes for its group
   until it has a non-blank title or is discarded, so the draft cannot create

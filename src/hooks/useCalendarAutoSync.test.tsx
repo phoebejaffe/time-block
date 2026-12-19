@@ -344,6 +344,35 @@ describe('useCalendarAutoSync', () => {
     }
   })
 
+  it('releases mouse suppression when an HTML5 block drag ends without pointerup', async () => {
+    vi.useFakeTimers()
+    apiMocks.hasWriteScope.mockReturnValue(true)
+    const view = renderController()
+    apiMocks.syncGroupToCalendars.mockResolvedValue(
+      successfulSyncResult(view.events, view.group, view.dayKey),
+    )
+    try {
+      dispatchPointer('pointerdown', 1, 'mouse', 1)
+      view.rerender({ localEditRevision: 1, localEditPace: 'instant' })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(500)
+      })
+      expect(apiMocks.syncGroupToCalendars).not.toHaveBeenCalled()
+
+      const dragSource = document.createElement('div')
+      document.body.appendChild(dragSource)
+      dragSource.dispatchEvent(new Event('dragend', { bubbles: true }))
+      dragSource.remove()
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
+    } finally {
+      dispatchPointer('pointerup', 1, 'mouse')
+      view.unmount()
+    }
+  })
+
   it('keeps the syncing indicator through a trailing write', async () => {
     vi.useFakeTimers()
     apiMocks.hasWriteScope.mockReturnValue(true)

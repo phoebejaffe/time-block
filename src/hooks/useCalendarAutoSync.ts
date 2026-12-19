@@ -438,9 +438,19 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
     function handlePointerMove(event: PointerEvent) {
       if (event.pointerType !== 'mouse' && event.pointerType !== 'pen') return
       if ((event.buttons & 1) !== 0) return
-      for (const [pointerId, pointerType] of activePointerIds) {
-        if (pointerType === event.pointerType) activePointerIds.delete(pointerId)
+      clearPointerType(event.pointerType)
+    }
+    function clearPointerType(pointerType: string) {
+      for (const [pointerId, activeType] of activePointerIds) {
+        if (activeType === pointerType) activePointerIds.delete(pointerId)
       }
+    }
+    function handleMouseUp(event: MouseEvent) {
+      if (event.button === 0) clearPointerType('mouse')
+    }
+    function handleNativeDragEnd() {
+      clearPointerType('mouse')
+      clearPointerType('pen')
     }
     function clearPointers() {
       activePointerIds.clear()
@@ -449,12 +459,18 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
     window.addEventListener('pointermove', handlePointerMove, true)
     window.addEventListener('pointerup', handlePointerEnd, true)
     window.addEventListener('pointercancel', handlePointerEnd, true)
+    window.addEventListener('mouseup', handleMouseUp, true)
+    window.addEventListener('dragend', handleNativeDragEnd, true)
+    window.addEventListener('drop', handleNativeDragEnd, true)
     window.addEventListener('blur', clearPointers)
     return () => {
       window.removeEventListener('pointerdown', handlePointerDown, true)
       window.removeEventListener('pointermove', handlePointerMove, true)
       window.removeEventListener('pointerup', handlePointerEnd, true)
       window.removeEventListener('pointercancel', handlePointerEnd, true)
+      window.removeEventListener('mouseup', handleMouseUp, true)
+      window.removeEventListener('dragend', handleNativeDragEnd, true)
+      window.removeEventListener('drop', handleNativeDragEnd, true)
       window.removeEventListener('blur', clearPointers)
     }
   }, [activePointerIds])

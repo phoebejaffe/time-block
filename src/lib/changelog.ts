@@ -28,7 +28,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-19',
     kind: 'fix',
-    text: 'Automatic calendar sync no longer stays paused after a block drag ends outside the browser window.',
+    text: 'Automatic calendar sync no longer stays paused after dragging or reordering blocks.',
   },
   {
     date: '2026-12-19',
