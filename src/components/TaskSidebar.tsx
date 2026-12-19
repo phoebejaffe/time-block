@@ -1724,8 +1724,8 @@ export function BlockGroupPanel({
   )
   const commitLabel = calendarCommitLabel(isUpdate, pushedCalendarIds.length)
   const pushFingerprint = useMemo(
-    () => stackPushFingerprint(anchor, resolved),
-    [anchor, resolved],
+    () => stackPushFingerprint(resolved),
+    [resolved],
   )
   const pushUnchanged =
     isUpdate &&
@@ -2058,7 +2058,11 @@ export function BlockGroupPanel({
     beginTimeScrub(
       e,
       () => anchorRef.current.at,
-      (iso) => onAnchorChange({ ...anchorRef.current, at: iso }),
+      (iso) =>
+        onAnchorChange(
+          { ...anchorRef.current, at: iso },
+          { editPace: 'instant' },
+        ),
     )
   }
 
@@ -2461,7 +2465,7 @@ export function BlockGroupPanel({
                   onClick={() =>
                     onAnchorChange(
                       toggleAnchorPreservingStack(anchor, totalDurationMinutes),
-                      { followAnchorDay: true },
+                      { followAnchorDay: true, editPace: 'none' },
                     )
                   }
                 >
@@ -2484,12 +2488,18 @@ export function BlockGroupPanel({
                   value={toLocalTimeValue(anchor.at)}
                   onChange={(e) => {
                     applyTimeInputChange(e.target.value, anchor.at, (iso) =>
-                      onAnchorChange({ ...anchor, at: iso }),
+                      onAnchorChange(
+                        { ...anchor, at: iso },
+                        { editPace: 'number' },
+                      ),
                     )
                   }}
                   onKeyDown={(e) =>
                     handleTimeKeyDown(e, anchor.at, (iso) =>
-                      onAnchorChange({ ...anchor, at: iso }),
+                      onAnchorChange(
+                        { ...anchor, at: iso },
+                        { editPace: 'number' },
+                      ),
                     )
                   }
                   onPointerDown={beginAnchorScrub}

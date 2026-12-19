@@ -150,10 +150,7 @@ function successfulSyncResult(
   group: BlockGroup,
   dayKey: string,
 ) {
-  const fingerprint = stackPushFingerprint(
-    group.anchor,
-    resolveStack(group.tasks, group.anchor),
-  )
+  const fingerprint = stackPushFingerprint(resolveStack(group.tasks, group.anchor))
   const snapshot: PushSnapshot = {
     calendarId: 'calendar-1',
     groupId: group.id,
@@ -366,4 +363,132 @@ describe('useCalendarAutoSync', () => {
       view.unmount()
     }
   })
+
+  it('paces automatic writes by local edit kind', async () => {
+    vi.useFakeTimers()
+    apiMocks.hasWriteScope.mockReturnValue(true)
+    const view = renderController()
+    apiMocks.syncGroupToCalendars.mockResolvedValue(
+      successfulSyncResult(view.events, view.group, view.dayKey),
+    )
+    try {
+      view.rerender({ localEditRevision: 1, localEditPace: 'instant' })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
+
+      view.rerender({ localEditRevision: 2, localEditPace: 'text' })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_999)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(2)
+
+      view.rerender({ localEditRevision: 3, localEditPace: 'number' })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(999)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(2)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(3)
+
+      view.rerender({ localEditRevision: 4, localEditPace: 'none' })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_000)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(3)
+    } finally {
+      view.unmount()
+    }
+  })
+
+  it('does not sync an untitled draft block until it has a title', async () => {
+    vi.useFakeTimers()
+    apiMocks.hasWriteScope.mockReturnValue(true)
+    const view = renderController()
+    apiMocks.syncGroupToCalendars.mockResolvedValue(
+      successfulSyncResult(view.events, view.group, view.dayKey),
+    )
+    const untitledGroup = {
+      ...view.group,
+      tasks: [
+        ...view.group.tasks,
+        { id: 'draft-task', title: '', durationMinutes: 15 },
+      ],
+    }
+    try {
+      view.rerender({
+        localEditRevision: 1,
+        localEditPace: 'instant',
+        plan: { groups: [untitledGroup] },
+      })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_000)
+      })
+      expect(apiMocks.syncGroupToCalendars).not.toHaveBeenCalled()
+
+      const titledGroup = {
+        ...untitledGroup,
+        tasks: untitledGroup.tasks.map((task) =>
+          task.id === 'draft-task' ? { ...task, title: 'New block' } : task,
+        ),
+      }
+      view.rerender({
+        localEditRevision: 2,
+        localEditPace: 'text',
+        plan: { groups: [titledGroup] },
+      })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_999)
+      })
+      expect(apiMocks.syncGroupToCalendars).not.toHaveBeenCalled()
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
+    } finally {
+      view.unmount()
+    }
+  })
+
+  it('cancels a pending write while an untitled draft block exists', async () => {
+    vi.useFakeTimers()
+    apiMocks.hasWriteScope.mockReturnValue(true)
+    const view = renderController()
+    apiMocks.syncGroupToCalendars.mockResolvedValue(
+      successfulSyncResult(view.events, view.group, view.dayKey),
+    )
+    try {
+      view.rerender({ localEditRevision: 1, localEditPace: 'text' })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_000)
+      })
+
+      const untitledGroup = {
+        ...view.group,
+        tasks: [
+          ...view.group.tasks,
+          { id: 'draft-task', title: '', durationMinutes: 15 },
+        ],
+      }
+      view.rerender({
+        localEditRevision: 2,
+        localEditPace: 'instant',
+        plan: { groups: [untitledGroup] },
+      })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_000)
+      })
+      expect(apiMocks.syncGroupToCalendars).not.toHaveBeenCalled()
+    } finally {
+      view.unmount()
+    }
+  })
+
 })

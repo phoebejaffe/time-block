@@ -265,6 +265,7 @@ export default function App() {
   const calendarAutoSync = useCalendarAutoSync({
     plan: plan.plan,
     localEditRevision: plan.localEditRevision,
+    localEditPace: plan.localEditPace,
     pushedEvents: userData.pushedEvents,
     pushSnapshots: userData.pushSnapshots,
     calendarAutoSyncs: userData.calendarAutoSyncs,
@@ -1201,6 +1202,14 @@ export default function App() {
     const previousAnchor = group?.anchor
     if (!previousTasks || !previousAnchor) return
 
+    const { dayKey } = resolveCalendarActionTarget(
+      group,
+      new Date(),
+      executingGroupId,
+    )
+    calendarWrites.cancel(groupId, dayKey)
+    userData.setCalendarAutoSyncEnabled(groupId, dayKey, false)
+    calendarAutoSync.clearCalendarAutoSyncState(groupId, dayKey)
     plan.revertToCheckpoint(groupId)
     handleEditingIdChange(null)
 
@@ -1787,7 +1796,7 @@ export default function App() {
             onReorder={plan.reorderTasks}
             onAnchorChange={(groupId, next, options) => {
               setStackDragPreview(null)
-              plan.setAnchor(groupId, next)
+              plan.setAnchor(groupId, next, options)
               if (!options?.followAnchorDay) return
               const day = startOfLocalDay(new Date(next.at))
               if (

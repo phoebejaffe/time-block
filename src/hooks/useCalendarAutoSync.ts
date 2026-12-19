@@ -3,9 +3,11 @@ import { flushSync } from 'react-dom'
 import { syncGroupToCalendars } from '../lib/calendarApi'
 import {
   CalendarAutoSyncCoordinator,
+  calendarAutoSyncDebounceMs,
   calendarAutoSyncKey,
   calendarAutoSyncNeedsSync,
   calendarAutoSyncTargetCalendarIds,
+  hasUntitledCalendarSyncBlock,
   type CalendarAutoSync,
   type CalendarAutoSyncStateMap,
 } from '../lib/calendarAutoSync'
@@ -22,6 +24,7 @@ import {
   resolveCalendarActionTarget,
   resolveStack,
   type Plan,
+  type PlanContentEditPace,
 } from '../lib/tasks'
 
 type ShowNotice = (
@@ -40,6 +43,7 @@ type ApplyCalendarSync = (
 export type UseCalendarAutoSyncOptions = {
   plan: Plan
   localEditRevision: number
+  localEditPace?: PlanContentEditPace
   pushedEvents: PushedEvent[]
   pushSnapshots: PushSnapshot[]
   calendarAutoSyncs: CalendarAutoSync[]
@@ -62,6 +66,7 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
   const {
     plan,
     localEditRevision,
+    localEditPace = 'number',
     pushedEvents,
     pushSnapshots,
     calendarAutoSyncs,
@@ -139,17 +144,28 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
     })
   }
 
-  function queueCalendarAutoSync(groupId: string, dayKey: string) {
-    calendarWrites.queue(groupId, dayKey)
+  function queueCalendarAutoSync(
+    groupId: string,
+    dayKey: string,
+    pace: PlanContentEditPace = 'instant',
+  ) {
+    const debounceMs = calendarAutoSyncDebounceMs(pace)
+    if (debounceMs == null) return
+    calendarWrites.queue(groupId, dayKey, debounceMs)
   }
 
-  function evaluateCalendarAutoSyncs() {
+  function evaluateCalendarAutoSyncs(pace: PlanContentEditPace = 'instant') {
     const context = contextRef.current
+    if (pace === 'none') return
     if (!context.signedIn || context.offline || context.userDataLoading) return
 
     for (const instance of context.calendarAutoSyncs) {
       const group = context.plan.groups.find((g) => g.id === instance.groupId)
       if (!group) continue
+      if (hasUntitledCalendarSyncBlock(group.tasks)) {
+        calendarWrites.cancel(instance.groupId, instance.dayKey)
+        continue
+      }
       const { anchor, dayKey } = resolveCalendarActionTarget(
         group,
         new Date(),
@@ -166,10 +182,7 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
         instance.dayKey,
       )
       if (calendarIds.length === 0) continue
-      const fingerprint = stackPushFingerprint(
-        anchor,
-        resolveStack(group.tasks, anchor),
-      )
+      const fingerprint = stackPushFingerprint(resolveStack(group.tasks, anchor))
       const key = calendarAutoSyncKey(instance.groupId, instance.dayKey)
       const needsSync = calendarAutoSyncNeedsSync(
         context.pushSnapshots,
@@ -179,7 +192,7 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
         fingerprint,
       )
       if (needsSync) {
-        queueCalendarAutoSync(instance.groupId, instance.dayKey)
+        queueCalendarAutoSync(instance.groupId, instance.dayKey, pace)
       } else if (!calendarWrites.hasWork(instance.groupId, instance.dayKey)) {
         clearAutoSyncState(key)
       }
@@ -206,6 +219,10 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
         clearState()
         return
       }
+      if (hasUntitledCalendarSyncBlock(group.tasks)) {
+        clearState()
+        return
+      }
       const { anchor, dayKey: currentDayKey } = resolveCalendarActionTarget(
         group,
         new Date(),
@@ -225,10 +242,7 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
         clearState()
         return
       }
-      const fingerprint = stackPushFingerprint(
-        anchor,
-        resolveStack(group.tasks, anchor),
-      )
+      const fingerprint = stackPushFingerprint(resolveStack(group.tasks, anchor))
       if (!calendarAutoSyncNeedsSync(
         context.pushSnapshots,
         calendarIds,
@@ -308,8 +322,8 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
   useEffect(() => {
     if (lastAutoSyncEditRevisionRef.current === localEditRevision) return
     lastAutoSyncEditRevisionRef.current = localEditRevision
-    evaluateCalendarAutoSyncsRef.current()
-  }, [localEditRevision])
+    evaluateCalendarAutoSyncsRef.current(localEditPace)
+  }, [localEditRevision, localEditPace])
 
   useEffect(() => {
     function handlePointerDown(event: PointerEvent) {

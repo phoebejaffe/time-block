@@ -155,10 +155,7 @@ export function HelpBlockGroupDemo({
         calendarId: DEMO_CALENDAR_ID,
         groupId: group.id,
         dayKey,
-        fingerprint: stackPushFingerprint(
-          group.anchor,
-          resolveStack(group.tasks, group.anchor),
-        ),
+        fingerprint: stackPushFingerprint(resolveStack(group.tasks, group.anchor)),
         savedAt: pushedAt,
       },
     ])

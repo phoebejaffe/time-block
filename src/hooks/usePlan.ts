@@ -17,8 +17,10 @@ import {
   tasksFromCheckpoint,
   unpinAnchor,
   type BlockGroup,
+  type AnchorChangeOptions,
   type BlockGroupCheckpoint,
   type Plan,
+  type PlanContentEditPace,
   type StackAnchor,
   type Task,
 } from '../lib/tasks'
@@ -27,6 +29,25 @@ import {
   type ArchivedPlan,
 } from '../lib/planArchive'
 import { mergeCalendarGuests, type CalendarGuest } from '../lib/savedCalendarUsers'
+
+function taskEditPace(previous: Task | undefined, next: Task): PlanContentEditPace {
+  if (!previous) return 'instant'
+  if (
+    previous.title !== next.title ||
+    (previous.note ?? '') !== (next.note ?? '') ||
+    (previous.location ?? '') !== (next.location ?? '')
+  ) {
+    return 'text'
+  }
+  if (previous.durationMinutes !== next.durationMinutes) return 'number'
+  if (
+    (previous.empty === true) !== (next.empty === true) ||
+    (previous.disabled === true) !== (next.disabled === true)
+  ) {
+    return 'instant'
+  }
+  return 'none'
+}
 
 function mapGroup(
   groups: BlockGroup[],
@@ -44,18 +65,29 @@ function mapGroup(
  */
 export function usePlan(options?: { getDefaultAnchor?: () => StackAnchor }) {
   const [plan, setPlan] = useState<Plan>(() => defaultPlan())
-  const [localEditRevision, setLocalEditRevision] = useState(0)
+  const [localEdit, setLocalEdit] = useState<{
+    revision: number
+    pace: PlanContentEditPace
+  }>({ revision: 0, pace: 'none' })
+  const planRef = useRef(plan)
+  planRef.current = plan
   const getDefaultAnchorRef = useRef(options?.getDefaultAnchor ?? defaultAnchor)
   getDefaultAnchorRef.current = options?.getDefaultAnchor ?? defaultAnchor
 
   const updatePlan = useCallback(
     (
       updater: (prev: Plan) => Plan,
-      options?: { countsAsContentEdit?: boolean },
+      options?: {
+        countsAsContentEdit?: boolean
+        editPace?: PlanContentEditPace
+      },
     ) => {
       setPlan((prev) => updater(prev))
       if (options?.countsAsContentEdit !== false) {
-        setLocalEditRevision((revision) => revision + 1)
+        setLocalEdit((current) => ({
+          revision: current.revision + 1,
+          pace: options?.editPace ?? 'none',
+        }))
       }
     },
     [],
@@ -161,7 +193,7 @@ export function usePlan(options?: { getDefaultAnchor?: () => StackAnchor }) {
           ...g,
           tasks: insertTasksInList(g.tasks, inputs, index),
         })),
-      }))
+      }), { editPace: 'instant' })
     },
     [updatePlan],
   )
@@ -182,23 +214,30 @@ export function usePlan(options?: { getDefaultAnchor?: () => StackAnchor }) {
 
   const updateTask = useCallback(
     (groupId: string, task: Task) => {
-      updatePlan((prev) => ({
-        groups: mapGroup(prev.groups, groupId, (g) => {
-          const previous = g.tasks.find((t) => t.id === task.id)
-          let next = task
-          if (previous && isTaskDelay(previous)) {
-            // Clearing empty demotes a delay; otherwise keep the delay flag.
-            next =
-              task.empty === true
-                ? { ...task, delay: true, empty: true }
-                : (({ delay: _drop, ...rest }) => rest)(task)
-          }
-          return {
-            ...g,
-            tasks: g.tasks.map((t) => (t.id === task.id ? next : t)),
-          }
+      const previous = planRef.current.groups
+        .find((group) => group.id === groupId)
+        ?.tasks.find((candidate) => candidate.id === task.id)
+      const editPace = taskEditPace(previous, task)
+      updatePlan(
+        (prev) => ({
+          groups: mapGroup(prev.groups, groupId, (g) => {
+            const current = g.tasks.find((t) => t.id === task.id)
+            let next = task
+            if (current && isTaskDelay(current)) {
+              // Clearing empty demotes a delay; otherwise keep the delay flag.
+              next =
+                task.empty === true
+                  ? { ...task, delay: true, empty: true }
+                  : (({ delay: _drop, ...rest }) => rest)(task)
+            }
+            return {
+              ...g,
+              tasks: g.tasks.map((t) => (t.id === task.id ? next : t)),
+            }
+          }),
         }),
-      }))
+        { editPace },
+      )
     },
     [updatePlan],
   )
@@ -210,7 +249,7 @@ export function usePlan(options?: { getDefaultAnchor?: () => StackAnchor }) {
           ...g,
           tasks: g.tasks.filter((t) => t.id !== taskId),
         })),
-      }))
+      }), { editPace: 'instant' })
     },
     [updatePlan],
   )
@@ -225,7 +264,7 @@ export function usePlan(options?: { getDefaultAnchor?: () => StackAnchor }) {
           tasks.splice(at, 0, task)
           return { ...g, tasks }
         }),
-      }))
+      }), { editPace: 'instant' })
     },
     [updatePlan],
   )
@@ -243,7 +282,7 @@ export function usePlan(options?: { getDefaultAnchor?: () => StackAnchor }) {
         groups: mapGroup(prev.groups, groupId, (g) =>
           applyGotDelayed(g, now, concreteOccurrence),
         ),
-      }))
+      }), { editPace: 'instant' })
       return true
     },
     [plan.groups, updatePlan],
@@ -268,16 +307,19 @@ export function usePlan(options?: { getDefaultAnchor?: () => StackAnchor }) {
           tasks.splice(toIndex, 0, moved)
           return { ...g, tasks }
         }),
-      }))
+      }), { editPace: 'instant' })
     },
     [updatePlan],
   )
 
   const setAnchor = useCallback(
-    (groupId: string, anchor: StackAnchor) => {
-      updatePlan((prev) => ({
-        groups: mapGroup(prev.groups, groupId, (g) => ({ ...g, anchor })),
-      }))
+    (groupId: string, anchor: StackAnchor, options?: AnchorChangeOptions) => {
+      updatePlan(
+        (prev) => ({
+          groups: mapGroup(prev.groups, groupId, (g) => ({ ...g, anchor })),
+        }),
+        { editPace: options?.editPace ?? 'instant' },
+      )
     },
     [updatePlan],
   )
@@ -286,7 +328,7 @@ export function usePlan(options?: { getDefaultAnchor?: () => StackAnchor }) {
     (groupId: string, tasks: Task[]) => {
       updatePlan((prev) => ({
         groups: mapGroup(prev.groups, groupId, (g) => ({ ...g, tasks })),
-      }))
+      }), { editPace: 'instant' })
     },
     [updatePlan],
   )
@@ -298,23 +340,26 @@ export function usePlan(options?: { getDefaultAnchor?: () => StackAnchor }) {
           ...g,
           anchor: shiftAnchor(g.anchor, deltaMs),
         })),
-      }))
+      }), { editPace: 'instant' })
     },
     [updatePlan],
   )
 
   const setTaskDuration = useCallback(
     (groupId: string, taskId: string, durationMinutes: number) => {
-      updatePlan((prev) => ({
-        groups: mapGroup(prev.groups, groupId, (g) => ({
-          ...g,
-          tasks: g.tasks.map((t) =>
-            t.id === taskId
-              ? { ...t, durationMinutes: Math.max(1, durationMinutes) }
-              : t,
-          ),
-        })),
-      }))
+      updatePlan(
+        (prev) => ({
+          groups: mapGroup(prev.groups, groupId, (g) => ({
+            ...g,
+            tasks: g.tasks.map((t) =>
+              t.id === taskId
+                ? { ...t, durationMinutes: Math.max(1, durationMinutes) }
+                : t,
+            ),
+          })),
+        }),
+        { editPace: 'number' },
+      )
     },
     [updatePlan],
   )
@@ -326,7 +371,7 @@ export function usePlan(options?: { getDefaultAnchor?: () => StackAnchor }) {
           ...g,
           tasks: [],
         })),
-      }))
+      }), { editPace: 'instant' })
     },
     [updatePlan],
   )
@@ -376,29 +421,32 @@ export function usePlan(options?: { getDefaultAnchor?: () => StackAnchor }) {
   /** Replace the group's blocks (and anchor, when saved) with its checkpoint. */
   const revertToCheckpoint = useCallback(
     (groupId: string) => {
-      updatePlan((prev) => ({
-        groups: mapGroup(prev.groups, groupId, (g) => {
-          if (!g.checkpoint) return g
-          let anchor = g.anchor
-          if (g.checkpoint.anchor) {
-            anchor = { ...g.checkpoint.anchor }
-            if (isAnchorPinCurrent(g)) {
-              anchor = {
-                ...anchorOnDay(anchor, new Date(g.anchor.at)),
-                pinned: true,
-                ...(typeof g.anchor.pinnedAt === 'string'
-                  ? { pinnedAt: g.anchor.pinnedAt }
-                  : {}),
+      updatePlan(
+        (prev) => ({
+          groups: mapGroup(prev.groups, groupId, (g) => {
+            if (!g.checkpoint) return g
+            let anchor = g.anchor
+            if (g.checkpoint.anchor) {
+              anchor = { ...g.checkpoint.anchor }
+              if (isAnchorPinCurrent(g)) {
+                anchor = {
+                  ...anchorOnDay(anchor, new Date(g.anchor.at)),
+                  pinned: true,
+                  ...(typeof g.anchor.pinnedAt === 'string'
+                    ? { pinnedAt: g.anchor.pinnedAt }
+                    : {}),
+                }
               }
             }
-          }
-          return {
-            ...g,
-            tasks: tasksFromCheckpoint(g.checkpoint),
-            ...(g.checkpoint.anchor ? { anchor } : {}),
-          }
+            return {
+              ...g,
+              tasks: tasksFromCheckpoint(g.checkpoint),
+              ...(g.checkpoint.anchor ? { anchor } : {}),
+            }
+          }),
         }),
-      }))
+        { editPace: 'none' },
+      )
     },
     [updatePlan],
   )
@@ -523,7 +571,8 @@ export function usePlan(options?: { getDefaultAnchor?: () => StackAnchor }) {
 
   return {
     plan,
-    localEditRevision,
+    localEditRevision: localEdit.revision,
+    localEditPace: localEdit.pace,
     addGroup,
     removeGroup,
     duplicateGroup,

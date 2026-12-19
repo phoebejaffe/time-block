@@ -1,3 +1,4 @@
+import type { PlanContentEditPace, Task } from './tasks'
 import {
   isPushUnchanged,
   type PushSnapshot,
@@ -166,6 +167,26 @@ export function calendarAutoSyncNeedsSync(
   )
 }
 
+export function hasUntitledCalendarSyncBlock(
+  tasks: Array<Pick<Task, 'title' | 'empty' | 'disabled'>>,
+): boolean {
+  return tasks.some(
+    (task) =>
+      task.title.trim() === '' &&
+      task.empty !== true &&
+      task.disabled !== true,
+  )
+}
+
+export function calendarAutoSyncDebounceMs(
+  pace: PlanContentEditPace,
+): number | null {
+  if (pace === 'text') return 2_000
+  if (pace === 'number') return 1_000
+  if (pace === 'instant') return 0
+  return null
+}
+
 type CalendarAutoSyncPerformer = (
   groupId: string,
   dayKey: string,
@@ -221,7 +242,7 @@ export class CalendarAutoSyncCoordinator {
     return this.enqueueKeyWrite(calendarAutoSyncKey(groupId, dayKey), job)
   }
 
-  queue(groupId: string, dayKey: string): void {
+  queue(groupId: string, dayKey: string, debounceMs = this.debounceMs): void {
     const key = calendarAutoSyncKey(groupId, dayKey)
     const version = (this.versions.get(key) ?? 0) + 1
     this.versions.set(key, version)
@@ -255,7 +276,7 @@ export class CalendarAutoSyncCoordinator {
         this.onUnhandledError?.(error, groupId, dayKey)
       })
     }
-    const timer = setTimeout(fire, this.debounceMs)
+    const timer = setTimeout(fire, Math.max(0, debounceMs))
     this.timers.set(key, timer)
   }
 

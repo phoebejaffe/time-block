@@ -1131,7 +1131,6 @@ export async function syncTasksToCalendar(
       groupId,
       dayKey,
       fingerprint: stackPushFingerprint(
-        anchor,
         resolved.filter((task) => !isTaskEmpty(task) && !isTaskDisabled(task)),
       ),
       savedAt: new Date().toISOString(),

@@ -389,7 +389,13 @@ day but should be easy to reset).
   shortcut that replaces the group's tasks wholesale with fresh copies (new
   ids) rebuilt from the checkpoint and restores the saved anchor kind/clock
   time when present — keeping the group's current pinned day if it has one
-  (§4.5) — without opening the menu.
+  (§4.5) — without opening the menu. Reverting is treated as a deliberate
+  reset of the calendar projection too: it cancels any pending automatic
+  write and removes the current concrete instance's `CalendarAutoSync` row
+  (§8.5.2), so calendar events are not rewritten automatically to the
+  checkpoint. The user can still run Update manually and re-enable auto-sync
+  if desired; undoing the revert restores the prior plan but does not restore
+  the removed auto-sync row.
 - Both saving and reverting show an "Undo" toast (§7.6) that restores the
   exact previous state (the prior checkpoint, or the prior task list and
   anchor, respectively) if clicked.
@@ -501,11 +507,14 @@ type CalendarAutoSync = {
   fingerprint of exactly what was written on the last *fully successful*
   push, so the UI can tell whether the current in-app stack still matches
   what's on the calendar (see §8.3) without re-fetching from Google.
-- `fingerprint` = `JSON.stringify({ kind, at, items: [[taskId, title,
-  startISO, endISO, note?, location?], ...] })` for every non-empty resolved task, built from
-  the *anchor* and the resolved tasks (so it changes if the anchor time,
-  any title, duration/order, or a non-blank `note`/`location` changes). The
-  optional fifth `note` element is emitted when the block has a note or a
+- `fingerprint` = `JSON.stringify({ items: [[taskId, title,
+  startISO, endISO, note?, location?], ...] })` for every non-empty, non-disabled
+  resolved task. Because the resolved items already carry the concrete event times,
+  anchor metadata is not part of the comparison: a Starts/Ends toggle that
+  preserves the resolved stack does not constitute calendar drift. Legacy
+  fingerprints may additionally contain `kind` and `at`; snapshot comparison
+  ignores that legacy metadata and compares the `items` payload semantically.
+  The optional fifth `note` element is emitted when the block has a note or a
   location (as an empty string when only a location is set), and the
   optional sixth `location` element is emitted only when the block has a
   location, so stacks without either keep matching older four-element
@@ -2340,17 +2349,27 @@ or create that new day's events by itself.
   fingerprint with every target calendar's snapshot; changes outside the
   fingerprint (plan name/color, run-only `done`, alarm rules) therefore do
   not cause Google writes.
-- **Debounce/serialization**: a dirty instance waits for one second of
-  editing inactivity, then runs once. An automatic pass does not start while
-  a primary mouse button or touch/pen contact remains down — including while
-  scrubbing duration or time controls; a pass whose debounce matures during
-  the press starts after every active pointer is released. Manual
-  Add/Update/Delete operations and automatic writes for that same group+day
-  share one serialized write chain, so their read/modify/write passes cannot
-  interleave. Starting a manual operation cancels a pending automatic pass
-  and queues behind any write already in flight. Edits made while an
-  automatic write is running schedule exactly one trailing pass; the write
-  started is never aborted mid-flight.
+- **Debounce/serialization**: write timing depends on the edit. Textual
+  event fields (block title, note, or location) wait for two seconds of
+  typing inactivity. Numeric event edits wait for one second: duration
+  changes, keyboard start/end-time edits, and start/end arrow-key nudges.
+  Discrete calendar-content changes — inserting library or titled custom
+  blocks, deleting, reordering, empty/disable toggles, delay spacers,
+  dragging the whole stack, discrete day pins, and other structural undo/
+  replacement operations — queue immediately. Starts/Ends toggles that
+  preserve resolved event times do not queue a write. Scrubbing a time
+  control also queues immediately, but an automatic pass never starts while
+  a primary mouse button or touch/pen contact remains down; it starts after
+  every active pointer is released. Duration scrubbing still uses the
+  one-second numeric inactivity window after its final applied tick. A new
+  untitled Custom draft block suppresses automatic writes for its group
+  until it has a non-blank title or is discarded, so the draft cannot create
+  an untitled Google event. Manual Add/Update/Delete operations and
+  automatic writes for that same group+day share one serialized write chain,
+  so their read/modify/write passes cannot interleave. Starting a manual
+  operation cancels a pending automatic pass and queues behind any write
+  already in flight. Edits made while an automatic write is running schedule
+  exactly one trailing pass; the write started is never aborted mid-flight.
 - **Consent**: automatic writes never open an OAuth popup. If the current
   Google session has not already granted calendar write access, the write
   fails with a persistent error telling the user to open Auto-sync and run

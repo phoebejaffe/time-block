@@ -60,3 +60,97 @@ describe('usePlan localEditRevision', () => {
     }
   })
 })
+
+describe('usePlan local edit pacing', () => {
+  it('classifies event text, numeric, structural, and non-event edits', () => {
+    const view = renderUsePlan()
+    try {
+      const groupId = view.current.plan.groups[0]!.id
+      const task = { id: 'task-1', title: 'Focus', durationMinutes: 30 }
+
+      act(() => view.current.insertTaskAt(groupId, task, 0))
+      expect(view.current.localEditPace).toBe('instant')
+
+      act(() =>
+        view.current.updateTask(groupId, { ...task, title: 'Focus deeply' }),
+      )
+      expect(view.current.localEditPace).toBe('text')
+
+      act(() =>
+        view.current.updateTask(groupId, {
+          ...task,
+          title: 'Focus deeply',
+          note: 'Bring keys',
+        }),
+      )
+      expect(view.current.localEditPace).toBe('text')
+
+      act(() =>
+        view.current.updateTask(groupId, {
+          ...task,
+          title: 'Focus deeply',
+          note: 'Bring keys',
+          durationMinutes: 45,
+        }),
+      )
+      expect(view.current.localEditPace).toBe('number')
+
+      act(() =>
+        view.current.updateTask(groupId, {
+          ...task,
+          title: 'Focus deeply',
+          note: 'Bring keys',
+          durationMinutes: 45,
+          disabled: true,
+        }),
+      )
+      expect(view.current.localEditPace).toBe('instant')
+
+      act(() =>
+        view.current.updateTask(groupId, {
+          ...task,
+          title: 'Focus deeply',
+          note: 'Bring keys',
+          durationMinutes: 45,
+          disabled: true,
+          color: '#ff0000',
+        }),
+      )
+      expect(view.current.localEditPace).toBe('none')
+    } finally {
+      view.unmount()
+    }
+  })
+
+  it('uses explicit anchor pacing and one-second duration helper pacing', () => {
+    const view = renderUsePlan()
+    try {
+      const groupId = view.current.plan.groups[0]!.id
+      const anchor = view.current.plan.groups[0]!.anchor
+      const later = new Date(new Date(anchor.at).getTime() + 15 * 60_000)
+
+      act(() =>
+        view.current.setAnchor(
+          groupId,
+          { ...anchor, at: later.toISOString() },
+          { editPace: 'number' },
+        ),
+      )
+      expect(view.current.localEditPace).toBe('number')
+
+      act(() => view.current.setTaskDuration(groupId, 'missing-task', 45))
+      expect(view.current.localEditPace).toBe('number')
+
+      act(() =>
+        view.current.setAnchor(
+          groupId,
+          { ...anchor, kind: anchor.kind === 'start' ? 'end' : 'start' },
+          { editPace: 'none' },
+        ),
+      )
+      expect(view.current.localEditPace).toBe('none')
+    } finally {
+      view.unmount()
+    }
+  })
+})

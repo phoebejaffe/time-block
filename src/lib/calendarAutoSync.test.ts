@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   CalendarAutoSyncCoordinator,
+  calendarAutoSyncDebounceMs,
   calendarAutoSyncKey,
   calendarAutoSyncNeedsSync,
   calendarAutoSyncTargetCalendarIds,
   hasCalendarAutoSync,
+  hasUntitledCalendarSyncBlock,
   normalizeCalendarAutoSyncs,
   removeCalendarAutoSync,
   upsertCalendarAutoSync,
@@ -160,6 +162,31 @@ describe('calendarAutoSyncNeedsSync', () => {
 })
 
 
+
+describe('calendar auto-sync edit pacing', () => {
+  it('maps content edit kinds to their write delays', () => {
+    expect(calendarAutoSyncDebounceMs('text')).toBe(2_000)
+    expect(calendarAutoSyncDebounceMs('number')).toBe(1_000)
+    expect(calendarAutoSyncDebounceMs('instant')).toBe(0)
+    expect(calendarAutoSyncDebounceMs('none')).toBeNull()
+  })
+
+  it('detects only untitled blocks that would produce calendar events', () => {
+    expect(
+      hasUntitledCalendarSyncBlock([
+        { title: '  ' },
+      ]),
+    ).toBe(true)
+    expect(
+      hasUntitledCalendarSyncBlock([
+        { title: '  ', empty: true },
+        { title: '', disabled: true },
+        { title: 'Named' },
+      ]),
+    ).toBe(false)
+  })
+})
+
 describe('CalendarAutoSyncCoordinator', () => {
   function coordinator(perform: (groupId: string, dayKey: string) => Promise<void>) {
     return new CalendarAutoSyncCoordinator({ perform })
@@ -184,6 +211,25 @@ describe('CalendarAutoSyncCoordinator', () => {
     await flushMicrotasks()
     expect(perform).toHaveBeenCalledTimes(1)
     expect(perform).toHaveBeenCalledWith('group-1', '2026-10-15')
+  })
+
+  it('supports immediate and edit-specific automatic write delays', async () => {
+    vi.useFakeTimers()
+    const perform = vi.fn(async () => {})
+    const writes = coordinator(perform)
+
+    writes.queue('group-1', '2026-10-15', 0)
+    await vi.advanceTimersByTimeAsync(0)
+    await flushMicrotasks()
+    expect(perform).toHaveBeenCalledTimes(1)
+
+    writes.queue('group-1', '2026-10-15', 2_000)
+    await vi.advanceTimersByTimeAsync(1_999)
+    await flushMicrotasks()
+    expect(perform).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    await flushMicrotasks()
+    expect(perform).toHaveBeenCalledTimes(2)
   })
 
   it('holds a matured automatic write while starting is blocked', async () => {

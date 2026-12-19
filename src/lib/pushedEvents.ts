@@ -356,7 +356,6 @@ export function isTaskPushUnchanged(
 
 /** Stable fingerprint of what a sync would write for this stack. */
 export function stackPushFingerprint(
-  anchor: { kind: string; at: string },
   resolved: {
     id: string
     title: string
@@ -369,8 +368,6 @@ export function stackPushFingerprint(
   }[],
 ): string {
   return JSON.stringify({
-    kind: anchor.kind,
-    at: anchor.at,
     items: resolved
       .filter((t) => t.empty !== true && t.disabled !== true)
       .map((t) => {
@@ -387,6 +384,24 @@ export function stackPushFingerprint(
         return item
       }),
   })
+}
+
+function parsePushFingerprintItems(fingerprint: string): unknown[] | null {
+  try {
+    const parsed = JSON.parse(fingerprint) as { items?: unknown }
+    return Array.isArray(parsed.items) ? parsed.items : null
+  } catch {
+    return null
+  }
+}
+
+function samePushFingerprint(a: string, b: string): boolean {
+  const aItems = parsePushFingerprintItems(a)
+  const bItems = parsePushFingerprintItems(b)
+  if (aItems && bItems) {
+    return JSON.stringify(aItems) === JSON.stringify(bItems)
+  }
+  return a === b
 }
 
 /** Remember the stack last successfully pushed for this group/calendar/day. */
@@ -458,6 +473,6 @@ export function isPushUnchanged(
       s.calendarId === calendarId &&
       s.groupId === groupId &&
       s.dayKey === dayKey &&
-      s.fingerprint === fingerprint,
+      samePushFingerprint(s.fingerprint, fingerprint),
   )
 }
