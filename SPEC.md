@@ -1178,8 +1178,10 @@ Top to bottom:
        including while a plan is running. The insertion triggers and calendar
        action stay on one row with their wide spacing preserved whenever room
        allows. When space runs short, the gap between the insertion triggers
-       collapses first; if that is still insufficient, **"Library block"**
-       shortens to **"Library"**. Labels never ellipsize, wrap, or overlap;
+       first compresses progressively, sharing the shrinking horizontal slack
+       with the trailing calendar action; if that is still insufficient,
+       **"Library block"** shortens to **"Library"**. Labels never ellipsize,
+       wrap, or overlap;
        at exceptionally narrow widths the row progressively omits decorative
        icons and then uses icon-only controls so all three actions remain on
        that row. The same

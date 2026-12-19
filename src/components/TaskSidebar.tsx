@@ -134,12 +134,45 @@ const ANCHOR_SCRUB_PX = 25
 const ANCHOR_SCRUB_ACTIVATE_PX = 8
 const TASK_FOCUS_SCROLL_MARGIN = 40
 const ADD_ROW_FIT_CLASSES = [
-  'task-new-row-fit-gap',
   'task-new-row-fit-library-label',
   'task-new-row-fit-hide-icons',
   'task-new-row-fit-icon-triggers',
   'task-new-row-fit-icon-commit',
 ]
+const TASK_NEW_TRIGGER_MIN_GAP_RATIO = 0.2 / 0.85
+
+function balanceAddRowTriggerGap(row: HTMLElement, measuredMaxGap?: number) {
+  const currentGap = parseFloat(row.style.getPropertyValue('--task-new-trigger-gap'))
+  const triggers = row.querySelector<HTMLElement>('.task-new-triggers')
+  const buttons = row.querySelectorAll<HTMLElement>('.task-new-trigger')
+  const library = buttons[0]
+  const custom = buttons[1]
+  const commit = row.querySelector<HTMLElement>('.task-new-commit')
+  if (!triggers || !library || !custom || !commit) return
+
+  const maxGap =
+    measuredMaxGap != null && Number.isFinite(measuredMaxGap)
+      ? measuredMaxGap
+      : parseFloat(getComputedStyle(triggers).gap)
+  if (!Number.isFinite(maxGap) || maxGap <= 0) return
+  const minGap = maxGap * TASK_NEW_TRIGGER_MIN_GAP_RATIO
+  const contentWidth =
+    library.getBoundingClientRect().width +
+    custom.getBoundingClientRect().width +
+    commit.getBoundingClientRect().width
+  const gapBudget = row.getBoundingClientRect().width - contentWidth
+  const balancedGap = Math.min(maxGap, Math.max(minGap, gapBudget / 2))
+
+  if (balancedGap >= maxGap - 0.25) {
+    if (Number.isFinite(currentGap)) {
+      row.style.removeProperty('--task-new-trigger-gap')
+    }
+    return
+  }
+  if (!Number.isFinite(currentGap) || Math.abs(currentGap - balancedGap) > 0.25) {
+    row.style.setProperty('--task-new-trigger-gap', `${balancedGap.toFixed(2)}px`)
+  }
+}
 
 function scrollTaskIntoViewWithMargin(card: HTMLElement) {
   let scroller = card.parentElement
@@ -1239,11 +1272,18 @@ export function BlockGroupPanel({
     const row = addRowElementRef.current
     if (!row) return
     row.classList.remove(...ADD_ROW_FIT_CLASSES)
+    row.style.removeProperty('--task-new-trigger-gap')
     if (!row.clientWidth) return
+    const triggers = row.querySelector<HTMLElement>('.task-new-triggers')
+    const maxGap = triggers
+      ? parseFloat(getComputedStyle(triggers).gap)
+      : undefined
+    balanceAddRowTriggerGap(row, maxGap)
     for (const fitClass of ADD_ROW_FIT_CLASSES) {
       if (row.scrollWidth <= row.clientWidth + 1) break
       row.classList.add(fitClass)
     }
+    balanceAddRowTriggerGap(row, maxGap)
   }, [])
 
   const addRowRef = useCallback(

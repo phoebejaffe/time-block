@@ -2889,7 +2889,7 @@ body.is-datetime-scrubbing .task-form-duration input {
   flex-wrap: nowrap;
   align-items: center;
   flex: 0 0 auto;
-  gap: 0.85rem;
+  gap: var(--task-new-trigger-gap, 0.85rem);
 }
 
 .task-new-triggers > .task-new-menu {
@@ -2916,19 +2916,11 @@ body.is-datetime-scrubbing .task-form-duration input {
   white-space: nowrap;
 }
 
-.task-new-row-fit-gap .task-new-triggers {
-  gap: 0.35rem;
-}
-
 .task-new-row-fit-library-label .task-new-trigger-label-optional {
   display: none;
 }
 
 .task-new-row.task-new-row-fit-hide-icons {
-  gap: 0.2rem;
-}
-
-.task-new-row-fit-hide-icons .task-new-triggers {
   gap: 0.2rem;
 }
 

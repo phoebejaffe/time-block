@@ -51,9 +51,8 @@ async function addRowFitState(row: Locator) {
     )
     const triggers = el.querySelector('.task-new-triggers')
     return {
-      compactGap:
-        triggers != null &&
-        parseFloat(getComputedStyle(triggers).gap) < 10,
+      triggerGap:
+        triggers == null ? null : parseFloat(getComputedStyle(triggers).gap),
       libraryShort:
         optionalLibraryLabel != null &&
         getComputedStyle(optionalLibraryLabel).display === 'none',
@@ -92,28 +91,46 @@ test('wide auto-sync add row preserves the existing trigger spacing', async ({ p
   expect(Math.max(...centerYs) - Math.min(...centerYs)).toBeLessThan(1)
 })
 
-test('compact auto-sync add row collapses trigger spacing before shortening library', async ({ page }) => {
+test('compact auto-sync add row compresses trigger spacing gradually before shortening library', async ({ page }) => {
   await page.goto('/?e2e=mobile-layout-autosync')
 
   const row = page.locator('[data-group-id="e2e-mobile-running"] .task-new-row')
   await expect(row.locator('.task-new-commit')).toContainText('Auto-sync')
+  await expectAddRowSettled(row)
+  const baselineGap = (await addRowFitState(row)).triggerGap
+  expect(baselineGap).not.toBeNull()
 
-  let compactGapWidth: number | null = null
+  const compressedGaps: number[] = []
+  let firstCompressedWidth: number | null = null
   let shortLibraryWidth: number | null = null
   for (let width = 370; width >= 330; width -= 2) {
     await page.setViewportSize({ width, height: 760 })
     await expectAddRowSettled(row)
     const state = await addRowFitState(row)
-    if (state.compactGap && compactGapWidth == null) compactGapWidth = width
+    expect(state.triggerGap).not.toBeNull()
     if (state.libraryShort) {
       shortLibraryWidth = width
       break
     }
+    if (state.triggerGap! < baselineGap! - 0.75) {
+      if (firstCompressedWidth == null) firstCompressedWidth = width
+      compressedGaps.push(state.triggerGap!)
+    }
   }
 
-  expect(compactGapWidth).not.toBeNull()
+  expect(firstCompressedWidth).not.toBeNull()
   expect(shortLibraryWidth).not.toBeNull()
-  expect(compactGapWidth!).toBeGreaterThan(shortLibraryWidth!)
+  expect(firstCompressedWidth!).toBeGreaterThan(shortLibraryWidth!)
+  expect(compressedGaps.length).toBeGreaterThanOrEqual(3)
+  expect(compressedGaps[compressedGaps.length - 1]).toBeLessThan(
+    compressedGaps[0] - 2,
+  )
+  expect(
+    compressedGaps.every(
+      (gap, index) =>
+        index === 0 || gap <= compressedGaps[index - 1] + 0.3,
+    ),
+  ).toBe(true)
 })
 
 test('narrow auto-sync add row stays on one row without overlapping', async ({ page }) => {
