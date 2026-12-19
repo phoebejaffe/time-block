@@ -2811,8 +2811,11 @@ two systems cannot cancel or duplicate each other (§12.7).
   The app publishes the activity's push token + state to `/schedule`;
   a Cloud Tasks queue fires `/send` at each block boundary with the latest
   state, so seams roll on lock screen, drawer, and Dynamic Island even
-  with the app dead. The plugin also publishes natively on every token
-  emit — iOS can launch the app to deliver a push-started successor's
+  with the app dead. Browser CORS uses an explicit origin allow-list:
+  native/local origins plus `https://timeblock.day` by default, or the
+  comma-separated `LA_ALLOWED_ORIGINS` override used by staging. The
+  plugin also publishes natively on every token emit — iOS can launch the
+  app to deliver a push-started successor's
   token without ever booting the webview (locked-phone wake), so the
   token handoff can't depend on JS running. The native publish
   authenticates with the device credential (installationId +

@@ -1,0 +1,36 @@
+{
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "storage": {
+    "rules": "storage.rules"
+  },
+  "hosting": {
+    "public": "dist",
+    "ignore": [
+      "firebase.json",
+      "firebase.staging.json",
+      "**/node_modules/**"
+    ],
+    "rewrites": [
+      {
+        "source": "**",
+        "destination": "/index.html"
+      }
+    ]
+  },
+  "auth": {
+    "providers": {
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "Time Block Staging",
+        "supportEmail": "privacy@timeblock.day",
+        "authorizedRedirectUris": [
+          "https://staging.timeblock.day/__/auth/handler",
+          "https://time-block-staging-502417.web.app/__/auth/handler",
+          "https://time-block-staging-502417.firebaseapp.com/__/auth/handler",
+          "http://localhost:3410/__/auth/handler"
+        ]
+      }
+    }
+  }
+}

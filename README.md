@@ -105,6 +105,59 @@ Redeploy the auth backend after pulling changes (it forwards the Google `id_toke
 gcloud functions deploy auth ...
 ```
 
+## Staging environment
+
+Staging is a dedicated Firebase/GCP project (`time-block-staging-502417` by
+default) with its own Auth users, Firestore data, Storage bucket, Cloud
+Functions, Cloud Tasks queue, hosting site, and CI deployer. It is intended
+for destructive validation on disposable Google accounts, never production
+user data.
+
+The idempotent setup scripts live in `scripts/`:
+
+```bash
+# Creates/checks the project, billing link, APIs, Firestore, Storage bucket,
+# service accounts, Cloud Tasks queue, tombstone TTL policy, secret containers,
+# Firebase web/iOS apps, hosting site, rules, Auth provider config, and GitHub
+# Workload Identity.
+scripts/staging-bootstrap.sh
+
+# Uploads secret values without printing them. The Firebase-generated Google
+# OAuth client secret is read automatically when the secret has no version yet;
+# STAGING_OAUTH_CLIENT_JSON=/path/to/downloaded-client.json is an optional override.
+STAGING_APNS_KEY_PATH=/path/to/AuthKey_XXXXXXXXXX.p8 \
+scripts/staging-upload-secrets.sh
+
+# Publishes non-secret client/Firebase/config values to the GitHub "staging"
+# environment used by .github/workflows/deploy-staging.yml. The Google web/iOS
+# client ids are auto-discovered unless STAGING_GOOGLE_CLIENT_ID or
+# STAGING_GOOGLE_IOS_CLIENT_ID is supplied as an override.
+STAGING_APNS_KEY_ID=<key id> \
+STAGING_APNS_TEAM_ID=<team id> \
+scripts/staging-configure-github.sh
+
+# Manual deploy while iterating; CI uses the same script on pushes to staging.
+scripts/staging-deploy.sh --all
+```
+
+Firebase provisioning creates the web/iOS apps and their Google OAuth clients
+automatically. Consent-screen configuration and disposable test users remain
+console checkpoints; Apple key creation and final DNS confirmation are manual
+too. Create manual OAuth clients only if validation shows a generated client
+lacks a required JavaScript origin. The bootstrap script prints the exact
+console links and required values. The target web hostname is
+`staging.timeblock.day`, with the Firebase-provided hosting URLs as fallback.
+No OAuth client secret, APNs private key, or service-account key is stored in
+GitHub: functions read secrets from GCP Secret Manager and CI authenticates
+through keyless Workload Identity Federation.
+
+The `la` function owns both Live Activity delivery and account deletion in
+the current backend. Staging deploys pin `ACCOUNT_DELETION_ENABLED=false`;
+turning deletion on is a separate operations step after validation. If the
+staging project was originally bootstrapped for the older separate `account`
+function, rerun `scripts/staging-bootstrap.sh` once so the `la` runtime gets
+the current deletion permissions and tombstone TTL policy.
+
 ## iOS app
 
 The repo also builds the same SPA as a native iOS app via **Capacitor**

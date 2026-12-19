@@ -41,6 +41,7 @@
 //   LA_BASE_URL    this function's URL — OIDC audience on /send
 //   TASKS_SA       service-account email Cloud Tasks signs OIDC tokens as
 //   FIREBASE_PROJECT_ID  Firebase/GCP project id
+//   LA_ALLOWED_ORIGINS   optional comma-separated browser origins; defaults to production
 
 import { createPrivateKey, sign } from 'node:crypto'
 import http2 from 'node:http2'
@@ -59,6 +60,7 @@ import {
   shouldArmRotateTask,
 } from './laRotation.js'
 import { upsertInstallationTokenUnlessDeleting } from './laStartOwnership.js'
+import { resolveLaOrigins } from './laOrigins.js'
 
 const REF_EPOCH_S = 978307200 // 2001-01-01 → unix; APNs content-state Dates are offsets from this
 const DISMISS_AFTER_S = 600 // plan-complete cards linger 10min, then self-dismiss via event:end
@@ -138,14 +140,7 @@ function extractRunId(body) {
   return { runId: top ?? fromState }
 }
 
-const LA_ORIGINS = new Set([
-  'capacitor://localhost',
-  'ionic://localhost',
-  'http://localhost',
-  'http://localhost:3410',
-  'http://127.0.0.1:3410',
-  'https://timeblock.day',
-])
+const LA_ORIGINS = resolveLaOrigins(process.env.LA_ALLOWED_ORIGINS)
 
 function applyCors(req, res) {
   const origin = req.get('origin')

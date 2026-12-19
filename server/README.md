@@ -98,6 +98,10 @@ gcloud functions deploy la \
   --set-secrets APNS_KEY_B64=la-apns-key:latest
 ```
 
+`LA_ALLOWED_ORIGINS` is optional. Without it, the `la` function accepts the
+native/local development origins plus `https://timeblock.day`; staging sets it
+to the staging hostname and Firebase Hosting fallback origins.
+
 Keep `ACCOUNT_DELETION_ENABLED=false` in this initial deployment; follow
 the staging-first sequence below before enabling deletion.
 
@@ -210,6 +214,11 @@ not block retries of pending operations.
 
 ### Staging setup
 
+For the canonical staging project, `scripts/staging-bootstrap.sh` and
+`scripts/staging-deploy.sh` automate the setup and deploy described here.
+The manual commands remain useful when auditing what those scripts do or
+creating a differently shaped environment.
+
 Create a dedicated project first; never substitute the production project
 ID in these commands. Use that project's normal Firebase default bucket
 (`PROJECT.firebasestorage.app`, or its existing `PROJECT.appspot.com`
@@ -276,7 +285,7 @@ gcloud functions deploy la \
   --gen2 --project "$PROJECT" --region "$REGION" --runtime nodejs22 \
   --source server --entry-point la --trigger-http --allow-unauthenticated \
   --memory=512MiB --timeout=540s \
-  --set-env-vars "^#^APNS_KEY_ID=$APNS_KEY_ID#APNS_TEAM_ID=$APNS_TEAM_ID#APNS_BUNDLE=$APNS_BUNDLE#TASKS_QUEUE=projects/$PROJECT/locations/$REGION/queues/$QUEUE#LA_BASE_URL=$LA_URL#TASKS_SA=$PROJECT_NUMBER-compute@developer.gserviceaccount.com#FIREBASE_PROJECT_ID=$PROJECT#FIREBASE_STORAGE_BUCKET=$PROJECT.firebasestorage.app#ACCOUNT_DELETION_ENABLED=false" \
+  --set-env-vars "^#^APNS_KEY_ID=$APNS_KEY_ID#APNS_TEAM_ID=$APNS_TEAM_ID#APNS_BUNDLE=$APNS_BUNDLE#TASKS_QUEUE=projects/$PROJECT/locations/$REGION/queues/$QUEUE#LA_BASE_URL=$LA_URL#TASKS_SA=$PROJECT_NUMBER-compute@developer.gserviceaccount.com#FIREBASE_PROJECT_ID=$PROJECT#FIREBASE_STORAGE_BUCKET=$PROJECT.firebasestorage.app#ACCOUNT_DELETION_ENABLED=false#LA_ALLOWED_ORIGINS=https://staging.timeblock.day,https://${PROJECT}.web.app,https://${PROJECT}.firebaseapp.com,http://localhost:3410,http://127.0.0.1:3410" \
   --set-secrets "APNS_KEY_B64=$APNS_SECRET:latest"
 ```
 

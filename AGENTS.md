@@ -33,6 +33,9 @@ ideas, and `AGENTS.local.md` (gitignored) for machine-local notes.
 - **Pushing to `production` deploys the site**
   (`.github/workflows/deploy.yml`). It's allowed, not blocked — but treat
   it as a release, not a routine commit.
+- **Pushing to `staging` deploys the shared staging environment**
+  (`.github/workflows/deploy-staging.yml`), including its backend functions,
+  Firebase rules, and hosting. Treat it as a deployment, not a scratch branch.
 
 ## Status markers — end replies with these
 
@@ -118,10 +121,11 @@ for example, `Dev server: http://localhost:3412/` — so parallel worktrees
 are easy to inspect.
 
 The SPA deploys to GitHub Pages automatically when `production` is pushed,
-which triggers `.github/workflows/deploy.yml`. Lint, unit tests, and the
-Playwright e2e suite gate the build job — a push that fails any of them does
-not deploy. The workflow can also be run manually with `workflow_dispatch`;
-pushing to `main` alone does not deploy.
+which triggers `.github/workflows/deploy.yml`. Pushing `staging` triggers
+`.github/workflows/deploy-staging.yml`, which deploys the staging backend,
+Firestore/Storage rules, and Firebase Hosting after the same lint/unit/e2e
+gates. Both workflows can also be run manually with `workflow_dispatch`;
+pushing to `main` alone deploys neither environment.
 
 See `README.md` for first-time `.env` / Google Cloud / Firebase setup.
 `server/README.md` covers the token-exchange backend deploy.
