@@ -271,6 +271,11 @@ function renderSidebar({
         savedCalendarUsers={[]}
         onReplaceSavedCalendarUsers={noop}
         plan={{ groups: [groupValue] }}
+        accountDeletion={{ phase: 'idle' }}
+        accountDeletionLocked={false}
+        onPreflightAccountDeletion={noop}
+        onConfirmAccountDeletion={noop}
+        onRetryAccountDeletion={noop}
       />,
     )
   })
