@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   anchorOnDay,
+  applyTaskEditPreview,
   blockLibraryKey,
+  fromLocalInputValue,
+  fromLocalTimeValue,
   cloneBlockAlarms,
   createCheckpoint,
   createBlockGroup,
@@ -59,6 +62,9 @@ import {
   stackBoundaryDayOffsets,
   stackDayKey,
   stackOccupiedLocalDays,
+  toLocalInputValue,
+  toLocalTimeValue,
+  type BlockGroup,
   type BlockLibrary,
   type StackAnchor,
   type Task,
@@ -2312,5 +2318,194 @@ describe('moveGroupInList', () => {
   it('is a no-op at the ends', () => {
     expect(moveGroupInList(groups, 'a', 'up')).toBe(groups)
     expect(moveGroupInList(groups, 'c', 'down')).toBe(groups)
+  })
+})
+
+describe('applyTaskEditPreview', () => {
+  function previewGroup(taskOverrides: Partial<Task> = {}): BlockGroup {
+    return createBlockGroup({
+      id: 'g1',
+      tasks: [
+        createTask({ id: 't1', title: 'Original', durationMinutes: 30, ...taskOverrides }),
+      ],
+    })
+  }
+
+  it('returns the same array when there is no preview', () => {
+    const groups = [previewGroup()]
+    expect(applyTaskEditPreview(groups, null)).toBe(groups)
+  })
+
+  it('leaves non-matching groups and tasks untouched by identity', () => {
+    const other = createBlockGroup({
+      id: 'g2',
+      tasks: [createTask({ id: 't9', title: 'Other', durationMinutes: 10 })],
+    })
+    const target = createBlockGroup({
+      id: 'g1',
+      tasks: [
+        createTask({ id: 't1', title: 'Edited', durationMinutes: 30 }),
+        createTask({ id: 't2', title: 'Neighbor', durationMinutes: 15 }),
+      ],
+    })
+    const groups = [other, target]
+    const result = applyTaskEditPreview(groups, {
+      groupId: 'g1',
+      taskId: 't1',
+      title: 'New title',
+      durationMinutes: 45,
+    })
+    expect(result[0]).toBe(other)
+    expect(result[1]!.tasks[1]).toBe(target.tasks[1])
+    // A preview keyed at an unknown group changes nothing at all.
+    const missing = applyTaskEditPreview(groups, {
+      groupId: 'nope',
+      taskId: 't1',
+      title: 'New title',
+      durationMinutes: 45,
+    })
+    expect(missing[0]).toBe(other)
+    expect(missing[1]).toBe(target)
+  })
+
+  it('overlays title and duration while preserving identity and other flags', () => {
+    const groups = [
+      previewGroup({ disabled: true, note: 'remember this' }),
+    ]
+    const result = applyTaskEditPreview(groups, {
+      groupId: 'g1',
+      taskId: 't1',
+      title: 'Edited title',
+      durationMinutes: 45,
+    })
+    expect(result[0]!.tasks[0]).toMatchObject({
+      id: 't1',
+      title: 'Edited title',
+      durationMinutes: 45,
+      disabled: true,
+      note: 'remember this',
+    })
+  })
+
+  it('keeps the delay flag only when the preview marks the block empty', () => {
+    // The keepDelay rule: a delay spacer survives editing as a delay only
+    // while the editor still treats it as an empty block.
+    const groups = [previewGroup({ empty: true, delay: true })]
+    const keptEmpty = applyTaskEditPreview(groups, {
+      groupId: 'g1',
+      taskId: 't1',
+      title: 'Delay',
+      durationMinutes: 15,
+      empty: true,
+    })
+    expect(keptEmpty[0]!.tasks[0]).toMatchObject({ empty: true, delay: true })
+
+    const madeReal = applyTaskEditPreview(groups, {
+      groupId: 'g1',
+      taskId: 't1',
+      title: 'Now a real block',
+      durationMinutes: 15,
+    })
+    const task = madeReal[0]!.tasks[0]!
+    expect(task).not.toHaveProperty('empty')
+    expect(task).not.toHaveProperty('delay')
+  })
+
+  it('marks a plain block empty when the preview says empty', () => {
+    const groups = [previewGroup()]
+    const result = applyTaskEditPreview(groups, {
+      groupId: 'g1',
+      taskId: 't1',
+      title: 'Spacer',
+      durationMinutes: 10,
+      empty: true,
+    })
+    const task = result[0]!.tasks[0]!
+    expect(task).toMatchObject({ empty: true })
+    // A plain block previewed as empty does not become a delay.
+    expect(task).not.toHaveProperty('delay')
+  })
+
+  it('drops the empty flag from a non-delay empty block when the preview omits it', () => {
+    const groups = [previewGroup({ empty: true })]
+    const result = applyTaskEditPreview(groups, {
+      groupId: 'g1',
+      taskId: 't1',
+      title: 'Real now',
+      durationMinutes: 10,
+    })
+    expect(result[0]!.tasks[0]).not.toHaveProperty('empty')
+  })
+
+  it('rebuilds color purely from the preview', () => {
+    // The preview is the whole truth for color: an originally colored block
+    // loses its color when the preview carries none, and an uncolored block
+    // gains the previewed one.
+    const colored = [previewGroup({ color: '#c23d3d' })]
+    const stripped = applyTaskEditPreview(colored, {
+      groupId: 'g1',
+      taskId: 't1',
+      title: 'Edited',
+      durationMinutes: 30,
+    })
+    expect(stripped[0]!.tasks[0]).not.toHaveProperty('color')
+
+    const plain = [previewGroup()]
+    const painted = applyTaskEditPreview(plain, {
+      groupId: 'g1',
+      taskId: 't1',
+      title: 'Edited',
+      durationMinutes: 30,
+      color: '#3d69c2',
+    })
+    expect(painted[0]!.tasks[0]).toMatchObject({ color: '#3d69c2' })
+  })
+})
+
+describe('local input/time values', () => {
+  // These helpers convert between ISO instants and <input type="datetime-local">
+  // wall-clock strings, so every expectation is built from local-time Date
+  // constructors — the literals below hold in any machine timezone.
+  const localAfternoon = new Date(2026, 6, 18, 14, 30, 0, 0)
+  const afternoonIso = localAfternoon.toISOString()
+
+  it('formats an ISO instant as a datetime-local string in local time', () => {
+    expect(toLocalInputValue(afternoonIso)).toBe('2026-07-18T14:30')
+  })
+
+  it('round-trips a non-midnight local time through the input value', () => {
+    const iso = fromLocalInputValue('2026-07-18T14:30')
+    expect(toLocalInputValue(iso)).toBe('2026-07-18T14:30')
+    expect(new Date(iso).getTime()).toBe(localAfternoon.getTime())
+  })
+
+  it('returns an empty string for an unparseable instant', () => {
+    expect(toLocalInputValue('not-a-date')).toBe('')
+    expect(toLocalTimeValue('not-a-date')).toBe('')
+  })
+
+  it('formats an ISO instant as HH:mm in local time', () => {
+    expect(toLocalTimeValue(afternoonIso)).toBe('14:30')
+  })
+
+  it('applies HH:mm onto the base date, keeping the day and zeroing seconds', () => {
+    const baseIso = new Date(2026, 6, 18, 14, 30, 45, 0).toISOString()
+    const result = fromLocalTimeValue('09:15', baseIso)
+    expect(toLocalInputValue(result)).toBe('2026-07-18T09:15')
+    expect(new Date(result).getSeconds()).toBe(0)
+    // Round-trip through the time input.
+    expect(toLocalTimeValue(result)).toBe('09:15')
+  })
+
+  it('returns the base ISO unchanged for malformed or out-of-range times', () => {
+    const baseIso = new Date(2026, 6, 18, 14, 30, 0, 0).toISOString()
+    expect(fromLocalTimeValue('25:00', baseIso)).toBe(baseIso)
+    expect(fromLocalTimeValue('12:60', baseIso)).toBe(baseIso)
+    expect(fromLocalTimeValue('not-a-time', baseIso)).toBe(baseIso)
+    expect(fromLocalTimeValue('', baseIso)).toBe(baseIso)
+  })
+
+  it('returns the base ISO unchanged when the base itself is unparseable', () => {
+    expect(fromLocalTimeValue('09:15', 'not-a-date')).toBe('not-a-date')
   })
 })
