@@ -1,17 +1,21 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import FullCalendar from '@fullcalendar/react'
 import type {
-  DateSpanApi,
-  DatesSetArg,
-  EventApi,
-  EventClickArg,
-  EventContentArg,
+  AllowFunc,
+  CalendarRef,
+  DatesSetInfo,
+  EventClickInfo,
+  EventDisplayInfo,
   EventInput,
-  SlotLabelContentArg,
-  SlotLabelMountArg,
-} from '@fullcalendar/core'
-import timeGridPlugin from '@fullcalendar/timegrid'
-import interactionPlugin from '@fullcalendar/interaction'
+  MountInfo,
+  SlotHeaderInfo,
+} from '@fullcalendar/react'
+import timeGridPlugin from '@fullcalendar/react/timegrid'
+import interactionPlugin from '@fullcalendar/react/interaction'
+import classicThemePlugin from '@fullcalendar/react/themes/classic'
+import '@fullcalendar/react/skeleton.css'
+import '@fullcalendar/react/themes/classic/palette.css'
+import '@fullcalendar/react/themes/classic/theme.css'
 import type { CalendarEvent, GoogleCalendar } from '../lib/calendarApi'
 import {
   formatClockTime,
@@ -66,6 +70,16 @@ import {
 const NARROW_BREAKPOINT = 560
 /** Touch: hold before stack drag so vertical swipes scroll the calendar. */
 const TASK_EVENT_LONG_PRESS_MS = 400
+/** 15-min slat row height at zoom 1 — matches the old 1.6em slot rule. */
+const SLOT_BASE_PX = 25.6
+/** Event classes whose labels may overflow the box; mirrored onto the
+ * positioning harness so overflow:visible can reach the clipped parent. */
+const COMPACT_EVENT_CLASSES = [
+  'event-xxs',
+  'event-compact-10',
+  'event-compact-15',
+  'event-compact-20',
+] as const
 
 // Bell glyph matching BellIcon — emitted as a string because axis alarm
 // markers are injected imperatively into FullCalendar-owned label cells.
@@ -217,10 +231,12 @@ function fullCalendarTimeFormat(clockFormat: ClockFormat) {
   }
 }
 
-function slotLabelDayDirection(arg: SlotLabelContentArg): -1 | 0 | 1 {
-  // FullCalendar's slot-label `date` is anchored at epoch day zero; `time` is
+function slotHeaderDayDirection(arg: SlotHeaderInfo): -1 | 0 | 1 {
+  // FullCalendar's slot-header `date` is anchored at epoch day zero; `time` is
   // the actual duration on the continuous slot timeline.
-  const minutes = arg.time.days * 24 * 60 + arg.time.milliseconds / 60_000
+  const time = arg.time
+  const minutes =
+    (time?.days ?? 0) * 24 * 60 + (time?.milliseconds ?? 0) / 60_000
   if (minutes < 0) return -1
   if (minutes >= 24 * 60) return 1
   return 0
@@ -354,13 +370,13 @@ function TaskEventLabel({
   }, [clamp])
 
   return (
-    <div className="fc-event-main-frame" ref={frameRef}>
+    <div className="task-event-frame" ref={frameRef}>
       {timeText ? (
-        <div className="fc-event-time" style={textStyle}>
+        <div className="task-event-time" style={textStyle}>
           {timeText}
         </div>
       ) : null}
-      <div className="fc-event-title" ref={titleRef} style={textStyle}>
+      <div className="task-event-title" ref={titleRef} style={textStyle}>
         {title}
       </div>
     </div>
@@ -385,7 +401,7 @@ export function CalendarView({
   focusDay = null,
   executionAlarmState,
 }: CalendarViewProps) {
-  const calendarRef = useRef<FullCalendar>(null)
+  const calendarRef = useRef<CalendarRef>(null)
   const clockFmt = resolveClockFormat(clockFormat)
   const clockFmtRef = useRef(clockFmt)
   clockFmtRef.current = clockFmt
@@ -558,21 +574,6 @@ export function CalendarView({
 
   const { zoom, pinchingRef, setZoomUnanchored } = useCalendarZoom({
     bodyRef: calendarBodyRef,
-    onZoomChange: () => {
-      // updateSize() only re-runs FullCalendar's sizing pass when a measured
-      // dimension changed; slot heights alone don't count, so a pure zoom
-      // would leave slat coords (event + now-indicator positions) stale.
-      // Alternating a 1px nudge on the scroller harness flips the measured
-      // clientWidth on every call, forcing the remeasure each zoom step.
-      const body = calendarBodyRef.current
-      const harness = body
-        ? findTimegridScroller(body)?.parentElement
-        : undefined
-      if (harness) {
-        harness.style.width = harness.style.width ? '' : 'calc(100% - 1px)'
-      }
-      calendarRef.current?.getApi().updateSize()
-    },
     onPinchStart: () => {
       // Two fingers: zoom only — never create or commit a stack move.
       discardDragRef.current = true
@@ -631,7 +632,9 @@ export function CalendarView({
       const elGroupId = el.dataset.groupId
       const eventId =
         el.dataset.eventId ??
-        (el.classList.contains('fc-event-mirror') ? dragEventIdRef.current : null)
+        (el.classList.contains('task-event-mirror')
+          ? dragEventIdRef.current
+          : null)
       if (!eventId) return
       const resolved = timesByEventId.get(eventId)
       if (!resolved) return
@@ -639,7 +642,7 @@ export function CalendarView({
       const startMs = resolved.start.getTime()
       el.dataset.startMs = String(startMs)
 
-      const timeEl = el.querySelector('.fc-event-time')
+      const timeEl = el.querySelector('.task-event-time')
       if (!timeEl) return
 
       const applyDelta =
@@ -739,7 +742,7 @@ export function CalendarView({
     arg.revert()
   }
 
-  function handleEventAllow(span: DateSpanApi, movingEvent: EventApi | null) {
+  const handleEventAllow: AllowFunc = (span, movingEvent) => {
     if (pinchingRef.current || discardDragRef.current) return false
     if (movingEvent?.extendedProps.source !== 'task') return true
     const originMs = dragOriginStartRef.current
@@ -888,14 +891,24 @@ export function CalendarView({
   // inline style): it pins the line to `now` in measured slot coordinates so
   // it stays exact at every zoom even if FC's slat coords lag a commit.
   useLayoutEffect(() => {
+    let raf = 0
     function syncNowTop() {
       const body = calendarBodyRef.current
-      const slots = body?.querySelector<HTMLElement>('.fc-timegrid-slots')
-      if (!body || !slots) return
-      const originTop = slots.getBoundingClientRect().top
       const rows = Array.from(
-        slots.querySelectorAll<HTMLTableRowElement>('tr'),
+        body?.querySelectorAll<HTMLElement>('.tb-slat-lane') ?? [],
       )
+      if (!body || rows.length === 0) return
+      // v7 mounts slat lanes with placeholder heights and assigns their real
+      // heights in a follow-up commit once the scroller size is known —
+      // measuring at layout-effect time would read collapsed (~1px) rows.
+      const first = rows[0]!.getBoundingClientRect()
+      const last = rows[rows.length - 1]!.getBoundingClientRect()
+      const expectedSpan = rows.length * SLOT_BASE_PX * zoom * 0.9
+      if (last.bottom - first.top < expectedSpan) {
+        raf = requestAnimationFrame(syncNowTop)
+        return
+      }
+      const originTop = rows[0]!.getBoundingClientRect().top
       const nowMinutes = wallClockMinutesFromDay(
         new Date(),
         logicalViewDay(),
@@ -917,7 +930,10 @@ export function CalendarView({
     }
     syncNowTop()
     const id = window.setInterval(syncNowTop, 30_000)
-    return () => window.clearInterval(id)
+    return () => {
+      window.clearInterval(id)
+      cancelAnimationFrame(raf)
+    }
   }, [
     zoom,
     calendarHeight,
@@ -942,7 +958,7 @@ export function CalendarView({
     const body = calendarBodyRef.current
     if (!body) return
     const scroller = findTimegridScroller(body)
-    const slot = scroller?.querySelector<HTMLElement>('.fc-timegrid-slot')
+    const slot = scroller?.querySelector<HTMLElement>('.tb-slat-lane')
     if (!scroller || !slot) return
     const slotHeight = slot.getBoundingClientRect().height
     if (slotHeight <= 0) return
@@ -974,7 +990,7 @@ export function CalendarView({
     const body = calendarBodyRef.current
     if (!body) return
     const scroller = findTimegridScroller(body)
-    const slot = scroller?.querySelector<HTMLElement>('.fc-timegrid-slot')
+    const slot = scroller?.querySelector<HTMLElement>('.tb-slat-lane')
     if (!scroller || !slot) return
     const slotHeight = slot.getBoundingClientRect().height
     if (slotHeight <= 0) return
@@ -1008,8 +1024,8 @@ export function CalendarView({
     return () => scroller.removeEventListener('scroll', capture)
   }, [calendarHeight, slotRange.maxMinutes, slotRange.minMinutes, zoom])
 
-  // One pass over the slat rows: adjacent-day cell classes plus axis
-  // alarm markers. Each row's label td anchors markers for alarms whose
+  // One pass over the slat header cells: adjacent-day cell classes plus
+  // axis alarm markers. Each header anchors markers for alarms whose
   // fire time lands in that 15-minute slot (top = fraction of the row).
   // Minutes are relative to logicalViewDay, same as the class pass, so
   // marks only mean anything while the view shows the plan's day —
@@ -1017,18 +1033,14 @@ export function CalendarView({
   useLayoutEffect(() => {
     const body = calendarBodyRef.current
     if (!body) return
-    const rows = body.querySelectorAll<HTMLTableRowElement>(
-      '.fc-timegrid-slots tr',
-    )
+    const labels = body.querySelectorAll<HTMLElement>('.tb-slot-header')
     const dayStartMs = startOfLocalDay(logicalViewDay()).getTime()
     const viewStart = viewRangeRef.current?.start
     const onPlanDay =
       viewType === 'timeGridDay' &&
       viewStart != null &&
       startOfLocalDay(viewStart).getTime() === dayStartMs
-    rows.forEach((row, index) => {
-      const label = row.querySelector<HTMLElement>('.fc-timegrid-slot-label')
-      if (!label) return
+    labels.forEach((label, index) => {
       const minutes =
         slotRange.minMinutes + index * CALENDAR_SLOT_MINUTES
       const previousDay = minutes < 0
@@ -1067,25 +1079,20 @@ export function CalendarView({
     syncStackDragTransformsRef.current()
   }, [groups, axisAlarms, calendarHeight, slotRange.maxMinutes, slotRange.minMinutes, zoom, viewType, logicalViewDay, datesSetTick])
 
-  function handleSlotLabelClassNames(arg: SlotLabelContentArg): string[] {
-    const direction = slotLabelDayDirection(arg)
+  function handleSlotHeaderClass(arg: SlotHeaderInfo): string {
+    const direction = slotHeaderDayDirection(arg)
+    const base = arg.isMinor ? 'tb-slot-header tb-slot-minor' : 'tb-slot-header'
     if (direction < 0) {
-      return [
-        'calendar-adjacent-slot-label-cell',
-        'calendar-previous-day-slot-label-cell',
-      ]
+      return `${base} calendar-adjacent-slot-label-cell calendar-previous-day-slot-label-cell`
     }
     if (direction > 0) {
-      return [
-        'calendar-adjacent-slot-label-cell',
-        'calendar-next-day-slot-label-cell',
-      ]
+      return `${base} calendar-adjacent-slot-label-cell calendar-next-day-slot-label-cell`
     }
-    return []
+    return base
   }
 
-  function handleSlotLabelDidMount(arg: SlotLabelMountArg) {
-    const direction = slotLabelDayDirection(arg)
+  function handleSlotHeaderDidMount(arg: MountInfo<SlotHeaderInfo>) {
+    const direction = slotHeaderDayDirection(arg)
     if (direction !== 0) {
       arg.el.classList.add('calendar-adjacent-slot-label-cell')
       arg.el.classList.add(
@@ -1096,8 +1103,8 @@ export function CalendarView({
     }
   }
 
-  function handleSlotLabelContent(arg: SlotLabelContentArg) {
-    const direction = slotLabelDayDirection(arg)
+  function handleSlotHeaderContent(arg: SlotHeaderInfo) {
+    const direction = slotHeaderDayDirection(arg)
     // Render through the app's clock formatter so the gutter matches every
     // other time the app displays (e.g. "9:00 AM" in 12h, not FC's "9 AM").
     const label = formatClockTime(arg.date, clockFmt)
@@ -1122,12 +1129,13 @@ export function CalendarView({
         start: e.start,
         end: e.end,
         allDay: e.allDay,
-        backgroundColor: e.backgroundColor,
-        borderColor: e.borderColor,
+        color: e.backgroundColor,
         editable: false,
         order: 1,
-        classNames: e.allDay ? [] : durationClass(e.start, e.end),
-        extendedProps: e.extendedProps,
+        className: e.allDay
+          ? ''
+          : `cal-tg-event ${durationClass(e.start, e.end).join(' ')}`.trim(),
+        extendedProps: { ...e.extendedProps, borderColor: e.borderColor },
       }))
 
     const local: EventInput[] = resolvedTaskEvents.map((task) => {
@@ -1138,23 +1146,24 @@ export function CalendarView({
         title: task.title,
         start: task.start.toISOString(),
         end: task.end.toISOString(),
-        backgroundColor: colors.backgroundColor,
-        borderColor: colors.borderColor,
+        color: colors.backgroundColor,
         // Move only — `editable: true` would re-enable duration resize.
         // Per-event startEditable overrides calendar eventStartEditable.
         startEditable: true,
         durationEditable: false,
         order: 0,
-        classNames: [
+        className: [
+          'cal-tg-event',
           TASK_STACK_CLASS,
           ...durationClass(task.start, task.end),
           ...(task.empty ? ['task-event-empty'] : []),
-        ],
+        ].join(' '),
         extendedProps: {
           source: 'task',
           eventId: task.eventId,
           taskId: task.taskId,
           groupId: task.groupId,
+          borderColor: colors.borderColor,
         },
       }
     })
@@ -1162,7 +1171,7 @@ export function CalendarView({
     return [...google, ...local]
   }, [googleEvents, resolvedTaskEvents, showAllDay])
 
-  function handleDatesSet(arg: DatesSetArg) {
+  function handleDatesSet(arg: DatesSetInfo) {
     const type = arg.view.type
     const rangeStart = arg.view.currentStart
     const rangeEnd = arg.view.currentEnd
@@ -1202,12 +1211,12 @@ export function CalendarView({
     setMenuOpen(false)
   }
 
-  function handleEventClick(arg: EventClickArg) {
+  function handleEventClick(arg: EventClickInfo) {
     const taskId = arg.event.extendedProps.taskId as string | undefined
     if (taskId) onTaskClick(taskId)
   }
 
-  function handleEventContent(arg: EventContentArg) {
+  function handleEventContent(arg: EventDisplayInfo) {
     if (arg.event.extendedProps.source !== 'task') return true
 
     const eventId = arg.event.extendedProps.eventId as string | undefined
@@ -1285,7 +1294,8 @@ export function CalendarView({
       >
         <FullCalendar
           ref={calendarRef}
-          plugins={[timeGridPlugin, interactionPlugin]}
+          plugins={[classicThemePlugin, timeGridPlugin, interactionPlugin]}
+          className="tb-cal"
           initialView="timeGridDay"
           initialDate={viewDate}
           headerToolbar={false}
@@ -1297,25 +1307,54 @@ export function CalendarView({
           }}
           dayHeaders={false}
           height={calendarHeight > 0 ? calendarHeight : '100%'}
-          windowResize={syncCalendarHeight}
           nowIndicator
+          nowIndicatorLineClass="tb-now-line"
+          nowIndicatorHeaderClass="tb-now-arrow"
+          nowIndicatorDotClass="tb-now-dot"
           editable
           selectable={false}
           eventStartEditable
           eventDurationEditable={false}
           eventLongPressDelay={TASK_EVENT_LONG_PRESS_MS}
           events={events}
-          eventsSet={() => {
+          eventsSet={(events) => {
             const shell = shellRef.current
             if (!shell) return
-            for (const el of shell.querySelectorAll<HTMLElement>(
-              '.fc-event[data-task-id]',
-            )) {
-              const accent = resolvedTaskEventsRef.current.find(
-                (task) => task.eventId === el.dataset.eventId,
-              )?.planAccent
+            const eventsById = new Map(events.map((event) => [event.id, event]))
+            for (const el of shell.querySelectorAll<HTMLElement>('.cal-tg-event')) {
+              const event = eventsById.get(el.dataset.fcEventId ?? '')
+              if (!event) continue
+
+              const borderColor = event.extendedProps.borderColor
+              if (typeof borderColor === 'string') {
+                el.style.setProperty('--tb-event-border', borderColor)
+              } else {
+                el.style.removeProperty('--tb-event-border')
+              }
+
+              const eventId = event.extendedProps.eventId
+              const accent =
+                typeof eventId === 'string'
+                  ? resolvedTaskEventsRef.current.find(
+                      (task) => task.eventId === eventId,
+                    )?.planAccent
+                  : undefined
               if (accent) {
                 el.style.setProperty('--task-event-plan-accent', accent)
+              } else {
+                el.style.removeProperty('--task-event-plan-accent')
+              }
+
+              const harness = el.parentElement
+              if (!harness) continue
+              const isTask = event.extendedProps.source === 'task'
+              harness.classList.add('cal-event-harness')
+              harness.classList.toggle('task-event-harness', isTask)
+              for (const cls of COMPACT_EVENT_CLASSES) {
+                harness.classList.toggle(
+                  `harness-${cls}`,
+                  el.classList.contains(cls),
+                )
               }
             }
           }}
@@ -1327,10 +1366,37 @@ export function CalendarView({
           eventResize={handleEventResize}
           eventClick={handleEventClick}
           eventContent={handleEventContent}
+          eventInnerClass={(info) =>
+            info.event.extendedProps.source === 'task'
+              ? 'cal-event-inner task-event-inner'
+              : 'cal-event-inner'
+          }
           eventDidMount={(info) => {
             const groupId = info.event.extendedProps.groupId
             const taskId = info.event.extendedProps.taskId
             const eventId = info.event.extendedProps.eventId
+            info.el.dataset.fcEventId = info.event.id
+            if (info.isMirror) {
+              info.el.classList.add('task-event-mirror')
+            }
+            // Tag the positioning harness (v7 uses hashed internal classes;
+            // our own classes keep the rules in index.css version-proof).
+            const harness = info.el.parentElement
+            if (harness) {
+              harness.classList.add('cal-event-harness')
+              if (info.event.extendedProps.source === 'task') {
+                harness.classList.add('task-event-harness')
+              }
+              for (const cls of COMPACT_EVENT_CLASSES) {
+                if (info.el.classList.contains(cls)) {
+                  harness.classList.add(`harness-${cls}`)
+                }
+              }
+            }
+            const borderColor = info.event.extendedProps.borderColor
+            if (typeof borderColor === 'string') {
+              info.el.style.setProperty('--tb-event-border', borderColor)
+            }
             if (typeof eventId === 'string') {
               info.el.dataset.eventId = eventId
               const accent = resolvedTaskEventsRef.current.find(
@@ -1357,14 +1423,16 @@ export function CalendarView({
           }}
           slotMinTime={slotRange.min}
           slotMaxTime={slotRange.max}
-          slotLabelFormat={fcTimeFormat}
+          slotMinHeight={Math.round(SLOT_BASE_PX * zoom)}
+          slotHeaderFormat={fcTimeFormat}
           eventTimeFormat={fcTimeFormat}
-          slotLabelClassNames={handleSlotLabelClassNames}
-          slotLabelDidMount={handleSlotLabelDidMount}
-          slotLabelContent={handleSlotLabelContent}
+          slotHeaderClass={handleSlotHeaderClass}
+          slotHeaderDidMount={handleSlotHeaderDidMount}
+          slotHeaderContent={handleSlotHeaderContent}
+          slotLaneDidMount={(info) => info.el.classList.add('tb-slat-lane')}
           scrollTime="06:00:00"
           slotDuration="00:15:00"
-          slotLabelInterval="01:00:00"
+          slotHeaderInterval="01:00:00"
           snapDuration="00:05:00"
           eventMinHeight={0}
           eventShortHeight={0}

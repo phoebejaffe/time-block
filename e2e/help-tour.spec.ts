@@ -28,14 +28,18 @@ test('help guide prioritizes library blocks and marks shifted calendar events di
   await builder
     .getByRole('button', { name: 'Pack my bag block color, follows plan' })
     .click()
-  await page.getByRole('button', { name: 'Blue' }).click()
   const packEvent = dialog
-    .locator('.help-calendar-demo .fc-event[data-task-id]')
+    .locator('.help-calendar-demo .task-event[data-task-id]')
     .filter({ hasText: 'Pack my bag' })
+  const initialBorderColor = await packEvent.evaluate(
+    (el) => getComputedStyle(el).borderColor,
+  )
+  await page.getByRole('button', { name: 'Blue' }).click()
   await expect(packEvent).toHaveCSS(
     'background-color',
     'rgb(77, 134, 217)',
   )
+  await expect(packEvent).not.toHaveCSS('border-color', initialBorderColor)
 
   const pushDemo = dialog.locator('.help-demo').nth(3)
   await pushDemo.getByRole('button', { name: 'Add to calendar' }).click()

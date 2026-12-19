@@ -36,6 +36,15 @@
   --toast-warm: #c4a574;
   --card-inset: rgba(255, 255, 255, 0.8);
   --nav-bg: #f4efe4;
+  /* FullCalendar v7 Classic palette — mapped to app tokens (dark overrides
+     live in the [data-theme='dark'] :root block at the bottom of this file). */
+  --fc-classic-background: transparent;
+  --fc-classic-border: var(--line);
+  --fc-classic-today: rgba(255, 220, 40, 0.15);
+  --fc-classic-highlight: rgba(188, 232, 241, 0.3);
+  --fc-classic-foreground: var(--ink);
+  --fc-classic-muted-foreground: var(--ink-muted);
+  --fc-classic-faint-foreground: var(--ink-muted);
   --radius: 14px;
   --menu-bg: #fffcf6;
   --menu-pad: 0.35rem;
@@ -4544,30 +4553,34 @@ body.is-task-reordering .settings-modal-body {
 }
 
 @media (min-width: 720px) {
-  .app-executing
-    .calendar-body
-    .fc
-    .fc-view-harness-active
-    > .fc-view {
-    bottom: calc(var(--run-dock-top, 8.5rem) + 0.5rem);
+  .app-executing .calendar-body .tb-cal {
+    padding-bottom: calc(var(--run-dock-top, 8.5rem) + 0.5rem);
   }
 }
 
-.calendar-body .fc .fc-timegrid-slot {
-  height: calc(1.6em * var(--cal-zoom));
-  line-height: calc(1.5 * var(--cal-zoom));
+/* v7: the theme's slotHeaderClass is replaced by ours, so the header cells
+   re-declare their own box styling (justify-end label, top border). */
+.calendar-body .tb-slot-header {
+  justify-content: flex-end;
+  align-items: center;
+  position: relative;
+  padding-right: 4px;
+  border-top: 1px solid var(--fc-classic-border);
 }
 
-.calendar-body .fc .fc-timegrid-slot-label {
-  vertical-align: middle;
+.calendar-body .tb-slot-header.tb-slot-minor {
+  border-top-style: dotted;
+}
+
+.calendar-body .tb-slot-header div {
   font-size: 0.75em;
 }
 
-.calendar-body .fc .fc-timegrid-slot-label.calendar-previous-day-slot-label-cell {
+.calendar-body .tb-slot-header.calendar-previous-day-slot-label-cell {
   background: color-mix(in srgb, var(--previous-day-ink) 20%, transparent);
 }
 
-.calendar-body .fc .fc-timegrid-slot-label.calendar-next-day-slot-label-cell {
+.calendar-body .tb-slot-header.calendar-next-day-slot-label-cell {
   background: color-mix(in srgb, var(--info-ink) 14%, transparent);
 }
 
@@ -4580,13 +4593,8 @@ body.is-task-reordering .settings-modal-body {
   color: var(--info-ink);
 }
 
-.calendar-body .fc .fc-timegrid-slot-label {
-  position: relative;
-  padding-right: 4px;
-}
-
-.calendar-body .fc .fc-timegrid-slot-label.calendar-previous-day-slot-label-cell[data-time$=':30:00']::after,
-.calendar-body .fc .fc-timegrid-slot-label.calendar-next-day-slot-label-cell[data-time$=':30:00']::after {
+.calendar-body .tb-slot-header.calendar-previous-day-slot-label-cell[data-time$=':30:00']::after,
+.calendar-body .tb-slot-header.calendar-next-day-slot-label-cell[data-time$=':30:00']::after {
   position: absolute;
   left: 50%;
   top: 50%;
@@ -4600,54 +4608,43 @@ body.is-task-reordering .settings-modal-body {
   pointer-events: none;
 }
 
-.calendar-body .fc .fc-timegrid-slot-label.calendar-previous-day-slot-label-cell[data-time$=':30:00']::after {
+.calendar-body .tb-slot-header.calendar-previous-day-slot-label-cell[data-time$=':30:00']::after {
   content: '';
   background-image: url('../calendar-previous-day.svg');
 }
 
-.calendar-body .fc .fc-timegrid-slot-label.calendar-next-day-slot-label-cell[data-time$=':30:00']::after {
+.calendar-body .tb-slot-header.calendar-next-day-slot-label-cell[data-time$=':30:00']::after {
   content: '';
   background-image: url('../calendar-next-day.svg');
 }
 
-.calendar-shell .fc .fc-timegrid-now-indicator-line {
+.calendar-shell .tb-now-line {
   border-top-width: 2px;
 }
 
 /*
  * The indicator's `top` comes from `--now-top-px` (set on .calendar-body by
- * CalendarView from measured slot-row positions). FullCalendar positions these
+ * CalendarView from measured slat-row positions). FullCalendar positions these
  * from slat coords that only refresh when a slat prop changes, so a pure
  * zoom would otherwise leave the line clipped or at a stale position.
  */
-.calendar-shell .fc .fc-timegrid-now-indicator-line,
-.calendar-shell .fc .fc-timegrid-now-indicator-arrow {
+.calendar-shell .tb-now-line,
+.calendar-shell .tb-now-arrow,
+.calendar-shell .tb-now-dot {
   top: var(--now-top-px, -1000px) !important;
 }
 
-.calendar-shell .fc {
+/* Replaces the theme's root className (fc-classic-n5m): border-style var is
+   required by all the theme's border utilities. */
+.calendar-shell .tb-cal {
   height: 100%;
   font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.5;
+  --fc-classic-border-style: solid;
 }
 
-.calendar-shell .fc .fc-button {
-  background: var(--paper-2);
-  border: 1px solid var(--line);
-  color: var(--ink);
-  box-shadow: none;
-  text-transform: none;
-  font-weight: 500;
-}
-
-.calendar-shell .fc .fc-button-primary:not(:disabled).fc-button-active,
-.calendar-shell .fc .fc-button-primary:not(:disabled):active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-ink);
-}
-
-.calendar-shell .fc .fc-timegrid-event.task-event,
-.calendar-shell .fc .fc-daygrid-event.task-event {
+.calendar-shell .cal-tg-event.task-event {
   cursor: grab;
   border-style: dashed;
   border-top-left-radius: 0;
@@ -4660,64 +4657,49 @@ body.is-task-reordering .settings-modal-body {
   -webkit-tap-highlight-color: transparent;
 }
 
-.calendar-shell .fc .fc-timegrid-event.task-event:active,
-.calendar-shell .fc .fc-daygrid-event.task-event:active,
-.calendar-shell .fc .task-event:focus,
-.calendar-shell .fc .task-event:focus-visible {
+.calendar-shell .cal-tg-event.task-event:active,
+.calendar-shell .task-event:focus,
+.calendar-shell .task-event:focus-visible {
   opacity: 0.8;
   filter: none;
   box-shadow: none;
   outline: none;
 }
 
-.calendar-shell .fc .fc-timegrid-event.task-event-empty,
-.calendar-shell .fc .fc-daygrid-event.task-event-empty {
+.calendar-shell .cal-tg-event.task-event-empty {
   opacity: 0.5;
 }
 
-/* Durations are edited in the sidebar — never via calendar edge handles. */
-.calendar-shell .fc .task-event .fc-event-resizer {
-  display: none !important;
-  pointer-events: none !important;
-}
-
-/*
- * Hide FC's free-follow drag clone. The snapped grid mirror (.fc-event-mirror)
- * is the dragged block; siblings are shifted via useTaskStackDrag.
- */
-.calendar-shell .fc-event-dragging:not(.fc-event-mirror) {
-  visibility: hidden !important;
-}
-
-/* Draw local tasks above Google events when they overlap. */
-.calendar-shell .fc .fc-timegrid-event-harness:has(.task-event) {
+/* Draw local tasks above Google events when they overlap. The harness is the
+   event element's positioned parent (tagged in eventDidMount). */
+.calendar-body .task-event-harness {
   z-index: 8 !important;
   min-width: 50%;
 }
 
-.calendar-shell .fc .fc-timegrid-event-harness:not(:has(.task-event)) {
-  z-index: 1;
+.calendar-body .cal-event-harness:not(.task-event-harness) {
+  z-index: 1 !important;
 }
 
-.calendar-shell .fc .fc-timegrid-event {
+.calendar-shell .cal-tg-event {
   margin: 0;
   border-radius: 2px;
   font-size: calc(0.6em + 2px);
+  border-color: var(--tb-event-border, var(--fc-event-color));
 }
 
-.calendar-shell .fc .fc-timegrid-event .fc-event-main {
+.calendar-shell .cal-tg-event .cal-event-inner {
   padding: 1px 3px 0;
 }
 
 /*
- * Plan-color accent bar + white hairline, painted as a ::before on
- * .fc-event-main. A pseudo-element means FullCalendar's inline border-color
- * rewrites can't stomp it, and it spans edge-to-edge with no corner miter.
+ * Plan-color accent bar + white hairline, painted as a ::before on the inner.
+ * A pseudo-element means FullCalendar's inline border-color rewrites can't
+ * stomp it, and it spans edge-to-edge with no corner miter.
  * The accent color comes from --task-event-plan-accent (set in eventDidMount
  * and re-applied in eventsSet for in-place event updates).
  */
-.calendar-shell .fc .fc-timegrid-event.task-event .fc-event-main::before,
-.calendar-shell .fc .fc-daygrid-event.task-event .fc-event-main::before {
+.calendar-shell .cal-tg-event.task-event .task-event-inner::before {
   content: '';
   position: absolute;
   top: -1px;
@@ -4729,25 +4711,24 @@ body.is-task-reordering .settings-modal-body {
     var(--task-event-plan-accent, transparent) 0 5px,
     rgb(255 255 255 / 50%) 5px 6px
   );
-  /* Compact modes shift .fc-event-main up so labels overflow tiny boxes —
+  /* Compact modes shift the inner up so labels overflow tiny boxes —
      counter-translate so the bar stays glued to the event edge. */
   transform: translateY(calc(2px * var(--compact-t, 0)));
 }
 
 /* Make room for the accent bar + hairline (5px + 1px past the 1px border). */
-.calendar-shell .fc .fc-timegrid-event.task-event .fc-event-main,
-.calendar-shell .fc .fc-daygrid-event.task-event .fc-event-main {
+.calendar-shell .cal-tg-event.task-event .task-event-inner,
+.calendar-shell .cal-tg-event.task-event.event-sm .task-event-inner,
+.calendar-shell .cal-tg-event.task-event.event-xs .task-event-inner {
   padding-left: 9px;
 }
 
-/* Short/compact variants override main padding — give them the same room. */
-.calendar-shell .fc .fc-timegrid-event-short.task-event .fc-event-main,
-.calendar-shell .fc .fc-timegrid-event.task-event.event-sm .fc-event-main,
-.calendar-shell .fc .fc-timegrid-event.task-event.event-xs .fc-event-main {
-  padding-left: 9px;
+.calendar-shell .cal-tg-event.task-event .task-event-inner {
+  position: relative;
+  overflow: hidden;
 }
 
-.calendar-shell .fc .fc-timegrid-event.task-event .fc-event-main-frame {
+.calendar-shell .cal-tg-event.task-event .task-event-frame {
   display: block;
   position: relative;
   height: 100%;
@@ -4759,7 +4740,7 @@ body.is-task-reordering .settings-modal-body {
  * Positioned out of flow (not floated) so it never narrows wrapped lines —
  * only the title's own first-line text-indent makes room for it.
  */
-.calendar-shell .fc .fc-timegrid-event.task-event .fc-event-time {
+.calendar-shell .cal-tg-event.task-event .task-event-time {
   position: absolute;
   top: 1px;
   left: 0;
@@ -4777,7 +4758,7 @@ body.is-task-reordering .settings-modal-body {
  * text-indent (first line only) makes room for the absolutely positioned
  * time label; every other wrapped line runs to the full left edge.
  */
-.calendar-shell .fc .fc-timegrid-event.task-event .fc-event-title {
+.calendar-shell .cal-tg-event.task-event .task-event-title {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: var(--title-lines, 1);
@@ -4795,16 +4776,12 @@ body.is-task-reordering .settings-modal-body {
   transform: translateY(-1px);
 }
 
-.calendar-shell .fc .fc-timegrid-event-short .fc-event-main {
-  padding: 0 3px;
-}
-
 /* Short events get tighter padding: <30 min, and <=10 min tighter still. */
-.calendar-shell .fc .fc-timegrid-event.event-sm .fc-event-main {
+.calendar-shell .cal-tg-event.event-sm .cal-event-inner {
   padding: 0 2px;
 }
 
-.calendar-shell .fc .fc-timegrid-event.event-xs .fc-event-main {
+.calendar-shell .cal-tg-event.event-xs .cal-event-inner {
   padding: 0 1px;
   line-height: 1.05;
 }
@@ -4826,73 +4803,73 @@ body.is-task-reordering .settings-modal-body {
   --20m-t: min(1, max(0, (0.4 - var(--cal-zoom)) / 0.1));
 }
 
-.calendar-body.is-xxs-overflow .fc .fc-timegrid-event.event-xxs {
+.calendar-body.is-xxs-overflow .cal-tg-event.event-xxs {
   --compact-t: var(--xxs-t);
 }
 
-.calendar-body.is-10m-overflow .fc .fc-timegrid-event.event-compact-10 {
+.calendar-body.is-10m-overflow .cal-tg-event.event-compact-10 {
   --compact-t: var(--10m-t);
 }
 
-.calendar-body.is-15m-overflow .fc .fc-timegrid-event.event-compact-15 {
+.calendar-body.is-15m-overflow .cal-tg-event.event-compact-15 {
   --compact-t: var(--15m-t);
 }
 
-.calendar-body.is-20m-overflow .fc .fc-timegrid-event.event-compact-20 {
+.calendar-body.is-20m-overflow .cal-tg-event.event-compact-20 {
   --compact-t: var(--20m-t);
 }
 
-.calendar-body.is-xxs-overflow .fc .fc-timegrid-event-harness:has(.event-xxs),
-.calendar-body.is-10m-overflow .fc .fc-timegrid-event-harness:has(.event-compact-10),
-.calendar-body.is-15m-overflow .fc .fc-timegrid-event-harness:has(.event-compact-15),
-.calendar-body.is-20m-overflow .fc .fc-timegrid-event-harness:has(.event-compact-20) {
+.calendar-body.is-xxs-overflow .harness-event-xxs,
+.calendar-body.is-10m-overflow .harness-compact-10,
+.calendar-body.is-15m-overflow .harness-compact-15,
+.calendar-body.is-20m-overflow .harness-compact-20 {
   overflow: visible;
   z-index: 9 !important;
 }
 
-.calendar-body.is-xxs-overflow .fc .fc-timegrid-event.event-xxs,
-.calendar-body.is-xxs-overflow .fc .fc-timegrid-event.event-xxs .fc-event-main,
-.calendar-body.is-xxs-overflow .fc .fc-timegrid-event.event-xxs .fc-event-main-frame,
-.calendar-body.is-10m-overflow .fc .fc-timegrid-event.event-compact-10,
-.calendar-body.is-10m-overflow .fc .fc-timegrid-event.event-compact-10 .fc-event-main,
-.calendar-body.is-10m-overflow .fc .fc-timegrid-event.event-compact-10 .fc-event-main-frame,
-.calendar-body.is-15m-overflow .fc .fc-timegrid-event.event-compact-15,
-.calendar-body.is-15m-overflow .fc .fc-timegrid-event.event-compact-15 .fc-event-main,
-.calendar-body.is-15m-overflow .fc .fc-timegrid-event.event-compact-15 .fc-event-main-frame,
-.calendar-body.is-20m-overflow .fc .fc-timegrid-event.event-compact-20,
-.calendar-body.is-20m-overflow .fc .fc-timegrid-event.event-compact-20 .fc-event-main,
-.calendar-body.is-20m-overflow .fc .fc-timegrid-event.event-compact-20 .fc-event-main-frame {
+.calendar-body.is-xxs-overflow .cal-tg-event.event-xxs,
+.calendar-body.is-xxs-overflow .cal-tg-event.event-xxs .cal-event-inner,
+.calendar-body.is-xxs-overflow .cal-tg-event.event-xxs .task-event-frame,
+.calendar-body.is-10m-overflow .cal-tg-event.event-compact-10,
+.calendar-body.is-10m-overflow .cal-tg-event.event-compact-10 .cal-event-inner,
+.calendar-body.is-10m-overflow .cal-tg-event.event-compact-10 .task-event-frame,
+.calendar-body.is-15m-overflow .cal-tg-event.event-compact-15,
+.calendar-body.is-15m-overflow .cal-tg-event.event-compact-15 .cal-event-inner,
+.calendar-body.is-15m-overflow .cal-tg-event.event-compact-15 .task-event-frame,
+.calendar-body.is-20m-overflow .cal-tg-event.event-compact-20,
+.calendar-body.is-20m-overflow .cal-tg-event.event-compact-20 .cal-event-inner,
+.calendar-body.is-20m-overflow .cal-tg-event.event-compact-20 .task-event-frame {
   overflow: visible;
 }
 
-.calendar-body.is-xxs-overflow .fc .fc-timegrid-event.event-xxs .fc-event-main,
-.calendar-body.is-10m-overflow .fc .fc-timegrid-event.event-compact-10 .fc-event-main,
-.calendar-body.is-15m-overflow .fc .fc-timegrid-event.event-compact-15 .fc-event-main,
-.calendar-body.is-20m-overflow .fc .fc-timegrid-event.event-compact-20 .fc-event-main {
+.calendar-body.is-xxs-overflow .cal-tg-event.event-xxs .cal-event-inner,
+.calendar-body.is-10m-overflow .cal-tg-event.event-compact-10 .cal-event-inner,
+.calendar-body.is-15m-overflow .cal-tg-event.event-compact-15 .cal-event-inner,
+.calendar-body.is-20m-overflow .cal-tg-event.event-compact-20 .cal-event-inner {
   line-height: 1;
   transform: translateY(calc(-2px * var(--compact-t)));
 }
 
-.calendar-body.is-xxs-overflow .fc .fc-timegrid-event.task-event.event-xxs .fc-event-main-frame,
-.calendar-body.is-10m-overflow .fc .fc-timegrid-event.task-event.event-compact-10 .fc-event-main-frame,
-.calendar-body.is-15m-overflow .fc .fc-timegrid-event.task-event.event-compact-15 .fc-event-main-frame,
-.calendar-body.is-20m-overflow .fc .fc-timegrid-event.task-event.event-compact-20 .fc-event-main-frame {
+.calendar-body.is-xxs-overflow .cal-tg-event.task-event.event-xxs .task-event-frame,
+.calendar-body.is-10m-overflow .cal-tg-event.task-event.event-compact-10 .task-event-frame,
+.calendar-body.is-15m-overflow .cal-tg-event.task-event.event-compact-15 .task-event-frame,
+.calendar-body.is-20m-overflow .cal-tg-event.task-event.event-compact-20 .task-event-frame {
   line-height: calc(1.3 - 0.3 * var(--compact-t));
 }
 
-.calendar-body.is-xxs-overflow .fc .fc-timegrid-event.task-event.event-xxs .fc-event-time,
-.calendar-body.is-10m-overflow .fc .fc-timegrid-event.task-event.event-compact-10 .fc-event-time,
-.calendar-body.is-15m-overflow .fc .fc-timegrid-event.task-event.event-compact-15 .fc-event-time,
-.calendar-body.is-20m-overflow .fc .fc-timegrid-event.task-event.event-compact-20 .fc-event-time {
+.calendar-body.is-xxs-overflow .cal-tg-event.task-event.event-xxs .task-event-time,
+.calendar-body.is-10m-overflow .cal-tg-event.task-event.event-compact-10 .task-event-time,
+.calendar-body.is-15m-overflow .cal-tg-event.task-event.event-compact-15 .task-event-time,
+.calendar-body.is-20m-overflow .cal-tg-event.task-event.event-compact-20 .task-event-time {
   top: calc(1px * (1 - var(--compact-t)));
   width: auto;
   font-size: calc(0.85em * (1 - 0.15 * var(--compact-t)));
 }
 
-.calendar-body.is-xxs-overflow .fc .fc-timegrid-event.task-event.event-xxs .fc-event-title,
-.calendar-body.is-10m-overflow .fc .fc-timegrid-event.task-event.event-compact-10 .fc-event-title,
-.calendar-body.is-15m-overflow .fc .fc-timegrid-event.task-event.event-compact-15 .fc-event-title,
-.calendar-body.is-20m-overflow .fc .fc-timegrid-event.task-event.event-compact-20 .fc-event-title {
+.calendar-body.is-xxs-overflow .cal-tg-event.task-event.event-xxs .task-event-title,
+.calendar-body.is-10m-overflow .cal-tg-event.task-event.event-compact-10 .task-event-title,
+.calendar-body.is-15m-overflow .cal-tg-event.task-event.event-compact-15 .task-event-title,
+.calendar-body.is-20m-overflow .cal-tg-event.task-event.event-compact-20 .task-event-title {
   display: block;
   font-size: calc(1em - 0.15em * var(--compact-t));
   transform: translateY(calc(-1px * (1 - var(--compact-t))));
@@ -4904,23 +4881,14 @@ body.is-task-reordering .settings-modal-body {
   white-space: nowrap;
 }
 
-.calendar-shell .fc .fc-timegrid-event:not(.task-event) {
-  border-width: 1px;
+.calendar-shell .cal-tg-event:not(.task-event) {
   box-shadow:
     inset 0 0 0 1px rgba(255, 255, 255, 0.28),
     0 0 0 1px rgba(0, 0, 0, 0.12);
 }
 
-.calendar-shell .fc .fc-timegrid-event-harness-inset .fc-timegrid-event:not(.task-event) {
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.28),
-    1px 0 0 rgba(0, 0, 0, 0.18),
-    0 1px 3px rgba(0, 0, 0, 0.16);
-}
-
-.calendar-shell .fc .fc-timegrid-event-harness-inset .fc-timegrid-event.task-event,
-.calendar-shell .fc .fc-timegrid-event.fc-event-mirror,
-.calendar-shell .fc .fc-timegrid-more-link {
+.calendar-shell .cal-tg-event.task-event,
+.calendar-shell .cal-tg-event.task-event-mirror {
   box-shadow: none;
 }
 
@@ -6587,13 +6555,14 @@ body.is-task-reordering .settings-modal-body {
   --toast-warm: #57493a;
   --card-inset: rgba(255, 255, 255, 0.07);
   --nav-bg: #211d16;
-  --fc-page-bg-color: transparent;
-  --fc-border-color: rgba(237, 232, 219, 0.14);
-  --fc-neutral-bg-color: rgba(255, 255, 255, 0.06);
-  --fc-today-bg-color: rgba(217, 165, 68, 0.09);
-  --fc-non-business-color: rgba(255, 255, 255, 0.04);
-  --fc-list-event-hover-bg-color: rgba(255, 255, 255, 0.08);
-  --fc-highlight-color: rgba(46, 168, 127, 0.22);
+  --fc-classic-background: transparent;
+  --fc-classic-border: rgba(237, 232, 219, 0.14);
+  --fc-classic-muted: rgba(255, 255, 255, 0.06);
+  --fc-classic-today: rgba(217, 165, 68, 0.09);
+  --fc-classic-highlight: rgba(46, 168, 127, 0.22);
+  --fc-classic-foreground: var(--ink);
+  --fc-classic-muted-foreground: var(--ink-muted);
+  --fc-classic-faint-foreground: var(--ink-muted);
   background:
     radial-gradient(1200px 600px at 10% -10%, #16241c 0%, transparent 55%),
     radial-gradient(900px 500px at 100% 0%, #2a2214 0%, transparent 50%),
@@ -6624,12 +6593,10 @@ body.is-task-reordering .settings-modal-body {
 /* The prev/next-day slot glyphs are black-stroke SVGs — flip them in dark. */
 :root[data-theme='dark']
   .calendar-body
-  .fc
-  .fc-timegrid-slot-label.calendar-previous-day-slot-label-cell[data-time$=':30:00']::after,
+  .tb-slot-header.calendar-previous-day-slot-label-cell[data-time$=':30:00']::after,
 :root[data-theme='dark']
   .calendar-body
-  .fc
-  .fc-timegrid-slot-label.calendar-next-day-slot-label-cell[data-time$=':30:00']::after {
+  .tb-slot-header.calendar-next-day-slot-label-cell[data-time$=':30:00']::after {
   filter: invert(0.9);
 }
 

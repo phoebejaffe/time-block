@@ -37,18 +37,18 @@ test.describe('now-indicator zoom', () => {
     page,
   }) => {
     await page.goto('/?e2e=toggle-day')
-    await page.locator('.fc-timegrid-now-indicator-line').waitFor()
+    await page.locator('.tb-now-line').waitFor()
 
     // Six +10 wheel steps land near 0.55×, where browser table layout rounds
     // adjacent rows to slightly different pixel heights.
     await ctrlWheel(page, 10, 6)
 
     const errorPx = await page.evaluate(() => {
-      const slots = document.querySelector('.fc-timegrid-slots')
-      const line = document.querySelector('.fc-timegrid-now-indicator-line')
-      if (!slots || !line) throw new Error('missing time grid or now line')
-      const rows = Array.from(slots.querySelectorAll('tr'))
-      const slotsTop = slots.getBoundingClientRect().top
+      const line = document.querySelector('.tb-now-line')
+      if (!line) throw new Error('missing now line')
+      const rows = Array.from(document.querySelectorAll('.tb-slat-lane'))
+      if (!rows.length) throw new Error('missing slat lanes')
+      const slotsTop = rows[0]!.getBoundingClientRect().top
       const now = new Date()
       const minutes =
         now.getHours() * 60 +
