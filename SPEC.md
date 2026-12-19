@@ -1200,8 +1200,9 @@ Top to bottom:
        sync is enabled for this group+day (§8.5.2), the button instead reads
        **"Auto-sync"** beside the calendar icon, with a check mark at its
        leading edge once idle; that leading slot shows a small spinner during
-       the debounce/write, and a warning badge plus a short error note appear
-       after a failed automatic write. A collapsed enabled group shows the
+       the debounce/write without changing the button's normal ghost
+       treatment, and a warning badge plus a short error note appear after a
+       failed automatic write. A collapsed enabled group shows the
        same circular-arrows mark, spinner, or warning in its header. Opening
        the button always remains available for a manual retry or settings
        change.
@@ -2340,20 +2341,24 @@ or create that new day's events by itself.
   fingerprint (plan name/color, run-only `done`, alarm rules) therefore do
   not cause Google writes.
 - **Debounce/serialization**: a dirty instance waits for one second of
-  editing inactivity, then runs once. Manual Add/Update/Delete operations
-  and automatic writes for that same group+day share one serialized write
-  chain, so their read/modify/write passes cannot interleave. Starting a
-  manual operation cancels a pending automatic pass and queues behind any
-  write already in flight. Edits made while an automatic write is running
-  schedule exactly one trailing pass; the write started is never aborted
-  mid-flight.
+  editing inactivity, then runs once. An automatic pass does not start while
+  a primary mouse button or touch/pen contact remains down — including while
+  scrubbing duration or time controls; a pass whose debounce matures during
+  the press starts after every active pointer is released. Manual
+  Add/Update/Delete operations and automatic writes for that same group+day
+  share one serialized write chain, so their read/modify/write passes cannot
+  interleave. Starting a manual operation cancels a pending automatic pass
+  and queues behind any write already in flight. Edits made while an
+  automatic write is running schedule exactly one trailing pass; the write
+  started is never aborted mid-flight.
 - **Consent**: automatic writes never open an OAuth popup. If the current
   Google session has not already granted calendar write access, the write
   fails with a persistent error telling the user to open Auto-sync and run
   Update once.
 - **Feedback**: success is quiet — no toast, stepped text, or progress bar.
   The plan's Auto-sync button shows a spinner from the debounce through the
-  API write, then returns to its idle state. Failure shows one error toast,
+  API write without changing the button's normal ghost treatment, then
+  returns to its idle state. Failure shows one error toast,
   leaves a persistent warning on the expanded plan and collapsed header, and
   does not retry in a loop; the next local edit or manual Update retries.
   Automatic failure does not block editing.

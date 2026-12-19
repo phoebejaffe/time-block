@@ -1738,9 +1738,7 @@ export function BlockGroupPanel({
         pushFingerprint,
       ),
     )
-  const commitButtonPrimary =
-    autoSyncing ||
-    (!autoSyncEnabled && isUpdate && !pushUnchanged)
+  const commitButtonPrimary = !autoSyncEnabled && isUpdate && !pushUnchanged
   const commitButtonClass = [
     'btn btn-sm task-new-commit',
     commitButtonPrimary ? 'btn-primary' : 'btn-ghost',

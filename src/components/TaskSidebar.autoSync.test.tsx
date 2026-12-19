@@ -147,6 +147,8 @@ describe('BlockGroupPanel calendar auto-sync indicators', () => {
     try {
       const button = view.container.querySelector('.task-new-commit')
       expect(button?.querySelector('.spinner')).not.toBeNull()
+      expect(button?.classList.contains('btn-ghost')).toBe(true)
+      expect(button?.classList.contains('btn-primary')).toBe(false)
       expect(button?.querySelector('.auto-sync-complete-icon')).toBeNull()
       expect(view.container.querySelector('.commit-progress')).toBeNull()
     } finally {

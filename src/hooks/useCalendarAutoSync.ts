@@ -79,9 +79,13 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
   const autoSyncPerformRef = useRef<(groupId: string, dayKey: string) => Promise<void>>(
     async () => {},
   )
+  const activePointerIdsRef = useRef<Set<number> | null>(null)
+  if (!activePointerIdsRef.current) activePointerIdsRef.current = new Set()
+  const activePointerIds = activePointerIdsRef.current
   const calendarWritesRef = useRef<CalendarAutoSyncCoordinator | null>(null)
   if (!calendarWritesRef.current) {
     calendarWritesRef.current = new CalendarAutoSyncCoordinator({
+      canStart: () => activePointerIds.size === 0,
       perform: (groupId, dayKey) => autoSyncPerformRef.current(groupId, dayKey),
       onUnhandledError: (error, groupId, dayKey) => {
         logDiagnostic('sync', 'calendar-auto-sync-unhandled-error', {
@@ -311,6 +315,29 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
     lastAutoSyncEditRevisionRef.current = localEditRevision
     evaluateCalendarAutoSyncsRef.current()
   }, [localEditRevision])
+
+  useEffect(() => {
+    function handlePointerDown(event: PointerEvent) {
+      if (event.pointerType === 'mouse' && event.button !== 0) return
+      activePointerIds.add(event.pointerId)
+    }
+    function handlePointerEnd(event: PointerEvent) {
+      activePointerIds.delete(event.pointerId)
+    }
+    function clearPointers() {
+      activePointerIds.clear()
+    }
+    window.addEventListener('pointerdown', handlePointerDown, true)
+    window.addEventListener('pointerup', handlePointerEnd, true)
+    window.addEventListener('pointercancel', handlePointerEnd, true)
+    window.addEventListener('blur', clearPointers)
+    return () => {
+      window.removeEventListener('pointerdown', handlePointerDown, true)
+      window.removeEventListener('pointerup', handlePointerEnd, true)
+      window.removeEventListener('pointercancel', handlePointerEnd, true)
+      window.removeEventListener('blur', clearPointers)
+    }
+  }, [activePointerIds])
 
   // Warn before abandoning an in-progress Google write. The browser controls
   // the exact copy; returning a value is the legacy-required trigger.

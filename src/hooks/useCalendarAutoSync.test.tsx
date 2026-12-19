@@ -156,6 +156,20 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
+function dispatchPointer(
+  type: 'pointerdown' | 'pointerup' | 'pointercancel',
+  pointerId: number,
+  pointerType: 'mouse' | 'touch',
+) {
+  const event = new Event(type) as PointerEvent
+  Object.defineProperties(event, {
+    pointerId: { value: pointerId },
+    pointerType: { value: pointerType },
+    button: { value: 0 },
+  })
+  window.dispatchEvent(event)
+}
+
 describe('useCalendarAutoSync', () => {
   it('does not write for the initially rendered plan, but syncs after a local edit revision', async () => {
     vi.useFakeTimers()
@@ -189,6 +203,40 @@ describe('useCalendarAutoSync', () => {
         expect.stringContaining("Couldn't auto-sync calendar"),
       )
     } finally {
+      view.unmount()
+    }
+  })
+
+  it('holds automatic writes until active mouse and touch pointers are released', async () => {
+    vi.useFakeTimers()
+    apiMocks.hasWriteScope.mockReturnValue(true)
+    const view = renderController()
+    apiMocks.syncGroupToCalendars.mockResolvedValue(
+      successfulSyncResult(view.events, view.group, view.dayKey),
+    )
+    try {
+      dispatchPointer('pointerdown', 1, 'mouse')
+      dispatchPointer('pointerdown', 2, 'touch')
+      view.rerender({ localEditRevision: 1 })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3_000)
+      })
+      expect(apiMocks.syncGroupToCalendars).not.toHaveBeenCalled()
+
+      dispatchPointer('pointerup', 1, 'mouse')
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(300)
+      })
+      expect(apiMocks.syncGroupToCalendars).not.toHaveBeenCalled()
+
+      dispatchPointer('pointerup', 2, 'touch')
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
+    } finally {
+      dispatchPointer('pointerup', 1, 'mouse')
+      dispatchPointer('pointerup', 2, 'touch')
       view.unmount()
     }
   })

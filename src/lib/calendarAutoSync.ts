@@ -173,6 +173,8 @@ type CalendarAutoSyncPerformer = (
 
 export type CalendarAutoSyncCoordinatorOptions = {
   debounceMs?: number
+  canStart?: () => boolean
+  blockedRetryMs?: number
   perform: CalendarAutoSyncPerformer
   onUnhandledError?: (error: unknown, groupId: string, dayKey: string) => void
 }
@@ -186,6 +188,8 @@ export type CalendarAutoSyncCoordinatorOptions = {
  */
 export class CalendarAutoSyncCoordinator {
   private readonly debounceMs: number
+  private readonly canStart?: () => boolean
+  private readonly blockedRetryMs: number
   private readonly perform: CalendarAutoSyncPerformer
   private readonly onUnhandledError?: CalendarAutoSyncCoordinatorOptions['onUnhandledError']
   private readonly chains = new Map<string, Promise<void>>()
@@ -196,9 +200,12 @@ export class CalendarAutoSyncCoordinator {
   private readonly consumedVersions = new Map<string, number>()
   private readonly cancelVersions = new Map<string, number>()
   private writesInFlightCount = 0
+  private disposed = false
 
   constructor(options: CalendarAutoSyncCoordinatorOptions) {
     this.debounceMs = options.debounceMs ?? 1_000
+    this.canStart = options.canStart
+    this.blockedRetryMs = options.blockedRetryMs ?? 100
     this.perform = options.perform
     this.onUnhandledError = options.onUnhandledError
   }
@@ -223,7 +230,7 @@ export class CalendarAutoSyncCoordinator {
     const existingTimer = this.timers.get(key)
     if (existingTimer) clearTimeout(existingTimer)
 
-    const timer = setTimeout(() => {
+    const fire = () => {
       this.timers.delete(key)
       if ((this.cancelVersions.get(key) ?? 0) !== cancelVersion) return
       if (this.versions.get(key) !== version) return
@@ -232,19 +239,24 @@ export class CalendarAutoSyncCoordinator {
       if ((this.consumedVersions.get(key) ?? 0) >= version) return
       if (this.queuedKeys.has(key)) return
       this.queuedKeys.add(key)
-      void this.enqueueKeyWrite(key, async () => {
-        this.queuedKeys.delete(key)
-        if ((this.cancelVersions.get(key) ?? 0) !== cancelVersion) return
-        const consumedVersion = this.versions.get(key) ?? version
-        this.consumedVersions.set(
-          key,
-          Math.max(this.consumedVersions.get(key) ?? 0, consumedVersion),
-        )
-        await this.perform(groupId, dayKey)
-      }).catch((error) => {
+      void this.enqueueKeyWrite(
+        key,
+        async () => {
+          this.queuedKeys.delete(key)
+          if ((this.cancelVersions.get(key) ?? 0) !== cancelVersion) return
+          const consumedVersion = this.versions.get(key) ?? version
+          this.consumedVersions.set(
+            key,
+            Math.max(this.consumedVersions.get(key) ?? 0, consumedVersion),
+          )
+          await this.perform(groupId, dayKey)
+        },
+        { cancelVersion },
+      ).catch((error) => {
         this.onUnhandledError?.(error, groupId, dayKey)
       })
-    }, this.debounceMs)
+    }
+    const timer = setTimeout(fire, this.debounceMs)
     this.timers.set(key, timer)
   }
 
@@ -287,14 +299,33 @@ export class CalendarAutoSyncCoordinator {
   }
 
   dispose(): void {
+    this.disposed = true
     for (const timer of this.timers.values()) clearTimeout(timer)
     this.timers.clear()
     this.queuedKeys.clear()
   }
 
-  private enqueueKeyWrite<T>(key: string, job: () => Promise<T>): Promise<T> {
+  private enqueueKeyWrite<T>(
+    key: string,
+    job: () => Promise<T>,
+    holdUntilStartable?: { cancelVersion: number },
+  ): Promise<T> {
     const previous = this.chains.get(key) ?? Promise.resolve()
     const result = previous.then(async () => {
+      if (holdUntilStartable && this.canStart) {
+        while (!this.canStart()) {
+          if (
+            this.disposed ||
+            (this.cancelVersions.get(key) ?? 0) !==
+              holdUntilStartable.cancelVersion
+          ) {
+            return undefined as T
+          }
+          await new Promise((resolve) =>
+            setTimeout(resolve, this.blockedRetryMs),
+          )
+        }
+      }
       this.writesInFlightCount += 1
       this.runningKeys.add(key)
       try {

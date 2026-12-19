@@ -186,6 +186,55 @@ describe('CalendarAutoSyncCoordinator', () => {
     expect(perform).toHaveBeenCalledWith('group-1', '2026-10-15')
   })
 
+  it('holds a matured automatic write while starting is blocked', async () => {
+    vi.useFakeTimers()
+    const perform = vi.fn(async () => {})
+    let blocked = true
+    const writes = new CalendarAutoSyncCoordinator({
+      perform,
+      canStart: () => !blocked,
+      blockedRetryMs: 50,
+    })
+
+    writes.queue('group-1', '2026-10-15')
+    await vi.advanceTimersByTimeAsync(1_000)
+    await flushMicrotasks()
+    expect(perform).not.toHaveBeenCalled()
+
+    await vi.advanceTimersByTimeAsync(200)
+    await flushMicrotasks()
+    expect(perform).not.toHaveBeenCalled()
+    expect(writes.writesInFlight).toBe(0)
+    expect(writes.hasPendingWork('group-1', '2026-10-15')).toBe(true)
+
+    blocked = false
+    await vi.advanceTimersByTimeAsync(50)
+    await flushMicrotasks()
+    expect(perform).toHaveBeenCalledTimes(1)
+  })
+
+  it('cancels a held automatic write before it starts', async () => {
+    vi.useFakeTimers()
+    const perform = vi.fn(async () => {})
+    let blocked = true
+    const writes = new CalendarAutoSyncCoordinator({
+      perform,
+      canStart: () => !blocked,
+      blockedRetryMs: 50,
+    })
+
+    writes.queue('group-1', '2026-10-15')
+    await vi.advanceTimersByTimeAsync(1_000)
+    await flushMicrotasks()
+    writes.cancel('group-1', '2026-10-15')
+    blocked = false
+    await vi.advanceTimersByTimeAsync(200)
+    await flushMicrotasks()
+
+    expect(perform).not.toHaveBeenCalled()
+    expect(writes.writesInFlight).toBe(0)
+  })
+
   it('serializes manual writes and automatic writes for the same plan-day', async () => {
     vi.useFakeTimers()
     const perform = vi.fn(async () => {})
