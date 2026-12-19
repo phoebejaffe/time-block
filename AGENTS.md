@@ -59,8 +59,8 @@ run-alarm rules), save a
 plan's blocks as a reusable "default" checkpoint, keep a personal library
 of reusable blocks, archive whole plans off Home and stamp them back as
 fresh copies, invite guests when pushing to Google Calendar, tune synced
-Settings (appearance, defaults, hidden calendars, time step, undo windows,
-auto-end, alarm sound, Live Activity),
+Settings (appearance, defaults, hidden calendars, calendar auto-sync default,
+time step, undo windows, auto-end, alarm sound, Live Activity),
 and push ("Add"/"Update") the resolved blocks as real events onto a chosen
 Google Calendar. Everything syncs across devices via Firestore, keyed by the
 signed-in user. Sign-in is mandatory — there's no local-only mode.
@@ -140,7 +140,7 @@ that's relevant to it.
 | `useCalendarEvents` | `src/hooks/useCalendarEvents.ts` | Google Calendar list + events for the visible date range, visible-calendar toggles |
 | `usePlan` | `src/hooks/usePlan.ts` | In-memory CRUD for the Plan (groups/tasks) — the local editing buffer, plus `localEditRevision` distinguishing local mutations from remote replacement |
 | `useCalendarAutoSync` | `src/hooks/useCalendarAutoSync.ts` | Automatic calendar-sync evaluation/feedback, local-vs-remote edit triggering, close warning, and the shared serialized write coordinator used by manual calendar operations |
-| `useUserData` | `src/hooks/useUserData.ts` | Everything synced via Firestore: plan (via a callback into `usePlan`), block library, archived plans, settings, saved calendar users, target calendar id, push history, executing group id + execution owner |
+| `useUserData` | `src/hooks/useUserData.ts` | Everything synced via Firestore: plan (via a callback into `usePlan`), block library, archived plans, settings, saved calendar users, target calendar id, push history + calendar auto-sync settings, executing group id + execution owner |
 | `useRunAlarms` | `src/hooks/useRunAlarms.ts` | Thin React binding for per-block run alarms; `src/lib/runAlarmScheduler.ts` owns the device-local state machine and serialized scheduling lifecycle |
 | `useNotice` | `src/hooks/useNotice.ts` | Bottom-of-screen toast state |
 | `useSidebarWidth` / `useMobileSplit` | `src/hooks/*` | Persisted desktop sidebar width / mobile split percentage |
@@ -153,7 +153,7 @@ Domain model + pure logic (no React) lives in `src/lib/`:
 | `src/lib/tasks.ts` | `Task`, `BlockAlarm`, `BlockGroup`, `BlockGroupCheckpoint`, `BlockLibrary` types; stack resolution (`resolveStack`); floating/pinned occurrence-day helpers; plan/group/task/checkpoint mutators; execution helpers (`prepareGroupForExecution`, `isGroupExecutableNow`, auto-end); date/formatting helpers |
 | `src/lib/blockAlarms.ts` / `src/lib/alarmSounds.ts` / `src/lib/runAlarmScheduler.ts` | Pure alarm resolution/labels/filtering; bundled alarm sound catalog + default/override resolution; serialized owner-device scheduling state machine |
 | `src/lib/iosAlarms.ts` / `src/lib/alarmRunStorage.ts` / `src/lib/deviceIdentity.ts` | iOS run-alarm payloads, AlarmKit/local-notification reconciliation, Delay 5 target selection; owner-local run record; installation/device identity |
-| `src/lib/userSettings.ts` | Synced `UserSettings` (`users/{uid}.settings`): defaults, time step (1/2/5/15 min), undo seconds, auto-end hours, default alarm sound, Live Activity toggle, hidden calendar ids |
+| `src/lib/userSettings.ts` | Synced `UserSettings` (`users/{uid}.settings`): defaults, time step (1/2/5/15 min), undo seconds, auto-end hours, default alarm sound, Live Activity toggle, hidden calendar ids, calendar auto-sync-on-by-default preference |
 | `src/lib/planArchive.ts` | Archived plans + folders (`PlanArchive`); search, duplicate, move, reorder |
 | `src/lib/savedCalendarUsers.ts` | Address book (`SavedCalendarUser`) and per-calendar guests (`CalendarGuest`); normalize/merge/partition/label helpers |
 | `src/lib/calendarApi.ts` | Google Calendar API calls (list/create/update/delete), writable-calendar filter, and the push/sync algorithm (`syncTasksToCalendar`, `deleteGroupFromCalendar`) |

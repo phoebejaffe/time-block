@@ -83,7 +83,7 @@
       <a class="brand" href="./"><img src="./favicon.svg" alt="" /> Time Block</a>
 
       <h1>Privacy policy</h1>
-      <p class="updated">Last updated: December 16, 2026</p>
+      <p class="updated">Last updated: December 19, 2026</p>
 
       <p>
         Time Block is a small independent time-blocking app: you sign in with
@@ -132,10 +132,12 @@
           <strong>Write access</strong> (<code>calendar.events</code>,
           requested separately the first time you push a plan): the app
           creates, updates, and deletes the events it created, on the
-          calendars you pick. It tracks which events it created so updates
-          stay in sync; it does not modify events it didn't create. Guests
-          you add to a push are written onto those Google Calendar events —
-          no invitation email is sent.
+          calendars you pick. If you turn on auto-sync for a plan you've
+          added to your calendar, later edits in Time Block can update or
+          remove those events automatically until you turn it off. The app
+          tracks which events it created so updates stay in sync; it does not
+          modify events it didn't create. Guests you add to a push are written
+          onto those Google Calendar events — no invitation email is sent.
         </li>
       </ul>
 
@@ -145,10 +147,12 @@
         Firestore under your account: plan blocks (titles, durations, anchors,
         notes), saved defaults, your block library, archived plans, settings
         (default plan blocks, time step, undo windows, auto-end, hidden and
-        visible calendars, target calendar), contact names and emails you
-        enter as guests, a record of the calendar events the app created for
-        each plan and day, which plan is currently running and which device
-        is running it, a monthly run counter, and a supporter flag. Alarm
+        visible calendars, target calendar, and calendar auto-sync
+        preferences), contact names and emails you enter as guests, a record
+        of the calendar events the app created for each plan and day and which
+        of those plan-days should be kept up to date automatically, which plan
+        is currently running and which device is running it, a monthly run
+        counter, and a supporter flag. Alarm
         sounds you upload yourself are stored as audio files in Firebase
         Cloud Storage under your account.
       </p>
