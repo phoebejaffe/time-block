@@ -22,6 +22,11 @@ import {
   type BlockGroup,
 } from '../lib/tasks'
 import { defaultPlanArchive } from '../lib/planArchive'
+import {
+  defaultUserSettings,
+  type UserSettings,
+} from '../lib/userSettings'
+import type { PushedEvent } from '../lib/pushedEvents'
 import { BlockGroupPanel, TaskSidebar } from './TaskSidebar'
 
 const actEnvironment = globalThis as {
@@ -197,9 +202,13 @@ describe('BlockGroupPanel calendar auto-sync indicators', () => {
 function renderSidebar({
   groupValue = group(),
   autoSyncs = [],
+  pushedEvents = [],
+  settings = defaultUserSettings(),
 }: {
   groupValue?: BlockGroup
   autoSyncs?: CalendarAutoSync[]
+  pushedEvents?: PushedEvent[]
+  settings?: UserSettings
 } = {}) {
   const container = document.createElement('div')
   document.body.appendChild(container)
@@ -243,9 +252,10 @@ function renderSidebar({
         onEditingIdChange={noop}
         targetCalendarId="calendar-1"
         onTargetCalendarChange={noop}
-        pushedEvents={[]}
+        pushedEvents={pushedEvents}
         pushSnapshots={[]}
         calendarAutoSyncs={autoSyncs}
+        settings={settings}
         blockLibrary={defaultBlockLibrary()}
         onReplaceBlockLibrary={noop}
         planArchive={defaultPlanArchive()}
@@ -304,6 +314,62 @@ describe('TaskSidebar commit modal auto-sync choice', () => {
         {},
         true,
       )
+    } finally {
+      view.unmount()
+    }
+  })
+
+  it('checks the auto-sync choice by default for a first-time Add when Settings enables it', () => {
+    const view = renderSidebar({
+      settings: {
+        ...defaultUserSettings(),
+        calendarAutoSyncDefaultEnabled: true,
+      },
+    })
+    try {
+      act(() => {
+        view.container
+          .querySelector<HTMLButtonElement>('.block-group .task-new-commit')!
+          .click()
+      })
+      const input = view.container.querySelector<HTMLInputElement>(
+        '[role="dialog"] .auto-sync-choice input',
+      )!
+      expect(input.checked).toBe(true)
+    } finally {
+      view.unmount()
+    }
+  })
+
+  it('does not reapply the default after the plan-day has already been added', () => {
+    const groupValue = group()
+    const view = renderSidebar({
+      groupValue,
+      pushedEvents: [
+        {
+          calendarId: 'calendar-1',
+          eventId: 'event-1',
+          taskId: groupValue.tasks[0]!.id,
+          groupId: groupValue.id,
+          dayKey: stackDayKey(groupValue.tasks, groupValue.anchor),
+          pushedAt: new Date().toISOString(),
+        },
+      ],
+      settings: {
+        ...defaultUserSettings(),
+        calendarAutoSyncDefaultEnabled: true,
+      },
+    })
+    try {
+      act(() => {
+        view.container
+          .querySelector<HTMLButtonElement>('.block-group .task-new-commit')!
+          .click()
+      })
+      const input = view.container.querySelector<HTMLInputElement>(
+        '[role="dialog"] .auto-sync-choice input',
+      )!
+      expect(input.checked).toBe(false)
     } finally {
       view.unmount()
     }

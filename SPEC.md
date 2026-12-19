@@ -1238,9 +1238,13 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
   update guests for calendars that failed. Below the scrolling calendar
   list, always visible even when the list overflows, is a checkbox labeled
   **"Keep calendar up to date with this plan"** — gray while unchecked and
-  green while checked. It is modal-local until a fully successful commit,
-  at which point it enables or disables automatic sync for that concrete
-  group+day (§8.5.2). The dialog is
+  green while checked. On a first-time Add it starts checked when Settings ›
+  Calendars › Auto-sync › **Auto-sync on by default** is enabled; after the
+  group+day has been added, only that instance's stored auto-sync setting
+  initializes the checkbox, so the global default does not re-enable an
+  instance the user turned off. It is modal-local until a fully successful
+  commit, at which point it enables or disables automatic sync for that
+  concrete group+day (§8.5.2). The dialog is
   capped at 80% of the viewport height with the calendar list scrolling
   and Cancel + the matching commit label pinned at the bottom. The primary
   action is
@@ -1278,7 +1282,11 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
     default Custom block duration in minutes.
   - **Calendars**: **Saved users** (name + email on one line; add form
     behind **Add user**); **Default target calendar** for Add/Update (set
-    only here — not overwritten by a successful push); **Hide calendars**
+    only here — not overwritten by a successful push); **Auto-sync**
+    (`calendarAutoSyncDefaultEnabled`, synced, default off) controls only
+    whether first-time Adds start with **Keep calendar up to date with this
+    plan** checked — it does not change instances already added to Google
+    Calendar; **Hide calendars**
     (applies across the entire app; unchecked = hidden; a lock marks
     read-only calendars). Overlay visibility (toolbar calendar checkboxes)
     is `visibleCalendarIds` in the same settings object, synced across
@@ -2303,7 +2311,9 @@ and a floating template rolling into another day does not carry the setting
 or create that new day's events by itself.
 
 - **Enablement**: the commit modal checkbox is local while the dialog is
-  open. Only a fully successful manual commit writes or removes the synced
+  open. Its initial state comes from the instance's existing synced row;
+  for a never-pushed instance only, the synced Settings default can precheck
+  it. Only a fully successful manual commit writes or removes the synced
   `CalendarAutoSync` row; partial failure leaves the previous setting in
   place. The row is stored with the immediate push-tracking flush so a close
   cannot persist the setting without the events/fingerprint it depends on.

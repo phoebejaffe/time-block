@@ -39,7 +39,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: '2026-12-18',
     kind: 'feature',
     title: 'Calendar can follow plan edits automatically',
-    text: 'When adding or updating a plan on Google Calendar, turn on “Keep calendar up to date with this plan” and later block edits update the same calendar events automatically. Reopen the plan’s calendar button any time to retry a sync or turn it off.',
+    text: 'When adding or updating a plan on Google Calendar, turn on “Keep calendar up to date with this plan” and later block edits update the same calendar events automatically. Settings › Calendars can turn this on by default for newly added plans, and you can reopen the plan’s calendar button any time to retry a sync or turn it off.',
   },
   {
     date: '2026-12-18',

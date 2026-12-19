@@ -489,8 +489,12 @@ export function TaskSidebar({
       )
       setCommitGuestsByCalendar({ ...(group?.calendarGuests ?? {}) })
       setCommitLastGuestsByCalendar({ ...(group?.calendarGuests ?? {}) })
+      const alreadyPushed = hasPushedGroupOnDay(pushedEvents, groupId, dayKey)
       setCommitAutoSyncEnabled(
-        group ? hasCalendarAutoSync(calendarAutoSyncs, groupId, dayKey) : false,
+        group
+          ? hasCalendarAutoSync(calendarAutoSyncs, groupId, dayKey) ||
+              (!alreadyPushed && settings.calendarAutoSyncDefaultEnabled)
+          : false,
       )
     }
     setModal(kind)

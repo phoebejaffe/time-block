@@ -25,6 +25,7 @@ describe('normalizeUserSettings', () => {
       executionAutoEndHours: 3,
       defaultAlarmSoundId: 'future-custom-sound',
       executionLiveActivityEnabled: false,
+      calendarAutoSyncDefaultEnabled: true,
       hiddenCalendarIds: ['a', 'a', '', 1],
       visibleCalendarIds: ['x', 'x', '', 2],
     })
@@ -37,6 +38,7 @@ describe('normalizeUserSettings', () => {
     expect(next.executionAutoEndHours).toBe(3)
     expect(next.defaultAlarmSoundId).toBe('future-custom-sound')
     expect(next.executionLiveActivityEnabled).toBe(false)
+    expect(next.calendarAutoSyncDefaultEnabled).toBe(true)
     expect(next.hiddenCalendarIds).toEqual(['a'])
     expect(next.visibleCalendarIds).toEqual(['x'])
   })
@@ -45,6 +47,7 @@ describe('normalizeUserSettings', () => {
     const defaults = defaultUserSettings()
     expect(defaults.defaultAlarmSoundId).toBe('vibrate-only')
     expect(defaults.executionLiveActivityEnabled).toBe(true)
+    expect(defaults.calendarAutoSyncDefaultEnabled).toBe(false)
     expect(normalizeUserSettings({}).defaultAlarmSoundId).toBe('vibrate-only')
     expect(
       normalizeUserSettings({ defaultAlarmSoundId: 'not-a-built-in' })
@@ -57,6 +60,10 @@ describe('normalizeUserSettings', () => {
       normalizeUserSettings({ executionLiveActivityEnabled: 'no' })
         .executionLiveActivityEnabled,
     ).toBe(true)
+    expect(
+      normalizeUserSettings({ calendarAutoSyncDefaultEnabled: 'yes' })
+        .calendarAutoSyncDefaultEnabled,
+    ).toBe(false)
   })
 
   it('treats missing visible calendars as unset, not none', () => {
