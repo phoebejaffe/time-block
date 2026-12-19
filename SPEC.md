@@ -1199,13 +1199,13 @@ Top to bottom:
        exactly matches every pushed calendar's fingerprint. When automatic
        sync is enabled for this group+day (§8.5.2), the button instead reads
        **"Auto-sync"** beside the calendar icon, with a check mark at its
-       leading edge once idle; that leading slot shows a small spinner during
-       the debounce/write without changing the button's normal ghost
-       treatment, and a warning badge plus a short error note appear after a
-       failed automatic write. A collapsed enabled group shows the
-       same circular-arrows mark, spinner, or warning in its header. Opening
-       the button always remains available for a manual retry or settings
-       change.
+       leading edge once idle; that leading slot shows a small spinner while
+       a calendar write is actually running, without changing the button's
+       normal ghost treatment, and a warning badge plus a short error note
+       appear after a failed automatic write. A collapsed enabled group shows
+       the same circular-arrows mark, spinner, or warning in its header.
+       Opening the button always remains available for a manual retry or
+       settings change.
      - **Group footer** (below the task list, on the group's grey outer
        surface, right-aligned): an inline **Revert** button whenever the
        group has drifted from its saved checkpoint (§4.6).
@@ -2356,11 +2356,13 @@ or create that new day's events by itself.
   fails with a persistent error telling the user to open Auto-sync and run
   Update once.
 - **Feedback**: success is quiet — no toast, stepped text, or progress bar.
-  The plan's Auto-sync button shows a spinner from the debounce through the
-  API write without changing the button's normal ghost treatment, then
-  returns to its idle state. Failure shows one error toast,
-  leaves a persistent warning on the expanded plan and collapsed header, and
-  does not retry in a loop; the next local edit or manual Update retries.
+  The plan's Auto-sync button shows a spinner only while a serialized write
+  is actually running — not during the edit debounce or a pointer hold — and
+  the spinner does not change the button's normal ghost treatment. It
+  returns to its idle state when no write is running. Failure shows one
+  error toast, leaves a persistent warning on the expanded plan and
+  collapsed header, and does not retry in a loop; the next local edit or
+  manual Update retries.
   Automatic failure does not block editing.
 - **Close safety**: the browser close warning appears while any serialized
   calendar write is actually in progress. A still-debounced automatic write

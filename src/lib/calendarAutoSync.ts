@@ -200,7 +200,6 @@ export class CalendarAutoSyncCoordinator {
   private readonly consumedVersions = new Map<string, number>()
   private readonly cancelVersions = new Map<string, number>()
   private writesInFlightCount = 0
-  private disposed = false
 
   constructor(options: CalendarAutoSyncCoordinatorOptions) {
     this.debounceMs = options.debounceMs ?? 1_000
@@ -299,10 +298,12 @@ export class CalendarAutoSyncCoordinator {
   }
 
   dispose(): void {
-    this.disposed = true
-    for (const timer of this.timers.values()) clearTimeout(timer)
-    this.timers.clear()
-    this.queuedKeys.clear()
+    const keys = new Set([
+      ...this.versions.keys(),
+      ...this.timers.keys(),
+      ...this.queuedKeys,
+    ])
+    for (const key of keys) this.cancelKey(key)
   }
 
   private enqueueKeyWrite<T>(
@@ -315,9 +316,8 @@ export class CalendarAutoSyncCoordinator {
       if (holdUntilStartable && this.canStart) {
         while (!this.canStart()) {
           if (
-            this.disposed ||
             (this.cancelVersions.get(key) ?? 0) !==
-              holdUntilStartable.cancelVersion
+            holdUntilStartable.cancelVersion
           ) {
             return undefined as T
           }

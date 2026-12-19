@@ -1,4 +1,4 @@
-import { act } from 'react'
+import { act, StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -67,7 +67,9 @@ function pushedEvent(group: BlockGroup, dayKey: string): PushedEvent {
   }
 }
 
-function renderController() {
+function renderController({
+  strictMode = false,
+}: { strictMode?: boolean } = {}) {
   const group = testGroup()
   const dayKey = stackDayKey(group.tasks, group.anchor)
   const events = [pushedEvent(group, dayKey)]
@@ -103,7 +105,17 @@ function renderController() {
     return null
   }
 
-  act(() => root.render(<Probe />))
+  act(() =>
+    root.render(
+      strictMode ? (
+        <StrictMode>
+          <Probe />
+        </StrictMode>
+      ) : (
+        <Probe />
+      ),
+    ),
+  )
   return {
     group,
     dayKey,
@@ -114,7 +126,17 @@ function renderController() {
       return current!
     },
     rerender(props: Partial<UseCalendarAutoSyncOptions>) {
-      act(() => root.render(<Probe {...props} />))
+      act(() =>
+        root.render(
+          strictMode ? (
+            <StrictMode>
+              <Probe {...props} />
+            </StrictMode>
+          ) : (
+            <Probe {...props} />
+          ),
+        ),
+      )
     },
     unmount() {
       act(() => root.unmount())
@@ -184,11 +206,13 @@ describe('useCalendarAutoSync', () => {
       })
       expect(apiMocks.syncGroupToCalendars).not.toHaveBeenCalled()
 
+      const key = calendarAutoSyncKey(view.group.id, view.dayKey)
       view.rerender({ localEditRevision: 1 })
       await act(async () => {
         await vi.advanceTimersByTimeAsync(999)
       })
       expect(apiMocks.syncGroupToCalendars).not.toHaveBeenCalled()
+      expect(view.current.calendarAutoSyncStates[key]).toBeUndefined()
 
       await act(async () => {
         await vi.advanceTimersByTimeAsync(1)
@@ -210,9 +234,15 @@ describe('useCalendarAutoSync', () => {
   it('holds automatic writes until active mouse and touch pointers are released', async () => {
     vi.useFakeTimers()
     apiMocks.hasWriteScope.mockReturnValue(true)
-    const view = renderController()
-    apiMocks.syncGroupToCalendars.mockResolvedValue(
-      successfulSyncResult(view.events, view.group, view.dayKey),
+    const view = renderController({ strictMode: true })
+    const resolvers: Array<
+      (value: ReturnType<typeof successfulSyncResult>) => void
+    > = []
+    apiMocks.syncGroupToCalendars.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolvers.push(resolve)
+        }),
     )
     try {
       dispatchPointer('pointerdown', 1, 'mouse')
@@ -222,6 +252,8 @@ describe('useCalendarAutoSync', () => {
         await vi.advanceTimersByTimeAsync(3_000)
       })
       expect(apiMocks.syncGroupToCalendars).not.toHaveBeenCalled()
+      const key = calendarAutoSyncKey(view.group.id, view.dayKey)
+      expect(view.current.calendarAutoSyncStates[key]).toBeUndefined()
 
       dispatchPointer('pointerup', 1, 'mouse')
       await act(async () => {
@@ -234,6 +266,17 @@ describe('useCalendarAutoSync', () => {
         await vi.advanceTimersByTimeAsync(100)
       })
       expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
+      expect(view.current.calendarAutoSyncStates[key]).toMatchObject({
+        status: 'syncing',
+      })
+
+      resolvers.shift()!(
+        successfulSyncResult(view.events, view.group, view.dayKey),
+      )
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(view.current.calendarAutoSyncStates[key]).toBeUndefined()
     } finally {
       dispatchPointer('pointerup', 1, 'mouse')
       dispatchPointer('pointerup', 2, 'touch')
@@ -278,7 +321,9 @@ describe('useCalendarAutoSync', () => {
       })
       expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
 
-      resolvers.shift()!(successfulSyncResult(view.events, view.group, view.dayKey))
+      resolvers.shift()!(
+        successfulSyncResult(view.events, view.group, view.dayKey),
+      )
       await act(async () => {
         await vi.advanceTimersByTimeAsync(0)
       })
