@@ -58,6 +58,7 @@ import {
   rotationDeadline,
   shouldArmRotateTask,
 } from './laRotation.js'
+import { upsertInstallationTokenUnlessDeleting } from './laStartOwnership.js'
 
 const REF_EPOCH_S = 978307200 // 2001-01-01 → unix; APNs content-state Dates are offsets from this
 const DISMISS_AFTER_S = 600 // plan-complete cards linger 10min, then self-dismiss via event:end
@@ -776,9 +777,10 @@ async function handleSchedule(req, res) {
   // (laPush docs self-delete at terminal pushes). TTL keeps vanished-device
   // tokens from accumulating — refreshed on every publish.
   if (cleanInstallationId && cleanPushToStartToken) {
-    const stored = await writeIfAccountActive(
-      uid,
-      db.doc(`laStart/${cleanInstallationId}`),
+    const claim = await upsertInstallationTokenUnlessDeleting(
+      db,
+      `laStart/${cleanInstallationId}`,
+      deletionTombstoneRef(uid),
       {
         uid,
         token: cleanPushToStartToken,
@@ -786,10 +788,13 @@ async function handleSchedule(req, res) {
         expiresAt: new Date(Date.now() + LA_START_TTL_S * 1000),
         updatedAt: admin.firestore.FieldValue.serverTimestamp(),
       },
-      { merge: true },
     )
-    if (!stored) {
-      res.status(410).json({ error: 'account_deleting' })
+    if (claim !== 'stored') {
+      if (claim === 'account_deleting') {
+        res.status(410).json({ error: 'account_deleting' })
+      } else {
+        res.status(403).json({ error: 'forbidden' })
+      }
       return
     }
   }

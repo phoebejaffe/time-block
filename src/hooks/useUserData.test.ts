@@ -61,6 +61,22 @@ vi.mock('../lib/google', () => ({
 }))
 
 vi.mock('../lib/userDataSync', () => ({
+  InvalidSyncedDataError: class InvalidSyncedDataError extends Error {},
+  SYNC_DOC_KEYS: [
+    'plan',
+    'blockLibrary',
+    'targetCalendarId',
+    'pushedEvents',
+    'pushSnapshots',
+    'calendarAutoSyncs',
+    'savedCalendarUsers',
+    'settings',
+    'usage',
+    'billing',
+    'customSounds',
+    'changelogSeen',
+    'planArchive',
+  ],
   canonicalSerialize: function canonicalSerialize(value: unknown): string {
     if (Array.isArray(value)) {
       return `[${value.map(canonicalSerialize).join(',')}]`
@@ -374,11 +390,13 @@ describe('archive load and remote apply', () => {
     expect(savePlanArchive).not.toHaveBeenCalled()
   })
 
-  it('applies newer remote deletes instead of resurrecting removed plans', async () => {
+  it('applies remote deletes even when the deleting device clock runs behind', async () => {
     // A shrunk remote is always an explicit delete on another device — only
     // allowDestructive writes can reduce plan/folder counts — so it must
-    // apply whenever it wins the updatedAt ordering, or the delete never
-    // propagates and our next push re-uploads the removed plan.
+    // apply whenever its content differs, or the delete never propagates
+    // and our next push re-uploads the removed plan. `updatedAt` is stamped
+    // from the writer's own clock, so a delete can legitimately arrive with
+    // a timestamp behind what we last saw; it must still apply.
     vi.useFakeTimers()
     const v = view()
     await loadRemoteArchive(
@@ -394,9 +412,10 @@ describe('archive load and remote apply', () => {
     )
 
     act(() => {
-      // Fewer plans AND fewer folders — an explicit delete + folder delete.
+      // Fewer plans AND fewer folders — an explicit delete + folder delete,
+      // stamped behind the initial load's timestamp.
       archiveOnData?.({
-        updatedAt: '2026-10-01T01:00:00.000Z',
+        updatedAt: '2026-09-01T01:00:00.000Z',
         planArchive: archiveWith(archivedPlan('a')),
       })
     })
@@ -404,10 +423,10 @@ describe('archive load and remote apply', () => {
     expect(v.current.planArchive.folders).toHaveLength(1)
 
     act(() => {
-      // A stale shrunk remote still loses on updatedAt ordering.
+      // A byte-identical re-delivery of that same delete is a no-op echo.
       archiveOnData?.({
-        updatedAt: '2026-09-01T00:00:00.000Z',
-        planArchive: defaultPlanArchive(),
+        updatedAt: '2026-09-01T01:00:00.000Z',
+        planArchive: archiveWith(archivedPlan('a')),
       })
     })
     expect(planIds(v.current.planArchive)).toEqual(['a'])
@@ -424,7 +443,7 @@ describe('archive load and remote apply', () => {
     expect(pushedArchives().at(-1)!.folders).toHaveLength(1)
   })
 
-  it('ignores remote echoes that are not newer than our own write', async () => {
+  it('ignores remote echoes whose content matches what we already hold', async () => {
     vi.useFakeTimers()
     const v = view()
     await loadRemoteArchive(v, archiveWith(archivedPlan('a')))
@@ -439,16 +458,11 @@ describe('archive load and remote apply', () => {
     const calls = pushedArchives().length
 
     act(() => {
-      // Echo of our own write — equal updatedAt, must not re-apply.
-      archiveOnData?.({ updatedAt: pushed.updatedAt, planArchive: pushed })
-      // Older snapshot must not re-apply either.
+      // Echo of our own write — same content, must not re-apply even when
+      // the stamp is newer (a mirror-style write can bump only updatedAt).
       archiveOnData?.({
-        updatedAt: '2026-09-01T00:00:00.000Z',
-        planArchive: archiveWith(
-          archivedPlan('a'),
-          archivedPlan('b'),
-          archivedPlan('c'),
-        ),
+        updatedAt: '2026-11-01T00:00:00.000Z',
+        planArchive: pushed,
       })
     })
     await flushPush()
@@ -610,6 +624,75 @@ describe('field-scoped writes', () => {
       unknown
     >
     expect(write.pushedEvents).toEqual([])
+  })
+
+  it('flushes an enabled auto-sync row together with calendar push tracking', async () => {
+    vi.useFakeTimers()
+    const v = view()
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        plan: defaultPlan(),
+        pushedEvents: [],
+      })
+    })
+    vi.mocked(saveUserState).mockClear()
+
+    act(() => {
+      v.current.setCalendarAutoSyncEnabled('g1', '2026-12-17', true)
+      v.current.applyCalendarSync([], [pushedEvent('e1')], [])
+    })
+    await act(async () => {
+      vi.advanceTimersByTime(50)
+    })
+
+    expect(saveUserState).toHaveBeenCalledTimes(1)
+    const write = vi.mocked(saveUserState).mock.calls.at(-1)![1] as Record<
+      string,
+      unknown
+    >
+    expect(write.pushedEvents).toMatchObject([{ eventId: 'e1' }])
+    expect(write.calendarAutoSyncs).toMatchObject([
+      { groupId: 'g1', dayKey: '2026-12-17' },
+    ])
+  })
+
+  it('removes the auto-sync row when calendar delete tracking is applied', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(Date.parse('2026-10-01T00:00:00.000Z'))
+    const v = view()
+    const base = [pushedEvent('e1')]
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        plan: defaultPlan(),
+        pushedEvents: base,
+        calendarAutoSyncs: [
+          {
+            groupId: 'g1',
+            dayKey: '2026-12-17',
+            enabledAt: '2026-10-01T00:00:00.000Z',
+          },
+        ],
+      })
+    })
+    expect(v.current.calendarAutoSyncs).toHaveLength(1)
+    vi.mocked(saveUserState).mockClear()
+
+    act(() => {
+      v.current.applyCalendarDelete(base, [], 'g1', '2026-12-17')
+    })
+    await act(async () => {
+      vi.advanceTimersByTime(50)
+    })
+
+    expect(v.current.calendarAutoSyncs).toEqual([])
+    expect(saveUserState).toHaveBeenCalledTimes(1)
+    const write = vi.mocked(saveUserState).mock.calls.at(-1)![1] as Record<
+      string,
+      unknown
+    >
+    expect(write.calendarAutoSyncs).toEqual([])
   })
 
   it('writes only changed fields, so an incidental write cannot clobber plan data', async () => {
@@ -1090,14 +1173,107 @@ describe('field-scoped writes', () => {
   })
 })
 
-describe('execution mirror echo freshness', () => {
-  function hashesFor(fields: Record<string, unknown>): Record<string, string> {
-    const hashes: Record<string, string> = {}
-    for (const [key, value] of Object.entries(fields)) {
-      hashes[key] = canonicalSerialize(value)
-    }
-    return hashes
+function hashesFor(fields: Record<string, unknown>): Record<string, string> {
+  const hashes: Record<string, string> = {}
+  for (const [key, value] of Object.entries(fields)) {
+    hashes[key] = canonicalSerialize(value)
   }
+  return hashes
+}
+
+describe('clock-skewed remote content', () => {
+  it('applies a peer edit whose updatedAt is behind what we last saw', async () => {
+    // Device clocks are unsynchronized. `updatedAt` is stamped by the
+    // writing device, so a genuine peer edit can arrive stamped behind our
+    // last write. The document only changes when someone writes to it, so
+    // a content change is always news: gating on the writer's clock would
+    // drop the edit, adopt its hashes as the baseline (masking it from
+    // then on), and overwrite it with our stale value on the next push.
+    vi.useFakeTimers()
+    const v = view()
+    const content = { plan: { groups: [createBlockGroup({ id: 'g1' })] } }
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        ...content,
+        fieldHashes: hashesFor(content),
+      })
+    })
+
+    const peerContent = {
+      plan: {
+        groups: [
+          createBlockGroup({ id: 'g1' }),
+          createBlockGroup({ id: 'g-peer' }),
+        ],
+      },
+    }
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-09-01T00:00:00.000Z',
+        ...peerContent,
+        fieldHashes: hashesFor(peerContent),
+      })
+      await Promise.resolve()
+    })
+
+    expect(v.plan.groups.map((g) => g.id)).toEqual(['g1', 'g-peer'])
+  })
+
+  it('still skips a byte-identical echo stamped with an older updatedAt', async () => {
+    vi.useFakeTimers()
+    const v = view()
+    const content = { plan: { groups: [createBlockGroup({ id: 'g1' })] } }
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        ...content,
+        fieldHashes: hashesFor(content),
+      })
+    })
+
+    // An unsynced local edit must survive content-identical re-deliveries.
+    v.editPlan({
+      groups: [{ ...createBlockGroup({ id: 'g1' }), name: 'Unsynced edit' }],
+    } as never)
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-09-01T00:00:00.000Z',
+        ...content,
+        fieldHashes: hashesFor(content),
+      })
+      await Promise.resolve()
+    })
+
+    expect((v.plan.groups[0] as { name?: string }).name).toBe('Unsynced edit')
+  })
+})
+
+describe('execution mirror echo freshness', () => {
+
+  it('keeps the current plan and blocks writes for an invalid remote plan', async () => {
+    vi.useFakeTimers()
+    const v = view()
+    const localPlan = v.plan
+    const invalidContent = { plan: { notGroups: true } }
+
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        ...invalidContent,
+        fieldHashes: hashesFor(invalidContent),
+      })
+      await Promise.resolve()
+    })
+
+    expect(v.plan).toBe(localPlan)
+    expect(v.current.loading).toBe(true)
+    expect(v.current.status).toBe('error')
+    expect(v.current.syncError).toContain('synced plan is invalid')
+
+    await flushPush()
+    expect(saveUserState).not.toHaveBeenCalled()
+  })
 
   it('does not overwrite unsaved plan edits when an execution-mirror echo arrives', async () => {
     vi.useFakeTimers()
@@ -1248,6 +1424,30 @@ describe('execution mirror echo freshness', () => {
 })
 
 describe('local archive edits', () => {
+  it('does not advance archive freshness when a write fails', async () => {
+    vi.useFakeTimers()
+    const v = view()
+    await loadRemoteArchive(v, archiveWith(archivedPlan('initial')))
+    vi.mocked(savePlanArchive).mockRejectedValueOnce(new Error('offline'))
+
+    act(() => {
+      v.current.replacePlanArchive((current) =>
+        addArchivedPlan(current, archivedPlan('local')),
+      )
+    })
+    await flushPush()
+    const failedWrite = vi.mocked(savePlanArchive).mock.calls.at(-1)![1]
+
+    act(() => {
+      archiveOnData?.({
+        updatedAt: failedWrite.updatedAt,
+        planArchive: archiveWith(archivedPlan('remote')),
+      })
+    })
+
+    expect(planIds(v.current.planArchive)).toEqual(['remote'])
+  })
+
   it('applies updates against the just-loaded remote archive, not the last render', async () => {
     // Regression: archiving from Home awaited ensurePlanArchiveLoaded() and
     // then mutated the render-time (empty) archive, dropping every remotely

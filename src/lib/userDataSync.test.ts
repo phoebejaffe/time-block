@@ -3,6 +3,7 @@ import {
   canonicalSerialize,
   contentFieldHashes,
   subscribeUserState,
+  SYNC_DOC_KEYS,
   SYNC_CONTENT_HASH_KEYS,
   type SyncPayload,
   type UserStateSnapshot,
@@ -12,6 +13,9 @@ import { defaultUserSettings } from './userSettings'
 import { monthKeyOf } from './billing'
 
 const NOW = '2026-10-01T09:00:00.000Z'
+// Auto-sync rows are retention-pruned against wall clock, so raw fixtures
+// need a current timestamp even though most of this file uses fixed NOW.
+const AUTO_SYNC_ENABLED_AT = new Date().toISOString()
 
 const firestoreFake = vi.hoisted(() => ({
   listeners: new Map<
@@ -87,6 +91,14 @@ function rawUserDoc(): Record<string, unknown> {
         fingerprint: 'fp',
         savedAt: new Date().toISOString(),
       },
+    ],
+    calendarAutoSyncs: [
+      {
+        groupId: 'g1',
+        dayKey: '2026-10-01',
+        enabledAt: AUTO_SYNC_ENABLED_AT,
+      },
+      { bogus: true }, // dropped by normalizeCalendarAutoSyncs
     ],
     executingGroupId: 'g1',
     executionOwner: {
@@ -263,13 +275,8 @@ describe('contentFieldHashes', () => {
 })
 
 /**
- * `SYNC_CONTENT_HASH_KEYS` must mirror the top-level field set the debounced
- * push in `useUserData.ts` writes (the module-private `SYNC_DOC_KEYS` at
- * ~line 99): every `syncFieldMap` field plus `planArchive` (the legacy
- * inline-archive key the push deletes after migration) — and never the
- * execution mirror fields or `updatedAt`, which change the doc without
- * changing user content. If either list diverges, mirror-only echoes get
- * applied as whole-doc updates and clobber unsynced local edits.
+ * The push and content hash must use the same shared key set, including the
+ * legacy inline-archive key and excluding execution mirror fields/updatedAt.
  */
 describe('SYNC_CONTENT_HASH_KEYS ↔ pushed field set invariant', () => {
   // updatedAt + the execution mirror fields: present on the doc and in
@@ -308,6 +315,13 @@ describe('SYNC_CONTENT_HASH_KEYS ↔ pushed field set invariant', () => {
         savedAt: NOW,
       },
     ],
+    calendarAutoSyncs: [
+      {
+        groupId: 'g1',
+        dayKey: '2026-10-01',
+        enabledAt: NOW,
+      },
+    ],
     executingGroupId: 'g1',
     executionOwner: {
       deviceId: 'dev-1',
@@ -327,27 +341,10 @@ describe('SYNC_CONTENT_HASH_KEYS ↔ pushed field set invariant', () => {
     changelogSeen: 'fp',
   }
 
-  it('equals SYNC_DOC_KEYS exactly — pushed fields plus legacy planArchive', () => {
-    // SYNC_DOC_KEYS in src/hooks/useUserData.ts (~line 99) is module-private;
-    // this list is its executable mirror. The push writes every syncFieldMap
-    // field (all of the below except planArchive, which it deletes after
-    // migration). If you change the pushed field set, update SYNC_DOC_KEYS,
-    // SYNC_CONTENT_HASH_KEYS, and this list together.
+  it('uses the same canonical keys for writes and content hashing', () => {
+    expect(SYNC_CONTENT_HASH_KEYS).toBe(SYNC_DOC_KEYS)
     expect([...SYNC_CONTENT_HASH_KEYS].sort()).toEqual(
-      [
-        'billing',
-        'blockLibrary',
-        'changelogSeen',
-        'customSounds',
-        'plan',
-        'planArchive',
-        'pushedEvents',
-        'pushSnapshots',
-        'savedCalendarUsers',
-        'settings',
-        'targetCalendarId',
-        'usage',
-      ].sort(),
+      [...SYNC_DOC_KEYS].sort(),
     )
   })
 
@@ -391,12 +388,16 @@ describe('subscribeUserState', () => {
 
   it.each<[string, Record<string, unknown>]>([
     ['missing updatedAt', { plan: { groups: [] } }],
+    ['malformed updatedAt', { updatedAt: { seconds: 1 }, plan: { groups: [] } }],
+    ['invalid updatedAt', { updatedAt: 'not-a-date', plan: { groups: [] } }],
     ['missing plan', { updatedAt: NOW }],
     ['null plan', { updatedAt: NOW, plan: null }],
-  ])('emits null for a doc %s', (_label, doc) => {
+  ])('reports a malformed doc as an error (%s), not a missing account', (_label, doc) => {
     const s = subscribe()
     emitUserDoc(doc)
-    expect(s.payloads).toEqual([null])
+    expect(s.payloads).toEqual([])
+    expect(s.errors).toHaveLength(1)
+    expect(s.errors[0]).toBeInstanceOf(Error)
   })
 
   it('shapes a full raw doc into a normalized payload with field hashes', () => {
@@ -428,6 +429,9 @@ describe('subscribeUserState', () => {
     expect(payload.pushedEvents).toHaveLength(1)
     expect(payload.pushedEvents[0]).toMatchObject({ eventId: 'e1' })
     expect(payload.pushSnapshots).toHaveLength(1)
+    expect(payload.calendarAutoSyncs).toEqual([
+      { groupId: 'g1', dayKey: '2026-10-01', enabledAt: AUTO_SYNC_ENABLED_AT },
+    ])
     expect(payload.savedCalendarUsers).toEqual([
       { id: 'u1', name: 'Ada', email: 'ada@example.com' },
     ])
@@ -477,6 +481,7 @@ describe('subscribeUserState', () => {
     expect(payload.targetCalendarId).toBe('')
     expect(payload.pushedEvents).toEqual([])
     expect(payload.pushSnapshots).toEqual([])
+    expect(payload.calendarAutoSyncs).toEqual([])
     expect(payload.executingGroupId).toBeNull()
     expect('executionOwner' in payload).toBe(false)
     expect('executionRunId' in payload).toBe(false)

@@ -47,6 +47,8 @@ export type UserSettings = {
   clockFormat?: ClockFormat
   /** Google calendar ids omitted from calendars picker + commit modal. */
   hiddenCalendarIds: string[]
+  /** Whether first-time calendar Adds begin with per-plan auto-sync enabled. */
+  calendarAutoSyncDefaultEnabled: boolean
   /**
    * Overlay picker checks, synced across devices.
    * `undefined` = not chosen yet (seed from Google selected/primary).
@@ -68,6 +70,7 @@ export function defaultUserSettings(): UserSettings {
     executionLiveActivityEnabled: true,
     fontScale: 1,
     hiddenCalendarIds: [],
+    calendarAutoSyncDefaultEnabled: false,
   }
 }
 
@@ -159,6 +162,10 @@ export function normalizeUserSettings(raw: unknown): UserSettings {
         : d.executionLiveActivityEnabled,
     fontScale: normalizeFontScale(s.fontScale),
     hiddenCalendarIds: hidden,
+    calendarAutoSyncDefaultEnabled:
+      typeof s.calendarAutoSyncDefaultEnabled === 'boolean'
+        ? s.calendarAutoSyncDefaultEnabled
+        : d.calendarAutoSyncDefaultEnabled,
     ...(clockFormat !== undefined ? { clockFormat } : {}),
     ...(visible !== undefined ? { visibleCalendarIds: visible } : {}),
     ...(soundOrder !== undefined ? { alarmSoundOrder: soundOrder } : {}),

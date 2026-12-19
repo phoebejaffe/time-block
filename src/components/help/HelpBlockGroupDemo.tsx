@@ -32,9 +32,11 @@ const DEMO_CALENDAR_ID = 'help-demo-calendar'
 export function HelpBlockGroupDemo({
   kind,
   scenario,
+  menuOverModal = true,
 }: {
   kind: DemoKind
   scenario?: AdvancedDemoScenario
+  menuOverModal?: boolean
 }) {
   const sharedPlan = useContext(HelpPlanContext)
   const [localGroup, setLocalGroup] = useState(() => initialGroup(kind, scenario))
@@ -153,10 +155,7 @@ export function HelpBlockGroupDemo({
         calendarId: DEMO_CALENDAR_ID,
         groupId: group.id,
         dayKey,
-        fingerprint: stackPushFingerprint(
-          group.anchor,
-          resolveStack(group.tasks, group.anchor),
-        ),
+        fingerprint: stackPushFingerprint(resolveStack(group.tasks, group.anchor)),
         savedAt: pushedAt,
       },
     ])
@@ -230,7 +229,7 @@ export function HelpBlockGroupDemo({
         blockLibrary={blockLibrary}
         onAddFromLibrary={addLibraryBlocks}
         onAddToLibrary={addTaskToLibrary}
-        menuOverModal
+        menuOverModal={menuOverModal}
         timeStepMinutes={5}
         defaultBlockMinutes={30}
         defaultAlarmSoundId={DEFAULT_ALARM_SOUND_ID}

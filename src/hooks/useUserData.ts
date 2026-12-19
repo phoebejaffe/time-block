@@ -4,10 +4,12 @@ import { deleteField } from 'firebase/firestore'
 import { getFirebaseAuth, isFirebaseConfigured } from '../lib/firebase'
 import { linkFirebaseFromGoogleSession } from '../lib/google'
 import {
+  InvalidSyncedDataError,
   canonicalSerialize,
   migrateLegacyPlanArchive,
   savePlanArchive,
   saveUserState,
+  SYNC_DOC_KEYS,
   subscribePlanArchive,
   subscribeUserState,
   type ExecutionOwner,
@@ -25,7 +27,12 @@ import {
   type PushedEvent,
 } from '../lib/pushedEvents'
 import {
-  defaultPlan,
+  normalizeCalendarAutoSyncs,
+  removeCalendarAutoSync,
+  upsertCalendarAutoSync,
+  type CalendarAutoSync,
+} from '../lib/calendarAutoSync'
+import {
   defaultBlockLibrary,
   migratePlan,
   normalizeBlockLibrary,
@@ -91,26 +98,6 @@ import {
 const PUSH_DEBOUNCE_MS = 2_000
 const PUSH_RETRY_DELAYS_MS = [1_000, 5_000, 15_000, 60_000, 300_000]
 
-/**
- * Top-level user-doc fields the sync owns. `planArchive` is the legacy
- * inline-archive key: never emitted by syncFieldMap, but tracked so the
- * next write deletes it after migration, matching the old whole-doc wipe.
- */
-const SYNC_DOC_KEYS = [
-  'plan',
-  'blockLibrary',
-  'targetCalendarId',
-  'pushedEvents',
-  'pushSnapshots',
-  'savedCalendarUsers',
-  'settings',
-  'usage',
-  'billing',
-  'customSounds',
-  'changelogSeen',
-  'planArchive',
-] as const
-
 /** The field set a push writes — same shape as the old whole-doc payload. */
 function syncFieldMap(s: {
   plan: Plan
@@ -118,6 +105,7 @@ function syncFieldMap(s: {
   targetCalendarId: string
   pushedEvents: PushedEvent[]
   pushSnapshots: PushSnapshot[]
+  calendarAutoSyncs: CalendarAutoSync[]
   savedCalendarUsers: SavedCalendarUser[]
   settings: UserSettings
   usage: UsageMeter
@@ -131,6 +119,7 @@ function syncFieldMap(s: {
     targetCalendarId: s.targetCalendarId,
     pushedEvents: s.pushedEvents,
     pushSnapshots: s.pushSnapshots,
+    calendarAutoSyncs: s.calendarAutoSyncs,
     savedCalendarUsers: s.savedCalendarUsers,
     settings: s.settings,
     usage: s.usage,
@@ -198,6 +187,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
   const [targetCalendarId, setTargetCalendarIdState] = useState('')
   const [pushedEvents, setPushedEvents] = useState<PushedEvent[]>([])
   const [pushSnapshots, setPushSnapshots] = useState<PushSnapshot[]>([])
+  const [calendarAutoSyncs, setCalendarAutoSyncs] = useState<CalendarAutoSync[]>([])
   const [executingGroupId, setExecutingGroupIdState] = useState<string | null>(
     null,
   )
@@ -255,7 +245,6 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
   const legacyMirrorRepairKeysRef = useRef(new Set<string>())
   const userUnsubRef = useRef<(() => void) | null>(null)
   const executionUnsubRef = useRef<(() => void) | null>(null)
-  const lastSyncedAtRef = useRef<string | null>(null)
   /**
    * Canonical hashes of the user doc's raw content fields as last seen
    * (seeded from every listener snapshot and updated optimistically by our
@@ -281,7 +270,12 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
   const archivePushTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const archiveWriteChainRef = useRef<Promise<void>>(Promise.resolve())
   const archiveDestructiveWriteRef = useRef<PlanArchive | null>(null)
-  const lastArchiveSyncedAtRef = useRef<string | null>(null)
+  /**
+   * Canonical serialization of the archive fragment as last applied or
+   * written. Like the user doc, archive freshness is decided by content
+   * rather than the writing device's `updatedAt` clock.
+   */
+  const lastArchiveContentRef = useRef<string | null>(null)
   const legacyPlanArchiveRef = useRef<unknown>(null)
   const archiveMigrateStartedRef = useRef(false)
   const archiveMigratePromiseRef = useRef<Promise<void> | null>(null)
@@ -293,6 +287,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     targetCalendarId,
     pushedEvents,
     pushSnapshots,
+    calendarAutoSyncs,
     executingGroupId,
     executionOwner,
     savedCalendarUsers,
@@ -309,6 +304,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     targetCalendarId,
     pushedEvents,
     pushSnapshots,
+    calendarAutoSyncs,
     executingGroupId,
     executionOwner,
     savedCalendarUsers,
@@ -783,20 +779,20 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
 
   const applyRemoteArchive = useCallback(
     (remote: { updatedAt: string; planArchive: PlanArchive }) => {
-      const isNewer =
-        !lastArchiveSyncedAtRef.current ||
-        new Date(remote.updatedAt) > new Date(lastArchiveSyncedAtRef.current)
-      if (!isNewer) return
       // No shrink guard here: a shrunk remote is always an explicit delete
       // on another device, because only allowDestructive writes can reduce
       // plan/folder counts (pushArchiveNow rejects implicit reductions).
       // Dropping it stranded remote deletes — and our next non-destructive
-      // push then re-uploaded the removed plan, resurrecting it.
-      skipNextArchivePushRef.current = true
+      // push then re-uploaded the removed plan, resurrecting it. A clock
+      // comparison could drop one the same way, so only an unchanged
+      // archive (our own echo) is skipped.
       const normalized = normalizePlanArchive(remote.planArchive)
+      const content = canonicalSerialize(normalized)
+      if (content === lastArchiveContentRef.current) return
+      skipNextArchivePushRef.current = true
       stateRef.current.planArchive = normalized
       setPlanArchive(normalized)
-      lastArchiveSyncedAtRef.current = remote.updatedAt
+      lastArchiveContentRef.current = content
     },
     [],
   )
@@ -810,6 +806,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       targetCalendarId: unknown
       pushedEvents: unknown
       pushSnapshots: unknown
+      calendarAutoSyncs?: unknown
       executingGroupId?: unknown
       executionOwner?: unknown
       executionRunId?: unknown
@@ -821,9 +818,17 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       customSounds?: unknown
       changelogSeen?: unknown
     }) => {
-      skipNextPushRef.current = true
       const migrated = migratePlan(remote.plan)
-      const appliedPlan = migrated ?? defaultPlan()
+      if (!migrated) {
+        setStatus('error')
+        setSyncError(
+          'The synced plan is invalid. Your current data was kept; try again after the account data is repaired.',
+        )
+        setLoading(true)
+        return false
+      }
+      skipNextPushRef.current = true
+      const appliedPlan = migrated
       onRemotePlanRef.current(appliedPlan)
       const appliedBlockLibrary =
         remote.blockLibrary != null
@@ -848,6 +853,10 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
         remoteSnapshots.length > 0 ? remoteSnapshots : legacySnapshots
       setPushedEvents(appliedPushedEvents)
       setPushSnapshots(appliedPushSnapshots)
+      const appliedCalendarAutoSyncs = normalizeCalendarAutoSyncs(
+        remote.calendarAutoSyncs,
+      )
+      setCalendarAutoSyncs(appliedCalendarAutoSyncs)
       reconcileExecutionState('userdoc-remote', appliedPlan)
       const appliedSavedCalendarUsers = normalizeSavedCalendarUsers(
         remote.savedCalendarUsers,
@@ -876,6 +885,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
         targetCalendarId: appliedTargetCalendarId,
         pushedEvents: appliedPushedEvents,
         pushSnapshots: appliedPushSnapshots,
+        calendarAutoSyncs: appliedCalendarAutoSyncs,
         savedCalendarUsers: appliedSavedCalendarUsers,
         settings: appliedSettings,
         usage: appliedUsage,
@@ -906,7 +916,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       if (legacyEvents.length > 0 || legacySnapshots.length > 0) {
         skipNextPushRef.current = false
       }
-      lastSyncedAtRef.current = remote.updatedAt
+      return true
     },
     [reconcileExecutionState],
   )
@@ -964,7 +974,6 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       baseline.delete(key)
       lastRemoteContentRef.current.delete(key)
     }
-    lastSyncedAtRef.current = updatedAt
   }, [])
 
   const enqueuePushNow = useCallback(
@@ -1020,8 +1029,8 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       if (syncSuspendedRef.current) return
       const updatedAt = new Date().toISOString()
       const allowDestructive = archiveDestructiveWriteRef.current === archive
-      lastArchiveSyncedAtRef.current = updatedAt
-      const write = archiveWriteChainRef.current.then(() => {
+      let saved = false
+      const write = archiveWriteChainRef.current.then(async () => {
         if (syncSuspendedRef.current) return
         if (
           !allowDestructive &&
@@ -1029,13 +1038,15 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
         ) {
           return
         }
-        return savePlanArchive(uid, {
+        await savePlanArchive(uid, {
           updatedAt,
           planArchive: archive,
         })
+        saved = true
       })
       archiveWriteChainRef.current = write.catch(() => undefined)
       await write
+      if (saved) lastArchiveContentRef.current = canonicalSerialize(archive)
     },
     [],
   )
@@ -1108,7 +1119,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
             skipNextArchivePushRef.current = true
             stateRef.current.planArchive = normalized
             setPlanArchive(normalized)
-            lastArchiveSyncedAtRef.current = normalized.updatedAt
+            lastArchiveContentRef.current = canonicalSerialize(normalized)
             legacyPlanArchiveRef.current = null
             void pushArchiveNow(uid, normalized).then(settleOk).catch(settleErr)
             return
@@ -1168,7 +1179,16 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
           // plan/settings over edits the user hasn't synced yet. Snapshots
           // whose content fields are byte-identical to what the doc last
           // held carry no new information — only the mirror changed.
+          //
+          // `updatedAt` deliberately does NOT gate content: it is stamped
+          // from the writing device's own clock, so a device running ahead
+          // would reject a peer's genuine edit as "not newer", adopt its
+          // hashes as the new baseline (masking it from then on), and then
+          // overwrite it on the next local edit. The document is the single
+          // source of truth and only changes when someone writes, so a
+          // content change is always news worth applying.
           let contentChanged = true
+          let nextRemoteContent: Map<string, string> | null = null
           if (remote.fieldHashes) {
             contentChanged = false
             const previousHashes = lastRemoteContentRef.current
@@ -1182,22 +1202,23 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
                 break
               }
             }
-            lastRemoteContentRef.current = new Map(
-              Object.entries(remote.fieldHashes),
-            )
+            nextRemoteContent = new Map(Object.entries(remote.fieldHashes))
           }
-          const isNewer =
-            !lastSyncedAtRef.current ||
-            new Date(remote.updatedAt) > new Date(lastSyncedAtRef.current)
-          if (isNewer && contentChanged) {
-            applyRemote(remote)
+          if (contentChanged) {
+            if (!applyRemote(remote)) return
+            if (nextRemoteContent) {
+              lastRemoteContentRef.current = nextRemoteContent
+            }
             if (remote.legacyPlanArchive != null) {
               startLegacyArchiveMigration(uid, remote.legacyPlanArchive)
             }
           } else {
-            if (isNewer) lastSyncedAtRef.current = remote.updatedAt
+            if (nextRemoteContent) {
+              lastRemoteContentRef.current = nextRemoteContent
+            }
             reconcileExecutionState('userdoc-mirror-only')
           }
+          setSyncError(null)
           setStatus('synced')
           setLoading(false)
         } else if (!seededRef.current) {
@@ -1227,7 +1248,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
         if (syncSuspendedRef.current) return
         setStatus('error')
         setSyncError(err.message)
-        setLoading(false)
+        setLoading(err instanceof InvalidSyncedDataError)
       },
     )
     userUnsubRef.current = unsubscribe
@@ -1377,7 +1398,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     return () => {
       if (pushTimerRef.current) clearTimeout(pushTimerRef.current)
     }
-  }, [plan, blockLibrary, targetCalendarId, pushedEvents, pushSnapshots, executingGroupId, executionOwner, savedCalendarUsers, settings, usage, billing, customSounds, changelogSeen, signedIn, firebaseUser, loading, pushWithRetry])
+  }, [plan, blockLibrary, targetCalendarId, pushedEvents, pushSnapshots, calendarAutoSyncs, executingGroupId, executionOwner, savedCalendarUsers, settings, usage, billing, customSounds, changelogSeen, signedIn, firebaseUser, loading, pushWithRetry])
 
   // Mirror the synced registry into the module store customSounds.ts uses.
   useEffect(() => {
@@ -1666,6 +1687,17 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     setUsage((prev) => incrementUsage(prev, new Date()))
   }, [])
 
+  const setCalendarAutoSyncEnabled = useCallback(
+    (groupId: string, dayKey: string, enabled: boolean) => {
+      setCalendarAutoSyncs((prev) =>
+        enabled
+          ? upsertCalendarAutoSync(prev, groupId, dayKey)
+          : removeCalendarAutoSync(prev, groupId, dayKey),
+      )
+    },
+    [],
+  )
+
   const applyCalendarSync = useCallback(
     (
       baseEvents: PushedEvent[],
@@ -1713,6 +1745,9 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
         events.some((e) => e.groupId === groupId && e.dayKey === dayKey)
           ? prev
           : clearGroupDayPushSnapshots(prev, groupId, dayKey),
+      )
+      setCalendarAutoSyncs((prev) =>
+        removeCalendarAutoSync(prev, groupId, dayKey),
       )
     },
     [],
@@ -1775,8 +1810,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     planArchiveUnsubRef.current = null
     planArchiveLoadPromiseRef.current = null
     planArchiveLoadedRef.current = false
-    lastSyncedAtRef.current = null
-    lastArchiveSyncedAtRef.current = null
+    lastArchiveContentRef.current = null
     lastDocFieldsRef.current.clear()
     lastRemoteContentRef.current.clear()
     legacyPlanArchiveRef.current = null
@@ -1790,6 +1824,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     setTargetCalendarIdState('')
     setPushedEvents([])
     setPushSnapshots([])
+    setCalendarAutoSyncs([])
     stateRef.current.executingGroupId = null
     stateRef.current.executionOwner = null
     executionRunIdRef.current = null
@@ -1830,6 +1865,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     targetCalendarId,
     pushedEvents,
     pushSnapshots,
+    calendarAutoSyncs,
     executingGroupId,
     executionOwner,
     executionRunId,
@@ -1862,6 +1898,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     replaceSavedCalendarUsers,
     replaceSettings,
     patchSettings,
+    setCalendarAutoSyncEnabled,
     applyCalendarSync,
     applyCalendarDelete,
     suspendSyncForAccountDeletion,

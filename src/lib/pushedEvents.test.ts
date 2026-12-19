@@ -142,7 +142,6 @@ describe('pushedEvents', () => {
       'group-1',
       '2026-07-18',
       stackPushFingerprint(
-        { kind: 'end', at: end.toISOString() },
         [{ id: 't1', title: 'Focus', start, end }],
       ),
     )
@@ -166,10 +165,7 @@ describe('pushedEvents', () => {
       { id: 'a', title: 'A', start, end: mid, empty: true as const },
       { id: 'b', title: 'B', start: mid, end },
     ]
-    const fp = stackPushFingerprint(
-      { kind: 'start', at: start.toISOString() },
-      resolved,
-    )
+    const fp = stackPushFingerprint(resolved)
     const parsed = JSON.parse(fp) as { items: [string][] }
     expect(parsed.items).toHaveLength(1)
     expect(parsed.items[0]![0]).toBe('b')
@@ -183,10 +179,7 @@ describe('pushedEvents', () => {
       { id: 'a', title: 'A', start, end: mid, disabled: true as const },
       { id: 'b', title: 'B', start: mid, end },
     ]
-    const fp = stackPushFingerprint(
-      { kind: 'start', at: start.toISOString() },
-      resolved,
-    )
+    const fp = stackPushFingerprint(resolved)
     const parsed = JSON.parse(fp) as { items: [string][] }
     expect(parsed.items).toHaveLength(1)
     expect(parsed.items[0]![0]).toBe('b')
@@ -196,7 +189,6 @@ describe('pushedEvents', () => {
     const start = new Date('2026-07-18T15:00:00.000Z')
     const end = new Date('2026-07-18T16:00:00.000Z')
     const fingerprint = stackPushFingerprint(
-      { kind: 'end', at: end.toISOString() },
       [{ id: 't1', title: 'Focus', start, end }],
     )
     const snapshots = upsertPushSnapshot(
@@ -215,6 +207,52 @@ describe('pushedEvents', () => {
     expect(isPushUnchanged(snapshots, 'other', 'group-1', '2026-07-18', fingerprint)).toBe(
       false,
     )
+  })
+
+  it('compares pushed event items semantically across legacy anchor metadata', () => {
+    const start = new Date('2026-07-18T15:00:00.000Z')
+    const end = new Date('2026-07-18T16:00:00.000Z')
+    const fingerprint = stackPushFingerprint([
+      { id: 't1', title: 'Focus', start, end },
+    ])
+    const items = JSON.parse(fingerprint).items
+    const legacyStartFingerprint = JSON.stringify({
+      kind: 'start',
+      at: start.toISOString(),
+      items,
+    })
+    const snapshots = upsertPushSnapshot(
+      [],
+      'cal',
+      'group-1',
+      '2026-07-18',
+      legacyStartFingerprint,
+    )
+
+    expect(
+      isPushUnchanged(snapshots, 'cal', 'group-1', '2026-07-18', fingerprint),
+    ).toBe(true)
+
+    const legacyEquivalentEndFingerprint = JSON.stringify({
+      kind: 'end',
+      at: end.toISOString(),
+      items,
+    })
+    expect(
+      isPushUnchanged(
+        upsertPushSnapshot(
+          [],
+          'cal',
+          'group-1',
+          '2026-07-18',
+          legacyEquivalentEndFingerprint,
+        ),
+        'cal',
+        'group-1',
+        '2026-07-18',
+        fingerprint,
+      ),
+    ).toBe(true)
   })
 
   it('keeps independent snapshots per calendar on the same group/day', () => {
@@ -260,15 +298,12 @@ describe('pushedEvents', () => {
     const start = new Date('2026-07-18T09:00:00.000Z')
     const end = new Date('2026-07-18T10:00:00.000Z')
     const withoutNote = stackPushFingerprint(
-      { kind: 'start', at: start.toISOString() },
       [{ id: 't1', title: 'Focus', start, end }],
     )
     const withBlank = stackPushFingerprint(
-      { kind: 'start', at: start.toISOString() },
       [{ id: 't1', title: 'Focus', start, end, note: '  ' }],
     )
     const withNote = stackPushFingerprint(
-      { kind: 'start', at: start.toISOString() },
       [{ id: 't1', title: 'Focus', start, end, note: 'bring keys' }],
     )
     expect(withoutNote).toBe(withBlank)
@@ -280,14 +315,13 @@ describe('pushedEvents', () => {
   it('includes location in the stack fingerprint as an optional 6th element', () => {
     const start = new Date('2026-07-18T09:00:00.000Z')
     const end = new Date('2026-07-18T10:00:00.000Z')
-    const anchor = { kind: 'start' as const, at: start.toISOString() }
-    const withoutLocation = stackPushFingerprint(anchor, [
+    const withoutLocation = stackPushFingerprint([
       { id: 't1', title: 'Focus', start, end },
     ])
-    const withLocation = stackPushFingerprint(anchor, [
+    const withLocation = stackPushFingerprint([
       { id: 't1', title: 'Focus', start, end, location: 'Rocketship' },
     ])
-    const withBoth = stackPushFingerprint(anchor, [
+    const withBoth = stackPushFingerprint([
       {
         id: 't1',
         title: 'Focus',
@@ -297,7 +331,7 @@ describe('pushedEvents', () => {
         location: 'Rocketship',
       },
     ])
-    const withBlank = stackPushFingerprint(anchor, [
+    const withBlank = stackPushFingerprint([
       { id: 't1', title: 'Focus', start, end, location: '  ' },
     ])
     expect(withBlank).toBe(withoutLocation)

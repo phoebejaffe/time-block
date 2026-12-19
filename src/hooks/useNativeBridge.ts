@@ -3,6 +3,9 @@ import { App } from '@capacitor/app'
 import { isIOS } from '../lib/platform'
 import {
   TimeBlockBridge,
+  isPendingAction,
+  isLaPushRegistration,
+  isLaPushToStartToken,
   serializeActivity,
   serializeSnapshot,
   type LiveActivityUpcomingAlarm,
@@ -309,15 +312,53 @@ export function useNativeBridge({
     if (!isIOS()) return
     let cancelled = false
     const cleanups: (() => void)[] = []
+    const trackListener = (
+      registration: Promise<{ remove: () => Promise<void> }>,
+      name: string,
+    ) => {
+      void registration
+        .then((handle) => {
+          const remove = () => {
+            void handle
+              .remove()
+              .catch((err) =>
+                logDiagnostic('la', 'listener-remove-fail', {
+                  listener: name,
+                  err: String(err),
+                }),
+              )
+          }
+          if (cancelled) remove()
+          else cleanups.push(remove)
+        })
+        .catch((err) =>
+          logDiagnostic('la', 'listener-register-fail', {
+            listener: name,
+            err: String(err),
+          }),
+        )
+    }
 
     const drainPendingActions = async () => {
       try {
-        const { actions } = await TimeBlockBridge.consumePendingActions()
-        if (
-          !cancelled &&
-          !accountDeletingRef.current &&
-          actions.length > 0
-        ) {
+        const result: unknown = await TimeBlockBridge.consumePendingActions()
+        const rawActions =
+          result && typeof result === 'object'
+            ? (result as { actions?: unknown }).actions
+            : null
+        if (!Array.isArray(rawActions)) {
+          logDiagnostic('bridge', 'pending-actions-invalid', {
+            reason: 'actions-not-array',
+          })
+          return
+        }
+        const actions = rawActions.filter(isPendingAction)
+        if (actions.length !== rawActions.length) {
+          logDiagnostic('bridge', 'pending-actions-invalid', {
+            rejected: rawActions.length - actions.length,
+          })
+        }
+        if (!cancelled && !accountDeletingRef.current && actions.length > 0) {
           console.log(`[TimeBlock] drained ${actions.length} pending action(s)`, actions)
           actions.forEach((a) => onActionRef.current(a))
         }
@@ -327,13 +368,19 @@ export function useNativeBridge({
     }
 
     void registerBlockActionType().catch(() => {})
-    void listenBlockActions((a) => onActionRef.current(a)).then((h) => {
-      cleanups.push(() => void h.remove())
-    })
+    trackListener(
+      listenBlockActions((a) => onActionRef.current(a)),
+      'block-actions',
+    )
     // APNs seam pushes: the plugin emits the activity's push token on issue
     // and every rotation — force a republish so the scheduler always aims
     // at the live token.
-    void TimeBlockBridge.addListener('laPushToken', (e) => {
+    trackListener(TimeBlockBridge.addListener('laPushToken', (event) => {
+      if (!isLaPushRegistration(event)) {
+        logDiagnostic('bridge', 'la-push-token-invalid')
+        return
+      }
+      const e = event
       if (accountDeletingRef.current) return
       const prevToken = laSeenTokens.current.get(e.activityId)
       laSeenTokens.current.set(e.activityId, e.token)
@@ -368,23 +415,32 @@ export function useNativeBridge({
       laPublishedGroup.current = null
       laImmediate.current = true
       setLaRetryTick((t) => t + 1)
-    }).then((h) => cleanups.push(() => void h.remove()))
+    }), 'laPushToken')
     // The device-level push-to-start token lets the backend push-start a
     // successor before the activity's ~8h expiry. Tokens rotate like the
     // per-activity ones — republish whenever a fresh one lands.
     void TimeBlockBridge.getPushToStartToken()
-      .then((t) => {
-        if (t.token) pushToStartToken.current = t.token
+      .then((token) => {
+        if (!isLaPushToStartToken(token)) {
+          logDiagnostic('bridge', 'la-start-token-invalid')
+          return
+        }
+        if (token.token) pushToStartToken.current = token.token
       })
       .catch(() => {})
-    void TimeBlockBridge.addListener('laPushToStartToken', (e) => {
+    trackListener(TimeBlockBridge.addListener('laPushToStartToken', (event) => {
+      if (!isLaPushToStartToken(event)) {
+        logDiagnostic('bridge', 'la-start-token-invalid')
+        return
+      }
+      const e = event
       if (accountDeletingRef.current) return
       if (e.token === pushToStartToken.current) return
       pushToStartToken.current = e.token
       laPublishedGroup.current = null
       laImmediate.current = true
       setLaRetryTick((t) => t + 1)
-    }).then((h) => cleanups.push(() => void h.remove()))
+    }), 'laPushToStartToken')
     // Hand the plugin the backend URL once — it publishes tokens natively
     // when the webview isn't running (locked-phone background launch).
     // The token re-sync is chained after it so the endpoint is persisted
@@ -395,7 +451,7 @@ export function useNativeBridge({
         installationId.current = id.deviceId
       })
       .catch(() => {})
-    void App.addListener('appStateChange', ({ isActive }) => {
+    trackListener(App.addListener('appStateChange', ({ isActive }) => {
       if (isActive) {
         void drainPendingActions()
         // Re-run the push effect on every activate: an LA start deferred
@@ -411,7 +467,7 @@ export function useNativeBridge({
         laImmediate.current = true
         setLaRetryTick((t) => t + 1)
       }
-    }).then((h) => cleanups.push(() => void h.remove()))
+    }), 'appStateChange')
     void drainPendingActions()
     // Widget/Live-Activity buttons can enqueue while the app is already
     // foreground — no appStateChange fires in that case, so poll too.

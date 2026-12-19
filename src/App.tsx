@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, useCallback, useEffect, useSyncExternalStore } from 'react'
+import { flushSync } from 'react-dom'
 import { AuthButton } from './components/AuthButton'
 import { AuthSessionDiagnostics } from './components/AuthSessionDiagnostics'
 import { CalendarView } from './components/CalendarView'
@@ -17,6 +18,7 @@ import { SidebarResizeHandle } from './components/SidebarResizeHandle'
 import { SettingsMenu } from './components/SettingsMenu'
 import { TaskSidebar } from './components/TaskSidebar'
 import { useCalendarEvents } from './hooks/useCalendarEvents'
+import { useCalendarAutoSync } from './hooks/useCalendarAutoSync'
 import { useGoogleSession } from './hooks/useGoogleSession'
 import { useMobileCalendarEntryAnimation } from './hooks/useMobileCalendarEntryAnimation'
 import { useMobileSplit } from './hooks/useMobileSplit'
@@ -406,6 +408,23 @@ export default function App() {
   const busy =
     session.busy || calendars.busy || commitBusy || accountDeletionBusy
   const executingGroupId = userData.executingGroupId
+  const calendarAutoSync = useCalendarAutoSync({
+    plan: plan.plan,
+    localEditRevision: plan.localEditRevision,
+    localEditPace: plan.localEditPace,
+    pushedEvents: userData.pushedEvents,
+    pushSnapshots: userData.pushSnapshots,
+    calendarAutoSyncs: userData.calendarAutoSyncs,
+    executingGroupId,
+    firebaseUid: userData.firebaseUser?.uid ?? null,
+    signedIn: session.signedIn,
+    offline: session.offline,
+    userDataLoading: userData.loading,
+    refreshEvents: calendars.refreshEvents,
+    applyCalendarSync: userData.applyCalendarSync,
+    show,
+  })
+  const calendarWrites = calendarAutoSync.calendarWrites
   const occurrenceNowMs = useOccurrenceNowMs()
 
   const occurrenceGroups = useMemo(
@@ -1534,6 +1553,14 @@ export default function App() {
     const previousAnchor = group?.anchor
     if (!previousTasks || !previousAnchor) return
 
+    const { dayKey } = resolveCalendarActionTarget(
+      group,
+      new Date(),
+      executingGroupId,
+    )
+    calendarWrites.cancel(groupId, dayKey)
+    userData.setCalendarAutoSyncEnabled(groupId, dayKey, false)
+    calendarAutoSync.clearCalendarAutoSyncState(groupId, dayKey)
     plan.revertToCheckpoint(groupId)
     handleEditingIdChange(null)
 
@@ -1546,116 +1573,193 @@ export default function App() {
     })
   }
 
+  async function refreshEventsAfterCalendarWrite(): Promise<string | null> {
+    try {
+      await calendars.refreshEvents()
+      return null
+    } catch (err) {
+      return formatError(err)
+    }
+  }
+
   /** Returns true when the commit modal should close (full success). */
   async function handleCommit(
     groupId: string,
     calendarIds: string[],
     guestsByCalendar: Record<string, CalendarGuest[]> = {},
+    autoSyncEnabled = false,
   ): Promise<boolean> {
-    const group = plan.plan.groups.find((g) => g.id === groupId)
-    if (!group) return false
-    const basePushedEvents = userData.pushedEvents
+    const initialGroup = plan.plan.groups.find((g) => g.id === groupId)
+    if (!initialGroup) return false
     if (session.offline) {
       show('info', "You're offline — reconnect to sync to Google Calendar.")
       return false
     }
     const { anchor, dayKey } = resolveCalendarActionTarget(
-      group,
+      initialGroup,
       new Date(),
       executingGroupId,
     )
-    const isUpdate = hasPushedGroupOnDay(basePushedEvents, groupId, dayKey)
-    if (calendarIds.length === 0 && !isUpdate) {
+    const initialIsUpdate = hasPushedGroupOnDay(
+      userData.pushedEvents,
+      groupId,
+      dayKey,
+    )
+    if (calendarIds.length === 0 && !initialIsUpdate) {
       show('info', 'Choose at least one calendar.')
       return false
     }
-    if (group.tasks.length === 0 && !isUpdate) {
+    if (initialGroup.tasks.length === 0 && !initialIsUpdate) {
       show('info', 'Add at least one block before adding to a calendar.')
       return false
     }
 
+    const autoSyncWasEnabled = userData.calendarAutoSyncs.some(
+      (instance) => instance.groupId === groupId && instance.dayKey === dayKey,
+    )
+    calendarWrites.cancel(groupId, dayKey)
     setCommitBusy(true)
     setCommitProgress({ current: 0, total: 1, label: 'Starting…' })
     session.setError(null)
     clear()
     try {
+      // Keep incremental consent inside the user's click gesture. The write
+      // itself may wait briefly behind an in-flight auto-sync for this day.
       await ensureWriteScope()
-      const {
-        updated,
-        created,
-        removed,
-        failures,
-        pushedEvents,
-        pushSnapshots,
-        removedCalendarIds,
-        successfulCalendarIds,
-      } = await syncGroupToCalendars(
-        calendarIds,
-        groupId,
-        group.tasks,
-        anchor,
-        basePushedEvents,
-        userData.firebaseUser?.uid ?? null,
-        setCommitProgress,
-        guestsByCalendar,
-      )
-      if (successfulCalendarIds.length > 0) {
-        const persisted: Record<string, CalendarGuest[]> = {}
-        for (const calendarId of successfulCalendarIds) {
-          persisted[calendarId] = guestsByCalendar[calendarId] ?? []
-        }
-        plan.setCalendarGuests(groupId, persisted)
-      }
-      userData.applyCalendarSync(
-        basePushedEvents,
-        pushedEvents,
-        pushSnapshots,
-        removedCalendarIds.map((calendarId) => ({
-          calendarId,
+      return await calendarWrites.enqueueWrite(groupId, dayKey, async () => {
+        calendarWrites.consume(groupId, dayKey)
+        const context = calendarAutoSync.getContext()
+        const group = context.plan.groups.find((g) => g.id === groupId)
+        if (!group) return false
+        const currentTarget = resolveCalendarActionTarget(
+          group,
+          new Date(),
+          context.executingGroupId,
+        )
+        const writeAnchor =
+          currentTarget.dayKey === dayKey ? currentTarget.anchor : anchor
+        const basePushedEvents = context.pushedEvents
+        const {
+          updated,
+          created,
+          removed,
+          failures,
+          pushedEvents,
+          pushSnapshots,
+          removedCalendarIds,
+          successfulCalendarIds,
+        } = await syncGroupToCalendars(
+          calendarIds,
           groupId,
-          dayKey,
-        })),
-      )
-      await calendars.refreshEvents()
-
-      if (failures.length > 0) {
-        const detail = failures
-          .map((f) => `“${f.title}” (${f.action}): ${f.message}`)
-          .join(' · ')
-        const okParts: string[] = []
-        if (updated) okParts.push(`updated ${updated}`)
-        if (created) okParts.push(`added ${created}`)
-        if (removed) okParts.push(`removed ${removed}`)
-        const prefix =
-          okParts.length > 0
-            ? `Partly synced (${okParts.join(', ')}). Failed: `
-            : "Couldn't sync some events: "
-        show('error', `${prefix}${detail}`)
-        return false
-      }
-
-      const parts: string[] = []
-      if (updated) parts.push(parts.length ? `updated ${updated}` : `Updated ${updated}`)
-      if (created) parts.push(parts.length ? `added ${created}` : `Added ${created}`)
-      if (removed) parts.push(parts.length ? `removed ${removed}` : `Removed ${removed}`)
-      let syncMessage = 'Calendar already up to date.'
-      if (parts.length > 0) {
-        const joined =
-          parts.length === 1
-            ? parts[0]!
-            : parts.length === 2
-              ? `${parts[0]} and ${parts[1]}`
-              : `${parts.slice(0, -1).join(', ')}, and ${parts.at(-1)}`
-        syncMessage = `${joined} events on Google Calendar`
-        if (calendarIds.length > 1) {
-          syncMessage += ` across ${calendarIds.length} Google Calendars`
+          group.tasks,
+          writeAnchor,
+          basePushedEvents,
+          context.firebaseUid,
+          setCommitProgress,
+          guestsByCalendar,
+        )
+        if (successfulCalendarIds.length > 0) {
+          const persisted: Record<string, CalendarGuest[]> = {}
+          for (const calendarId of successfulCalendarIds) {
+            persisted[calendarId] = guestsByCalendar[calendarId] ?? []
+          }
+          plan.setCalendarGuests(groupId, persisted)
         }
-        syncMessage += '.'
-      }
-      show('success', syncMessage)
-      return true
+        // The checkbox is modal-local until a fully successful commit. Batch
+        // the setting with push tracking so the immediate Firestore flush
+        // cannot persist one without the other. A successful update with no
+        // remaining target calendars necessarily turns the setting off.
+        if (failures.length === 0) {
+          userData.setCalendarAutoSyncEnabled(
+            groupId,
+            dayKey,
+            autoSyncEnabled && successfulCalendarIds.length > 0,
+          )
+        }
+        // Flush before completing the serialized write; the next queued write
+        // reads its Google-event reuse candidates from this rendered context.
+        flushSync(() => {
+          userData.applyCalendarSync(
+            basePushedEvents,
+            pushedEvents,
+            pushSnapshots,
+            removedCalendarIds.map((calendarId) => ({
+              calendarId,
+              groupId,
+              dayKey,
+            })),
+          )
+        })
+        const refreshError = await refreshEventsAfterCalendarWrite()
+        const refreshNote = refreshError
+          ? ` The in-app calendar could not refresh (${refreshError}); reload to see the latest events.`
+          : ''
+
+        if (failures.length > 0) {
+          const detail = failures
+            .map((f) => `“${f.title}” (${f.action}): ${f.message}`)
+            .join(' · ')
+          const okParts: string[] = []
+          if (updated) okParts.push(`updated ${updated}`)
+          if (created) okParts.push(`added ${created}`)
+          if (removed) okParts.push(`removed ${removed}`)
+          const prefix =
+            okParts.length > 0
+              ? `Partly synced (${okParts.join(', ')}). Failed: `
+              : "Couldn't sync some events: "
+          const message = `${prefix}${detail}${refreshNote}`
+          if (context.calendarAutoSyncs.some(
+            (instance) => instance.groupId === groupId && instance.dayKey === dayKey,
+          )) {
+            calendarAutoSync.setCalendarAutoSyncError(groupId, dayKey, message)
+          }
+          show('error', message)
+          return false
+        }
+
+        calendarAutoSync.clearCalendarAutoSyncState(groupId, dayKey)
+        // Edits made during the first enabling write could not schedule a
+        // trailing pass because the setting did not exist yet. Queue one
+        // no-op-safe evaluation once it does; the fingerprint check in
+        // performCalendarAutoSync avoids an unnecessary Google write.
+        if (
+          autoSyncEnabled &&
+          !autoSyncWasEnabled &&
+          successfulCalendarIds.length > 0
+        ) {
+          calendarAutoSync.queueCalendarAutoSync(groupId, dayKey)
+        }
+
+        const parts: string[] = []
+        if (updated) parts.push(parts.length ? `updated ${updated}` : `Updated ${updated}`)
+        if (created) parts.push(parts.length ? `added ${created}` : `Added ${created}`)
+        if (removed) parts.push(parts.length ? `removed ${removed}` : `Removed ${removed}`)
+        let syncMessage = 'Calendar already up to date.'
+        if (parts.length > 0) {
+          const joined =
+            parts.length === 1
+              ? parts[0]!
+              : parts.length === 2
+                ? `${parts[0]} and ${parts[1]}`
+                : `${parts.slice(0, -1).join(', ')}, and ${parts.at(-1)}`
+          syncMessage = `${joined} events on Google Calendar`
+          if (calendarIds.length > 1) {
+            syncMessage += ` across ${calendarIds.length} Google Calendars`
+          }
+          syncMessage += '.'
+        }
+        if (refreshError) show('info', syncMessage + refreshNote)
+        else show('success', syncMessage)
+        return true
+      })
     } catch (err) {
-      show('error', `Couldn't sync calendar: ${formatError(err)}`)
+      const message = formatError(err)
+      if (calendarAutoSync.getContext().calendarAutoSyncs.some(
+        (instance) => instance.groupId === groupId && instance.dayKey === dayKey,
+      )) {
+        calendarAutoSync.setCalendarAutoSyncError(groupId, dayKey, message)
+      }
+      show('error', `Couldn't sync calendar: ${message}`)
       return false
     } finally {
       setCommitBusy(false)
@@ -1666,7 +1770,7 @@ export default function App() {
   async function handleDeleteFromCalendar(groupId: string) {
     const group = plan.plan.groups.find((g) => g.id === groupId)
     if (!group) return
-    const basePushedEvents = userData.pushedEvents
+    const initialPushedEvents = userData.pushedEvents
     if (session.offline) {
       show('info', "You're offline — reconnect to manage calendar events.")
       return
@@ -1676,9 +1780,9 @@ export default function App() {
       new Date(),
       executingGroupId,
     )
-    if (!hasPushedGroupOnDay(basePushedEvents, groupId, dayKey)) return
+    if (!hasPushedGroupOnDay(initialPushedEvents, groupId, dayKey)) return
     const calendarNames = calendarNamesForPushedGroupDay(
-      basePushedEvents,
+      initialPushedEvents,
       calendars.calendars,
       groupId,
       dayKey,
@@ -1695,6 +1799,7 @@ export default function App() {
       return
     }
 
+    calendarWrites.cancel(groupId, dayKey)
     setCommitBusy(true)
     session.setError(null)
     clear()
@@ -1702,50 +1807,62 @@ export default function App() {
       calendarNames.length > 1 ? 'calendars' : 'calendar'
     try {
       await ensureWriteScope()
-      const { removed, failures, pushedEvents } = await deleteGroupFromCalendar(
-        groupId,
-        dayKey,
-        basePushedEvents,
-        (progress) => {
-          const step =
-            progress.current === 0
-              ? 'Starting…'
-              : `Removing ${progress.current} of ${progress.total}`
-          show('info', `Removing events from ${calendarWord}: ${step}`, {
-            persist: true,
-            progress: {
-              current: progress.current,
-              total: Math.max(progress.total, 1),
-            },
-          })
-        },
-      )
-      userData.applyCalendarDelete(
-        basePushedEvents,
-        pushedEvents,
-        groupId,
-        dayKey,
-      )
-      await calendars.refreshEvents()
+      await calendarWrites.enqueueWrite(groupId, dayKey, async () => {
+        calendarWrites.consume(groupId, dayKey)
+        const context = calendarAutoSync.getContext()
+        const basePushedEvents = context.pushedEvents
+        const { removed, failures, pushedEvents } = await deleteGroupFromCalendar(
+          groupId,
+          dayKey,
+          basePushedEvents,
+          (progress) => {
+            const step =
+              progress.current === 0
+                ? 'Starting…'
+                : `Removing ${progress.current} of ${progress.total}`
+            show('info', `Removing events from ${calendarWord}: ${step}`, {
+              persist: true,
+              progress: {
+                current: progress.current,
+                total: Math.max(progress.total, 1),
+              },
+            })
+          },
+        )
+        // Keep the serialized write chain ordered after rendered tracking too.
+        flushSync(() => {
+          userData.applyCalendarDelete(
+            basePushedEvents,
+            pushedEvents,
+            groupId,
+            dayKey,
+          )
+        })
+        calendarAutoSync.clearCalendarAutoSyncState(groupId, dayKey)
+        const refreshError = await refreshEventsAfterCalendarWrite()
+        const refreshNote = refreshError
+          ? ` The in-app calendar could not refresh (${refreshError}); reload to see the latest events.`
+          : ''
 
-      if (failures.length > 0) {
-        const detail = failures
-          .map((f) => `${f.action}: ${f.message}`)
-          .join(' · ')
-        const prefix =
+        if (failures.length > 0) {
+          const detail = failures
+            .map((f) => `${f.action}: ${f.message}`)
+            .join(' · ')
+          const prefix =
+            removed > 0
+              ? `Removed ${removed}, but couldn't remove all events: `
+              : "Couldn't remove from calendar: "
+          show('error', `${prefix}${detail}${refreshNote}`)
+          return
+        }
+
+        const deleteMessage =
           removed > 0
-            ? `Removed ${removed}, but couldn't remove all events: `
-            : "Couldn't remove from calendar: "
-        show('error', `${prefix}${detail}`)
-        return
-      }
-
-      show(
-        'success',
-        removed > 0
-          ? `Removed ${removed} from Google Calendar.`
-          : 'Nothing left on Google Calendar for this day.',
-      )
+            ? `Removed ${removed} from Google Calendar.`
+            : 'Nothing left on Google Calendar for this day.'
+        if (refreshError) show('info', deleteMessage + refreshNote)
+        else show('success', deleteMessage)
+      })
     } catch (err) {
       show('error', `Couldn't remove from calendar: ${formatError(err)}`)
     } finally {
@@ -2041,7 +2158,7 @@ export default function App() {
             onReorder={plan.reorderTasks}
             onAnchorChange={(groupId, next, options) => {
               setStackDragPreview(null)
-              plan.setAnchor(groupId, next)
+              plan.setAnchor(groupId, next, options)
               if (!options?.followAnchorDay) return
               const day = startOfLocalDay(new Date(next.at))
               if (
@@ -2088,6 +2205,8 @@ export default function App() {
             onTargetCalendarChange={userData.setTargetCalendarId}
             pushedEvents={userData.pushedEvents}
             pushSnapshots={userData.pushSnapshots}
+            calendarAutoSyncs={userData.calendarAutoSyncs}
+            calendarAutoSyncStates={calendarAutoSync.calendarAutoSyncStates}
             blockLibrary={userData.blockLibrary}
             onReplaceBlockLibrary={userData.replaceBlockLibrary}
             planArchive={userData.planArchive}

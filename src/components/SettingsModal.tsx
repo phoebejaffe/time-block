@@ -705,6 +705,27 @@ export function SettingsModal({
                 </label>
 
                 <h3 className="settings-section-title settings-section-title-spaced">
+                  Auto-sync
+                </h3>
+                <p className="muted settings-section-hint">
+                  After adding a plan to your calendar, Time Block can keep
+                  calendar events up to date automatically. This setting turns
+                  auto-sync on by default.
+                </p>
+                <label className="settings-field settings-checkbox-field">
+                  <input
+                    type="checkbox"
+                    checked={settings.calendarAutoSyncDefaultEnabled}
+                    onChange={(e) =>
+                      patch({
+                        calendarAutoSyncDefaultEnabled: e.target.checked,
+                      })
+                    }
+                  />
+                  <span>Auto-sync on by default</span>
+                </label>
+
+                <h3 className="settings-section-title settings-section-title-spaced">
                   Hide calendars
                 </h3>
                 <p className="muted settings-section-hint">

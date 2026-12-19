@@ -379,8 +379,8 @@ day but should be easy to reset).
   is no checkpoint yet or the current group has "drifted" from it.
 - **Drift** is computed by comparing the group's current tasks against the
   checkpoint's tasks, in order, by title/duration/empty-state/delay/disabled/`note`/`location`/`color`
-  and alarm pin/offset/sound/name (task and alarm ids ignored; differing lengths
-  always count as drifted), **and** — when
+  and alarm pin/offset/sound/name/disabled (task and alarm ids ignored;
+  differing lengths always count as drifted), **and** — when
   the checkpoint includes an `anchor` — by comparing anchor `kind` and local
   clock time (`HH:mm`). Changing Starts/Ends or the anchor time therefore
   shows Revert. Legacy checkpoints without `anchor` only compare tasks.
@@ -389,7 +389,13 @@ day but should be easy to reset).
   shortcut that replaces the group's tasks wholesale with fresh copies (new
   ids) rebuilt from the checkpoint and restores the saved anchor kind/clock
   time when present — keeping the group's current pinned day if it has one
-  (§4.5) — without opening the menu.
+  (§4.5) — without opening the menu. Reverting is treated as a deliberate
+  reset of the calendar projection too: it cancels any pending automatic
+  write and removes the current concrete instance's `CalendarAutoSync` row
+  (§8.5.2), so calendar events are not rewritten automatically to the
+  checkpoint. The user can still run Update manually and re-enable auto-sync
+  if desired; undoing the revert restores the prior plan but does not restore
+  the removed auto-sync row.
 - Both saving and reverting show an "Undo" toast (§7.6) that restores the
   exact previous state (the prior checkpoint, or the prior task list and
   anchor, respectively) if clicked.
@@ -448,6 +454,12 @@ type PushSnapshot = {
   fingerprint: string    // JSON string; see below
   savedAt: string         // ISO
 }
+
+type CalendarAutoSync = {
+  groupId: string
+  dayKey: string
+  enabledAt: string       // ISO
+}
 ```
 
 - `PushedEvent` is one row per Google Calendar event the app created,
@@ -476,19 +488,43 @@ type PushSnapshot = {
   update (so events pushed before the marker existed pick it up on their
   next update). Private extended properties are only visible to this OAuth
   client — other apps and event guests never see them.
+- A group/day sync lists events by that private marker before planning
+  writes, so a missing local `PushedEvent` row can be recovered instead of
+  causing a duplicate insert. After writes, it lists again to reconcile
+  concurrent pushes: for each active task it keeps the event with the
+  lexicographically smallest Google event id and removes extra or obsolete
+  marked events. Both scans are scoped to the exact calendar, group, and day;
+  a failed initial scan prevents writes, while a failed final scan reports
+  an incomplete sync and retains the operation's tracking rows for retry.
+  A discovered marker event is only adopted into tracking — and so becomes
+  eligible for reuse, relabeling, or deletion — when the device can account
+  for it: either it is already in the synced push history, or its marker
+  task id belongs to a block the local plan still contains. A marker for an
+  unknown block is another device's newer push that this plan hasn't caught
+  up with yet; it is left strictly untouched and untracked, so a stale plan
+  can never delete or repurpose a newer device's real calendar events.
 - `PushSnapshot` is one row per `(calendarId, groupId, dayKey)` capturing a
   fingerprint of exactly what was written on the last *fully successful*
   push, so the UI can tell whether the current in-app stack still matches
   what's on the calendar (see §8.3) without re-fetching from Google.
-- `fingerprint` = `JSON.stringify({ kind, at, items: [[taskId, title,
-  startISO, endISO, note?, location?], ...] })` for every non-empty resolved task, built from
-  the *anchor* and the resolved tasks (so it changes if the anchor time,
-  any title, duration/order, or a non-blank `note`/`location` changes). The
-  optional fifth `note` element is emitted when the block has a note or a
+- `fingerprint` = `JSON.stringify({ items: [[taskId, title,
+  startISO, endISO, note?, location?], ...] })` for every non-empty, non-disabled
+  resolved task. Because the resolved items already carry the concrete event times,
+  anchor metadata is not part of the comparison: a Starts/Ends toggle that
+  preserves the resolved stack does not constitute calendar drift. Legacy
+  fingerprints may additionally contain `kind` and `at`; snapshot comparison
+  ignores that legacy metadata and compares the `items` payload semantically.
+  The optional fifth `note` element is emitted when the block has a note or a
   location (as an empty string when only a location is set), and the
   optional sixth `location` element is emitted only when the block has a
   location, so stacks without either keep matching older four-element
   fingerprints.
+- `CalendarAutoSync` is one synced row per `(groupId, dayKey)` recording
+  that this concrete pushed plan-day instance should be kept up to date
+  automatically (§8.5.2). It deliberately does not store calendar ids —
+  the target set is derived from that instance's push events/snapshots.
+  Rows follow push history's ~31-day retention, and deleting the instance
+  from calendar also deletes its auto-sync row.
 
 ### 4.9 Archived plans (whole-group templates, off Home)
 
@@ -778,8 +814,9 @@ Three states, chosen by session/auth status:
    Firestore. **Not** shown for first-time or signed-out visitors while
    Google API scripts load — they see the sign-in gate immediately instead.
 2. **Signed-out home** — on the web this is the public **landing page**
-   (`LandingPage.tsx`): marketing copy explaining the app, a mock of the
-   plan/calendar, "Sign in"/"Sign in with Google" CTAs wired to the OAuth
+   (`LandingPage.tsx`): marketing copy explaining the app, an interactive
+   light-mode demo of the real plan editor and calendar with example events,
+   "Sign in"/"Sign in with Google" CTAs wired to the OAuth
    flow, and a footer with Privacy/Terms links — the homepage is publicly
    viewable because Google OAuth verification requires it. The compact
    centered **sign-in gate** remains for iOS and for returning users whose
@@ -1147,8 +1184,17 @@ Top to bottom:
        remembered. Confirmed library blocks are inserted there in selection
        order, and a Custom placeholder is created there. Releasing outside the task
        list cancels the insertion. This interaction is available in planning,
-       including while a plan is running. The same row carries the
-       group-level **"Add to calendar"** / **"Update calendar"** /
+       including while a plan is running. The insertion triggers and calendar
+       action stay on one row with their wide spacing preserved whenever room
+       allows. When space runs short, the gap between the insertion triggers
+       first compresses progressively, sharing the shrinking horizontal slack
+       with the trailing calendar action; if that is still insufficient,
+       **"Library block"** shortens to **"Library"**. Labels never ellipsize,
+       wrap, or overlap;
+       at exceptionally narrow widths the row progressively omits decorative
+       icons and then uses icon-only controls so all three actions remain on
+       that row. The same
+       row carries the group-level **"Add to calendar"** / **"Update calendar"** /
        **"Update calendars"** button at its trailing edge (label swaps to
        Update once anything has been pushed for this group on the current
        occurrence day — the local date its first block starts on; plural when
@@ -1159,7 +1205,16 @@ Top to bottom:
        the last successful push on any of its calendars — a "re-push me" cue
        for renamed/retimed/reordered blocks — and renders as a dimmed,
        "soft-disabled" ghost (clickable but styled inert) while the stack
-       exactly matches every pushed calendar's fingerprint.
+       exactly matches every pushed calendar's fingerprint. When automatic
+       sync is enabled for this group+day (§8.5.2), the button instead reads
+       **"Auto-sync"** beside the calendar icon, with a check mark at its
+       leading edge once idle; that leading slot shows a small spinner while
+       a calendar write is actually running, without changing the button's
+       normal ghost treatment, and a warning badge plus a short error note
+       appear after a failed automatic write. A collapsed enabled group shows
+       the same circular-arrows mark, spinner, or warning in its header.
+       Opening the button always remains available for a manual retry or
+       settings change.
      - **Group footer** (below the task list, on the group's grey outer
        surface, right-aligned): an inline **Revert** button whenever the
        group has drifted from its saved checkpoint (§4.6).
@@ -1200,7 +1255,16 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
   button and chips; stored guests for that calendar stay so re-checking
   restores Invited. On a successful sync for a calendar, that row's chip
   list is saved on the group (`calendarGuests`). Partial failure does not
-  update guests for calendars that failed. The dialog is
+  update guests for calendars that failed. Below the scrolling calendar
+  list, always visible even when the list overflows, is a checkbox labeled
+  **"Keep calendar up to date with this plan"** — gray while unchecked and
+  green while checked. On a first-time Add it starts checked when Settings ›
+  Calendars › Auto-sync › **Auto-sync on by default** is enabled; after the
+  group+day has been added, only that instance's stored auto-sync setting
+  initializes the checkbox, so the global default does not re-enable an
+  instance the user turned off. It is modal-local until a fully successful
+  commit, at which point it enables or disables automatic sync for that
+  concrete group+day (§8.5.2). The dialog is
   capped at 80% of the viewport height with the calendar list scrolling
   and Cancel + the matching commit label pinned at the bottom. The primary
   action is
@@ -1238,7 +1302,11 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
     default Custom block duration in minutes.
   - **Calendars**: **Saved users** (name + email on one line; add form
     behind **Add user**); **Default target calendar** for Add/Update (set
-    only here — not overwritten by a successful push); **Hide calendars**
+    only here — not overwritten by a successful push); **Auto-sync**
+    (`calendarAutoSyncDefaultEnabled`, synced, default off) controls only
+    whether first-time Adds start with **Keep calendar up to date with this
+    plan** checked — it does not change instances already added to Google
+    Calendar; **Hide calendars**
     (applies across the entire app; unchecked = hidden; a lock marks
     read-only calendars). Overlay visibility (toolbar calendar checkboxes)
     is `visibleCalendarIds` in the same settings object, synced across
@@ -1958,7 +2026,8 @@ whenever the calendar's visible date range changes.
 
 - One document per user at `users/{uid}` containing: `updatedAt` (ISO),
   `plan` (each group's checkpoint travels inline with it), `blockLibrary`,
-  `targetCalendarId`, `pushedEvents`, `pushSnapshots`, and a compatibility
+  `targetCalendarId`, `pushedEvents`, `pushSnapshots`, `calendarAutoSyncs`,
+  and a compatibility
   mirror of the active execution (`executingGroupId`, optional
   `executionOwner`, and optional `executionRunId`),
   `savedCalendarUsers` (address book of `{ id, name, email }` for calendar
@@ -2056,13 +2125,20 @@ whenever the calendar's visible date range changes.
   the fragment on sign-in when present. Loading alone never writes the
   fragment — it is created by the first local archive edit or by the legacy
   migration, so a fresh load can't clobber a fragment another device just
-  created.
+  created. An existing fragment with an invalid `updatedAt` fails to load
+  with a sync error rather than being treated as absent and replaced by a
+  default archive.
 - **On sign-in**, subscribe to that document in real time:
-  - If it exists and its `updatedAt` is newer than the last value this tab
-    itself wrote, replace all local state with the remote values
+  - If it exists and its content fields differ from what this tab last
+    applied or wrote, replace all local state with the remote values
     (edits from another device "just show up," typically within a couple
-    of seconds) — **unless the snapshot's content fields are identical to
-    what this tab already holds.** Content equality is decided by hashing
+    of seconds). Freshness is decided by content, never by comparing
+    `updatedAt` stamps: the stamp comes from the writing device's own
+    clock, so a clock-skewed peer's genuine edit can arrive stamped
+    "older" — rejecting it would mask the edit permanently and overwrite
+    it with stale local data on the next push. The document only changes
+    when someone writes it, so a content change is always news. Content
+    equality is decided by hashing
     each synced field canonically and comparing against the last applied
     or written snapshot. Execution transactions bump the main doc's
     `updatedAt` without changing non-execution content; treating that echo
@@ -2071,7 +2147,11 @@ whenever the calendar's visible date range changes.
     (where only `executingGroupId`/`executionRunId`/`executionOwner`
     changed) never replace local state at all — they only trigger execution
     reconciliation against the authoritative fragment, since the mirror
-    exists for legacy compatibility, not as an authority.
+    exists for legacy compatibility, not as an authority. A present user
+    document with an invalid `updatedAt` or a plan that cannot be migrated
+    is malformed, not a new account: keep the current plan, show a sync
+    error, and hold the loading gate until a valid snapshot arrives. Never
+    seed a default plan over that document.
   - If it doesn't exist yet (first-ever sign-in), seed it immediately from
     whatever's currently in memory (a fresh default plan, or migrated
     legacy `localStorage` data if present — see below) and mark the
@@ -2102,7 +2182,10 @@ whenever the calendar's visible date range changes.
   reduce the plan count or folder count are rejected unless they came from an
   explicit destructive action (such as deleting a plan, deleting a folder, or
   importing a replacement archive). Incoming snapshots always apply when
-  their `updatedAt` is newer than the last synced write — a smaller remote
+  their content differs from the last applied or written archive — like the
+  main document, freshness is decided by content rather than the writer's
+  `updatedAt` clock, so a clock-skewed device's delete still propagates.
+  A smaller remote
   archive can only have been produced by an explicit destructive write on
   another device, so accepting it is how deletes propagate (rejecting it
   stranded the delete and let the next local push resurrect the plan).
@@ -2159,9 +2242,12 @@ Given a group id and a target calendar id (from the commit modal):
    calendar they were on). The primary button
    label stays **"Adding to calendar(s)"** / **"Updating calendar(s)"**
    (plural when more than one calendar is selected), not the step text.
-5. Merge the returned updated push-tracking rows into the synced store and
-   flush them to Firestore immediately — push tracking skips the usual sync
-   debounce (§4.8). Refresh the visible Google events from the API (so the
+5. On full success, persist the modal's **Keep calendar up to date with
+   this plan** choice for this group+day, batching that setting with the
+   returned push-tracking rows and flushing them to Firestore immediately —
+   push tracking and this enablement skip the usual sync debounce (§4.8).
+   A successful Update with no remaining target calendars necessarily turns
+   the setting off. Refresh the visible Google events from the API (so the
    newly created/updated/removed events are reflected), and show a toast
    summarizing what happened (e.g. "Updated 2 and added 1 events on Google
    Calendar." / "Updated 6 events on Google Calendar across 2 Google
@@ -2237,7 +2323,72 @@ failures; non-quota errors (including other 403s) are not retried.
    detection described in §8.3/§4.8.
 6. Prune push-tracking rows older than ~31 days as part of every push.
 
-#### 8.5.2 "Delete from calendar" (per group, per day)
+#### 8.5.2 Automatic calendar sync (per enabled group+day)
+
+Automatic sync is a frontend-only, one-way projection from the in-app plan
+onto Google Calendar. It never owns the plan template: enabling it applies
+only to the concrete `(groupId, dayKey)` instance that was just committed,
+and a floating template rolling into another day does not carry the setting
+or create that new day's events by itself.
+
+- **Enablement**: the commit modal checkbox is local while the dialog is
+  open. Its initial state comes from the instance's existing synced row;
+  for a never-pushed instance only, the synced Settings default can precheck
+  it. Only a fully successful manual commit writes or removes the synced
+  `CalendarAutoSync` row; partial failure leaves the previous setting in
+  place. The row is stored with the immediate push-tracking flush so a close
+  cannot persist the setting without the events/fingerprint it depends on.
+  "Delete from calendar" removes the row for that instance.
+- **Which calendars**: the target set is the union of calendars represented
+  in that group+day's push events and snapshots. Snapshot-only calendars are
+  included so a plan whose blocks were all emptied or disabled still has its
+  old events removed. Automatic writes reuse the group's stored per-calendar
+  guest lists and do not email guests.
+- **When it writes**: only local plan mutations on the current device trigger
+  evaluation. Remote Firestore plan echoes do not, so two open devices do not
+  race to write the same user edit. Evaluation compares the live push
+  fingerprint with every target calendar's snapshot; changes outside the
+  fingerprint (plan name/color, run-only `done`, alarm rules) therefore do
+  not cause Google writes.
+- **Debounce/serialization**: write timing depends on the edit. Textual
+  event fields (block title, note, or location) wait for two seconds of
+  typing inactivity. Numeric event edits wait for one second: duration
+  changes, keyboard start/end-time edits, and start/end arrow-key nudges.
+  Discrete calendar-content changes — inserting library or titled custom
+  blocks, deleting, reordering, empty/disable toggles, delay spacers,
+  dragging the whole stack, discrete day pins, and other structural undo/
+  replacement operations — queue immediately. Starts/Ends toggles that
+  preserve resolved event times do not queue a write. Scrubbing a time
+  control also queues immediately, but an automatic pass never starts while
+  a primary mouse button or touch/pen contact remains down; it starts after
+  every active pointer is released. Duration scrubbing still uses the
+  one-second numeric inactivity window after its final applied tick. A new
+  untitled Custom draft block suppresses automatic writes for its group
+  until it has a non-blank title or is discarded, so the draft cannot create
+  an untitled Google event. Manual Add/Update/Delete operations and
+  automatic writes for that same group+day share one serialized write chain,
+  so their read/modify/write passes cannot interleave. Starting a manual
+  operation cancels a pending automatic pass and queues behind any write
+  already in flight. Edits made while an automatic write is running schedule
+  exactly one trailing pass; the write started is never aborted mid-flight.
+- **Consent**: automatic writes never open an OAuth popup. If the current
+  Google session has not already granted calendar write access, the write
+  fails with a persistent error telling the user to open Auto-sync and run
+  Update once.
+- **Feedback**: success is quiet — no toast, stepped text, or progress bar.
+  The plan's Auto-sync button shows a spinner only while a serialized write
+  is actually running — not during the edit debounce or a pointer hold — and
+  the spinner does not change the button's normal ghost treatment. It
+  returns to its idle state when no write is running. Failure shows one
+  error toast, leaves a persistent warning on the expanded plan and
+  collapsed header, and does not retry in a loop; the next local edit or
+  manual Update retries.
+  Automatic failure does not block editing.
+- **Close safety**: the browser close warning appears while any serialized
+  calendar write is actually in progress. A still-debounced automatic write
+  is best-effort and may be lost if the tab closes first.
+
+#### 8.5.3 "Delete from calendar" (per group, per day)
 
 From a group's overflow menu (only enabled once something's tracked for
 that group+day, where the day is the same pinned-or-inferred occurrence
@@ -2250,7 +2401,8 @@ and toast the result. While deletions run, an info toast shows stepped
 progress (`Removing events from calendar: Removing 2 of 7` on one line,
 pluralizing "calendar" when more than one is involved) with a determinate
 bar along the toast’s bottom edge that eases between steps. This does not
-touch the in-app plan/tasks at all — it only removes calendar-side events.
+touch the in-app plan/tasks at all — it only removes calendar-side events —
+and it removes that group+day's automatic-sync setting.
 
 ## 9. Error handling conventions
 
@@ -2286,6 +2438,7 @@ touch the in-app plan/tasks at all — it only removes calendar-side events.
 | Native run-alarm schedules/sync state | AlarmKit / LocalNotifications + App Group/native state on the owner device | No |
 | Installation/device identity for execution ownership | iOS UserDefaults, with a `localStorage` web/fallback id | No |
 | Calendar push history (events + snapshots) | Firestore `users/{uid}.pushedEvents` / `.pushSnapshots` | Yes |
+| Calendar auto-sync settings | Firestore `users/{uid}.calendarAutoSyncs` | Yes |
 | Usage meter (`{monthKey, runs}`) | Firestore `users/{uid}.usage` | Yes |
 | Supporter entitlement (`{pro?}`) | Firestore `users/{uid}.billing` | Yes |
 | Custom alarm sounds | registry: Firestore `users/{uid}.customSounds`; audio: Firebase Storage `users/{uid}/sounds/` + iOS `~/Library/Sounds` cache | Yes (registry); files re-download per device |
@@ -2492,8 +2645,9 @@ A refresh failure is classified, never fatal:
 
 `src/lib/widgetSnapshot.ts` builds the serialized contract shared with the
 widget extension and Live Activity: `{version, generatedAt, upcomingAlarms?,
-occurrences?, groups[]}` where each group is `{id, name, color, executing,
-blocks[]}` and each block is `{id, title, startAt, endAt, kind:
+occurrences?, executionRunId?, groups[]}` where each group is
+`{id, name, color, executing, blocks[]}` and each block is
+`{id, title, startAt, endAt, kind:
 normal|empty|delay, done, color?}` — absolute resolved times, so Swift never
 reimplements stack logic. `occurrences` is passive-widget rollover data keyed
 by group id: `{currentExpiresAt, futureOccurrences[]}`, with each future
@@ -2506,11 +2660,13 @@ plan bar and ring can mark alarm fire times like the Live Activity does.
 It stays off the group, as does the keyed rollover data, so the group's
 wire shape remains identical to the one embedded in Live Activity states
 (whose `fireAt` fields the `la` backend rewrites).
-Older Swift decoders ignore the field, so `version` stays 1. Non-executing
-groups bake the occurrence that inference selects at snapshot time into
-`blocks`; their keyed `currentExpiresAt` is the first instant inference would
-roll away from it, and `futureOccurrences` contains up to seven following
-daily occurrences. Each `expiresAt` is the first instant the app's inference
+Older Swift decoders ignore these optional fields, so `version` stays 1.
+The root-level `executionRunId`, when present, identifies the active run for
+native zombie-reaper comparisons.
+Non-executing groups bake the occurrence that inference selects at snapshot
+time into `blocks`; their keyed `currentExpiresAt` is the first instant
+inference would roll away from it, and `futureOccurrences` contains up to
+seven following daily occurrences. Each `expiresAt` is the first instant the app's inference
 would select the next baked occurrence, including earlier transitions for
 overlapping long stacks and expired pins. The passive widget adds those
 instants to its WidgetKit timeline beside block boundaries, selects the
@@ -2644,7 +2800,10 @@ two systems cannot cancel or duplicate each other (§12.7).
   the same wire format, and is deduped per token; the server
   canonicalizes state before diffing so JS (ISO strings) and native
   (ref-epoch numbers) serializations don't ping-pong `stateChanged` into
-  extra pushes. Tasks only queue for seams inside Cloud Tasks' ~30-day
+  extra pushes. An installation id remains owned by the uid that first
+  registered it; `/schedule` transactionally rejects a different uid rather
+  than replacing that installation's push-to-start credential. Tasks only
+  queue for seams inside Cloud Tasks' ~30-day
   scheduling window and a per-publish count cap — the doc keeps the full
   seam list (the true last boundary marks completion), and farther seams
   arm when a later republish brings them into range. Every push carries an

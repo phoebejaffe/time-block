@@ -8,10 +8,10 @@ Your plan, block library, archived plans, settings, guest lists, and sync state 
 
 - **Plan** — Build one or more plans (ordered blocks with durations). Anchor each plan with **Starts** or **Ends**; scrub times and drag stacks on the calendar.
 - **Run** — **Start plan** when you're near the plan's time window; track progress, mark blocks finished, insert delays, and sync while executing. On iPhone, per-block alarms can fire while the plan runs.
-- **Sync to Google Calendar** — **Add to calendar** / **Update calendar** on one or more writable calendars; invite guests without sending email.
+- **Sync to Google Calendar** — **Add to calendar** / **Update calendar** on one or more writable calendars; optionally keep a pushed plan up to date automatically as you edit it; invite guests without sending email.
 - **Block library** — Reusable blocks organized by category; add from the picker or a block's ··· menu.
 - **Archived plans** — Archive plans off Home; search, folder, and **Duplicate plan** back when needed.
-- **Settings** — Synced prefs for defaults, hidden calendars, time/duration step (1–15 min), undo windows, auto-end timing, default alarm sound, Live Activity, export/import, and saved guest users.
+- **Settings** — Synced prefs for defaults, hidden calendars, calendar auto-sync defaults, time/duration step (1–15 min), undo windows, auto-end timing, default alarm sound, Live Activity, export/import, and saved guest users.
 
 See **How Time Block works** in the app menu for a user-facing walkthrough.
 
@@ -20,14 +20,37 @@ See **How Time Block works** in the app menu for a user-facing walkthrough.
 ### 1. Install and run
 
 ```bash
-cp .env.example .env
 npm install
 npm run dev
 ```
 
 Open [http://localhost:3410](http://localhost:3410).
 
+The committed `dev-public.env` supplies public client identifiers for the
+production Google/Firebase project, so a fresh VM or worktree can run
+without copying secrets. These values are not secret: every `VITE_*`
+value is embedded in the client bundle. The dev server loads them only
+when the shell or a local `.env` has not already supplied a usable value.
+Because those defaults point at the production project, signing in locally
+uses the production backend and data. Use `.env` for personal overrides or a
+separate development backend — never for secrets that must stay out of the
+browser bundle.
+
+In a linked git worktree, `npm run dev` reserves the lowest-numbered
+available port from `3411` through `3418` instead, copies a missing `.env`
+from the primary checkout, and serves the page as `[branch] Time Block`;
+parallel dev tabs are easy to tell apart. The label is injected only by the dev server;
+the app source and production build are unchanged. Port assignments live
+in the repo's `.git` metadata rather than the working tree. Inspect them
+with `node scripts/dev-server.js --list`, or release the current
+worktree's assignment after stopping its server with
+`node scripts/dev-server.js --release`.
+
 ### 2. Google Cloud Console
+
+Follow this section when using your own backend, or when authorizing
+additional local origins on an existing project. To use a separate backend,
+start with `cp .env.example .env` and fill in the values below.
 
 1. Create a project (or pick an existing one) in the [Google Cloud Console](https://console.cloud.google.com/).
 2. Enable the **Google Calendar API**.
@@ -40,6 +63,10 @@ Open [http://localhost:3410](http://localhost:3410).
 5. Under **Authorized JavaScript origins**, add:
    - `http://localhost:3410`
    - `http://127.0.0.1:3410`
+   - For parallel worktree dev servers, every origin from
+     `http://localhost:3411` through `http://localhost:3418` (eight
+     separate entries; Google does not support wildcard ports). Add the
+     corresponding `127.0.0.1` origins too if you use that hostname.
    - Your production origin (e.g. `https://timeblock.day`; before a custom domain, `https://<user>.github.io`)
 6. Copy the client ID into `.env`:
 
@@ -143,11 +170,11 @@ AppIntents).
 ## How it works (technical)
 
 1. **Sign in** — Google's authorization-code flow exchanges a code for access + refresh tokens via the backend in `server/`. The refresh token keeps Calendar API access working long-term. The returned ID token also signs you into Firebase Auth for Firestore.
-2. **Load user data** — On sign-in, a Firestore listener on `users/{uid}` loads the live plan, block library, archived plans, settings, saved calendar users, target calendar id, push history, and execution state (`executingGroupId` plus ownership metadata). Edits from another device show up in real time; local writes debounce ~2s.
+2. **Load user data** — On sign-in, a Firestore listener on `users/{uid}` loads the live plan, block library, archived plans, settings, saved calendar users, target calendar id, push history, calendar auto-sync settings, and execution state (`executingGroupId` plus ownership metadata). Edits from another device show up in real time; local writes debounce ~2s.
 3. **Calendars** — Toggle which calendars appear on the grid (hidden ids from Settings are omitted). Events load for the visible FullCalendar range.
 4. **Plan & execute** — Groups and tasks are edited in memory via `usePlan`; stack times are derived from anchor + tasks (`resolveStack`). Execution mode locks one group to Starts, tracks `intendedEndAt` and per-block `done`, and syncs `executingGroupId`/`executionOwner` across devices. An iOS owner arms device-local run alarms; web-started runs do not fire alarms in v1.
-5. **Add / Update calendar** — Push resolved blocks to writable calendars; track `PushedEvent` / `PushSnapshot` for idempotent updates and drift icons. Optional guests per calendar (`sendUpdates: none`).
-6. **Settings** — `users/{uid}.settings` holds planning defaults, hidden calendar ids, time step, undo seconds, auto-end hours, default alarm sound, and the execution Live Activity toggle.
+5. **Add / Update calendar** — Push resolved blocks to writable calendars; track `PushedEvent` / `PushSnapshot` for idempotent updates and drift icons. Per-plan-day auto-sync can reapply later local block edits to the same tracked calendars. Optional guests per calendar (`sendUpdates: none`).
+6. **Settings** — `users/{uid}.settings` holds planning defaults, hidden calendar ids, the auto-sync-on-by-default preference, time step, undo seconds, auto-end hours, default alarm sound, and the execution Live Activity toggle.
 
 For every interaction and data field, see [`SPEC.md`](./SPEC.md). For navigating the codebase, see [`AGENTS.md`](./AGENTS.md).
 
@@ -155,7 +182,8 @@ For every interaction and data field, see [`SPEC.md`](./SPEC.md). For navigating
 
 | Command        | Description              |
 | -------------- | ------------------------ |
-| `npm run dev`  | Local development server |
+| `npm run dev`  | Local development server; linked worktrees use reserved ports 3411-3418 |
+| `npm run dev:plain` | Run Vite directly, bypassing the wrapper and public-default injection |
 | `npm run build`| Typecheck + production build |
 | `npm run test` | Unit tests (Vitest) + Playwright e2e |
 | `npm run test:ios` | iOS XCTest suite on an available iPhone simulator |

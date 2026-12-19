@@ -1,5 +1,6 @@
 import {
   Fragment,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -73,6 +74,12 @@ import {
   type PushedEvent,
   type PushSnapshot,
 } from '../lib/pushedEvents'
+import {
+  calendarAutoSyncKey,
+  hasCalendarAutoSync,
+  type CalendarAutoSync,
+  type CalendarAutoSyncStateMap,
+} from '../lib/calendarAutoSync'
 import { useFixedMenu } from '../hooks/useFixedMenu'
 import { PLAN_COLOR_PRESETS } from '../lib/colors'
 import { isAnyMenuOpen, swallowNextClick } from '../lib/menuDismiss'
@@ -89,6 +96,7 @@ import { BlockLibraryModal } from './BlockLibraryModal'
 import { TaskFieldsForm } from './TaskFieldsForm'
 import {
   AlarmCountBadge,
+  AutoSyncIcon,
   BlockIcon,
   DelayedIcon,
   DisableBlockIcon,
@@ -128,6 +136,46 @@ import { ArchivedPlansModal } from './ArchivedPlansModal'
 const ANCHOR_SCRUB_PX = 25
 const ANCHOR_SCRUB_ACTIVATE_PX = 8
 const TASK_FOCUS_SCROLL_MARGIN = 40
+const ADD_ROW_FIT_CLASSES = [
+  'task-new-row-fit-library-label',
+  'task-new-row-fit-hide-icons',
+  'task-new-row-fit-icon-triggers',
+  'task-new-row-fit-icon-commit',
+]
+const TASK_NEW_TRIGGER_MIN_GAP_RATIO = 0.2 / 0.85
+
+function balanceAddRowTriggerGap(row: HTMLElement, measuredMaxGap?: number) {
+  const currentGap = parseFloat(row.style.getPropertyValue('--task-new-trigger-gap'))
+  const triggers = row.querySelector<HTMLElement>('.task-new-triggers')
+  const buttons = row.querySelectorAll<HTMLElement>('.task-new-trigger')
+  const library = buttons[0]
+  const custom = buttons[1]
+  const commit = row.querySelector<HTMLElement>('.task-new-commit')
+  if (!triggers || !library || !custom || !commit) return
+
+  const maxGap =
+    measuredMaxGap != null && Number.isFinite(measuredMaxGap)
+      ? measuredMaxGap
+      : parseFloat(getComputedStyle(triggers).gap)
+  if (!Number.isFinite(maxGap) || maxGap <= 0) return
+  const minGap = maxGap * TASK_NEW_TRIGGER_MIN_GAP_RATIO
+  const contentWidth =
+    library.getBoundingClientRect().width +
+    custom.getBoundingClientRect().width +
+    commit.getBoundingClientRect().width
+  const gapBudget = row.getBoundingClientRect().width - contentWidth
+  const balancedGap = Math.min(maxGap, Math.max(minGap, gapBudget / 2))
+
+  if (balancedGap >= maxGap - 0.25) {
+    if (Number.isFinite(currentGap)) {
+      row.style.removeProperty('--task-new-trigger-gap')
+    }
+    return
+  }
+  if (!Number.isFinite(currentGap) || Math.abs(currentGap - balancedGap) > 0.25) {
+    row.style.setProperty('--task-new-trigger-gap', `${balancedGap.toFixed(2)}px`)
+  }
+}
 
 function scrollTaskIntoViewWithMargin(card: HTMLElement) {
   let scroller = card.parentElement
@@ -221,6 +269,7 @@ type TaskSidebarProps = {
     groupId: string,
     calendarIds: string[],
     guestsByCalendar: Record<string, CalendarGuest[]>,
+    autoSyncEnabled: boolean,
   ) => Promise<boolean>
   onDeleteFromCalendar: (groupId: string) => Promise<void>
   onTaskEditPreview: (preview: {
@@ -248,6 +297,9 @@ type TaskSidebarProps = {
   onTargetCalendarChange: (id: string) => void
   pushedEvents: PushedEvent[]
   pushSnapshots: PushSnapshot[]
+  /** Synced plan-day auto-sync settings plus this device's transient writer state. */
+  calendarAutoSyncs?: CalendarAutoSync[]
+  calendarAutoSyncStates?: CalendarAutoSyncStateMap
   blockLibrary: BlockLibrary
   onReplaceBlockLibrary: (library: BlockLibrary) => void
   planArchive: PlanArchive
@@ -328,6 +380,8 @@ export function TaskSidebar({
   onTargetCalendarChange,
   pushedEvents,
   pushSnapshots,
+  calendarAutoSyncs = [],
+  calendarAutoSyncStates = {},
   blockLibrary,
   onReplaceBlockLibrary,
   planArchive,
@@ -359,7 +413,12 @@ export function TaskSidebar({
 
   function openArchivedPlans() {
     setArchivedPlansOpen(true)
-    void onEnsurePlanArchiveLoaded?.()
+    const load = onEnsurePlanArchiveLoaded?.()
+    if (!load) return
+    void load.catch(() => {
+      setArchivedPlansOpen(false)
+      onShowNotice?.('Could not load archived plans.')
+    })
   }
   const [blockLibraryOpen, setBlockLibraryOpen] = useState(false)
   const [libraryFocusBlockId, setLibraryFocusBlockId] = useState<string | null>(
@@ -382,6 +441,7 @@ export function TaskSidebar({
   const [commitLastGuestsByCalendar, setCommitLastGuestsByCalendar] = useState<
     Record<string, CalendarGuest[]>
   >({})
+  const [commitAutoSyncEnabled, setCommitAutoSyncEnabled] = useState(false)
 
   const defaultCommitCalendarId = useMemo(() => {
     if (
@@ -483,6 +543,13 @@ export function TaskSidebar({
       )
       setCommitGuestsByCalendar({ ...(group?.calendarGuests ?? {}) })
       setCommitLastGuestsByCalendar({ ...(group?.calendarGuests ?? {}) })
+      const alreadyPushed = hasPushedGroupOnDay(pushedEvents, groupId, dayKey)
+      setCommitAutoSyncEnabled(
+        group
+          ? hasCalendarAutoSync(calendarAutoSyncs, groupId, dayKey) ||
+              (!alreadyPushed && settings.calendarAutoSyncDefaultEnabled)
+          : false,
+      )
     }
     setModal(kind)
   }
@@ -493,6 +560,7 @@ export function TaskSidebar({
     setCommitCalendarOrder([])
     setCommitGuestsByCalendar({})
     setCommitLastGuestsByCalendar({})
+    setCommitAutoSyncEnabled(false)
   }
 
   const modalDayKey = modalGroup ? stackDayKey(modalGroup.tasks, modalGroup.anchor) : ''
@@ -503,7 +571,12 @@ export function TaskSidebar({
   async function handleCommit() {
     if (selectedCommitIds.length === 0 && !modalIsUpdate) return
     if (!modalGroupId) return
-    const ok = await onCommit(modalGroupId, selectedCommitIds, commitGuestsByCalendar)
+    const ok = await onCommit(
+      modalGroupId,
+      selectedCommitIds,
+      commitGuestsByCalendar,
+      commitAutoSyncEnabled,
+    )
     if (ok) {
       closeModal()
     }
@@ -592,6 +665,8 @@ export function TaskSidebar({
             busy={busy}
             pushedEvents={pushedEvents}
             pushSnapshots={pushSnapshots}
+            calendarAutoSyncs={calendarAutoSyncs}
+            calendarAutoSyncStates={calendarAutoSyncStates}
             editingId={editingId}
             focusedTaskId={focusedTaskId}
             onEditingIdChange={onEditingIdChange}
@@ -730,6 +805,22 @@ export function TaskSidebar({
                 })
               )}
             </div>
+            <label
+              className={`auto-sync-choice${commitAutoSyncEnabled ? ' is-enabled' : ''}`}
+            >
+              <input
+                type="checkbox"
+                checked={commitAutoSyncEnabled}
+                disabled={busy}
+                onChange={(event) =>
+                  setCommitAutoSyncEnabled(event.target.checked)
+                }
+              />
+              <span className="auto-sync-choice-label">
+                <AutoSyncIcon />
+                Keep calendar up to date with this plan
+              </span>
+            </label>
             {busy && commitProgress && (
               <div
                 className="commit-progress"
@@ -989,6 +1080,8 @@ export type BlockGroupPanelProps = {
   busy?: boolean
   pushedEvents: PushedEvent[]
   pushSnapshots: PushSnapshot[]
+  calendarAutoSyncs?: CalendarAutoSync[]
+  calendarAutoSyncStates?: CalendarAutoSyncStateMap
   editingId: string | null
   focusedTaskId?: string | null
   onEditingIdChange: (id: string | null) => void
@@ -1108,6 +1201,8 @@ export function BlockGroupPanel({
   busy,
   pushedEvents,
   pushSnapshots,
+  calendarAutoSyncs = [],
+  calendarAutoSyncStates = {},
   editingId,
   focusedTaskId = null,
   onEditingIdChange,
@@ -1188,9 +1283,52 @@ export function BlockGroupPanel({
 
   const listRef = useRef<HTMLUListElement>(null)
   const listMenuRef = useRef<HTMLDivElement>(null)
+  const addRowElementRef = useRef<HTMLDivElement | null>(null)
+  const addRowObserverRef = useRef<ResizeObserver | null>(null)
+
+  const fitAddRow = useCallback(() => {
+    const row = addRowElementRef.current
+    if (!row) return
+    row.classList.remove(...ADD_ROW_FIT_CLASSES)
+    row.style.removeProperty('--task-new-trigger-gap')
+    if (!row.clientWidth) return
+    const triggers = row.querySelector<HTMLElement>('.task-new-triggers')
+    const maxGap = triggers
+      ? parseFloat(getComputedStyle(triggers).gap)
+      : undefined
+    balanceAddRowTriggerGap(row, maxGap)
+    for (const fitClass of ADD_ROW_FIT_CLASSES) {
+      if (row.scrollWidth <= row.clientWidth + 1) break
+      row.classList.add(fitClass)
+    }
+    balanceAddRowTriggerGap(row, maxGap)
+  }, [])
+
+  const addRowRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      addRowObserverRef.current?.disconnect()
+      addRowObserverRef.current = null
+      addRowElementRef.current = el
+      if (!el) return
+      fitAddRow()
+      if (typeof ResizeObserver !== 'undefined') {
+        let lastWidth = el.getBoundingClientRect().width
+        const observer = new ResizeObserver(() => {
+          const width = el.getBoundingClientRect().width
+          if (Math.abs(width - lastWidth) < 0.5) return
+          lastWidth = width
+          fitAddRow()
+        })
+        observer.observe(el)
+        addRowObserverRef.current = observer
+      }
+    },
+    [fitAddRow],
+  )
 
   useLayoutEffect(() => {
     if (listRef.current) markListScrollEdges(listRef.current)
+    fitAddRow()
   })
 
   useEffect(() => {
@@ -1583,6 +1721,18 @@ export function BlockGroupPanel({
       </>
     )
   const dayKey = stackDayKey(tasks, anchor)
+  const autoSyncKey = calendarAutoSyncKey(group.id, dayKey)
+  const autoSyncEnabled = hasCalendarAutoSync(
+    calendarAutoSyncs,
+    group.id,
+    dayKey,
+  )
+  const autoSyncState = autoSyncEnabled
+    ? calendarAutoSyncStates[autoSyncKey]
+    : undefined
+  const autoSyncing = autoSyncState?.status === 'syncing'
+  const autoSyncFailed = autoSyncState?.status === 'error'
+  const autoSyncError = autoSyncFailed ? autoSyncState?.message : undefined
   const onCalendar = hasPushedGroupOnDay(pushedEvents, group.id, dayKey)
   const isUpdate = onCalendar
   const pushedCalendarIds = pushedCalendarIdsForGroupDay(
@@ -1592,8 +1742,8 @@ export function BlockGroupPanel({
   )
   const commitLabel = calendarCommitLabel(isUpdate, pushedCalendarIds.length)
   const pushFingerprint = useMemo(
-    () => stackPushFingerprint(anchor, resolved),
-    [anchor, resolved],
+    () => stackPushFingerprint(resolved),
+    [resolved],
   )
   const pushUnchanged =
     isUpdate &&
@@ -1606,18 +1756,27 @@ export function BlockGroupPanel({
         pushFingerprint,
       ),
     )
+  const commitButtonPrimary = !autoSyncEnabled && isUpdate && !pushUnchanged
   const commitButtonClass = [
     'btn btn-sm task-new-commit',
-    isUpdate && !pushUnchanged ? 'btn-primary' : 'btn-ghost',
-    pushUnchanged ? 'is-appearance-disabled' : '',
+    commitButtonPrimary ? 'btn-primary' : 'btn-ghost',
+    !autoSyncEnabled && pushUnchanged ? 'is-appearance-disabled' : '',
+    autoSyncEnabled ? 'task-new-commit-autosync' : '',
+    autoSyncFailed ? 'has-auto-sync-error' : '',
   ]
     .filter(Boolean)
     .join(' ')
-  const commitButtonTitle = pushUnchanged
-    ? 'Already up to date — open to change calendars'
-    : isUpdate
-      ? 'Push these changes to Google Calendar'
-      : undefined
+  const commitButtonTitle = autoSyncFailed
+    ? `Automatic sync failed${autoSyncError ? `: ${autoSyncError}` : ''} — open to retry.`
+    : autoSyncing
+      ? 'Keeping Google Calendar up to date…'
+      : autoSyncEnabled
+        ? 'Automatic calendar sync is on — open to change calendars or turn it off'
+        : pushUnchanged
+          ? 'Already up to date — open to change calendars'
+          : isUpdate
+            ? 'Push these changes to Google Calendar'
+            : undefined
   const endStatus = isExecutingPlan ? getStackEndStatus(group) : null
   const stackEndMs = isExecutingPlan
     ? (activeResolved.at(-1) ?? resolved.at(-1))?.end.getTime() ?? null
@@ -1917,7 +2076,11 @@ export function BlockGroupPanel({
     beginTimeScrub(
       e,
       () => anchorRef.current.at,
-      (iso) => onAnchorChange({ ...anchorRef.current, at: iso }),
+      (iso) =>
+        onAnchorChange(
+          { ...anchorRef.current, at: iso },
+          { editPace: 'instant' },
+        ),
     )
   }
 
@@ -2179,6 +2342,20 @@ export function BlockGroupPanel({
                   ({formatDurationMinutes(totalDurationMinutes)})
                 </span>
               )}
+              {autoSyncEnabled && (
+                <span
+                  className={`collapsed-auto-sync${autoSyncFailed ? ' is-error' : ''}`}
+                  title={commitButtonTitle}
+                >
+                  {autoSyncFailed ? (
+                    <WarningIcon />
+                  ) : autoSyncing ? (
+                    <span className="spinner" aria-hidden />
+                  ) : (
+                    <AutoSyncIcon />
+                  )}
+                </span>
+              )}
             </span>
           </button>
           {((canExecutePlan && onExecutePlan) ||
@@ -2306,7 +2483,7 @@ export function BlockGroupPanel({
                   onClick={() =>
                     onAnchorChange(
                       toggleAnchorPreservingStack(anchor, totalDurationMinutes),
-                      { followAnchorDay: true },
+                      { followAnchorDay: true, editPace: 'none' },
                     )
                   }
                 >
@@ -2329,12 +2506,18 @@ export function BlockGroupPanel({
                   value={toLocalTimeValue(anchor.at)}
                   onChange={(e) => {
                     applyTimeInputChange(e.target.value, anchor.at, (iso) =>
-                      onAnchorChange({ ...anchor, at: iso }),
+                      onAnchorChange(
+                        { ...anchor, at: iso },
+                        { editPace: 'number' },
+                      ),
                     )
                   }}
                   onKeyDown={(e) =>
                     handleTimeKeyDown(e, anchor.at, (iso) =>
-                      onAnchorChange({ ...anchor, at: iso }),
+                      onAnchorChange(
+                        { ...anchor, at: iso },
+                        { editPace: 'number' },
+                      ),
                     )
                   }
                   onPointerDown={beginAnchorScrub}
@@ -2848,7 +3031,7 @@ export function BlockGroupPanel({
             .filter(Boolean)
             .join(' ')}
         >
-          <div className="task-new-row">
+          <div className="task-new-row" ref={addRowRef}>
               <div className="task-new-triggers">
                 <div className="task-new-menu task-new-library" ref={libraryMenuRef}>
                   <button
@@ -2859,6 +3042,8 @@ export function BlockGroupPanel({
                     onPointerDown={(e) => beginInsertDrag(e, 'library')}
                     aria-expanded={libraryOpen}
                     aria-haspopup="listbox"
+                    aria-label="Library block"
+                    title="Library block"
                     onClick={() => {
                       if (consumeReorderClickSuppression(suppressClickRef)) return
                       setPendingInsertIndex(null)
@@ -2867,7 +3052,10 @@ export function BlockGroupPanel({
                     }}
                   >
                     <LibraryIcon />
-                    <span className="task-new-trigger-label">Library block</span>
+                    <span className="task-new-trigger-label">
+                      Library
+                      <span className="task-new-trigger-label-optional">{' block'}</span>
+                    </span>
                   </button>
                   <FixedMenuPortal
                     open={libraryOpen}
@@ -3025,6 +3213,8 @@ export function BlockGroupPanel({
                   type="button"
                   className={`task-new-trigger task-new-trigger-secondary${insertDragSource === 'custom' ? ' is-dragging' : ''}`}
                   onPointerDown={(e) => beginInsertDrag(e, 'custom')}
+                  aria-label="Custom"
+                  title="Custom"
                   onClick={() => {
                     if (consumeReorderClickSuppression(suppressClickRef)) return
                     setPendingInsertIndex(null)
@@ -3040,13 +3230,37 @@ export function BlockGroupPanel({
                 type="button"
                 className={commitButtonClass}
                 onClick={onOpenCommit}
-                disabled={busy || (!isUpdate && tasks.length === 0)}
+                disabled={busy || (!isUpdate && !autoSyncEnabled && tasks.length === 0)}
+                aria-label={autoSyncEnabled ? 'Auto-sync' : commitLabel}
                 title={commitButtonTitle}
               >
-                {commitLabel}
+                {autoSyncing ? (
+                  <span className="spinner" aria-hidden />
+                ) : autoSyncEnabled && !autoSyncFailed ? (
+                  <span className="auto-sync-complete-icon" aria-hidden>
+                    <FinishedCheckIcon />
+                  </span>
+                ) : null}
+                <span className="task-new-commit-label">
+                  {autoSyncEnabled ? 'Auto-sync' : commitLabel}
+                </span>
                 <CalendarIcon />
+                {autoSyncFailed && (
+                  <span className="auto-sync-error-badge" aria-hidden>
+                    <WarningIcon />
+                  </span>
+                )}
               </button>
             </div>
+            {autoSyncFailed && (
+              <div className="auto-sync-error-note" role="alert">
+                <WarningIcon />
+                <span>
+                  Automatic sync failed — open Auto-sync to retry.
+                  {autoSyncError ? ` ${autoSyncError}` : ''}
+                </span>
+              </div>
+            )}
           </li>
       </ul>
       {hasCheckpointDrift && (

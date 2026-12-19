@@ -27,6 +27,43 @@ export type ChangelogEntry = {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-18',
+    kind: 'fix',
+    text: 'Edits made on your other devices now reliably show up, even when a device clock is slightly off.',
+  },
+  {
+    date: '2026-12-18',
+    kind: 'fix',
+    text: 'Updating a plan on Google Calendar no longer removes events that were added from another device.',
+  },
+  {
+    date: '2026-12-18',
+    kind: 'feature',
+    title: 'Calendar can follow plan edits automatically',
+    text: 'When adding or updating a plan on Google Calendar, turn on “Keep calendar up to date with this plan” and later block edits update the same calendar events automatically. Settings › Calendars can turn this on by default for newly added plans, and you can reopen the plan’s calendar button any time to retry a sync or turn it off.',
+  },
+  {
+    date: '2026-12-18',
+    kind: 'feature',
+    title: 'A clearer first look at Time Block',
+    text: 'The homepage now explains more clearly how Time Block helps you back plan, run the plan, and adjust when things take longer — with a live demo you can drag and edit.',
+  },
+  {
+    date: '2026-12-18',
+    kind: 'fix',
+    text: 'A calendar change is no longer reported as failed just because the in-app calendar view could not refresh afterward.',
+  },
+  {
+    date: '2026-12-18',
+    kind: 'fix',
+    text: 'If synced plan data cannot be read, Time Block keeps the current plan instead of replacing it with a default.',
+  },
+  {
+    date: '2026-12-18',
+    kind: 'fix',
+    text: 'Calendar updates can recover Time Block events when local sync history is missing and remove duplicates left by overlapping updates.',
+  },
+  {
+    date: '2026-12-18',
     kind: 'feature',
     title: 'Pin a plan to a past day',
     text: 'You can now pin a plan to a day that already passed — useful for updating an earlier plan on Google Calendar. The day picker warns before pinning a past day, and the plan stays pinned until you unpin it.',

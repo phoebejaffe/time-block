@@ -142,7 +142,10 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
             copy={
               <p>
                 Choose a calendar and tap Add to create events from your plan.
-                Use Update to apply plan changes to that calendar.
+                Turn on Keep calendar up to date with this plan to apply later
+                block edits automatically, or use Update to apply them yourself.
+                In Settings › Calendars, Auto-sync on by default prechecks that
+                choice when you first add a plan.
               </p>
             }
             demo={<HelpBlockGroupDemo kind="push" />}

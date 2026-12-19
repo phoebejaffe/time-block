@@ -16,15 +16,35 @@ const native = vi.hoisted(() => ({
 
 vi.mock('@capacitor/app', () => ({
   App: {
-    addListener: vi.fn(async () => ({ remove: vi.fn() })),
+    addListener: vi.fn(async () => ({ remove: vi.fn(async () => {}) })),
   },
 }))
 
 vi.mock('../lib/platform', () => ({ isIOS: () => true }))
 
 vi.mock('../lib/nativeBridge', () => ({
+  isPendingAction: (value: unknown) =>
+    Boolean(
+      value &&
+        typeof value === 'object' &&
+        typeof (value as { type?: unknown }).type === 'string',
+    ),
+  isLaPushRegistration: (value: unknown) =>
+    Boolean(
+      value &&
+        typeof value === 'object' &&
+        typeof (value as { activityId?: unknown }).activityId === 'string' &&
+        typeof (value as { token?: unknown }).token === 'string',
+    ),
+  isLaPushToStartToken: (value: unknown) =>
+    Boolean(
+      value &&
+        typeof value === 'object' &&
+        ((value as { token?: unknown }).token === null ||
+          typeof (value as { token?: unknown }).token === 'string'),
+    ),
   TimeBlockBridge: {
-    addListener: vi.fn(async () => ({ remove: vi.fn() })),
+    addListener: vi.fn(async () => ({ remove: vi.fn(async () => {}) })),
     consumePendingActions: vi.fn(async () => ({ actions: [] })),
     configureLaPublish: vi.fn(async () => {}),
     endLiveActivity: native.endLiveActivity,
@@ -40,7 +60,9 @@ vi.mock('../lib/nativeBridge', () => ({
 
 vi.mock('../lib/iosNotifications', () => ({
   cancelAllBlockNotifications: native.cancelAllBlockNotifications,
-  listenBlockActions: vi.fn(async () => ({ remove: vi.fn() })),
+  listenBlockActions: vi.fn(async () => ({
+    remove: vi.fn(async () => {}),
+  })),
   registerBlockActionType: vi.fn(async () => {}),
 }))
 
@@ -129,7 +151,46 @@ function renderRunBridge(options: { liveActivityEnabled?: boolean } = {}) {
   }
 }
 
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((done) => {
+    resolve = done
+  })
+  return { promise, resolve }
+}
+
 describe('useNativeBridge execution reconciliation', () => {
+  it('removes a listener that registers after the effect unmounts', async () => {
+    const pending = deferred<{ remove: () => Promise<void> }>()
+    const remove = vi.fn(async () => {})
+    vi.mocked(TimeBlockBridge.addListener).mockReturnValueOnce(
+      pending.promise as never,
+    )
+    const bridge = renderBridge()
+
+    bridge.unmount()
+    await act(async () => {
+      pending.resolve({ remove })
+      await pending.promise
+      await Promise.resolve()
+    })
+
+    expect(remove).toHaveBeenCalledOnce()
+  })
+
+  it('handles listener registration rejection', async () => {
+    vi.mocked(TimeBlockBridge.addListener).mockRejectedValueOnce(
+      new Error('bridge unavailable'),
+    )
+    const bridge = renderBridge()
+
+    await act(async () => {
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    bridge.unmount()
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
     const store = new Map<string, string>()

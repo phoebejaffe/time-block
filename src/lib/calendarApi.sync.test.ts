@@ -33,7 +33,10 @@ function marker(groupId: string, taskId: string, dayKey: string) {
   }
 }
 
-function mockGapiCalendar(options?: { failInsertOn?: string[] }) {
+function mockGapiCalendar(options?: {
+  failInsertOn?: string[]
+  afterInsert?: (store: Map<string, FakeEvent>, inserted: FakeEvent) => void
+}) {
   const failInsertOn = new Set(options?.failInsertOn ?? [])
   const store = new Map<string, FakeEvent>()
   let nextId = 1
@@ -49,6 +52,33 @@ function mockGapiCalendar(options?: { failInsertOn?: string[] }) {
   }> = []
 
   const events = {
+    list: async ({
+      privateExtendedProperty = [],
+    }: {
+      calendarId: string
+      privateExtendedProperty?: string[]
+      maxResults?: number
+      pageToken?: string
+      showDeleted?: boolean
+    }) => {
+      const filters = privateExtendedProperty.map((entry) => {
+        const separator = entry.indexOf('=')
+        return [entry.slice(0, separator), entry.slice(separator + 1)] as const
+      })
+      const items = [...store.values()]
+        .filter((event) =>
+          filters.every(
+            ([key, value]) =>
+              event.extendedProperties?.private?.[key] === value,
+          ),
+        )
+        .map((event) => ({
+          id: event.id,
+          status: 'confirmed',
+          extendedProperties: event.extendedProperties,
+        }))
+      return { result: { items } }
+    },
     get: async ({ eventId }: { calendarId: string; eventId: string }) => {
       const event = store.get(eventId)
       if (!event) {
@@ -141,7 +171,7 @@ function mockGapiCalendar(options?: { failInsertOn?: string[] }) {
         attendees: resource.attendees,
         extendedProperties: resource.extendedProperties,
       })
-      store.set(id, {
+      const inserted = {
         id,
         summary: resource.summary ?? '',
         description: resource.description,
@@ -150,7 +180,9 @@ function mockGapiCalendar(options?: { failInsertOn?: string[] }) {
         end: resource.end?.dateTime ?? '',
         attendees: resource.attendees,
         extendedProperties: resource.extendedProperties,
-      })
+      }
+      store.set(id, inserted)
+      options?.afterInsert?.(store, inserted)
       return { result: { id } }
     },
     delete: async ({
@@ -171,7 +203,7 @@ function mockGapiCalendar(options?: { failInsertOn?: string[] }) {
     client: { calendar: { events } },
   }
 
-  return { store, calls }
+  return { store, calls, failInsertOn }
 }
 
 describe('syncTasksToCalendar — per-day isolation', () => {
@@ -923,6 +955,148 @@ describe('syncTasksToCalendar — event markers', () => {
     ).toEqual(marker('group-1', 't1', '2026-07-23'))
   })
 
+  it('recovers an event from its marker when local push history is missing', async () => {
+    const { calls } = mockGapiCalendar()
+    const first = await syncTasksToCalendar(
+      'cal-a',
+      'group-1',
+      tasks,
+      anchor,
+      [],
+    )
+
+    const recovered = await syncTasksToCalendar(
+      'cal-a',
+      'group-1',
+      tasks,
+      anchor,
+      [],
+    )
+
+    expect(recovered.created).toBe(0)
+    expect(recovered.updated).toBe(1)
+    expect(recovered.pushedEvents.map((event) => event.eventId)).toEqual([
+      first.pushedEvents[0]!.eventId,
+    ])
+    expect(calls.filter((call) => call.method === 'insert')).toHaveLength(1)
+  })
+
+  it('deterministically removes a duplicate created by a concurrent device', async () => {
+    const { calls, store } = mockGapiCalendar({
+      afterInsert: (events, inserted) => {
+        events.set('evt-0-concurrent', {
+          ...inserted,
+          id: 'evt-0-concurrent',
+          summary: 'Concurrent device copy',
+        })
+      },
+    })
+
+    const result = await syncTasksToCalendar(
+      'cal-a',
+      'group-1',
+      tasks,
+      anchor,
+      [],
+    )
+
+    expect(result.failures).toEqual([])
+    expect(result.created).toBe(1)
+    expect(result.removed).toBe(1)
+    expect([...store.keys()]).toEqual(['evt-0-concurrent'])
+    expect(result.pushedEvents.map((event) => event.eventId)).toEqual([
+      'evt-0-concurrent',
+    ])
+    expect(calls.filter((call) => call.method === 'delete')).toHaveLength(1)
+  })
+
+  it('leaves marker-tagged events from another group or day untouched', async () => {
+    const { store } = mockGapiCalendar()
+    store.set('evt-other-group', {
+      id: 'evt-other-group',
+      summary: 'Other group',
+      start: '',
+      end: '',
+      extendedProperties: marker('group-2', 't1', '2026-07-23'),
+    })
+    store.set('evt-other-day', {
+      id: 'evt-other-day',
+      summary: 'Other day',
+      start: '',
+      end: '',
+      extendedProperties: marker('group-1', 't1', '2026-07-24'),
+    })
+
+    await syncTasksToCalendar('cal-a', 'group-1', tasks, anchor, [])
+
+    expect(store.has('evt-other-group')).toBe(true)
+    expect(store.has('evt-other-day')).toBe(true)
+  })
+
+  it('does not delete or repurpose a marker event for a block this plan does not know', async () => {
+    // Another device added block t9 and pushed it, but this device's plan
+    // has not caught up. The foreign event must survive verbatim: deleting
+    // or repurposing it would destroy a newer device's real calendar event.
+    const { calls, store } = mockGapiCalendar()
+    store.set('evt-foreign', {
+      id: 'evt-foreign',
+      summary: 'Other device push',
+      start: '2026-07-23T15:00:00.000Z',
+      end: '2026-07-23T16:00:00.000Z',
+      extendedProperties: marker('group-1', 't9', '2026-07-23'),
+    })
+
+    const result = await syncTasksToCalendar(
+      'cal-a',
+      'group-1',
+      tasks,
+      anchor,
+      [],
+    )
+
+    expect(store.get('evt-foreign')?.summary).toBe('Other device push')
+    expect(calls.filter((call) => call.method === 'delete')).toHaveLength(0)
+    expect(result.removed).toBe(0)
+    // t1 got its own fresh event instead of repurposing the foreign one,
+    // and the foreign event is not adopted into push tracking.
+    expect(result.created).toBe(1)
+    expect(result.pushedEvents.map((event) => event.eventId)).not.toContain(
+      'evt-foreign',
+    )
+  })
+
+  it('still removes an event this device pushed for a block that is gone', async () => {
+    // Regression guard for the adjudication claim: events already in the
+    // synced push history ARE ours to clean up. t2 was pushed before and
+    // the user has since deleted the block, so its event must be removed.
+    const { store } = mockGapiCalendar()
+    const first = await syncTasksToCalendar(
+      'cal-a',
+      'group-1',
+      [
+        { id: 't1', title: 'Focus', durationMinutes: 60 },
+        { id: 't2', title: 'Gone', durationMinutes: 30 },
+      ],
+      anchor,
+      [],
+    )
+    const t2EventId = first.pushedEvents.find(
+      (event) => event.taskId === 't2',
+    )!.eventId
+
+    const second = await syncTasksToCalendar(
+      'cal-a',
+      'group-1',
+      tasks,
+      anchor,
+      first.pushedEvents,
+    )
+
+    expect(store.has(t2EventId)).toBe(false)
+    expect(second.removed).toBe(1)
+    expect(second.pushedEvents.map((event) => event.taskId)).toEqual(['t1'])
+  })
+
   it('re-stamps a reused event on update, following the new task id', async () => {
     const { calls } = mockGapiCalendar()
     const first = await syncTasksToCalendar(
@@ -980,3 +1154,55 @@ describe('syncTasksToCalendar — event markers', () => {
   })
 })
 
+describe('syncTasksToCalendar — failure recovery', () => {
+  it('forgets a deleted event after failed recreation and creates it on retry', async () => {
+    const { store, failInsertOn } = mockGapiCalendar()
+    const tasks: Task[] = [{ id: 't1', title: 'Focus', durationMinutes: 60 }]
+    const anchor = {
+      kind: 'start' as const,
+      at: new Date('2026-07-23T15:00:00.000Z').toISOString(),
+    }
+    const first = await syncTasksToCalendar(
+      'cal-a',
+      'group-1',
+      tasks,
+      anchor,
+      [],
+    )
+    store.delete(first.pushedEvents[0]!.eventId)
+    failInsertOn.add('cal-a')
+
+    const realSleep = rateLimitBackoff.sleep
+    rateLimitBackoff.sleep = () => Promise.resolve()
+    let failed: Awaited<ReturnType<typeof syncTasksToCalendar>>
+    try {
+      failed = await syncTasksToCalendar(
+        'cal-a',
+        'group-1',
+        tasks,
+        anchor,
+        first.pushedEvents,
+      )
+    } finally {
+      rateLimitBackoff.sleep = realSleep
+    }
+
+    expect(failed.created).toBe(0)
+    expect(failed.failures.map((failure) => failure.action)).toEqual(['create'])
+    expect(failed.pushedEvents).toEqual([])
+    expect(failed.pushSnapshot).toBeNull()
+
+    failInsertOn.delete('cal-a')
+    const recovered = await syncTasksToCalendar(
+      'cal-a',
+      'group-1',
+      tasks,
+      anchor,
+      failed.pushedEvents,
+    )
+    expect(recovered.failures).toEqual([])
+    expect(recovered.created).toBe(1)
+    expect(recovered.pushedEvents).toHaveLength(1)
+    expect(recovered.pushSnapshot).not.toBeNull()
+  })
+})

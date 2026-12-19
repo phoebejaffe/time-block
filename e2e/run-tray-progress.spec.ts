@@ -5,6 +5,7 @@ import { pauseClockAtCurrentTime } from './clock'
 test('run-tray progress animates with time but jumps after schedule edits', async ({
   page,
 }) => {
+  await page.clock.install({ time: new Date() })
   await page.goto('/?e2e=run-tray-progress')
   // Install/pause only after the harness mounts — pausing fake timers
   // mid-boot stalls the lazy harness import and the page never renders.

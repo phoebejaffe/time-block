@@ -359,18 +359,34 @@ export async function cancelFallbackAlarmNotifications(): Promise<void> {
  * is currently alerting or just crossed its fire time.
  */
 export async function syncEmptyRunAlarmSurfaces(): Promise<void> {
-  await Promise.allSettled([
+  const results = await Promise.allSettled([
     syncNativeRunAlarms([]),
     syncFallbackAlarmNotifications([]),
   ])
+  const failures = results.flatMap((result, index) =>
+    result.status === 'rejected'
+      ? [`${index === 0 ? 'native' : 'notification'}: ${String(result.reason)}`]
+      : [],
+  )
+  if (failures.length > 0) {
+    throw new Error(`Could not reconcile empty alarm surfaces (${failures.join('; ')})`)
+  }
 }
 
 /** Cancel both alarm surfaces; a missing native method must not skip fallback cleanup. */
 export async function cancelAllRunAlarms(): Promise<void> {
-  await Promise.allSettled([
+  const results = await Promise.allSettled([
     cancelNativeRunAlarms(),
     cancelFallbackAlarmNotifications(),
   ])
+  const failures = results.flatMap((result, index) =>
+    result.status === 'rejected'
+      ? [`${index === 0 ? 'native' : 'notification'}: ${String(result.reason)}`]
+      : [],
+  )
+  if (failures.length > 0) {
+    throw new Error(`Could not cancel all run alarms (${failures.join('; ')})`)
+  }
 }
 
 export async function checkFallbackAlarmPermission(): Promise<'granted' | 'prompt' | 'denied'> {

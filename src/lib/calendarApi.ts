@@ -431,6 +431,85 @@ function eventResource(
   }
 }
 
+async function listMarkedPushEvents(
+  calendarId: string,
+  groupId: string,
+  dayKey: string,
+): Promise<gapi.client.calendar.Event[]> {
+  const items: gapi.client.calendar.Event[] = []
+  let pageToken: string | undefined
+  do {
+    const res = await withAuthRetry(() =>
+      gcalCalendar.events.list({
+        calendarId,
+        privateExtendedProperty: [
+          'timeblock=1',
+          `timeblockGroupId=${groupId}`,
+          `timeblockDayKey=${dayKey}`,
+        ],
+        showDeleted: false,
+        maxResults: 2500,
+        ...(pageToken ? { pageToken } : {}),
+      }),
+    )
+    items.push(...(res.result.items ?? []))
+    pageToken = res.result.nextPageToken ?? undefined
+  } while (pageToken)
+  return items
+}
+
+function markerTrackingRow(
+  event: gapi.client.calendar.Event,
+  calendarId: string,
+  groupId: string,
+  dayKey: string,
+): PushedEvent | null {
+  const privateProps = event.extendedProperties?.private
+  if (
+    !event.id ||
+    event.status === 'cancelled' ||
+    privateProps?.timeblock !== '1' ||
+    privateProps.timeblockGroupId !== groupId ||
+    privateProps.timeblockDayKey !== dayKey ||
+    !privateProps.timeblockTaskId
+  ) {
+    return null
+  }
+  return {
+    calendarId,
+    eventId: event.id,
+    taskId: privateProps.timeblockTaskId,
+    groupId,
+    dayKey,
+    pushedAt: new Date().toISOString(),
+  }
+}
+
+function upsertMarkerTracking(
+  tracked: PushedEvent[],
+  marker: PushedEvent,
+): PushedEvent[] {
+  const existing = tracked.find(
+    (event) =>
+      event.calendarId === marker.calendarId &&
+      event.groupId === marker.groupId &&
+      event.dayKey === marker.dayKey &&
+      event.eventId === marker.eventId,
+  )
+  return [
+    ...tracked.filter(
+      (event) =>
+        !(
+          event.calendarId === marker.calendarId &&
+          event.groupId === marker.groupId &&
+          event.dayKey === marker.dayKey &&
+          event.eventId === marker.eventId
+        ),
+    ),
+    { ...marker, pushedAt: existing?.pushedAt ?? marker.pushedAt },
+  ]
+}
+
 /** Returns the event if it exists and is not cancelled/trashed. */
 async function getActiveCalendarEvent(
   calendarId: string,
@@ -597,10 +676,9 @@ export type SyncTasksResult = {
 
 /**
  * Push the current stack to Google Calendar.
- * Updates events we previously created (tracked in synced push history for ~1 month),
- * recreates any that were deleted elsewhere, inserts new blocks, and removes
- * leftover events from an earlier push on the same day. Continues after
- * individual event failures and reports them in `failures`.
+ * Reconciles marker-tagged events with synced push history, updates/recreates
+ * each active block, and removes leftover or duplicate events for that
+ * group/day. Continues after individual event failures and reports them.
  * Event API calls for this calendar run concurrently (bounded).
  */
 export async function syncTasksToCalendar(
@@ -617,6 +695,31 @@ export async function syncTasksToCalendar(
   const resolved = resolveStack(tasks, anchor)
   const dayKey = stackDayKey(tasks, anchor)
   let tracked = [...pushedEvents]
+  const activeTaskIds = new Set(
+    resolved
+      .filter((task) => !isTaskEmpty(task) && !isTaskDisabled(task))
+      .map((task) => task.id),
+  )
+  // A marker event is only this device's to act on when it is already in the
+  // synced push history, or it belongs to a block this plan still contains
+  // (enabled, empty, or disabled — all three are ours to manage). A marker
+  // for an unknown block is another device's newer push, and claiming it
+  // would let a stale plan delete or repurpose an event it knows nothing
+  // about. Unclaimed markers stay untracked so a later push, once the plan
+  // has caught up, does not inherit the same false claim.
+  const plannedTaskIds = new Set(resolved.map((task) => task.id))
+  const ownedEventIds = new Set(
+    pushedEvents
+      .filter(
+        (event) =>
+          event.calendarId === calendarId &&
+          event.groupId === groupId &&
+          event.dayKey === dayKey,
+      )
+      .map((event) => event.eventId),
+  )
+  const canAdjudicate = (marker: PushedEvent) =>
+    ownedEventIds.has(marker.eventId) || plannedTaskIds.has(marker.taskId)
   let updated = 0
   let created = 0
   let removed = 0
@@ -627,6 +730,36 @@ export async function syncTasksToCalendar(
       countTasksSyncOps(calendarId, groupId, tasks, anchor, pushedEvents),
       onProgress,
     )
+
+  let markerEvents: gapi.client.calendar.Event[]
+  try {
+    markerEvents = await listMarkedPushEvents(calendarId, groupId, dayKey)
+  } catch (err) {
+    const task = resolved.find(
+      (item) => !isTaskEmpty(item) && !isTaskDisabled(item),
+    )
+    return {
+      updated: 0,
+      created: 0,
+      removed: 0,
+      failures: [
+        {
+          taskId: task?.id ?? groupId,
+          title: task?.title ?? 'Calendar reconciliation',
+          action: task ? 'update' : 'remove',
+          message: `Could not check for previously pushed events: ${formatError(err)}`,
+        },
+      ],
+      pushedEvents: prunePushedEvents(tracked),
+      pushSnapshot: null,
+    }
+  }
+  for (const event of markerEvents) {
+    const marker = markerTrackingRow(event, calendarId, groupId, dayKey)
+    if (marker && canAdjudicate(marker)) {
+      tracked = upsertMarkerTracking(tracked, marker)
+    }
+  }
 
   const dayPool = tracked.filter(
     (e) =>
@@ -921,6 +1054,75 @@ export async function syncTasksToCalendar(
     failures.push(outcome.failure)
   }
 
+  try {
+    const finalMarkerEvents = await listMarkedPushEvents(
+      calendarId,
+      groupId,
+      dayKey,
+    )
+    const byTask = new Map<string, PushedEvent[]>()
+    for (const event of finalMarkerEvents) {
+      const marker = markerTrackingRow(event, calendarId, groupId, dayKey)
+      if (!marker || !canAdjudicate(marker)) continue
+      tracked = upsertMarkerTracking(tracked, marker)
+      const rows = byTask.get(marker.taskId) ?? []
+      rows.push(marker)
+      byTask.set(marker.taskId, rows)
+    }
+
+    const duplicates: PushedEvent[] = []
+    for (const [taskId, events] of byTask) {
+      events.sort((a, b) =>
+        a.eventId < b.eventId ? -1 : a.eventId > b.eventId ? 1 : 0,
+      )
+      if (!activeTaskIds.has(taskId)) {
+        duplicates.push(...events)
+      } else {
+        duplicates.push(...events.slice(1))
+      }
+    }
+    const removals = await mapPool(
+      duplicates,
+      CALENDAR_API_CONCURRENCY,
+      async (event) => {
+        try {
+          await withAuthRetry(() =>
+            gcalCalendar.events.delete({
+              calendarId,
+              eventId: event.eventId,
+              sendUpdates: 'none',
+            }),
+          )
+          return { event, error: null }
+        } catch (err) {
+          return isNotFoundError(err) ? { event, error: null } : { event, error: err }
+        }
+      },
+    )
+    for (const result of removals) {
+      if (!result.error) {
+        forgetTracked(result.event)
+        removed += 1
+        continue
+      }
+      failures.push({
+        taskId: result.event.taskId,
+        title:
+          resolved.find((task) => task.id === result.event.taskId)?.title ??
+          'Previously synced event',
+        action: 'remove',
+        message: formatError(result.error),
+      })
+    }
+  } catch (err) {
+    failures.push({
+      taskId: groupId,
+      title: 'Calendar reconciliation',
+      action: 'update',
+      message: `Could not verify pushed events after syncing: ${formatError(err)}`,
+    })
+  }
+
   const pruned = prunePushedEvents(tracked)
   let pushSnapshot: PushSnapshot | null = null
   if (failures.length === 0) {
@@ -929,7 +1131,6 @@ export async function syncTasksToCalendar(
       groupId,
       dayKey,
       fingerprint: stackPushFingerprint(
-        anchor,
         resolved.filter((task) => !isTaskEmpty(task) && !isTaskDisabled(task)),
       ),
       savedAt: new Date().toISOString(),

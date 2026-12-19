@@ -28,8 +28,11 @@ export type StackAnchor = {
  * day to the new anchor's local day — used by the Starts/Ends toggle so a
  * midnight-crossing stack keeps its displayed occurrence (and push day key).
  */
+export type PlanContentEditPace = 'text' | 'number' | 'instant' | 'none'
+
 export type AnchorChangeOptions = {
   followAnchorDay?: boolean
+  editPace?: PlanContentEditPace
 }
 
 export type BlockAlarmPin = 'start' | 'middle' | 'end'

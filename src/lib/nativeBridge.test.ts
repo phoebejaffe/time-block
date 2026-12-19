@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { isPendingActionStale, serializeActivity } from './nativeBridge'
+import {
+  isPendingAction,
+  isPendingActionStale,
+  isLaPushRegistration,
+  isLaPushToStartToken,
+  serializeActivity,
+} from './nativeBridge'
 import type { WidgetSnapshot } from './widgetSnapshot'
 
 const GRACE = 10 * 60_000
@@ -111,5 +117,62 @@ describe('isPendingActionStale', () => {
     expect(
       isPendingActionStale({ alarmFireAt: 'not-a-date' }, NOW, GRACE),
     ).toBe(false)
+  })
+})
+
+describe('isPendingAction', () => {
+  it('accepts supported actions and the empty-group openRun case', () => {
+    expect(
+      isPendingAction({
+        type: 'done',
+        groupId: 'group-1',
+        taskId: 'task-1',
+        enqueuedAt: '2026-10-01T11:55:00.000Z',
+      }),
+    ).toBe(true)
+    expect(isPendingAction({ type: 'openRun', groupId: '' })).toBe(true)
+  })
+
+  it.each([
+    null,
+    { type: 'unknown', groupId: 'group-1' },
+    { type: 'done', groupId: '' },
+    { type: 'skip', groupId: 'group-1', taskId: 4 },
+    { type: 'done', groupId: 'group-1', enqueuedAt: 'invalid' },
+  ])('rejects malformed actions: %j', (value) => {
+    expect(isPendingAction(value)).toBe(false)
+  })
+})
+
+describe('Live Activity token payloads', () => {
+  it('accepts well-shaped activity and push-to-start credentials', () => {
+    expect(
+      isLaPushRegistration({
+        activityId: 'activity-1',
+        token: 'a1b2c3',
+        env: 'production',
+      }),
+    ).toBe(true)
+    expect(
+      isLaPushToStartToken({ token: 'd4e5f6', env: 'sandbox' }),
+    ).toBe(true)
+    expect(isLaPushToStartToken({ token: null, env: 'production' })).toBe(true)
+  })
+
+  it.each([
+    null,
+    { activityId: 42, token: 'a1b2c3', env: 'production' },
+    { activityId: 'activity/1', token: 'a1b2c3', env: 'production' },
+    { activityId: 'activity-1', token: ' ', env: 'production' },
+    { activityId: 'activity-1', token: 'a1b2c3', env: 'development' },
+  ])('rejects malformed activity-token payloads: %j', (value) => {
+    expect(isLaPushRegistration(value)).toBe(false)
+  })
+
+  it('rejects malformed push-to-start token payloads', () => {
+    expect(isLaPushToStartToken({ token: 4, env: 'production' })).toBe(false)
+    expect(isLaPushToStartToken({ token: 'token', env: 'development' })).toBe(
+      false,
+    )
   })
 })

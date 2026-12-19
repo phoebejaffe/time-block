@@ -985,6 +985,11 @@ export async function signOutAfterAccountDeletion(): Promise<void> {
   if (failure) throw failure
 }
 
+/** True when the current Google session has already granted calendar write access. */
+export function hasWriteScope(): boolean {
+  return grantedScopes.has(WRITE_SCOPE)
+}
+
 /** Request write scope (incremental) when committing tasks to a calendar. */
 export async function ensureWriteScope(): Promise<void> {
   await initGoogle()

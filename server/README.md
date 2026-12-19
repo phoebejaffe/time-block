@@ -55,9 +55,11 @@ ALLOWED_ORIGINS=http://localhost:3410,http://127.0.0.1:3410 npm start
 A second function in this codebase (`la.js`, entry point `la`) that fires a
 priority-10 APNs update push at every block boundary — app-side updates get
 delivered but not drawn on continuously-presented surfaces, while pushes
-force a render. The app publishes `{pushToken, state}` to `/schedule`; a
-Cloud Tasks queue fires `/send` at each seam; `/send` reads the latest state
-from `laPush/{activityId}` in Firestore so mid-run edits propagate.
+force a render. The web client publishes `{idToken, activityId, token, env,
+state}` to `/schedule`; a Cloud Tasks queue fires `/send` at each seam;
+`/send` reads the latest state from `laPush/{activityId}` in Firestore so
+mid-run edits propagate. Native publishing uses the installation id and
+push-to-start token as its device credential.
 
 ### One-time setup
 
@@ -104,6 +106,8 @@ the staging-first sequence below before enabling deletion.
 accepts either a Firebase ID token (the JS client) or the device
 credential — `installationId` + `pushToStartToken` matching the stored
 `laStart/{installationId}` doc, a bearer secret only that device holds.
+An installation id remains owned by its first uid; `/schedule` rejects a
+Firebase-authenticated publish that tries to replace another uid's token.
 The device path exists so the plugin can publish natively when iOS
 launched the app for a push-started activity but the webview never ran
 (locked-phone wake). App-side, set `VITE_LA_ENDPOINT` to the function URL.
