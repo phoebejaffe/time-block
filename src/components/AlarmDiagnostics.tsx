@@ -41,17 +41,17 @@ export function AlarmDiagnostics({
     const value = text || (await readDiagnostics())
     try {
       await navigator.clipboard.writeText(value)
-      onShowNotice?.('Alarm diagnostics copied.')
+      onShowNotice?.('Diagnostics copied.')
     } catch {
       onShowNotice?.('Could not copy diagnostics.')
     }
   }
 
   async function clear() {
-    if (!window.confirm('Clear the local alarm diagnostic log?')) return
+    if (!window.confirm('Clear the local diagnostic log?')) return
     await clearDiagnostics()
     setText('')
-    onShowNotice?.('Alarm diagnostics cleared.')
+    onShowNotice?.('Diagnostics cleared.')
   }
 
   async function onTestAlarm() {
@@ -118,7 +118,7 @@ export function AlarmDiagnostics({
         aria-expanded={expanded}
         onClick={() => setExpanded((open) => !open)}
       >
-        <span className="auth-diagnostics-title">Alarm diagnostics</span>
+        <span className="auth-diagnostics-title">Diagnostics</span>
         <span className="auth-diagnostics-chevron" aria-hidden>
           {expanded ? '▾' : '▸'}
         </span>
@@ -169,9 +169,9 @@ export function AlarmDiagnostics({
             </div>
           )}
           <p className="auth-diagnostics-hint muted">
-            Local-only scheduling history. Alarms are delivered by iOS, so this
-            records registration/reconciliation evidence rather than a proof
-            that the system presented an alert.
+            Local-only alarm and calendar-sync history. On iOS, the system
+            delivers alarms, so alarm entries record registration/reconciliation
+            evidence rather than proof that an alert appeared.
           </p>
           <div className="alarm-diagnostics-actions">
             <button type="button" className="btn btn-ghost btn-sm" disabled={busy} onClick={() => void refresh()}>

@@ -1,3 +1,4 @@
+import { diagnosticErrorText } from './errors'
 import type { PlanContentEditPace, Task } from './tasks'
 import {
   isPushUnchanged,
@@ -192,12 +193,36 @@ type CalendarAutoSyncPerformer = (
   dayKey: string,
 ) => Promise<void>
 
+export type CalendarAutoSyncDiagnostic = (
+  event: string,
+  details?: Record<string, unknown>,
+) => void
+
 export type CalendarAutoSyncCoordinatorOptions = {
   debounceMs?: number
   canStart?: () => boolean
   blockedRetryMs?: number
   perform: CalendarAutoSyncPerformer
   onUnhandledError?: (error: unknown, groupId: string, dayKey: string) => void
+  onDiagnostic?: CalendarAutoSyncDiagnostic
+}
+
+type CalendarWriteSource = 'manual' | 'automatic'
+
+function diagnosticKeyDetails(key: string): Record<string, unknown> {
+  try {
+    const parsed = JSON.parse(key) as unknown
+    if (
+      Array.isArray(parsed) &&
+      typeof parsed[0] === 'string' &&
+      typeof parsed[1] === 'string'
+    ) {
+      return { groupId: parsed[0].slice(0, 8), dayKey: parsed[1] }
+    }
+  } catch {
+    return {}
+  }
+  return {}
 }
 
 /**
@@ -213,6 +238,7 @@ export class CalendarAutoSyncCoordinator {
   private readonly blockedRetryMs: number
   private readonly perform: CalendarAutoSyncPerformer
   private readonly onUnhandledError?: CalendarAutoSyncCoordinatorOptions['onUnhandledError']
+  private readonly onDiagnostic?: CalendarAutoSyncDiagnostic
   private readonly chains = new Map<string, Promise<void>>()
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly queuedKeys = new Set<string>()
@@ -228,6 +254,18 @@ export class CalendarAutoSyncCoordinator {
     this.blockedRetryMs = options.blockedRetryMs ?? 100
     this.perform = options.perform
     this.onUnhandledError = options.onUnhandledError
+    this.onDiagnostic = options.onDiagnostic
+  }
+
+  private diagnostic(
+    event: string,
+    key: string,
+    details: Record<string, unknown> = {},
+  ) {
+    this.onDiagnostic?.(event, {
+      ...diagnosticKeyDetails(key),
+      ...details,
+    })
   }
 
   get writesInFlight(): number {
@@ -239,7 +277,12 @@ export class CalendarAutoSyncCoordinator {
     dayKey: string,
     job: () => Promise<T>,
   ): Promise<T> {
-    return this.enqueueKeyWrite(calendarAutoSyncKey(groupId, dayKey), job)
+    return this.enqueueKeyWrite(
+      calendarAutoSyncKey(groupId, dayKey),
+      job,
+      undefined,
+      'manual',
+    )
   }
 
   queue(groupId: string, dayKey: string, debounceMs = this.debounceMs): void {
@@ -250,6 +293,11 @@ export class CalendarAutoSyncCoordinator {
     const existingTimer = this.timers.get(key)
     if (existingTimer) clearTimeout(existingTimer)
 
+    this.diagnostic('queue', key, {
+      version,
+      debounceMs,
+      source: 'automatic',
+    })
     const fire = () => {
       this.timers.delete(key)
       if ((this.cancelVersions.get(key) ?? 0) !== cancelVersion) return
@@ -258,6 +306,7 @@ export class CalendarAutoSyncCoordinator {
       // it already covered this edit, don't enqueue a redundant trailing pass.
       if ((this.consumedVersions.get(key) ?? 0) >= version) return
       if (this.queuedKeys.has(key)) return
+      this.diagnostic('debounce-fire', key, { version, source: 'automatic' })
       this.queuedKeys.add(key)
       void this.enqueueKeyWrite(
         key,
@@ -272,6 +321,7 @@ export class CalendarAutoSyncCoordinator {
           await this.perform(groupId, dayKey)
         },
         { cancelVersion },
+        'automatic',
       ).catch((error) => {
         this.onUnhandledError?.(error, groupId, dayKey)
       })
@@ -297,11 +347,14 @@ export class CalendarAutoSyncCoordinator {
   }
 
   cancelKey(key: string): void {
+    const hadWork =
+      this.timers.has(key) || this.queuedKeys.has(key) || this.runningKeys.has(key)
     this.cancelVersions.set(key, (this.cancelVersions.get(key) ?? 0) + 1)
     const timer = this.timers.get(key)
     if (timer) clearTimeout(timer)
     this.timers.delete(key)
     this.queuedKeys.delete(key)
+    if (hadWork) this.diagnostic('cancel', key)
   }
 
   hasWork(groupId: string, dayKey: string): boolean {
@@ -331,9 +384,11 @@ export class CalendarAutoSyncCoordinator {
     key: string,
     job: () => Promise<T>,
     holdUntilStartable?: { cancelVersion: number },
+    source: CalendarWriteSource = 'manual',
   ): Promise<T> {
     const previous = this.chains.get(key) ?? Promise.resolve()
     const result = previous.then(async () => {
+      let loggedBlockedStart = false
       if (holdUntilStartable && this.canStart) {
         while (!this.canStart()) {
           if (
@@ -342,18 +397,37 @@ export class CalendarAutoSyncCoordinator {
           ) {
             return undefined as T
           }
+          if (!loggedBlockedStart) {
+            loggedBlockedStart = true
+            this.diagnostic('write-start-blocked', key, { source })
+          }
           await new Promise((resolve) =>
             setTimeout(resolve, this.blockedRetryMs),
           )
         }
       }
+      const startedAt = Date.now()
       this.writesInFlightCount += 1
       this.runningKeys.add(key)
+      this.diagnostic('write-start', key, { source })
+      let outcome = 'success'
       try {
         return await job()
+      } catch (error) {
+        outcome = 'error'
+        this.diagnostic('write-error', key, {
+          source,
+          error: diagnosticErrorText(error),
+        })
+        throw error
       } finally {
         this.writesInFlightCount -= 1
         this.runningKeys.delete(key)
+        this.diagnostic('write-end', key, {
+          source,
+          outcome,
+          durationMs: Date.now() - startedAt,
+        })
       }
     })
     const settled = result.then(

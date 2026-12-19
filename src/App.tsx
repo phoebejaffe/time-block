@@ -1155,16 +1155,30 @@ export default function App() {
   function handleCalendarAnchorCommit(groupId: string, next: StackAnchor) {
     setStackDragPreview(null)
     const group = plan.plan.groups.find((g) => g.id === groupId)
-    if (!group) return
+    if (!group) {
+      logDiagnostic('sync', 'calendar-drag-commit-skip', {
+        groupId: groupId.slice(0, 8),
+        reason: 'group-missing',
+      })
+      return
+    }
 
     const previousAnchor = { ...group.anchor }
     if (
       previousAnchor.kind === next.kind &&
       previousAnchor.at === next.at
     ) {
+      logDiagnostic('sync', 'calendar-drag-commit-skip', {
+        groupId: groupId.slice(0, 8),
+        reason: 'anchor-unchanged',
+      })
       return
     }
 
+    logDiagnostic('sync', 'calendar-drag-commit', {
+      groupId: groupId.slice(0, 8),
+      kind: next.kind,
+    })
     plan.setAnchor(groupId, next)
     show('info', 'Blocks moved.', {
       ...undoNoticeOptions(userData.settings.quickUndoSeconds, () => {

@@ -26,6 +26,16 @@ export type ChangelogEntry = {
 /** Newest first. */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: '2026-12-19',
+    kind: 'fix',
+    text: 'Automatic calendar sync no longer stays paused after a block drag ends outside the browser window.',
+  },
+  {
+    date: '2026-12-19',
+    kind: 'fix',
+    text: 'Duration changes in the block editor now apply as you type or use the arrow keys, so automatic calendar sync can follow them after a one-second pause.',
+  },
+  {
     date: '2026-12-18',
     kind: 'fix',
     text: 'Edits made on your other devices now reliably show up, even when a device clock is slightly off.',

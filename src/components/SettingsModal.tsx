@@ -1238,11 +1238,11 @@ export function SettingsModal({
                 )}
 
                 <h3 className="settings-section-title settings-section-title-spaced">
-                  Alarm diagnostics
+                  Diagnostics
                 </h3>
                 <p className="muted settings-section-hint">
                   Persistent local evidence for alarm scheduling and
-                  reconciliation on this device.
+                  calendar auto-sync on this device.
                 </p>
                 <AlarmDiagnostics
                   defaultAlarmSoundId={settings.defaultAlarmSoundId}
