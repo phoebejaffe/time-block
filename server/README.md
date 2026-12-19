@@ -191,3 +191,27 @@ enabling deletion is a conscious operations step, never a side effect of
 a redeploy. Orchestration logic lives in `server/accountDeletion.js` with
 injected dependencies; `server/accountDeletion.test.js` covers ordering,
 isolation between users, and idempotent retry.
+
+### Validating a deletion (`assertDeletion.js`)
+
+Operator script for the destructive-validation matrix; authenticates with
+the operator's `gcloud auth login` token like every staging script — no
+ADC, keys, or other setup. Two commands:
+
+```bash
+# capture a user's footprint as content hashes (no user data hits disk)
+node server/assertDeletion.js snapshot --project time-block-staging-502417 \
+  --uid UID --out before.json
+
+# after a deletion: prove the user is gone from every store, no orphaned
+# cloud tasks remain, and a control user is byte-for-byte unaffected
+node server/assertDeletion.js verify --project time-block-staging-502417 \
+  --uid DELETED_UID --pre-snapshot before.json \
+  --control-uid CONTROL_UID --control-snapshot control-before.json
+```
+
+`verify` exit 0 means every assertion held; exit 1 itemizes each failure.
+The matrix procedure per disposable account: snapshot the deletion
+candidate and the control, run the deletion, then verify with both
+snapshots. Control accounts are never deletion candidates — pick one
+account per project and keep it untouched forever.
