@@ -17,6 +17,33 @@ import AlarmKit
 import SwiftUI
 #endif
 
+private final class BackgroundTaskIdentifierBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var identifier: UIBackgroundTaskIdentifier = .invalid
+
+    var value: UIBackgroundTaskIdentifier {
+        lock.lock()
+        defer { lock.unlock() }
+        return identifier
+    }
+
+    func set(_ newValue: UIBackgroundTaskIdentifier) {
+        lock.lock()
+        identifier = newValue
+        lock.unlock()
+    }
+}
+
+@MainActor
+private func beginExpiringBackgroundTask() -> UIBackgroundTaskIdentifier {
+    let identifierBox = BackgroundTaskIdentifierBox()
+    let identifier = UIApplication.shared.beginBackgroundTask {
+        UIApplication.shared.endBackgroundTask(identifierBox.value)
+    }
+    identifierBox.set(identifier)
+    return identifier
+}
+
 /// JS↔native channel for the widget extension, pending actions, and the
 /// execution Live Activity. Snapshot + pending actions live in the App Group
 /// container so the widget extension can read/write the same files.
@@ -271,12 +298,8 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         request.timeoutInterval = 15
         WidgetSnapshotStore.diag("LA \(label) native end publish begin")
         Task {
-            let taskId = await MainActor.run { () -> UIBackgroundTaskIdentifier in
-                var id: UIBackgroundTaskIdentifier = .invalid
-                id = UIApplication.shared.beginBackgroundTask {
-                    UIApplication.shared.endBackgroundTask(id)
-                }
-                return id
+            let taskId = await MainActor.run {
+                beginExpiringBackgroundTask()
             }
             defer {
                 if taskId != .invalid {
@@ -397,17 +420,15 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
             Task {
                 try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
                 laReapRecheckScheduled = false
-                if #available(iOS 17.2, *) {
-                    for candidate in activities {
-                        // Suspects that prove legitimate once the snapshot
-                        // has settled still need their registration publish
-                        // — the first pass suppressed it along with the reap.
-                        if let token = candidate.pushToken {
-                            let hex = token.map { String(format: "%02x", $0) }.joined()
-                            publishLaRegistration(for: candidate, tokenHex: hex)
-                        } else {
-                            _ = passZombieReaper(candidate)
-                        }
+                for candidate in activities {
+                    // Suspects that prove legitimate once the snapshot
+                    // has settled still need their registration publish
+                    // — the first pass suppressed it along with the reap.
+                    if let token = candidate.pushToken {
+                        let hex = token.map { String(format: "%02x", $0) }.joined()
+                        publishLaRegistration(for: candidate, tokenHex: hex)
+                    } else {
+                        _ = passZombieReaper(candidate)
                     }
                 }
             }
@@ -478,12 +499,8 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         Task {
             // A locked-phone background launch gets limited run time —
             // a background task keeps the POST alive past the wake window.
-            let taskId = await MainActor.run { () -> UIBackgroundTaskIdentifier in
-                var id: UIBackgroundTaskIdentifier = .invalid
-                id = UIApplication.shared.beginBackgroundTask {
-                    UIApplication.shared.endBackgroundTask(id)
-                }
-                return id
+            let taskId = await MainActor.run {
+                beginExpiringBackgroundTask()
             }
             defer {
                 if taskId != .invalid {
