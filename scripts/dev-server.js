@@ -2,6 +2,7 @@
 import { execFileSync, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import net from 'node:net'
+import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
@@ -9,9 +10,57 @@ import { fileURLToPath } from 'node:url'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const viteBin = path.join(root, 'node_modules', 'vite', 'bin', 'vite.js')
 const args = process.argv.slice(2)
-const slotStart = 3411
-const slotCount = 8
+const slotCount = 7
+const defaultSlotStart = 3412
+const userPortConfigPath = path.join(os.homedir(), '.config', 'time-block', 'worktree-dev.json')
+
+function parsePortBase(value, source) {
+  if (value === undefined || value === null || value === '') return undefined
+  const portBase = Number(value)
+  if (!Number.isInteger(portBase) || portBase < 1024 || portBase + slotCount - 1 > 65535) {
+    throw new Error(`${source} must be an integer port base from 1024 through ${65535 - slotCount + 1}`)
+  }
+  return portBase
+}
+
+function readUserPortConfig() {
+  let parsed
+  try {
+    parsed = JSON.parse(fs.readFileSync(userPortConfigPath, 'utf8'))
+  } catch (error) {
+    if (error.code === 'ENOENT') return {}
+    throw new Error(`Could not read ${userPortConfigPath}: ${error.message}`)
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error(`${userPortConfigPath} must contain a JSON object`)
+  }
+  return parsed
+}
+
+function worktreePortConfig() {
+  const fileConfig = readUserPortConfig()
+  const configuredSlotStart =
+    parsePortBase(process.env.TIMEBLOCK_WORKTREE_PORT_BASE, 'TIMEBLOCK_WORKTREE_PORT_BASE') ??
+    parsePortBase(fileConfig.portBase, `${userPortConfigPath} portBase`) ??
+    defaultSlotStart
+  const configuredBrowserSlotStart =
+    parsePortBase(
+      process.env.TIMEBLOCK_WORKTREE_BROWSER_PORT_BASE,
+      'TIMEBLOCK_WORKTREE_BROWSER_PORT_BASE',
+    ) ??
+    parsePortBase(fileConfig.browserPortBase, `${userPortConfigPath} browserPortBase`) ??
+    configuredSlotStart
+  return { slotStart: configuredSlotStart, browserSlotStart: configuredBrowserSlotStart }
+}
+
+const { slotStart, browserSlotStart } = worktreePortConfig()
+const slotEnd = slotStart + slotCount - 1
+const browserSlotEnd = browserSlotStart + slotCount - 1
 const slotPorts = Array.from({ length: slotCount }, (_, index) => slotStart + index)
+
+function browserPortFor(port) {
+  return browserSlotStart + (port - slotStart)
+}
 
 function git(gitArgs, cwd = root) {
   return execFileSync('git', gitArgs, {
@@ -148,7 +197,7 @@ async function allocatePort(commonDir, branch) {
     })
     if (port === undefined) {
       throw new Error(
-        `No worktree dev ports are available in ${slotStart}-${slotStart + slotCount - 1}. ` +
+        `No worktree dev ports are available in ${slotStart}-${slotEnd}. ` +
           'Run node scripts/dev-server.js --list to inspect the leases or stop an existing dev server.',
       )
     }
@@ -268,17 +317,31 @@ async function listLeases() {
   const info = gitInfo()
   const registry = readRegistry(registryPath(info.commonDir))
   pruneMissingWorktrees(registry)
+  const browserRange =
+    browserSlotStart === slotStart ? '' : `; browser ports ${browserSlotStart}-${browserSlotEnd}`
   console.log(
-    `Worktree dev ports ${slotStart}-${slotStart + slotCount - 1} ` +
+    `Worktree dev ports ${slotStart}-${slotEnd}${browserRange} ` +
       `(registry: ${registryPath(info.commonDir)})`,
   )
+  const reservedPort = slotStart - 1
+  const reservedBrowserPort = browserSlotStart - 1
+  if (reservedPort >= 1024 && reservedBrowserPort >= 1024) {
+    const reservedStatus = (await isPortFree(reservedPort)) ? 'free' : 'in use'
+    const reservedMapping =
+      reservedBrowserPort === reservedPort
+        ? `${reservedPort}`
+        : `${reservedPort} -> localhost:${reservedBrowserPort}`
+    console.log(`${reservedMapping}  ${reservedStatus}  reserved for a main-branch instance`)
+  }
   for (const port of slotPorts) {
     const lease = registry.slots[String(port)]
     const status = (await isPortFree(port)) ? 'free' : 'in use'
+    const browserPort = browserPortFor(port)
+    const mapping = browserPort === port ? `${port}` : `${port} -> localhost:${browserPort}`
     if (!lease) {
-      console.log(`${port}  ${status}  unassigned`)
+      console.log(`${mapping}  ${status}  unassigned`)
     } else {
-      console.log(`${port}  ${status}  ${lease.branch ?? '(unknown branch)'}  ${lease.path}`)
+      console.log(`${mapping}  ${status}  ${lease.branch ?? '(unknown branch)'}  ${lease.path}`)
     }
   }
 }
@@ -332,6 +395,7 @@ async function main() {
   const branch = currentBranch(info)
   const label = process.env.TIMEBLOCK_DEV_LABEL?.trim() || branch
   const port = await allocatePort(info.commonDir, branch)
+  const browserPort = browserPortFor(port)
   const { createServer } = await import('vite')
   const server = await createServer({
     root,
@@ -342,14 +406,18 @@ async function main() {
       host: 'localhost',
       port,
       strictPort: true,
+      ws: browserPort === port ? undefined : { clientPort: browserPort },
     },
   })
 
   await server.listen()
   console.log(`\nWorktree dev server`)
   console.log(`  label: ${label}`)
-  console.log(`  port:  ${port} (pool ${slotStart}-${slotStart + slotCount - 1})`)
-  server.printUrls()
+  console.log(`  port:  ${port} (internal pool ${slotStart}-${slotEnd})`)
+  console.log(`  open:  http://localhost:${browserPort}/`)
+  if (browserPort !== port) {
+    console.log(`  vite:  http://localhost:${port}/ is internal only; use the open URL for OAuth/HMR.`)
+  }
 }
 
 main().catch((error) => {

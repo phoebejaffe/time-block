@@ -37,14 +37,34 @@ separate development backend — never for secrets that must stay out of the
 browser bundle.
 
 In a linked git worktree, `npm run dev` reserves the lowest-numbered
-available port from `3411` through `3418` instead, copies a missing `.env`
+available port from `3412` through `3418` instead, copies a missing `.env`
 from the primary checkout, and serves the page as `[branch] Time Block`;
-parallel dev tabs are easy to tell apart. The label is injected only by the dev server;
+parallel dev tabs are easy to tell apart. Port `3411` is reserved for a
+main-branch instance (commonly the VM fallback) and is not assigned to
+feature worktrees. The label is injected only by the dev server;
 the app source and production build are unchanged. Port assignments live
 in the repo's `.git` metadata rather than the working tree. Inspect them
 with `node scripts/dev-server.js --list`, or release the current
 worktree's assignment after stopping its server with
 `node scripts/dev-server.js --release`.
+
+Machines that need the browser-facing ports owned by a local proxy can move
+the worktree servers' internal pool with `TIMEBLOCK_WORKTREE_PORT_BASE` or
+`~/.config/time-block/worktree-dev.json`. The optional browser port base,
+`TIMEBLOCK_WORKTREE_BROWSER_PORT_BASE` or `browserPortBase` in the JSON file,
+is the origin users should open. For example:
+
+```json
+{
+  "portBase": 3512,
+  "browserPortBase": 3412
+}
+```
+
+With that configuration a worktree server might bind internal port `3513`,
+while the correct browser URL remains `http://localhost:3413/`. Environment
+variables override the JSON file; without either configuration, the internal
+and browser-facing worktree pools are both `3412`-`3418`.
 
 ### 2. Google Cloud Console
 
@@ -63,9 +83,10 @@ start with `cp .env.example .env` and fill in the values below.
 5. Under **Authorized JavaScript origins**, add:
    - `http://localhost:3410`
    - `http://127.0.0.1:3410`
-   - For parallel worktree dev servers, every origin from
-     `http://localhost:3411` through `http://localhost:3418` (eight
-     separate entries; Google does not support wildcard ports). Add the
+   - Every origin from `http://localhost:3411` through
+     `http://localhost:3418` (eight separate entries; Google does not
+     support wildcard ports). Port `3411` covers the reserved main-branch
+     instance; `3412`-`3418` cover parallel worktree dev servers. Add the
      corresponding `127.0.0.1` origins too if you use that hostname.
    - Your production origin (e.g. `https://timeblock.day`; before a custom domain, `https://<user>.github.io`)
 6. Copy the client ID into `.env`:
@@ -235,7 +256,7 @@ For every interaction and data field, see [`SPEC.md`](./SPEC.md). For navigating
 
 | Command        | Description              |
 | -------------- | ------------------------ |
-| `npm run dev`  | Local development server; linked worktrees use reserved ports 3411-3418 |
+| `npm run dev`  | Local development server; linked worktrees use reserved ports 3412-3418 unless a machine port-base override is configured |
 | `npm run dev:plain` | Run Vite directly, bypassing the wrapper and public-default injection |
 | `npm run build`| Typecheck + production build |
 | `npm run test` | Unit tests (Vitest) + Playwright e2e |

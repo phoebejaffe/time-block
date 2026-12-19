@@ -83,7 +83,7 @@ signed-in user. Sign-in is mandatory — there's no local-only mode.
 ## Commands
 
 ```bash
-npm run dev      # primary checkout on localhost:3410; linked worktrees use the lowest available localhost:3411-3418 port
+npm run dev      # primary checkout on localhost:3410; linked worktrees use the lowest available port in the configured worktree pool (default browser-facing localhost:3412-3418)
 npm run dev:plain # bypass the worktree dev wrapper and public-default injection
 npm run build    # tsc -b && vite build (typecheck is part of the build)
 npm run test     # unit tests + Playwright e2e
@@ -109,13 +109,20 @@ scripts/push-ios-device.sh [device] # sync + xcodebuild + devicectl install (dev
 you create a worktree for coding, install dependencies if needed and start
 `npm run dev` in the background before handing off unless the user asked
 otherwise. In a linked worktree, the dev wrapper copies a missing `.env`
-from the main checkout, reserves the lowest-numbered available port in
-`3411`-`3418`, and dev-only rewrites the served page title to
-`[branch] Time Block` without editing app source. Leases live in `.git/worktree-dev-ports.json`; inspect
-them with `node scripts/dev-server.js --list` and release the current
-worktree with `node scripts/dev-server.js --release` after stopping its
-server. Ports become available again after their servers stop, so the next
-worktree uses the lowest free one. Report the URL when you start one. While
+from the main checkout, reserves the lowest-numbered available port in the
+configured worktree pool (default `3412`-`3418`, overridable with
+`TIMEBLOCK_WORKTREE_PORT_BASE` or `~/.config/time-block/worktree-dev.json`),
+and dev-only rewrites the served page title to `[branch] Time Block` without
+editing app source. Browser-facing port `3411` is reserved for a main-branch
+instance (commonly the VM fallback) and must not be assigned to a feature
+worktree. If the machine also configures a different
+`browserPortBase`, the wrapper prints the browser-facing URL separately from
+the internal Vite port; always report the browser-facing URL. Leases live in
+`.git/worktree-dev-ports.json`; inspect them with
+`node scripts/dev-server.js --list` and release the current worktree with
+`node scripts/dev-server.js --release` after stopping its server. Ports
+become available again after their servers stop, so the next worktree uses
+the lowest free one. Report the URL when you start one. While
 that server is running, end every response with its URL on the final line —
 for example, `Dev server: http://localhost:3412/` — so parallel worktrees
 are easy to inspect.
