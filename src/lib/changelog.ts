@@ -29,7 +29,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: '2026-12-19',
     kind: 'feature',
     title: 'Clearer alarm warnings',
-    text: 'The block editor now warns when an alarm would fire after its plan ends. Collapsed alarm summaries stay green when everything looks right and turn orange when an alarm needs attention.',
+    text: 'The block editor now warns when an alarm would fire after its plan ends. Collapsed alarm summaries stay green when everything looks right, and turn orange with a warning triangle when an alarm needs attention. The Add alarm button also drops its bell once a block has an alarm.',
   },
   {
     date: '2026-12-19',

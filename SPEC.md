@@ -1084,7 +1084,8 @@ Top to bottom:
        disc — the chosen swatch is the block's `color`, defaulting to
        inherit; custom colors apply only after the swatch row's **Done**
        confirmation), and a bottom action row
-       holding a dashed **Add alarm** chip beside a right-aligned
+       holding a dashed **Add alarm** chip — bell icon only while the
+       block still has no alarms — beside a right-aligned
        ··· overflow menu plus a **Done** button — wrapping when
        the editor is narrow. The menu holds **Add note** /
        **Edit note** / **Hide note**, **Add location** /
@@ -1119,7 +1120,9 @@ Top to bottom:
        alarm sound and there is no “Default” entry.
        When the block has two or more alarms, a toggle row above the cards
        collapses them behind a summary — "N alarms" (preceded by a bell
-       icon while collapsed) plus, when the editor
+       icon while collapsed, with a warning triangle immediately after
+       the count when any enabled alarm has an editing-time issue) plus,
+       when the editor
        knows the block's resolved start (plan blocks, not library or
        unsaved new blocks), the sorted resolved fire times in parentheses
        (rendered in the synced clock format):

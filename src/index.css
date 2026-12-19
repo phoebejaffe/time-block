@@ -6293,7 +6293,8 @@ body.is-task-reordering .settings-modal-body {
   color: var(--accent);
 }
 
-.task-form-alarms-toggle-icon {
+.task-form-alarms-toggle-icon,
+.task-form-alarms-warning {
   flex-shrink: 0;
   display: inline-flex;
 }

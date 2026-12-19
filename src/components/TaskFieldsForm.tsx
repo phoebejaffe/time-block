@@ -19,7 +19,7 @@ import { resolveClockFormat, type ClockFormat } from '../lib/clockFormat'
 import { AlarmSoundSelect } from './AlarmSoundSelect'
 import { ColorSwatchGrid } from './ColorSwatchGrid'
 import { BLOCK_COLOR_PRESETS } from '../lib/colors'
-import { BellIcon, DisableBlockIcon, TrashIcon } from './icons'
+import { BellIcon, DisableBlockIcon, TrashIcon, WarningIcon } from './icons'
 import { useFixedMenu } from '../hooks/useFixedMenu'
 import { FixedMenuPortal } from './FixedMenuPortal'
 import { isAnyMenuOpen } from '../lib/menuDismiss'
@@ -30,6 +30,12 @@ function clampAlarmOffset(minutes: number): number {
     -BLOCK_ALARM_OFFSET_LIMIT_MINUTES,
     Math.min(BLOCK_ALARM_OFFSET_LIMIT_MINUTES, Math.round(minutes)),
   )
+}
+
+function describeAlarmIssue(issue: AlarmIssue): string {
+  return issue.kind === 'collision'
+    ? describeAlarmCollision(issue.collision)
+    : 'This alarm fires after the plan has ended'
 }
 
 type AlarmRelation = 'before' | 'after'
@@ -332,6 +338,13 @@ export function TaskFieldsForm({
   const hasAlarmIssue = alarms.some(
     (alarm) => (alarmIssueMap.get(alarm.id)?.length ?? 0) > 0,
   )
+  const alarmIssueSummary = Array.from(
+    new Set(
+      alarms.flatMap((alarm) =>
+        (alarmIssueMap.get(alarm.id) ?? []).map(describeAlarmIssue),
+      ),
+    ),
+  ).join('\n')
   const alarmSummaryTimes = useMemo(() => {
     if (blockStartMs == null || alarms.length < 2) return ''
     const fireAts = alarms
@@ -799,6 +812,16 @@ export function TaskFieldsForm({
                 </span>
               )}
               {alarms.length} alarms
+              {alarmsCollapsed && hasAlarmIssue && (
+                <span
+                  className="task-form-alarms-warning"
+                  title={alarmIssueSummary}
+                  aria-label={alarmIssueSummary}
+                  role="img"
+                >
+                  <WarningIcon />
+                </span>
+              )}
               {alarmSummaryTimes !== '' && (
                 <span className="muted"> ({alarmSummaryTimes})</span>
               )}
@@ -920,9 +943,7 @@ export function TaskFieldsForm({
                             role="status"
                           >
                             {!suppressing && <span aria-hidden>⚠️ </span>}
-                            {collision
-                              ? describeAlarmCollision(collision)
-                              : 'This alarm fires after the plan has ended'}
+                            {describeAlarmIssue(issue)}
                           </div>
                         )
                       })}
@@ -976,7 +997,7 @@ export function TaskFieldsForm({
             className="task-form-chip"
             onClick={addAlarm}
           >
-            <BellIcon />
+            {alarms.length === 0 && <BellIcon />}
             Add alarm
           </button>
         )}

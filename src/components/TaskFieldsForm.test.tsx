@@ -50,6 +50,28 @@ function inputValue(input: HTMLInputElement, value: string) {
 }
 
 describe('TaskFieldsForm alarm issues', () => {
+  it('hides the Add alarm bell once the block has an alarm', () => {
+    const empty = renderForm()
+    try {
+      const button = empty.container.querySelector('.task-form-chip')
+      expect(button?.textContent).toContain('Add alarm')
+      expect(button?.querySelector('svg')).not.toBeNull()
+    } finally {
+      empty.cleanup()
+    }
+
+    const withAlarm = renderForm({
+      initialAlarms: [{ id: 'first', pin: 'start', offsetMinutes: 0 }],
+    })
+    try {
+      const button = withAlarm.container.querySelector('.task-form-chip')
+      expect(button?.textContent).toContain('Add alarm')
+      expect(button?.querySelector('svg')).toBeNull()
+    } finally {
+      withAlarm.cleanup()
+    }
+  })
+
   it('shows a warning when an alarm fires after the plan has ended', () => {
     const view = renderForm({
       initialAlarms: [{ id: 'late', pin: 'end', offsetMinutes: 10 }],
@@ -79,6 +101,7 @@ describe('TaskFieldsForm alarm issues', () => {
         '.task-form-alarms-toggle',
       )
       expect(toggle?.classList.contains('has-issue')).toBe(false)
+      expect(toggle?.querySelector('.task-form-alarms-warning')).toBeNull()
     } finally {
       healthy.cleanup()
     }
@@ -93,6 +116,18 @@ describe('TaskFieldsForm alarm issues', () => {
         '.task-form-alarms-toggle',
       )
       expect(toggle?.classList.contains('has-issue')).toBe(true)
+      const warning = toggle?.querySelector('.task-form-alarms-warning')
+      expect(warning).not.toBeNull()
+      expect(warning?.getAttribute('aria-label')).toContain(
+        'This alarm fires after the plan has ended',
+      )
+
+      act(() => {
+        toggle?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      })
+      expect(
+        withIssue.container.querySelector('.task-form-alarms-warning'),
+      ).toBeNull()
     } finally {
       withIssue.cleanup()
     }
