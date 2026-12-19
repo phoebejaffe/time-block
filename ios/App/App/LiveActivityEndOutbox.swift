@@ -95,4 +95,40 @@ struct LiveActivityEndOutbox {
             return true
         }
     }
+
+    /// What one end-publish attempt established about the server-side end.
+    enum PublishOutcome {
+        /// 2xx without a body-level refusal — the end is durably recorded.
+        case accepted
+        /// The server definitively refused the end (2xx carrying
+        /// `endedAccepted: false`): the target doc is almost always already
+        /// gone, so the end's goal state is reached and retrying changes
+        /// nothing. Non-2xx statuses are *not* durable refusals.
+        case durablyRejected
+        /// Transport failure or a non-accepting status — nothing was
+        /// established, so the entry simply retries on the next drain.
+        case inconclusive
+    }
+
+    /// Strikes a durably rejected entry accrues before being dropped. Without
+    /// a budget, ends for already-gone docs retried forever at every wake
+    /// (the overnight zombie-end storm, Dec 17 2026).
+    static let maxDurableRejections = 6
+
+    /// An entry's fate after one publish attempt. `durableRejections` is the
+    /// entry's strike count *including* this attempt when the outcome was a
+    /// durable rejection (and is ignored otherwise): accepted ends are
+    /// removed at any count, inconclusive attempts never drop the entry.
+    static func shouldRemoveAfterPublish(
+        outcome: PublishOutcome, durableRejections: Int
+    ) -> Bool {
+        switch outcome {
+        case .accepted:
+            return true
+        case .durablyRejected:
+            return durableRejections >= maxDurableRejections
+        case .inconclusive:
+            return false
+        }
+    }
 }

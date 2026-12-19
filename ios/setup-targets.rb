@@ -36,6 +36,7 @@ add_source(app, app_group, 'TimeBlockBridgePlugin.swift')
 add_source(app, app_group, 'LiveActivityEndOutbox.swift')
 add_source(app, app_group, 'LiveActivityLineage.swift')
 add_source(app, app_group, 'LibrarySoundSync.swift')
+add_source(app, app_group, 'AlarmSyncPlan.swift')
 shared = project.main_group.find_subpath('Shared') ||
          project.main_group.new_group('Shared', 'Shared')
 shared_refs = %w[
@@ -44,6 +45,7 @@ shared_refs = %w[
   TimeBlockAlarmStore.swift
   TimeBlockAlarmIntents.swift
   PlanTimeline.swift
+  WidgetRenderPlan.swift
 ].map do |f|
   add_source(app, shared, f)
 end
@@ -143,6 +145,8 @@ test_group = project.main_group.find_subpath(TEST_TARGET_NAME) ||
   LiveActivityLineageTests.swift
   LiveActivityEndOutboxTests.swift
   LibrarySoundSyncTests.swift
+  AlarmSyncPlanTests.swift
+  WidgetRenderPlanTests.swift
 ].each { |f| add_source(tests, test_group, f) }
 tests.build_configurations.each do |c|
   c.build_settings.merge!(

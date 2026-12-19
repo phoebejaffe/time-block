@@ -122,6 +122,46 @@ final class LiveActivityEndOutboxTests: XCTestCase {
         ]])
     }
 
+    func testDurableRejectionsBelowBudgetKeepRetrying() {
+        for strikes in 0..<LiveActivityEndOutbox.maxDurableRejections {
+            XCTAssertFalse(
+                LiveActivityEndOutbox.shouldRemoveAfterPublish(
+                    outcome: .durablyRejected, durableRejections: strikes),
+                "strikes=\(strikes) must keep the entry")
+        }
+    }
+
+    func testDurableRejectionExactlyAtBudgetDropsTheEntry() {
+        XCTAssertEqual(LiveActivityEndOutbox.maxDurableRejections, 6)
+        XCTAssertTrue(
+            LiveActivityEndOutbox.shouldRemoveAfterPublish(
+                outcome: .durablyRejected, durableRejections: 6))
+        XCTAssertTrue(
+            LiveActivityEndOutbox.shouldRemoveAfterPublish(
+                outcome: .durablyRejected, durableRejections: 7))
+    }
+
+    func testAcceptanceClearsTheEntryAtAnyStrikeCount() {
+        for strikes in [0, 1, 5, 6, 20] {
+            XCTAssertTrue(
+                LiveActivityEndOutbox.shouldRemoveAfterPublish(
+                    outcome: .accepted, durableRejections: strikes),
+                "accepted must clear regardless of strikes=\(strikes)")
+        }
+    }
+
+    func testInconclusiveAttemptsNeverDropTheEntry() {
+        // Transport failures and non-accepting statuses establish nothing:
+        // even an entry at the strike budget survives them, because only
+        // durable rejections increment the count in the first place.
+        for strikes in [0, 5, 6, 20] {
+            XCTAssertFalse(
+                LiveActivityEndOutbox.shouldRemoveAfterPublish(
+                    outcome: .inconclusive, durableRejections: strikes),
+                "inconclusive must never drop, strikes=\(strikes)")
+        }
+    }
+
     func testAccountScopingLeavesForeignEntriesDormant() {
         outbox.save([
             ["activityId": "activity-a", "uid": "uid-a"],

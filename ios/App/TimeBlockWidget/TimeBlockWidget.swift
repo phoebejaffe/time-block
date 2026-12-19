@@ -47,15 +47,12 @@ struct TimeBlockProvider: TimelineProvider {
         let snapshot = WidgetSnapshotStore.readSnapshot()
         let now = Date()
         let dates = PlanTimeline.boundaryDates(in: snapshot, now: now)
-        let horizon = now.addingTimeInterval(24 * 3600)
-        let entries = dates
-            .filter { $0 <= horizon }
-            .sorted()
-            .map { resolveEntry(snapshot, at: $0) }
         // Wake again at the next boundary so the widget rolls onto the next
         // block or inferred occurrence without needing the app open.
-        let nextBoundary = dates.filter { $0 > now }.min() ?? horizon
-        completion(Timeline(entries: entries, policy: .after(nextBoundary)))
+        let plan = WidgetRenderPlan.timeline(
+            boundaries: dates, now: now, horizon: now.addingTimeInterval(24 * 3600))
+        let entries = plan.entryDates.map { resolveEntry(snapshot, at: $0) }
+        completion(Timeline(entries: entries, policy: .after(plan.reloadAfter)))
     }
 
     private func sampleEntry() -> BlockEntry {
