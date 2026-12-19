@@ -413,12 +413,16 @@ from a group's checkpoint, §4.6 — a library block gets appended to whatever
 group you're editing, one or many at a time, rather than replacing/
 restoring the whole list). When no block-library data exists for an
 account, it starts with three ordinary starter categories in this order:
-**Morning** (Slow wake 15m, Morning hygiene 20m, Work out 30m, Shower 15m,
-Get dressed 10m, Breakfast 20m, Plan the day 10m, Commute 30m), **Work**
-(Email & messages 20m, Meetings 30m, Deep work 60m, Lunch 30m, Focus work
-45m, Break 15m, Admin tasks 20m, Wrap up 15m), and **Evening** (Commute
-home 30m, Evening walk 20m, Dinner 30m, Chores 20m, Family time 45m,
-Personal project 30m, Prepare for tomorrow 15m, Wind down 30m, Sleep 8h).
+**Morning** (Wake 15m, Slow wake 30m, Morning hygiene 10m, Work out 30m,
+Shower 15m, Long shower 25m, Post-shower 10m, Get dressed 10m, Make
+breakfast 15m, Eat breakfast 15m, Time block for the day 10m, Drive to work
+25m, Carpool 35m), **Work** (Email & messages 20m, Meeting (30m) 30m,
+Meeting (60m) 60m, Quick task 15m, Deep work 60m, Focus work 45m, Lunch 30m,
+Break 15m, Wrap up 15m, Walk to car 5m), and **Evening** (Drive home 30m,
+Carpool 40m, Evening walk 20m, Make dinner 30m, Eat dinner 20m, Clean up
+dinner 15m, Chores 20m, Family time 45m, Personal project 30m, Dregs and
+teeth 15m, Evening tidy 15m, Wind down 30m, Read 30m, Time block for
+tomorrow 10m, Sleep (7h) 7h, Sleep (8h) 8h).
 The starter order follows a typical daily sequence; the categories and
 blocks have no special protection once created. Users create categories,
 add/edit/delete/reorder blocks within a category via drag, and
