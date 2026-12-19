@@ -80,6 +80,26 @@ struct DelayFiveMinutesIntent: LiveActivityIntent {
         self.alarmFireAt = alarmFireAt
     }
 
+    /// ISO8601 internet date-time with fractional seconds — the fire-time
+    /// wire format the JS pending-action consumer parses.
+    static func isoFireAtString(_ date: Date) -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.string(from: date)
+    }
+
+    /// Field selection for a Delay-5 tap: the alarm metadata is the only
+    /// source of truth for which block the alarm belongs to, and every field
+    /// falls back to empty when the metadata itself is missing (the JS side
+    /// treats empty as absent). Pure so the widget/app surfaces agree.
+    init(alarmId: String, targetGroupId: String?, targetTaskId: String?, targetFireAt: Date?) {
+        self.init(
+            alarmId: alarmId,
+            groupId: targetGroupId ?? "",
+            taskId: targetTaskId ?? "",
+            alarmFireAt: targetFireAt.map(Self.isoFireAtString) ?? "")
+    }
+
     func perform() async throws -> some IntentResult {
         #if canImport(AlarmKit)
         if #available(iOS 26.0, *), let uuid = UUID(uuidString: alarmId) {

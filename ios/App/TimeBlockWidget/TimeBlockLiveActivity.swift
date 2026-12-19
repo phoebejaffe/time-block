@@ -82,10 +82,7 @@ func planInterval(_ surface: PlanSurface)
 }
 
 func planSummary(_ surface: PlanSurface) -> String? {
-    guard let interval = planInterval(surface) else { return nil }
-    let start = interval.lowerBound.formatted(date: .omitted, time: .shortened)
-    let end = interval.upperBound.formatted(date: .omitted, time: .shortened)
-    return "Plan started at \(start) and ended at \(end)"
+    WidgetRenderPlan.planSummary(interval: planInterval(surface))
 }
 
 func accent(_ surface: PlanSurface) -> Color {
@@ -99,12 +96,14 @@ func accent(_ surface: PlanSurface) -> Color {
 private func compactCountdown(_ surface: PlanSurface)
     -> some View
 {
-    if let current = currentBlock(surface),
-       current.endAt.timeIntervalSince(current.startAt) >= 3600 {
-        Text(.dateRange(endingAt: current.endAt), format: .hoursMinutesNarrow)
-    } else if let date = currentBlock(surface)?.endAt
-        ?? nextBlock(surface)?.startAt {
-        Text(date, style: .timer)
+    if let target = WidgetRenderPlan.compactCountdownTarget(
+        current: currentBlock(surface), next: nextBlock(surface)) {
+        switch target {
+        case .narrowComponents(let endAt):
+            Text(.dateRange(endingAt: endAt), format: .hoursMinutesNarrow)
+        case .timer(let date):
+            Text(date, style: .timer)
+        }
     }
 }
 

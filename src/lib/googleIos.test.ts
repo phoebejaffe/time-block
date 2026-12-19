@@ -70,8 +70,6 @@ function onlineLoginResult(
   }
 }
 
-let store: Map<string, string>
-
 function seedExpiredSession(scope: string) {
   localStorage.setItem(
     SESSION_KEY,
@@ -96,22 +94,7 @@ beforeEach(() => {
   // getIosClientId() reads the env override in DEV mode.
   vi.stubEnv('VITE_GOOGLE_IOS_CLIENT_ID', 'test-ios-client-id')
 
-  store = new Map()
-  Object.defineProperty(globalThis, 'localStorage', {
-    configurable: true,
-    value: {
-      getItem: (key: string) => store.get(key) ?? null,
-      setItem: (key: string, value: string) => {
-        store.set(key, value)
-      },
-      removeItem: (key: string) => {
-        store.delete(key)
-      },
-      clear: () => {
-        store.clear()
-      },
-    },
-  })
+  localStorage.clear()
 })
 
 describe('ensureIosAuth', () => {

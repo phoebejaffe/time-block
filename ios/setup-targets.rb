@@ -36,6 +36,7 @@ add_source(app, app_group, 'TimeBlockBridgePlugin.swift')
 add_source(app, app_group, 'LiveActivityEndOutbox.swift')
 add_source(app, app_group, 'LiveActivityLineage.swift')
 add_source(app, app_group, 'LibrarySoundSync.swift')
+add_source(app, app_group, 'AlarmSyncPlan.swift')
 shared = project.main_group.find_subpath('Shared') ||
          project.main_group.new_group('Shared', 'Shared')
 shared_refs = %w[
@@ -44,6 +45,7 @@ shared_refs = %w[
   TimeBlockAlarmStore.swift
   TimeBlockAlarmIntents.swift
   PlanTimeline.swift
+  WidgetRenderPlan.swift
 ].map do |f|
   add_source(app, shared, f)
 end
@@ -143,6 +145,8 @@ test_group = project.main_group.find_subpath(TEST_TARGET_NAME) ||
   LiveActivityLineageTests.swift
   LiveActivityEndOutboxTests.swift
   LibrarySoundSyncTests.swift
+  AlarmSyncPlanTests.swift
+  WidgetRenderPlanTests.swift
 ].each { |f| add_source(tests, test_group, f) }
 tests.build_configurations.each do |c|
   c.build_settings.merge!(
@@ -169,9 +173,19 @@ end
 
 # A shared scheme is required for headless `xcodebuild test`: the auto-created
 # App scheme builds the app but does not reliably discover the test bundle.
+# XCScheme.new starts from the xcodeproj gem's template, which hardcodes
+# LastUpgradeVersion=1500 — preserve the committed value so re-running this
+# script doesn't flap the scheme in git.
+scheme_path = File.join(PROJECT, 'xcshareddata', 'xcschemes', 'App.xcscheme')
+existing_scheme = File.read(scheme_path) if File.exist?(scheme_path)
+last_upgrade = existing_scheme&.match(/LastUpgradeVersion = "(\d+)"/)&.captures&.first
 scheme = Xcodeproj::XCScheme.new
 scheme.configure_with_targets(app, tests, launch_target: true)
 scheme.save_as(PROJECT, 'App')
+if last_upgrade
+  xml = File.read(scheme_path)
+  File.write(scheme_path, xml.sub(/LastUpgradeVersion = "\d+"/, %(LastUpgradeVersion = "#{last_upgrade}")))
+end
 
 # --- capacitor.config.json: register the app-target plugin -------------------
 config_json = File.join(ROOT, 'App', 'capacitor.config.json')

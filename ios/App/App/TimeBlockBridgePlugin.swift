@@ -321,20 +321,26 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
                     accepted = false
                     durablyRejected = true
                 }
-                if accepted {
+                // A definitive non-acceptance almost always means the target
+                // doc is already gone — the end's goal state is reached and
+                // retrying changes nothing. Retry a few times to close the
+                // publish/end race, then give up: without a budget this
+                // retried forever at every wake (the overnight zombie-end
+                // storm, Dec 17 2026).
+                let outcome: LiveActivityEndOutbox.PublishOutcome =
+                    accepted ? .accepted
+                    : durablyRejected ? .durablyRejected
+                    : .inconclusive
+                var durableRejections = 0
+                if outcome == .durablyRejected {
+                    durableRejections = self.incrementPendingLaEndAttempt(entry)
+                }
+                if LiveActivityEndOutbox.shouldRemoveAfterPublish(
+                    outcome: outcome, durableRejections: durableRejections) {
                     self.removePendingLaEnd(entry)
-                } else if durablyRejected {
-                    // A definitive non-acceptance almost always means the
-                    // target doc is already gone — the end's goal state is
-                    // reached and retrying changes nothing. Retry a few
-                    // times to close the publish/end race, then give up:
-                    // without a budget this retried forever at every wake
-                    // (the overnight zombie-end storm, Dec 17 2026).
-                    let attempts = self.incrementPendingLaEndAttempt(entry)
-                    if attempts >= 6 {
-                        self.removePendingLaEnd(entry)
+                    if outcome == .durablyRejected {
                         WidgetSnapshotStore.diag(
-                            "LA \(label) native end give-up attempts=\(attempts)")
+                            "LA \(label) native end give-up attempts=\(durableRejections)")
                     }
                 }
                 WidgetSnapshotStore.diag(
@@ -1380,15 +1386,16 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
     }
 
     @available(iOS 26.0, *)
-    private func recentlyDueOrAlerting(_ alarm: Alarm, now: Date) -> Bool {
-        if alarm.state == .alerting { return true }
-        guard let schedule = alarm.schedule,
-              case .fixed(let fireDate) = schedule
-        else { return false }
-        // A routine desired-set sync can cross the fire instant while it is
-        // awaiting the daemon. Never let that race delete a one-shot alarm
-        // that is due right now; explicit cancelAlarms still removes it.
-        return fireDate <= now && now.timeIntervalSince(fireDate) <= 120
+    private func summarizeSystemAlarm(_ alarm: Alarm) -> AlarmSyncPlan.SystemAlarm {
+        var fixedFireAt: Date?
+        if let schedule = alarm.schedule,
+           case .fixed(let fireDate) = schedule {
+            fixedFireAt = fireDate
+        }
+        return AlarmSyncPlan.SystemAlarm(
+            id: alarm.id,
+            isAlerting: alarm.state == .alerting,
+            fixedFireAt: fixedFireAt)
     }
 
     @available(iOS 26.0, *)
@@ -1438,146 +1445,105 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         }
 
         let now = Date()
-        let future = desired
-            .filter { $0.fireAt > now }
-            .sorted { $0.fireAt < $1.fireAt }
-        let skipped = desired.count - future.count
         let stored = TimeBlockAlarmStore.readState()
         let systemAlarms = (try? manager.alarms) ?? []
-        let systemIds = Set(systemAlarms.map { $0.id })
         let systemById = Dictionary(uniqueKeysWithValues: systemAlarms.map { ($0.id, $0) })
+        let plan = AlarmSyncPlan.makePlan(
+            desired: desired,
+            stored: stored,
+            systemAlarms: systemAlarms.map(summarizeSystemAlarm),
+            now: now)
         WidgetSnapshotStore.diag(
-            "alarm-sync-begin auth=\(alarmAuthorizationString(manager.authorizationState)) desired=\(desired.count) future=\(future.count) stored=\(stored.alarms.count) system=\(systemAlarms.count) desiredList=[\(summarizeAlarmList(future.map(desiredAlarmDescription)))] systemList=[\(summarizeAlarmList(systemAlarms.map(systemAlarmDescription)))]")
+            "alarm-sync-begin auth=\(alarmAuthorizationString(manager.authorizationState)) desired=\(desired.count) future=\(plan.futureCount) stored=\(stored.alarms.count) system=\(systemAlarms.count) desiredList=[\(summarizeAlarmList(plan.futureAlarms.map(desiredAlarmDescription)))] systemList=[\(summarizeAlarmList(systemAlarms.map(systemAlarmDescription)))]")
 
         // Reuse the existing system alarm only when this exact payload is
         // already active. Replacements intentionally receive a fresh UUID:
         // AlarmKit presentations are Live-Activity-backed, and reusing a just-
         // cancelled id can leave the system alert surface in a degraded state.
-        var reusableByKey: [String: (id: UUID, signature: String)] = [:]
-        var reusableIds = Set<UUID>()
-        for alarm in future {
-            let signature = TimeBlockAlarmStore.signature(for: alarm)
-            guard let entry = stored.alarms[alarm.key],
-                  entry.signature == signature,
-                  let id = UUID(uuidString: entry.uuid),
-                  systemIds.contains(id)
-            else { continue }
-            reusableByKey[alarm.key] = (id, signature)
-            reusableIds.insert(id)
-            WidgetSnapshotStore.diag(
-                "alarm-reuse key=\(shortAlarmKey(alarm.key)) id=\(shortAlarmId(id))")
+        for action in plan.actions {
+            if case .reuse(let key, let id, _) = action {
+                WidgetSnapshotStore.diag(
+                    "alarm-reuse key=\(shortAlarmKey(key)) id=\(shortAlarmId(id))")
+            }
         }
 
         var cancelledIds = Set<UUID>()
-        var preservedDueEntries: [String: AlarmSyncState.Entry] = [:]
-        let cancelAlarm = { (id: UUID, reason: String) in
-            guard !cancelledIds.contains(id), !reusableIds.contains(id) else { return }
-            let before = systemById[id].map(self.systemAlarmDescription) ?? "not-in-system-list"
-            try? manager.stop(id: id)
-            try? manager.cancel(id: id)
-            cancelledIds.insert(id)
-            WidgetSnapshotStore.diag(
-                "alarm-cancel id=\(self.shortAlarmId(id)) reason=\(reason) before=\(before)")
-        }
-
-        for (key, entry) in stored.alarms {
-            guard let id = UUID(uuidString: entry.uuid) else { continue }
-            if let systemAlarm = systemById[id], recentlyDueOrAlerting(systemAlarm, now: now) {
+        for step in plan.reconciliation {
+            switch step {
+            case .preserveStoredDue(let key, let id):
+                let state = systemById[id].map { "\($0.state)" } ?? "unknown"
                 WidgetSnapshotStore.diag(
-                    "alarm-preserve-due id=\(shortAlarmId(id)) key=\(shortAlarmKey(key)) state=\(systemAlarm.state)")
-                preservedDueEntries[key] = entry
-                continue
-            }
-            cancelAlarm(id, "stored-not-reusable")
-        }
-        // `syncAlarms` is a full desired-set reconciliation for this app's
-        // AlarmKit namespace, so untracked system alarms are stale — except
-        // ones due/alerting right now, which must survive the fire-time race.
-        let testIds = Set(stored.testAlarmIds.compactMap { UUID(uuidString: $0) })
-        var staleTestIds = Set<UUID>()
-        for alarm in systemAlarms where !reusableIds.contains(alarm.id) {
-            // Diagnostic test alarms aren't desired-set members: keep pending
-            // and alerting ones, harvest registrations that fired and went stale.
-            if testIds.contains(alarm.id) {
-                let stillPending =
-                    alarm.schedule.map { schedule -> Bool in
-                        guard case .fixed(let fireDate) = schedule else { return false }
-                        return fireDate > now
-                    } ?? false
-                if stillPending || recentlyDueOrAlerting(alarm, now: now) {
-                    continue
-                }
-                staleTestIds.insert(alarm.id)
-                cancelAlarm(alarm.id, "test-alarm-stale")
-                continue
-            }
-            if recentlyDueOrAlerting(alarm, now: now) {
+                    "alarm-preserve-due id=\(shortAlarmId(id)) key=\(shortAlarmKey(key)) state=\(state)")
+            case .preserveUntrackedDue(let id):
+                let state = systemById[id].map { "\($0.state)" } ?? "unknown"
                 WidgetSnapshotStore.diag(
-                    "alarm-preserve-due id=\(shortAlarmId(alarm.id)) untracked=true state=\(alarm.state)")
-                continue
+                    "alarm-preserve-due id=\(shortAlarmId(id)) untracked=true state=\(state)")
+            case .cancel(let id, let reason):
+                let before = systemById[id].map(self.systemAlarmDescription) ?? "not-in-system-list"
+                try? manager.stop(id: id)
+                try? manager.cancel(id: id)
+                cancelledIds.insert(id)
+                WidgetSnapshotStore.diag(
+                    "alarm-cancel id=\(shortAlarmId(id)) reason=\(reason.rawValue) before=\(before)")
             }
-            cancelAlarm(alarm.id, "system-not-desired")
         }
 
         var nextState = AlarmSyncState()
-        nextState.alarms = preservedDueEntries
-        nextState.testAlarmIds = stored.testAlarmIds.filter { raw in
-            guard let id = UUID(uuidString: raw) else { return false }
-            return systemIds.contains(id) && !staleTestIds.contains(id)
-        }
+        nextState.alarms = plan.preservedEntries
+        nextState.testAlarmIds = plan.survivingTestAlarmIds
         var scheduled = 0
         var warnings: [String] = []
-        for (index, alarm) in future.enumerated() {
-            let signature = TimeBlockAlarmStore.signature(for: alarm)
-            if let reusable = reusableByKey[alarm.key] {
-                nextState.alarms[alarm.key] = AlarmSyncState.Entry(
-                    uuid: reusable.id.uuidString, signature: reusable.signature)
-                continue
-            }
-
-            let id = UUID()
-            do {
-                let scheduledAlarm = try await manager.schedule(
-                    id: id,
-                    configuration: makeAlarmConfiguration(for: alarm, id: id))
-                scheduled += 1
-                nextState.alarms[alarm.key] = AlarmSyncState.Entry(
+        for (index, action) in plan.actions.enumerated() {
+            switch action {
+            case .reuse(let key, let id, let signature):
+                nextState.alarms[key] = AlarmSyncState.Entry(
                     uuid: id.uuidString, signature: signature)
-                WidgetSnapshotStore.diag(
-                    "alarm-scheduled key=\(shortAlarmKey(alarm.key)) id=\(shortAlarmId(id)) fire=\(isoAlarmFireAtString(alarm.fireAt)) state=\(scheduledAlarm.state) title=\"\(alarm.title)\"")
-            } catch {
-                // AlarmManager IPC can report failure after the daemon has
-                // committed the alarm. Treat a newly visible registration as
-                // success rather than dropping a real alarm from our state.
-                let registered = (try? manager.alarms.contains { $0.id == id }) ?? false
-                if registered {
+            case .schedule(let attempt):
+                let alarm = attempt.alarm
+                let id = attempt.uuid
+                do {
+                    let scheduledAlarm = try await manager.schedule(
+                        id: id,
+                        configuration: makeAlarmConfiguration(for: alarm, id: id))
                     scheduled += 1
                     nextState.alarms[alarm.key] = AlarmSyncState.Entry(
-                        uuid: id.uuidString, signature: signature)
+                        uuid: id.uuidString, signature: attempt.signature)
                     WidgetSnapshotStore.diag(
-                        "alarm-schedule-ipc-error-but-registered key=\(shortAlarmKey(alarm.key)) id=\(shortAlarmId(id)) error=\(error.localizedDescription)")
-                    continue
+                        "alarm-scheduled key=\(shortAlarmKey(alarm.key)) id=\(shortAlarmId(id)) fire=\(isoAlarmFireAtString(alarm.fireAt)) state=\(scheduledAlarm.state) title=\"\(alarm.title)\"")
+                } catch {
+                    // AlarmManager IPC can report failure after the daemon has
+                    // committed the alarm. Treat a newly visible registration as
+                    // success rather than dropping a real alarm from our state.
+                    let registered = (try? manager.alarms.contains { $0.id == id }) ?? false
+                    if registered {
+                        scheduled += 1
+                        nextState.alarms[alarm.key] = AlarmSyncState.Entry(
+                            uuid: id.uuidString, signature: attempt.signature)
+                        WidgetSnapshotStore.diag(
+                            "alarm-schedule-ipc-error-but-registered key=\(shortAlarmKey(alarm.key)) id=\(shortAlarmId(id)) error=\(error.localizedDescription)")
+                        continue
+                    }
+                    WidgetSnapshotStore.diag(
+                        "alarm-schedule-error key=\(shortAlarmKey(alarm.key)) id=\(shortAlarmId(id)) fire=\(isoAlarmFireAtString(alarm.fireAt)) error=\(error.localizedDescription)")
+                    if let alarmError = error as? AlarmManager.AlarmError,
+                       alarmError == .maximumLimitReached {
+                        warnings.append(
+                            "AlarmKit system alarm limit reached; \(plan.futureCount - index) alarm(s) were not scheduled")
+                        break
+                    }
+                    warnings.append("\(alarm.title): \(error.localizedDescription)")
                 }
-                WidgetSnapshotStore.diag(
-                    "alarm-schedule-error key=\(shortAlarmKey(alarm.key)) id=\(shortAlarmId(id)) fire=\(isoAlarmFireAtString(alarm.fireAt)) error=\(error.localizedDescription)")
-                if let alarmError = error as? AlarmManager.AlarmError,
-                   alarmError == .maximumLimitReached {
-                    warnings.append(
-                        "AlarmKit system alarm limit reached; \(future.count - index) alarm(s) were not scheduled")
-                    break
-                }
-                warnings.append("\(alarm.title): \(error.localizedDescription)")
             }
         }
         TimeBlockAlarmStore.writeState(nextState)
         let postSyncSystemAlarms = (try? manager.alarms) ?? []
         WidgetSnapshotStore.diag(
-            "alarm-sync desired=\(desired.count) future=\(future.count) reusable=\(reusableIds.count) newly=\(scheduled) cancelled=\(cancelledIds.count) active=\(nextState.alarms.count) postSystem=\(postSyncSystemAlarms.count) postSystemList=[\(summarizeAlarmList(postSyncSystemAlarms.map(systemAlarmDescription)))]")
+            "alarm-sync desired=\(desired.count) future=\(plan.futureCount) reusable=\(plan.reusableIds.count) newly=\(scheduled) cancelled=\(cancelledIds.count) active=\(nextState.alarms.count) postSystem=\(postSyncSystemAlarms.count) postSystemList=[\(summarizeAlarmList(postSyncSystemAlarms.map(systemAlarmDescription)))]")
 
         result["scheduled"] = nextState.alarms.count
         result["newlyScheduled"] = scheduled
         result["cancelled"] = cancelledIds.count
-        result["skipped"] = skipped
+        result["skipped"] = plan.skippedCount
         result["active"] = nextState.alarms.count
         if !warnings.isEmpty {
             let warning = warnings.joined(separator: "; ")

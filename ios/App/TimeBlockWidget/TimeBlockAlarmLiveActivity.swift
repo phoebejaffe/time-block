@@ -58,13 +58,11 @@ private func nativeAlarmId(_ context: AlarmLAContext) -> String? {
 @available(iOSApplicationExtension 26.0, *)
 private func alarmDelayIntent(_ context: AlarmLAContext, alarmId: String) -> DelayFiveMinutesIntent {
     let metadata = context.attributes.metadata
-    let formatter = ISO8601DateFormatter()
-    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
     return DelayFiveMinutesIntent(
         alarmId: alarmId,
-        groupId: metadata?.groupId ?? "",
-        taskId: metadata?.taskId ?? "",
-        alarmFireAt: metadata.map { formatter.string(from: $0.fireAt) } ?? "")
+        targetGroupId: metadata?.groupId,
+        targetTaskId: metadata?.taskId,
+        targetFireAt: metadata?.fireAt)
 }
 
 @available(iOSApplicationExtension 26.0, *)

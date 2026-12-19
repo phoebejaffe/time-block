@@ -4,11 +4,6 @@ import { describe, expect, it } from 'vitest'
 import type { Task } from '../lib/tasks'
 import { TaskFieldsForm } from './TaskFieldsForm'
 
-const actEnvironment = globalThis as {
-  IS_REACT_ACT_ENVIRONMENT?: boolean
-}
-actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
-
 function renderForm() {
   const applied: Omit<Task, 'id'>[] = []
   const container = document.createElement('div')

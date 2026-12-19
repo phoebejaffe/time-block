@@ -28,13 +28,16 @@ a full xcodebuild destination string to use a specific simulator.
 Tests live in `App/AppTests/` and target iOS-specific contracts that are
 stable across visual redesigns: snapshot Codable compatibility and App
 Group persistence, occurrence rollover/current-next block selection,
-AlarmKit reconciliation state/signatures, Live Activity lineage and pending
-end outboxes, and custom alarm-sound synchronization/pruning. Keep them
+AlarmKit reconciliation state/signatures and desired-set sync planning,
+Live Activity lineage, pending-end outbox mutation/give-up rules, widget
+render decisions (compact countdown, timeline materialization, Delay-5
+field selection), and custom alarm-sound synchronization/pruning. Keep them
 focused on those seams — don't add SwiftUI snapshot/layout tests or tests
 that merely assert OS framework delivery behavior. Logic that needs tests
 should usually be extracted into dependency-free types under `App/Shared/`
 or small app-target files (for example `LiveActivityEndOutbox.swift`,
-`LiveActivityLineage.swift`, and `LibrarySoundSync.swift`).
+`LiveActivityLineage.swift`, `LibrarySoundSync.swift`, `AlarmSyncPlan.swift`,
+and `Shared/WidgetRenderPlan.swift`).
 
 When adding a test file or moving testable Swift code, add it to the
 relevant list in `setup-targets.rb`; the script is the source of truth for

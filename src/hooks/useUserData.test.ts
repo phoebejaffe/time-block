@@ -21,8 +21,6 @@ import { commitExecutionTransition } from '../lib/executionSync'
 import type { PushedEvent } from '../lib/pushedEvents'
 import { useUserData } from './useUserData'
 
-;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
-
 type ArchivePayload = { updatedAt: string; planArchive: PlanArchive } | null
 
 let archiveOnData: ((payload: ArchivePayload) => void) | null = null
@@ -60,80 +58,28 @@ vi.mock('../lib/google', () => ({
   linkFirebaseFromGoogleSession: vi.fn(async () => true),
 }))
 
-vi.mock('../lib/userDataSync', () => ({
-  InvalidSyncedDataError: class InvalidSyncedDataError extends Error {},
-  SYNC_DOC_KEYS: [
-    'plan',
-    'blockLibrary',
-    'targetCalendarId',
-    'pushedEvents',
-    'pushSnapshots',
-    'calendarAutoSyncs',
-    'savedCalendarUsers',
-    'settings',
-    'usage',
-    'billing',
-    'customSounds',
-    'changelogSeen',
-    'planArchive',
-  ],
-  canonicalSerialize: function canonicalSerialize(value: unknown): string {
-    if (Array.isArray(value)) {
-      return `[${value.map(canonicalSerialize).join(',')}]`
-    }
-    if (value !== null && typeof value === 'object') {
-      const entries = Object.keys(value as Record<string, unknown>)
-        .sort()
-        .map(
-          (key) =>
-            `${JSON.stringify(key)}:${canonicalSerialize(
-              (value as Record<string, unknown>)[key],
-            )}`,
-        )
-      return `{${entries.join(',')}}`
-    }
-    return JSON.stringify(value) ?? 'null'
-  },
-  saveUserState: vi.fn(async () => {}),
-  savePlanArchive: vi.fn(async () => {}),
-  fetchPlanArchive: vi.fn(async () => null),
-  migrateLegacyPlanArchive: vi.fn(async () => {}),
-  subscribeUserState: vi.fn(
-    (_uid: string, onData: (payload: unknown) => void) => {
-      userStateOnData = onData
-      return () => {}
-    },
-  ),
-  subscribePlanArchive: vi.fn(
-    (_uid: string, onData: (payload: ArchivePayload) => void) => {
-      archiveOnData = onData
-      return () => {}
-    },
-  ),
-  normalizeExecutionOwner: (raw: unknown) => {
-    const value = raw as {
-      deviceId?: unknown
-      platform?: unknown
-      label?: unknown
-      startedAt?: unknown
-    } | null
-    if (
-      !value ||
-      typeof value.deviceId !== 'string' ||
-      (value.platform !== 'ios' && value.platform !== 'web') ||
-      typeof value.startedAt !== 'string' ||
-      Number.isNaN(Date.parse(value.startedAt))
-    ) {
-      return null
-    }
-    return {
-      deviceId: value.deviceId,
-      platform: value.platform,
-      label: typeof value.label === 'string' ? value.label : 'device',
-      startedAt: value.startedAt,
-    }
-  },
-}))
+vi.mock('../lib/userDataSync', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/userDataSync')>()
+  return {
+    ...actual,
+    saveUserState: vi.fn(async () => {}),
+    savePlanArchive: vi.fn(async () => {}),
+    fetchPlanArchive: vi.fn(async () => null),
+    migrateLegacyPlanArchive: vi.fn(async () => {}),
+    subscribeUserState: vi.fn(
+      (_uid: string, onData: (payload: unknown) => void) => {
+        userStateOnData = onData
+        return () => {}
+      },
+    ),
+    subscribePlanArchive: vi.fn(
+      (_uid: string, onData: (payload: ArchivePayload) => void) => {
+        archiveOnData = onData
+        return () => {}
+      },
+    ),
+  }
+})
 
 vi.mock('../lib/executionSync', () => ({
   commitExecutionTransition: vi.fn(
@@ -332,22 +278,7 @@ beforeEach(() => {
     active: null,
     endFacts: [],
   }
-  const store = new Map<string, string>()
-  Object.defineProperty(globalThis, 'localStorage', {
-    configurable: true,
-    value: {
-      getItem: (key: string) => store.get(key) ?? null,
-      setItem: (key: string, value: string) => {
-        store.set(key, value)
-      },
-      removeItem: (key: string) => {
-        store.delete(key)
-      },
-      clear: () => {
-        store.clear()
-      },
-    },
-  })
+  localStorage.clear()
 })
 
 afterEach(() => {
