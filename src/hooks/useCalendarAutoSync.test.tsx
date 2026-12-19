@@ -193,6 +193,62 @@ describe('useCalendarAutoSync', () => {
     }
   })
 
+  it('keeps the syncing indicator through a trailing write', async () => {
+    vi.useFakeTimers()
+    apiMocks.hasWriteScope.mockReturnValue(true)
+    const view = renderController()
+    const resolvers: Array<
+      (value: ReturnType<typeof successfulSyncResult>) => void
+    > = []
+    apiMocks.syncGroupToCalendars.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolvers.push(resolve)
+        }),
+    )
+    const key = calendarAutoSyncKey(view.group.id, view.dayKey)
+    try {
+      view.rerender({ localEditRevision: 1 })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_000)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
+      expect(view.current.calendarAutoSyncStates[key]).toMatchObject({
+        status: 'syncing',
+      })
+
+      const editedGroup = {
+        ...view.group,
+        tasks: [{ ...view.group.tasks[0]!, durationMinutes: 45 }],
+      }
+      view.rerender({
+        localEditRevision: 2,
+        plan: { groups: [editedGroup] },
+      })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_000)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
+
+      resolvers.shift()!(successfulSyncResult(view.events, view.group, view.dayKey))
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(2)
+      expect(view.current.calendarAutoSyncStates[key]).toMatchObject({
+        status: 'syncing',
+      })
+
+      resolvers.shift()!(successfulSyncResult(view.events, editedGroup, view.dayKey))
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(view.current.calendarAutoSyncStates[key]).toBeUndefined()
+    } finally {
+      view.unmount()
+    }
+  })
+
   it('fails persistently without opening consent when write scope is absent', async () => {
     vi.useFakeTimers()
     apiMocks.hasWriteScope.mockReturnValue(false)

@@ -239,6 +239,41 @@ describe('CalendarAutoSyncCoordinator', () => {
     expect(perform).toHaveBeenCalledTimes(2)
   })
 
+  it('distinguishes queued trailing work from the currently running write', async () => {
+    vi.useFakeTimers()
+    const completions: Array<() => void> = []
+    const perform = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          completions.push(resolve)
+        }),
+    )
+    const writes = coordinator(perform)
+
+    writes.queue('group-1', '2026-10-15')
+    await vi.advanceTimersByTimeAsync(1_000)
+    await flushMicrotasks()
+    expect(writes.hasPendingWork('group-1', '2026-10-15')).toBe(false)
+    expect(writes.hasWork('group-1', '2026-10-15')).toBe(true)
+
+    writes.queue('group-1', '2026-10-15')
+    await vi.advanceTimersByTimeAsync(1_000)
+    await flushMicrotasks()
+    expect(writes.hasPendingWork('group-1', '2026-10-15')).toBe(true)
+    expect(writes.hasWork('group-1', '2026-10-15')).toBe(true)
+
+    completions.shift()!()
+    await flushMicrotasks()
+    expect(perform).toHaveBeenCalledTimes(2)
+    expect(writes.hasPendingWork('group-1', '2026-10-15')).toBe(false)
+    expect(writes.hasWork('group-1', '2026-10-15')).toBe(true)
+
+    completions.shift()!()
+    await flushMicrotasks()
+    expect(writes.hasPendingWork('group-1', '2026-10-15')).toBe(false)
+    expect(writes.hasWork('group-1', '2026-10-15')).toBe(false)
+  })
+
   it('does not trail a manual write that already started with the latest edit', async () => {
     vi.useFakeTimers()
     const perform = vi.fn(async () => {})

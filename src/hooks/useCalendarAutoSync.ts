@@ -186,6 +186,12 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
   async function performCalendarAutoSync(groupId: string, dayKey: string) {
     const key = calendarAutoSyncKey(groupId, dayKey)
     const context = contextRef.current
+    const clearStateWhenIdle = () => {
+      if (!calendarWrites.hasPendingWork(groupId, dayKey)) {
+        clearAutoSyncState(key)
+      }
+    }
+    setAutoSyncState(key, { status: 'syncing' })
     try {
       if (!context.signedIn || context.offline) {
         throw new Error('Reconnect to sync this plan to Google Calendar.')
@@ -193,12 +199,12 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
       if (!context.calendarAutoSyncs.some(
         (instance) => instance.groupId === groupId && instance.dayKey === dayKey,
       )) {
-        clearAutoSyncState(key)
+        clearStateWhenIdle()
         return
       }
       const group = context.plan.groups.find((g) => g.id === groupId)
       if (!group) {
-        clearAutoSyncState(key)
+        clearStateWhenIdle()
         return
       }
       const { anchor, dayKey: currentDayKey } = resolveCalendarActionTarget(
@@ -207,7 +213,7 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
         context.executingGroupId,
       )
       if (currentDayKey !== dayKey) {
-        clearAutoSyncState(key)
+        clearStateWhenIdle()
         return
       }
       const calendarIds = calendarAutoSyncTargetCalendarIds(
@@ -217,7 +223,7 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
         dayKey,
       )
       if (calendarIds.length === 0) {
-        clearAutoSyncState(key)
+        clearStateWhenIdle()
         return
       }
       const fingerprint = stackPushFingerprint(
@@ -231,7 +237,7 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
         dayKey,
         fingerprint,
       )) {
-        clearAutoSyncState(key)
+        clearStateWhenIdle()
         return
       }
       if (!hasWriteScope()) {
@@ -278,7 +284,7 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
           `Couldn't update “${first.title}” (${first.action}): ${first.message}`,
         )
       }
-      clearAutoSyncState(key)
+      clearStateWhenIdle()
       if (refreshError) {
         show(
           'error',

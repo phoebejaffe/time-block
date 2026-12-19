@@ -281,6 +281,11 @@ export class CalendarAutoSyncCoordinator {
     )
   }
 
+  hasPendingWork(groupId: string, dayKey: string): boolean {
+    const key = calendarAutoSyncKey(groupId, dayKey)
+    return this.timers.has(key) || this.queuedKeys.has(key)
+  }
+
   dispose(): void {
     for (const timer of this.timers.values()) clearTimeout(timer)
     this.timers.clear()
