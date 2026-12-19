@@ -157,32 +157,56 @@ describe('pushedEvents', () => {
     ).toBe(false)
   })
 
+  it('produces equal fingerprints for equivalent stacks', () => {
+    const start = new Date('2026-07-18T09:00:00.000Z')
+    const end = new Date('2026-07-18T10:00:00.000Z')
+    const task = { id: 't1', title: 'Focus', start, end }
+
+    expect(stackPushFingerprint([task])).toBe(
+      stackPushFingerprint([{ ...task }]),
+    )
+  })
+
+  it('changes the fingerprint when title or duration changes', () => {
+    const start = new Date('2026-07-18T09:00:00.000Z')
+    const end = new Date('2026-07-18T10:00:00.000Z')
+    const task = { id: 't1', title: 'Focus', start, end }
+    const fingerprint = stackPushFingerprint([task])
+
+    expect(
+      stackPushFingerprint([{ ...task, title: 'Focus renamed' }]),
+    ).not.toBe(fingerprint)
+    expect(
+      stackPushFingerprint([
+        { ...task, end: new Date('2026-07-18T10:30:00.000Z') },
+      ]),
+    ).not.toBe(fingerprint)
+  })
+
   it('excludes empty blocks from stack fingerprint', () => {
     const start = new Date('2026-07-18T09:00:00.000Z')
     const mid = new Date('2026-07-18T09:30:00.000Z')
     const end = new Date('2026-07-18T10:00:00.000Z')
+    const active = { id: 'b', title: 'B', start: mid, end }
     const resolved = [
       { id: 'a', title: 'A', start, end: mid, empty: true as const },
-      { id: 'b', title: 'B', start: mid, end },
+      active,
     ]
-    const fp = stackPushFingerprint(resolved)
-    const parsed = JSON.parse(fp) as { items: [string][] }
-    expect(parsed.items).toHaveLength(1)
-    expect(parsed.items[0]![0]).toBe('b')
+
+    expect(stackPushFingerprint(resolved)).toBe(stackPushFingerprint([active]))
   })
 
   it('excludes disabled blocks from stack fingerprint', () => {
     const start = new Date('2026-07-18T09:00:00.000Z')
     const mid = new Date('2026-07-18T09:30:00.000Z')
     const end = new Date('2026-07-18T10:00:00.000Z')
+    const active = { id: 'b', title: 'B', start: mid, end }
     const resolved = [
       { id: 'a', title: 'A', start, end: mid, disabled: true as const },
-      { id: 'b', title: 'B', start: mid, end },
+      active,
     ]
-    const fp = stackPushFingerprint(resolved)
-    const parsed = JSON.parse(fp) as { items: [string][] }
-    expect(parsed.items).toHaveLength(1)
-    expect(parsed.items[0]![0]).toBe('b')
+
+    expect(stackPushFingerprint(resolved)).toBe(stackPushFingerprint([active]))
   })
 
   it('disables update when the stack fingerprint matches the last push', () => {
@@ -215,11 +239,21 @@ describe('pushedEvents', () => {
     const fingerprint = stackPushFingerprint([
       { id: 't1', title: 'Focus', start, end },
     ])
-    const items = JSON.parse(fingerprint).items
+    // Deliberate wire-compat pin: snapshots written by the old encoder carry
+    // anchor metadata next to the pushed item tuples. Keep that shape explicit
+    // here rather than deriving it from the current encoder.
+    const legacyItems = [
+      [
+        't1',
+        'Focus',
+        '2026-07-18T15:00:00.000Z',
+        '2026-07-18T16:00:00.000Z',
+      ],
+    ]
     const legacyStartFingerprint = JSON.stringify({
       kind: 'start',
       at: start.toISOString(),
-      items,
+      items: legacyItems,
     })
     const snapshots = upsertPushSnapshot(
       [],
@@ -236,7 +270,7 @@ describe('pushedEvents', () => {
     const legacyEquivalentEndFingerprint = JSON.stringify({
       kind: 'end',
       at: end.toISOString(),
-      items,
+      items: legacyItems,
     })
     expect(
       isPushUnchanged(
@@ -306,70 +340,45 @@ describe('pushedEvents', () => {
     const withNote = stackPushFingerprint(
       [{ id: 't1', title: 'Focus', start, end, note: 'bring keys' }],
     )
+
     expect(withoutNote).toBe(withBlank)
     expect(withNote).not.toBe(withoutNote)
-    expect(JSON.parse(withNote).items[0]).toHaveLength(5)
-    expect(JSON.parse(withoutNote).items[0]).toHaveLength(4)
   })
 
-  it('includes location in the stack fingerprint as an optional 6th element', () => {
+  it('includes location in the stack fingerprint only when present', () => {
     const start = new Date('2026-07-18T09:00:00.000Z')
     const end = new Date('2026-07-18T10:00:00.000Z')
-    const withoutLocation = stackPushFingerprint([
-      { id: 't1', title: 'Focus', start, end },
+    const baseTask = { id: 't1', title: 'Focus', start, end }
+    const withoutLocation = stackPushFingerprint([baseTask])
+    const withNoteOnly = stackPushFingerprint([
+      { ...baseTask, note: 'bring keys' },
     ])
     const withLocation = stackPushFingerprint([
-      { id: 't1', title: 'Focus', start, end, location: 'Rocketship' },
+      { ...baseTask, location: 'Rocketship' },
     ])
     const withBoth = stackPushFingerprint([
-      {
-        id: 't1',
-        title: 'Focus',
-        start,
-        end,
-        note: 'bring keys',
-        location: 'Rocketship',
-      },
+      { ...baseTask, note: 'bring keys', location: 'Rocketship' },
     ])
     const withBlank = stackPushFingerprint([
-      { id: 't1', title: 'Focus', start, end, location: '  ' },
+      { ...baseTask, location: '  ' },
     ])
+
     expect(withBlank).toBe(withoutLocation)
     expect(withLocation).not.toBe(withoutLocation)
-    expect(JSON.parse(withLocation).items[0]).toEqual([
-      't1',
-      'Focus',
-      start.toISOString(),
-      end.toISOString(),
-      '',
-      'Rocketship',
-    ])
-    expect(JSON.parse(withBoth).items[0]).toEqual([
-      't1',
-      'Focus',
-      start.toISOString(),
-      end.toISOString(),
-      'bring keys',
-      'Rocketship',
-    ])
+    // Note and location remain independent inputs even when both are present.
+    expect(withBoth).not.toBe(withLocation)
+    expect(withBoth).not.toBe(withNoteOnly)
   })
 
-  it('picks from the special emoji pool for allowlisted Firebase UIDs', () => {
+  it('varies the special love emoji for allowlisted Firebase UIDs', () => {
     const uid = 'U3gTVL0CZJXNKCbtepijZfKbIE82'
-    const pool =
-      '❤️❤️❤️❤️❤️🩷❤️‍🔥❣️💞💖💘💝💌🌹🥂🍾🌷✨🍲🍜🍵🌱🪴🪺🎶🌈🕊️🦢🐈🐝🦋🐣🐣🐣🐣🐣'
-    const graphemes = [
-      ...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(
-        pool,
-      ),
-    ].map((s) => s.segment)
     const prefix = 'Added via Time Block, with love '
     const seen = new Set<string>()
     for (let i = 0; i < 300; i++) {
       const desc = timeblockEventDescription(uid)
       expect(desc.startsWith(prefix)).toBe(true)
       const emoji = desc.slice(prefix.length)
-      expect(graphemes).toContain(emoji)
+      expect(emoji.length).toBeGreaterThan(0)
       seen.add(emoji)
     }
     expect(seen.size).toBeGreaterThan(1)

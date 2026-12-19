@@ -39,8 +39,6 @@ import {
   type UseCalendarAutoSyncOptions,
 } from './useCalendarAutoSync'
 
-;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
-
 function testGroup(): BlockGroup {
   const anchor = new Date()
   anchor.setHours(9, 0, 0, 0)

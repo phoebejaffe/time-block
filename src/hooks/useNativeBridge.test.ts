@@ -6,8 +6,6 @@ import { TimeBlockBridge } from '../lib/nativeBridge'
 import { endLiveActivityPush } from '../lib/laPush'
 import { useNativeBridge } from './useNativeBridge'
 
-;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
-
 const native = vi.hoisted(() => ({
   endLiveActivity: vi.fn(async () => {}),
   pushSnapshot: vi.fn(async () => {}),
@@ -193,19 +191,7 @@ describe('useNativeBridge execution reconciliation', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
-    const store = new Map<string, string>()
-    Object.defineProperty(globalThis, 'localStorage', {
-      configurable: true,
-      value: {
-        getItem: (key: string) => store.get(key) ?? null,
-        setItem: (key: string, value: string) => {
-          store.set(key, value)
-        },
-        removeItem: (key: string) => {
-          store.delete(key)
-        },
-      },
-    })
+    localStorage.clear()
   })
 
   afterEach(() => {

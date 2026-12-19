@@ -3,8 +3,6 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useNotice } from './useNotice'
 
-;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
-
 function renderAutoShownNotice(progressMs: number) {
   let current!: ReturnType<typeof useNotice>
   let shown = false

@@ -4,11 +4,6 @@ import { describe, expect, it, vi } from 'vitest'
 import type { BlockGroup } from '../lib/tasks'
 import { RunSheetContent } from './RunSheet'
 
-const actEnvironment = globalThis as {
-  IS_REACT_ACT_ENVIRONMENT?: boolean
-}
-actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
-
 describe('RunSheetContent', () => {
   it('closes from the X beside the plan time range', () => {
     const group: BlockGroup = {

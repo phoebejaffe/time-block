@@ -5,11 +5,6 @@ import type { RunSnapshot } from '../hooks/useRunSnapshot'
 import type { BlockGroup, ResolvedTask, Task } from '../lib/tasks'
 import { RunTray, RunTraySegments } from './RunTray'
 
-const actEnvironment = globalThis as {
-  IS_REACT_ACT_ENVIRONMENT?: boolean
-}
-actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
-
 const START = new Date('2026-01-01T09:00:00')
 
 function atMinute(minute: number): Date {

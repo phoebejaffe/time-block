@@ -5,11 +5,6 @@ import type { RunAlarmsController } from '../hooks/useRunAlarms'
 import type { RunAlarmView } from '../lib/iosAlarms'
 import { RunAlarmsPeek } from './RunAlarmsPeek'
 
-const actEnvironment = globalThis as {
-  IS_REACT_ACT_ENVIRONMENT?: boolean
-}
-actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
-
 function alarm(key: string, fireAt: number): RunAlarmView {
   return {
     key,

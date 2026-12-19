@@ -4,11 +4,6 @@ import { describe, expect, it } from 'vitest'
 import { BLOCK_COLOR_PRESETS } from '../lib/colors'
 import { ColorSwatchGrid } from './ColorSwatchGrid'
 
-const actEnvironment = globalThis as {
-  IS_REACT_ACT_ENVIRONMENT?: boolean
-}
-actEnvironment.IS_REACT_ACT_ENVIRONMENT = true
-
 function renderGrid(onPick: (color: string | undefined) => void) {
   const container = document.createElement('div')
   document.body.appendChild(container)
