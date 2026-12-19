@@ -1189,8 +1189,9 @@ Top to bottom:
        "soft-disabled" ghost (clickable but styled inert) while the stack
        exactly matches every pushed calendar's fingerprint. When automatic
        sync is enabled for this group+day (§8.5.2), the button instead reads
-       **"Auto-sync on"** beside the calendar icon; it shows a small spinner
-       during the debounce/write, and a warning badge plus a short error note
+       **"Auto-sync"** beside the calendar icon, with a check mark at its
+       leading edge once idle; that leading slot shows a small spinner during
+       the debounce/write, and a warning badge plus a short error note appear
        after a failed automatic write. A collapsed enabled group shows the
        same circular-arrows mark, spinner, or warning in its header. Opening
        the button always remains available for a manual retry or settings

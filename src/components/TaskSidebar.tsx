@@ -3116,8 +3116,14 @@ export function BlockGroupPanel({
                 disabled={busy || (!isUpdate && !autoSyncEnabled && tasks.length === 0)}
                 title={commitButtonTitle}
               >
-                {autoSyncing && <span className="spinner" aria-hidden />}
-                {autoSyncEnabled ? 'Auto-sync on' : commitLabel}
+                {autoSyncing ? (
+                  <span className="spinner" aria-hidden />
+                ) : autoSyncEnabled && !autoSyncFailed ? (
+                  <span className="auto-sync-complete-icon" aria-hidden>
+                    <FinishedCheckIcon />
+                  </span>
+                ) : null}
+                {autoSyncEnabled ? 'Auto-sync' : commitLabel}
                 <CalendarIcon />
                 {autoSyncFailed && (
                   <span className="auto-sync-error-badge" aria-hidden>

@@ -2810,6 +2810,18 @@ body.is-datetime-scrubbing .task-form-duration input {
   flex: 0 0 auto;
 }
 
+.task-new-commit .auto-sync-complete-icon {
+  display: inline-flex;
+  width: 0.75rem;
+  height: 0.75rem;
+  flex: 0 0 auto;
+}
+
+.task-new-commit .auto-sync-complete-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
 .auto-sync-error-badge {
   display: inline-flex;
   align-items: center;

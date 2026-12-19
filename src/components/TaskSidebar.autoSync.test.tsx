@@ -116,7 +116,7 @@ function renderPanel({
 }
 
 describe('BlockGroupPanel calendar auto-sync indicators', () => {
-  it('labels the calendar action as Auto-sync on when the plan-day is enabled', () => {
+  it('labels the calendar action as Auto-sync with a checkmark when the plan-day is enabled', () => {
     const groupValue = group()
     const view = renderPanel({
       groupValue,
@@ -124,8 +124,10 @@ describe('BlockGroupPanel calendar auto-sync indicators', () => {
     })
     try {
       const button = view.container.querySelector('.task-new-commit')
-      expect(button?.textContent).toContain('Auto-sync on')
+      expect(button?.textContent).toContain('Auto-sync')
+      expect(button?.textContent).not.toContain('Auto-sync on')
       expect(button?.textContent).not.toContain('Add to calendar')
+      expect(button?.querySelector('.auto-sync-complete-icon')).not.toBeNull()
     } finally {
       view.unmount()
     }
@@ -145,6 +147,7 @@ describe('BlockGroupPanel calendar auto-sync indicators', () => {
     try {
       const button = view.container.querySelector('.task-new-commit')
       expect(button?.querySelector('.spinner')).not.toBeNull()
+      expect(button?.querySelector('.auto-sync-complete-icon')).toBeNull()
       expect(view.container.querySelector('.commit-progress')).toBeNull()
     } finally {
       view.unmount()
@@ -168,6 +171,7 @@ describe('BlockGroupPanel calendar auto-sync indicators', () => {
       expect(view.container.textContent).toContain('Automatic sync failed')
       expect(view.container.textContent).toContain('write permission')
       expect(view.container.querySelector('.auto-sync-error-note')).not.toBeNull()
+      expect(view.container.querySelector('.auto-sync-complete-icon')).toBeNull()
     } finally {
       view.unmount()
     }
@@ -192,7 +196,8 @@ describe('BlockGroupPanel calendar auto-sync indicators', () => {
     try {
       const button = view.container.querySelector('.task-new-commit')
       expect(button?.textContent).toContain('Add to calendar')
-      expect(button?.textContent).not.toContain('Auto-sync on')
+      expect(button?.textContent).not.toContain('Auto-sync')
+      expect(button?.querySelector('.auto-sync-complete-icon')).toBeNull()
     } finally {
       view.unmount()
     }
