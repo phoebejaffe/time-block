@@ -481,8 +481,10 @@ const MOBILE_RUN_BLOCK_COLORS = ['#d97706', '#2563eb', '#be185d']
 
 function MobileLayoutHarness({
   initiallyExecuting = true,
+  autoSyncRunning = false,
 }: {
   initiallyExecuting?: boolean
+  autoSyncRunning?: boolean
 }) {
   const [groups, setGroups] = useState<BlockGroup[]>(() => {
     const running = prepareGroupForExecution(
@@ -573,6 +575,18 @@ function MobileLayoutHarness({
     () => projectGroupsForCurrentOccurrence(groups, new Date(), executingGroup?.id),
     [groups, executingGroup?.id],
   )
+  const calendarAutoSyncs = useMemo(() => {
+    if (!autoSyncRunning) return []
+    const running = groups.find((group) => group.id === 'e2e-mobile-running')
+    if (!running) return []
+    return [
+      {
+        groupId: running.id,
+        dayKey: stackDayKey(running.tasks, running.anchor),
+        enabledAt: new Date().toISOString(),
+      },
+    ]
+  }, [autoSyncRunning, groups])
   const calendarGroups = useMemo(
     () => projectGroupsForViewDay(groups, viewDate, new Date(), executingGroup?.id),
     [groups, viewDate, executingGroup?.id],
@@ -706,6 +720,7 @@ function MobileLayoutHarness({
           onTargetCalendarChange={noop}
           pushedEvents={[]}
           pushSnapshots={[]}
+          calendarAutoSyncs={calendarAutoSyncs}
           blockLibrary={emptyLibrary}
           onReplaceBlockLibrary={noop}
           planArchive={defaultPlanArchive()}
@@ -815,6 +830,9 @@ export function E2eHarness() {
   }
   if (scenario === 'mobile-layout') {
     return <MobileLayoutHarness />
+  }
+  if (scenario === 'mobile-layout-autosync') {
+    return <MobileLayoutHarness autoSyncRunning />
   }
   if (scenario === 'mobile-centering') {
     return <MobileLayoutHarness initiallyExecuting={false} />

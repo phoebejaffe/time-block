@@ -3123,7 +3123,9 @@ export function BlockGroupPanel({
                     <FinishedCheckIcon />
                   </span>
                 ) : null}
-                {autoSyncEnabled ? 'Auto-sync' : commitLabel}
+                <span className="task-new-commit-label">
+                  {autoSyncEnabled ? 'Auto-sync' : commitLabel}
+                </span>
                 <CalendarIcon />
                 {autoSyncFailed && (
                   <span className="auto-sync-error-badge" aria-hidden>

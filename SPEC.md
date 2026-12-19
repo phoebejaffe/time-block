@@ -1175,8 +1175,11 @@ Top to bottom:
        remembered. Confirmed library blocks are inserted there in selection
        order, and a Custom placeholder is created there. Releasing outside the task
        list cancels the insertion. This interaction is available in planning,
-       including while a plan is running. The same row carries the
-       group-level **"Add to calendar"** / **"Update calendar"** /
+       including while a plan is running. The insertion triggers and calendar
+       action stay on one row; once their spare space is exhausted, their
+       labels truncate with ellipses rather than wrapping or overlapping, while
+       the existing wider spacing is preserved whenever room allows. The same
+       row carries the group-level **"Add to calendar"** / **"Update calendar"** /
        **"Update calendars"** button at its trailing edge (label swaps to
        Update once anything has been pushed for this group on the current
        occurrence day — the local date its first block starts on; plural when

@@ -2493,6 +2493,7 @@ body.is-datetime-scrubbing .task-form-duration input {
 
 .task-new-row {
   display: flex;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 0.35rem;
   width: 100%;
@@ -2500,8 +2501,11 @@ body.is-datetime-scrubbing .task-form-duration input {
 }
 
 .task-new-row > .task-new-commit {
-  flex: 0 0 auto;
+  flex: 0 1 auto;
+  min-width: 0;
   margin-left: auto;
+  overflow: hidden;
+  white-space: nowrap;
 }
 
 .task-new-trigger {
@@ -2522,6 +2526,7 @@ body.is-datetime-scrubbing .task-form-duration input {
   line-height: 1.2;
   text-align: left;
   white-space: nowrap;
+  overflow: hidden;
   cursor: pointer;
   touch-action: none;
 }
@@ -2790,6 +2795,13 @@ body.is-datetime-scrubbing .task-form-duration input {
   flex-shrink: 0;
 }
 
+.task-new-commit-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .task-new-commit-autosync.btn-ghost {
   border-color: var(--success-line);
   color: var(--success-ink);
@@ -2825,6 +2837,7 @@ body.is-datetime-scrubbing .task-form-duration input {
 .auto-sync-error-badge {
   display: inline-flex;
   align-items: center;
+  flex: 0 0 auto;
   color: var(--danger-ink);
 }
 
@@ -2886,6 +2899,12 @@ body.is-datetime-scrubbing .task-form-duration input {
   min-width: 0;
 }
 
+.task-new-triggers > .task-new-menu {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
 @media (max-width: 380px) {
   .task-new-triggers {
     gap: 0.45rem;
@@ -2907,7 +2926,11 @@ body.is-datetime-scrubbing .task-form-duration input {
 }
 
 .task-new-trigger-label {
+  min-width: 0;
+  overflow: hidden;
   line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .task-new-library {
