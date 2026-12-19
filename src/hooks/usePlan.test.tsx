@@ -27,6 +27,21 @@ function renderUsePlan() {
   }
 }
 
+describe('usePlan', () => {
+  it('gives the replacement group a fresh id when removing the last group', () => {
+    const view = renderUsePlan()
+    try {
+      const removedId = view.current.plan.groups[0]!.id
+      act(() => view.current.removeGroup(removedId))
+
+      expect(view.current.plan.groups).toHaveLength(1)
+      expect(view.current.plan.groups[0]!.id).not.toBe(removedId)
+    } finally {
+      view.unmount()
+    }
+  })
+})
+
 describe('usePlan localEditRevision', () => {
   it('bumps for local mutations but not remote replacement', () => {
     const view = renderUsePlan()
