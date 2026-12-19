@@ -3814,6 +3814,15 @@ body.is-datetime-scrubbing .task-form-duration input {
   grid-column: 1 / -1;
 }
 
+@media (min-width: 720px) {
+  .app-body .block-groups::after {
+    content: '';
+    display: block;
+    flex: 0 0 auto;
+    height: 12px;
+  }
+}
+
 .sidebar-group-actions .task-new-group {
   flex: 1 1 8rem;
   width: auto;
