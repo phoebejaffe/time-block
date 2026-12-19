@@ -18,6 +18,8 @@ async function addRowGeometry(row: Locator) {
           centerY: rect.top + rect.height / 2,
           labelOutside: Boolean(
             labelRect &&
+              labelRect.width > 0 &&
+              labelRect.height > 0 &&
               (labelRect.left < rect.left - 1 || labelRect.right > rect.right + 1),
           ),
         }
@@ -42,6 +44,30 @@ async function addRowGeometry(row: Locator) {
   })
 }
 
+async function addRowFitState(row: Locator) {
+  return row.evaluate((el) => {
+    const optionalLibraryLabel = el.querySelector(
+      '.task-new-trigger-label-optional',
+    )
+    const triggers = el.querySelector('.task-new-triggers')
+    return {
+      compactGap:
+        triggers != null &&
+        parseFloat(getComputedStyle(triggers).gap) < 10,
+      libraryShort:
+        optionalLibraryLabel != null &&
+        getComputedStyle(optionalLibraryLabel).display === 'none',
+      widthDelta: el.scrollWidth - el.clientWidth,
+    }
+  })
+}
+
+async function expectAddRowSettled(row: Locator) {
+  await expect
+    .poll(async () => (await addRowFitState(row)).widthDelta)
+    .toBeLessThanOrEqual(1)
+}
+
 test('wide auto-sync add row preserves the existing trigger spacing', async ({ page }) => {
   await page.goto('/?e2e=mobile-layout-autosync')
 
@@ -55,8 +81,39 @@ test('wide auto-sync add row preserves the existing trigger spacing', async ({ p
   expect(custom.left - library.right).toBeLessThan(14.5)
   expect(commit.left).toBeGreaterThan(custom.right)
   expect(geometry.boxes.some((box) => box.labelOutside)).toBe(false)
+  await expect(row.locator('.task-new-trigger-label-optional')).toBeVisible()
+  const overflowModes = await row
+    .locator('.task-new-trigger-label, .task-new-commit-label')
+    .evaluateAll((nodes) =>
+      nodes.map((node) => getComputedStyle(node as HTMLElement).textOverflow),
+    )
+  expect(overflowModes.every((mode) => mode !== 'ellipsis')).toBe(true)
   const centerYs = geometry.boxes.map((box) => box.centerY)
   expect(Math.max(...centerYs) - Math.min(...centerYs)).toBeLessThan(1)
+})
+
+test('compact auto-sync add row collapses trigger spacing before shortening library', async ({ page }) => {
+  await page.goto('/?e2e=mobile-layout-autosync')
+
+  const row = page.locator('[data-group-id="e2e-mobile-running"] .task-new-row')
+  await expect(row.locator('.task-new-commit')).toContainText('Auto-sync')
+
+  let compactGapWidth: number | null = null
+  let shortLibraryWidth: number | null = null
+  for (let width = 370; width >= 330; width -= 2) {
+    await page.setViewportSize({ width, height: 760 })
+    await expectAddRowSettled(row)
+    const state = await addRowFitState(row)
+    if (state.compactGap && compactGapWidth == null) compactGapWidth = width
+    if (state.libraryShort) {
+      shortLibraryWidth = width
+      break
+    }
+  }
+
+  expect(compactGapWidth).not.toBeNull()
+  expect(shortLibraryWidth).not.toBeNull()
+  expect(compactGapWidth!).toBeGreaterThan(shortLibraryWidth!)
 })
 
 test('narrow auto-sync add row stays on one row without overlapping', async ({ page }) => {
@@ -69,6 +126,7 @@ test('narrow auto-sync add row stays on one row without overlapping', async ({ p
 
   for (const width of [240, 180]) {
     await page.setViewportSize({ width, height: 760 })
+    await expectAddRowSettled(row)
     const geometry = await addRowGeometry(row)
 
     expect(geometry.boxes).toHaveLength(3)

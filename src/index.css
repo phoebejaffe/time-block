@@ -2501,10 +2501,8 @@ body.is-datetime-scrubbing .task-form-duration input {
 }
 
 .task-new-row > .task-new-commit {
-  flex: 0 1 auto;
-  min-width: 0;
+  flex: 0 0 auto;
   margin-left: auto;
-  overflow: hidden;
   white-space: nowrap;
 }
 
@@ -2512,8 +2510,7 @@ body.is-datetime-scrubbing .task-form-duration input {
   display: inline-flex;
   align-items: center;
   gap: 0.2rem;
-  flex: 0 1 auto;
-  min-width: 0;
+  flex: 0 0 auto;
   margin: 0;
   padding: 0.08rem 0.15rem;
   border: 0;
@@ -2526,7 +2523,6 @@ body.is-datetime-scrubbing .task-form-duration input {
   line-height: 1.2;
   text-align: left;
   white-space: nowrap;
-  overflow: hidden;
   cursor: pointer;
   touch-action: none;
 }
@@ -2796,9 +2792,6 @@ body.is-datetime-scrubbing .task-form-duration input {
 }
 
 .task-new-commit-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -2895,20 +2888,13 @@ body.is-datetime-scrubbing .task-form-duration input {
   flex-direction: row;
   flex-wrap: nowrap;
   align-items: center;
+  flex: 0 0 auto;
   gap: 0.85rem;
-  min-width: 0;
 }
 
 .task-new-triggers > .task-new-menu {
   display: flex;
-  flex: 0 1 auto;
-  min-width: 0;
-}
-
-@media (max-width: 380px) {
-  .task-new-triggers {
-    gap: 0.45rem;
-  }
+  flex: 0 0 auto;
 }
 
 .task-new-trigger-secondary {
@@ -2926,11 +2912,54 @@ body.is-datetime-scrubbing .task-form-duration input {
 }
 
 .task-new-trigger-label {
-  min-width: 0;
-  overflow: hidden;
   line-height: 1.2;
-  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.task-new-row-fit-gap .task-new-triggers {
+  gap: 0.35rem;
+}
+
+.task-new-row-fit-library-label .task-new-trigger-label-optional {
+  display: none;
+}
+
+.task-new-row.task-new-row-fit-hide-icons {
+  gap: 0.2rem;
+}
+
+.task-new-row-fit-hide-icons .task-new-triggers {
+  gap: 0.2rem;
+}
+
+.task-new-row-fit-hide-icons .task-new-trigger > svg,
+.task-new-row-fit-hide-icons .task-new-commit > svg {
+  display: none;
+}
+
+.task-new-row-fit-hide-icons .task-new-commit {
+  gap: 0.2rem;
+  padding-inline: 0.3rem;
+}
+
+.task-new-row-fit-icon-triggers .task-new-trigger {
+  padding-inline: 0.25rem;
+}
+
+.task-new-row-fit-icon-triggers .task-new-trigger > svg {
+  display: block;
+}
+
+.task-new-row-fit-icon-triggers .task-new-trigger-label {
+  display: none;
+}
+
+.task-new-row-fit-icon-commit .task-new-commit-label {
+  display: none;
+}
+
+.task-new-row-fit-icon-commit .task-new-commit > svg {
+  display: block;
 }
 
 .task-new-library {

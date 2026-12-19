@@ -1176,9 +1176,13 @@ Top to bottom:
        order, and a Custom placeholder is created there. Releasing outside the task
        list cancels the insertion. This interaction is available in planning,
        including while a plan is running. The insertion triggers and calendar
-       action stay on one row; once their spare space is exhausted, their
-       labels truncate with ellipses rather than wrapping or overlapping, while
-       the existing wider spacing is preserved whenever room allows. The same
+       action stay on one row with their wide spacing preserved whenever room
+       allows. When space runs short, the gap between the insertion triggers
+       collapses first; if that is still insufficient, **"Library block"**
+       shortens to **"Library"**. Labels never ellipsize, wrap, or overlap;
+       at exceptionally narrow widths the row progressively omits decorative
+       icons and then uses icon-only controls so all three actions remain on
+       that row. The same
        row carries the group-level **"Add to calendar"** / **"Update calendar"** /
        **"Update calendars"** button at its trailing edge (label swaps to
        Update once anything has been pushed for this group on the current

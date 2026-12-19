@@ -1,5 +1,6 @@
 import {
   Fragment,
+  useCallback,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -132,6 +133,13 @@ import { ArchivedPlansModal } from './ArchivedPlansModal'
 const ANCHOR_SCRUB_PX = 25
 const ANCHOR_SCRUB_ACTIVATE_PX = 8
 const TASK_FOCUS_SCROLL_MARGIN = 40
+const ADD_ROW_FIT_CLASSES = [
+  'task-new-row-fit-gap',
+  'task-new-row-fit-library-label',
+  'task-new-row-fit-hide-icons',
+  'task-new-row-fit-icon-triggers',
+  'task-new-row-fit-icon-commit',
+]
 
 function scrollTaskIntoViewWithMargin(card: HTMLElement) {
   let scroller = card.parentElement
@@ -1224,9 +1232,45 @@ export function BlockGroupPanel({
 
   const listRef = useRef<HTMLUListElement>(null)
   const listMenuRef = useRef<HTMLDivElement>(null)
+  const addRowElementRef = useRef<HTMLDivElement | null>(null)
+  const addRowObserverRef = useRef<ResizeObserver | null>(null)
+
+  const fitAddRow = useCallback(() => {
+    const row = addRowElementRef.current
+    if (!row) return
+    row.classList.remove(...ADD_ROW_FIT_CLASSES)
+    if (!row.clientWidth) return
+    for (const fitClass of ADD_ROW_FIT_CLASSES) {
+      if (row.scrollWidth <= row.clientWidth + 1) break
+      row.classList.add(fitClass)
+    }
+  }, [])
+
+  const addRowRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      addRowObserverRef.current?.disconnect()
+      addRowObserverRef.current = null
+      addRowElementRef.current = el
+      if (!el) return
+      fitAddRow()
+      if (typeof ResizeObserver !== 'undefined') {
+        let lastWidth = el.getBoundingClientRect().width
+        const observer = new ResizeObserver(() => {
+          const width = el.getBoundingClientRect().width
+          if (Math.abs(width - lastWidth) < 0.5) return
+          lastWidth = width
+          fitAddRow()
+        })
+        observer.observe(el)
+        addRowObserverRef.current = observer
+      }
+    },
+    [fitAddRow],
+  )
 
   useLayoutEffect(() => {
     if (listRef.current) markListScrollEdges(listRef.current)
+    fitAddRow()
   })
 
   useEffect(() => {
@@ -2921,7 +2965,7 @@ export function BlockGroupPanel({
             .filter(Boolean)
             .join(' ')}
         >
-          <div className="task-new-row">
+          <div className="task-new-row" ref={addRowRef}>
               <div className="task-new-triggers">
                 <div className="task-new-menu task-new-library" ref={libraryMenuRef}>
                   <button
@@ -2932,6 +2976,8 @@ export function BlockGroupPanel({
                     onPointerDown={(e) => beginInsertDrag(e, 'library')}
                     aria-expanded={libraryOpen}
                     aria-haspopup="listbox"
+                    aria-label="Library block"
+                    title="Library block"
                     onClick={() => {
                       if (consumeReorderClickSuppression(suppressClickRef)) return
                       setPendingInsertIndex(null)
@@ -2940,7 +2986,10 @@ export function BlockGroupPanel({
                     }}
                   >
                     <LibraryIcon />
-                    <span className="task-new-trigger-label">Library block</span>
+                    <span className="task-new-trigger-label">
+                      Library
+                      <span className="task-new-trigger-label-optional">{' block'}</span>
+                    </span>
                   </button>
                   <FixedMenuPortal
                     open={libraryOpen}
@@ -3098,6 +3147,8 @@ export function BlockGroupPanel({
                   type="button"
                   className={`task-new-trigger task-new-trigger-secondary${insertDragSource === 'custom' ? ' is-dragging' : ''}`}
                   onPointerDown={(e) => beginInsertDrag(e, 'custom')}
+                  aria-label="Custom"
+                  title="Custom"
                   onClick={() => {
                     if (consumeReorderClickSuppression(suppressClickRef)) return
                     setPendingInsertIndex(null)
@@ -3114,6 +3165,7 @@ export function BlockGroupPanel({
                 className={commitButtonClass}
                 onClick={onOpenCommit}
                 disabled={busy || (!isUpdate && !autoSyncEnabled && tasks.length === 0)}
+                aria-label={autoSyncEnabled ? 'Auto-sync' : commitLabel}
                 title={commitButtonTitle}
               >
                 {autoSyncing ? (
