@@ -173,9 +173,19 @@ end
 
 # A shared scheme is required for headless `xcodebuild test`: the auto-created
 # App scheme builds the app but does not reliably discover the test bundle.
+# XCScheme.new starts from the xcodeproj gem's template, which hardcodes
+# LastUpgradeVersion=1500 — preserve the committed value so re-running this
+# script doesn't flap the scheme in git.
+scheme_path = File.join(PROJECT, 'xcshareddata', 'xcschemes', 'App.xcscheme')
+existing_scheme = File.read(scheme_path) if File.exist?(scheme_path)
+last_upgrade = existing_scheme&.match(/LastUpgradeVersion = "(\d+)"/)&.captures&.first
 scheme = Xcodeproj::XCScheme.new
 scheme.configure_with_targets(app, tests, launch_target: true)
 scheme.save_as(PROJECT, 'App')
+if last_upgrade
+  xml = File.read(scheme_path)
+  File.write(scheme_path, xml.sub(/LastUpgradeVersion = "\d+"/, %(LastUpgradeVersion = "#{last_upgrade}")))
+end
 
 # --- capacitor.config.json: register the app-target plugin -------------------
 config_json = File.join(ROOT, 'App', 'capacitor.config.json')
