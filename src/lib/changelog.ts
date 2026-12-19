@@ -27,6 +27,12 @@ export type ChangelogEntry = {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-19',
+    kind: 'feature',
+    title: 'A ready-made block library',
+    text: 'A new library now starts with Morning, Work, and Evening categories filled with reusable everyday blocks in a typical order. Edit, reorder, or delete any of them to make it yours.',
+  },
+  {
+    date: '2026-12-19',
     kind: 'fix',
     text: 'Automatic calendar sync no longer stays paused after dragging or reordering blocks.',
   },

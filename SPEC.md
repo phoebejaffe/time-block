@@ -411,9 +411,19 @@ type BlockLibrary = { categories: BlockLibraryCategory[]; updatedAt: string }
 A separate, user-managed catalog of individual reusable blocks (distinct
 from a group's checkpoint, §4.6 — a library block gets appended to whatever
 group you're editing, one or many at a time, rather than replacing/
-restoring the whole list). Users create categories, add/edit/delete/
-reorder blocks within a category via drag, and rename/reorder/delete whole
-categories, from a dedicated "Block library" modal (opened from the app
+restoring the whole list). When no block-library data exists for an
+account, it starts with three ordinary starter categories in this order:
+**Morning** (Slow wake 15m, Morning hygiene 20m, Work out 30m, Shower 15m,
+Get dressed 10m, Breakfast 20m, Plan the day 10m, Commute 30m), **Work**
+(Email & messages 20m, Meetings 30m, Deep work 60m, Lunch 30m, Focus work
+45m, Break 15m, Admin tasks 20m, Wrap up 15m), and **Evening** (Commute
+home 30m, Evening walk 20m, Dinner 30m, Chores 20m, Family time 45m,
+Personal project 30m, Prepare for tomorrow 15m, Wind down 30m, Sleep 8h).
+The starter order follows a typical daily sequence; the categories and
+blocks have no special protection once created. Users create categories,
+add/edit/delete/reorder blocks within a category via drag, and
+rename/reorder/delete whole categories, from a dedicated "Block library"
+modal (opened from the app
 menu). Each saved block row is draggable as a whole: a click on its title or
 duration opens editing, while a drag reorders within a category or moves the
 block between categories, including empty categories. Short vertical touch

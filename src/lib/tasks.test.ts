@@ -787,9 +787,55 @@ describe('block alarm normalization', () => {
 })
 
 describe('block library', () => {
-  it('starts with no default categories', () => {
+  it('starts with default categories in a typical daily order', () => {
     const library = defaultBlockLibrary()
-    expect(library.categories).toEqual([])
+    expect(
+      library.categories.map((category) => [
+        category.name,
+        category.blocks.map((block) => [block.title, block.durationMinutes]),
+      ]),
+    ).toEqual([
+      [
+        'Morning',
+        [
+          ['Slow wake', 15],
+          ['Morning hygiene', 20],
+          ['Work out', 30],
+          ['Shower', 15],
+          ['Get dressed', 10],
+          ['Breakfast', 20],
+          ['Plan the day', 10],
+          ['Commute', 30],
+        ],
+      ],
+      [
+        'Work',
+        [
+          ['Email & messages', 20],
+          ['Meetings', 30],
+          ['Deep work', 60],
+          ['Lunch', 30],
+          ['Focus work', 45],
+          ['Break', 15],
+          ['Admin tasks', 20],
+          ['Wrap up', 15],
+        ],
+      ],
+      [
+        'Evening',
+        [
+          ['Commute home', 30],
+          ['Evening walk', 20],
+          ['Dinner', 30],
+          ['Chores', 20],
+          ['Family time', 45],
+          ['Personal project', 30],
+          ['Prepare for tomorrow', 15],
+          ['Wind down', 30],
+          ['Sleep', 480],
+        ],
+      ],
+    ])
   })
 
   it('resolves blocks from click-order keys', () => {

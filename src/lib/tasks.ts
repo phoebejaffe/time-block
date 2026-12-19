@@ -2003,8 +2003,58 @@ export function normalizeBlockLibrary(raw: unknown): BlockLibrary {
 }
 
 export function defaultBlockLibrary(): BlockLibrary {
+  const block = (id: string, title: string, durationMinutes: number) =>
+    createSavedBlock({ id, title, durationMinutes })
   return {
-    categories: [],
+    categories: [
+      {
+        id: 'default-morning',
+        name: 'Morning',
+        blocks: [
+          block('default-morning-slow-wake', 'Slow wake', 15),
+          block('default-morning-hygiene', 'Morning hygiene', 20),
+          block('default-morning-work-out', 'Work out', 30),
+          block('default-morning-shower', 'Shower', 15),
+          block('default-morning-get-dressed', 'Get dressed', 10),
+          block('default-morning-breakfast', 'Breakfast', 20),
+          block('default-morning-plan-day', 'Plan the day', 10),
+          block('default-morning-commute', 'Commute', 30),
+        ],
+      },
+      {
+        id: 'default-work',
+        name: 'Work',
+        blocks: [
+          block('default-work-email-messages', 'Email & messages', 20),
+          block('default-work-meetings', 'Meetings', 30),
+          block('default-work-deep-work', 'Deep work', 60),
+          block('default-work-lunch', 'Lunch', 30),
+          block('default-work-focus-work', 'Focus work', 45),
+          block('default-work-break', 'Break', 15),
+          block('default-work-admin-tasks', 'Admin tasks', 20),
+          block('default-work-wrap-up', 'Wrap up', 15),
+        ],
+      },
+      {
+        id: 'default-evening',
+        name: 'Evening',
+        blocks: [
+          block('default-evening-commute-home', 'Commute home', 30),
+          block('default-evening-walk', 'Evening walk', 20),
+          block('default-evening-dinner', 'Dinner', 30),
+          block('default-evening-chores', 'Chores', 20),
+          block('default-evening-family-time', 'Family time', 45),
+          block('default-evening-personal-project', 'Personal project', 30),
+          block(
+            'default-evening-prepare-tomorrow',
+            'Prepare for tomorrow',
+            15,
+          ),
+          block('default-evening-wind-down', 'Wind down', 30),
+          block('default-evening-sleep', 'Sleep', 480),
+        ],
+      },
+    ],
     updatedAt: new Date().toISOString(),
   }
 }
