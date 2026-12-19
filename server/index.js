@@ -143,5 +143,7 @@ http('auth', async (req, res) => {
   }
 })
 
-// Registers the `la` (APNs seam-push scheduler) entry point alongside `auth`.
+// Registers the `la` (APNs seam-push scheduler) and `account` (account
+// lifecycle, incl. deletion) entry points alongside `auth`.
 import './la.js'
+import './account.js'

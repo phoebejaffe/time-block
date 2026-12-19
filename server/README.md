@@ -153,3 +153,41 @@ an `event: start` push on the push-to-start token (`attributes-type`,
 successor and wakes the app — the plugin publishes the successor's token
 natively (device credential, no webview needed) as a new `laPush` doc;
 then an `end` push removes the old card.
+
+## `account` — account lifecycle (incl. deletion)
+
+Separate function on purpose: it is the only service holding destructive
+privileges (`datastore.user` delete, `firebaseauth.admin`, bucket-scoped
+`storage.objectAdmin`, Cloud Tasks list/delete), so those grants stay off
+the token-exchange and push runtimes entirely.
+
+`POST /deleteAccount` takes `{ id_token, refresh_token? }`. The id token
+must be fresh — `auth_time` within 5 minutes — or the response is
+`401 reauth_required` and the client must reauthenticate first. Deletion
+then runs as an ordered, idempotent sequence (any failure answers
+`500 {step, retryable: true}` and the client simply calls again):
+
+1. revoke the client-supplied Google refresh token (`invalid_token` counts
+   as done; a transient failure aborts before anything is deleted)
+2. delete Live Activity state: `laPush`/`laStart`/`laRotate` by `uid`
+   field, `laEndedRuns` by `uid:` document-id prefix
+3. delete queued `la-{activityId}-*` Cloud Tasks — best-effort, since the
+   `la` worker already no-ops once the `laPush` doc is gone
+4. delete Storage objects under `users/{uid}/` (custom alarm sounds)
+5. delete `users/{uid}` recursively (sync doc + `fragments` subcollection)
+6. delete the Firebase Auth user — last, because it is the only thing that
+   lets the owner retry; `auth/user-not-found` counts as success
+
+Events already pushed to the user's own Google Calendar are deliberately
+left alone — they are the user's data in the user's calendar, and the
+revoked token means we could not touch them afterward anyway.
+
+**Kill switch:** the function is inert unless
+`ACCOUNT_DELETION_ENABLED === 'true'`. The check runs before the request
+body is even parsed — disabled mode answers `403 deletion_disabled` to
+everything (including requests bearing tokens), proving zero writes.
+`scripts/staging-deploy.sh` pins the variable to `false` on every deploy;
+enabling deletion is a conscious operations step, never a side effect of
+a redeploy. Orchestration logic lives in `server/accountDeletion.js` with
+injected dependencies; `server/accountDeletion.test.js` covers ordering,
+isolation between users, and idempotent retry.

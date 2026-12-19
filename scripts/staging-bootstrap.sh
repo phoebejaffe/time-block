@@ -15,6 +15,7 @@ WIF_PROVIDER="${STAGING_WIF_PROVIDER:-github-actions}"
 
 AUTH_SA_ID="timeblock-auth-runtime"
 LA_SA_ID="timeblock-la-runtime"
+ACCOUNT_SA_ID="timeblock-account-runtime"
 TASKS_SA_ID="timeblock-tasks-oidc"
 DEPLOYER_SA_ID="github-staging-deployer"
 BUILD_SA_ID="timeblock-build"
@@ -190,6 +191,7 @@ ensure_secret() {
 log "Creating least-privilege runtime and deploy service accounts"
 AUTH_SA="$(ensure_service_account "$AUTH_SA_ID" "Time Block auth runtime (staging)")"
 LA_SA="$(ensure_service_account "$LA_SA_ID" "Time Block Live Activity runtime (staging)")"
+ACCOUNT_SA="$(ensure_service_account "$ACCOUNT_SA_ID" "Time Block account lifecycle runtime (staging)")"
 TASKS_SA="$(ensure_service_account "$TASKS_SA_ID" "Time Block Cloud Tasks OIDC identity (staging)")"
 DEPLOYER_SA="$(ensure_service_account "$DEPLOYER_SA_ID" "GitHub Actions staging deployer")"
 BUILD_SA="$(ensure_service_account "$BUILD_SA_ID" "Time Block function builds (staging)")"
@@ -197,6 +199,19 @@ BUILD_SA="$(ensure_service_account "$BUILD_SA_ID" "Time Block function builds (s
 log "Granting runtime permissions"
 add_project_role "$LA_SA" roles/datastore.user
 add_project_role "$LA_SA" roles/cloudtasks.enqueuer
+# The account function is the only service allowed to destroy data:
+# Firestore delete, Auth user delete, and queued-task cleanup. Storage
+# object deletion is bucket-scoped below, not project-wide.
+add_project_role "$ACCOUNT_SA" roles/datastore.user
+add_project_role "$ACCOUNT_SA" roles/firebaseauth.admin
+add_project_role "$ACCOUNT_SA" roles/cloudtasks.taskDeleter
+add_project_role "$ACCOUNT_SA" roles/cloudtasks.viewer
+STORAGE_BUCKET_NAME="${STAGING_STORAGE_BUCKET:-${PROJECT}.firebasestorage.app}"
+gcloud storage buckets add-iam-policy-binding "gs://$STORAGE_BUCKET_NAME" \
+  --member="serviceAccount:$ACCOUNT_SA" \
+  --role=roles/storage.objectAdmin \
+  --project "$PROJECT" \
+  --quiet >/dev/null
 add_project_role "$BUILD_SA" roles/run.builder
 add_service_account_role "$TASKS_SA" "$LA_SA" roles/iam.serviceAccountUser
 
@@ -338,6 +353,7 @@ for role in \
 done
 add_service_account_role "$AUTH_SA" "$DEPLOYER_SA" roles/iam.serviceAccountUser
 add_service_account_role "$LA_SA" "$DEPLOYER_SA" roles/iam.serviceAccountUser
+add_service_account_role "$ACCOUNT_SA" "$DEPLOYER_SA" roles/iam.serviceAccountUser
 add_service_account_role "$BUILD_SA" "$DEPLOYER_SA" roles/iam.serviceAccountUser
 
 log "Reading public Firebase web config"

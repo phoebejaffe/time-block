@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "test": "npm run test:unit && npm run test:e2e",
-    "test:unit": "vitest run && node --test server/laRotation.test.js server/laOrigins.test.js",
+    "test:unit": "vitest run && node --test server/laRotation.test.js server/laOrigins.test.js server/accountDeletion.test.js",
     "test:e2e": "playwright test",
     "test:ios": "scripts/test-ios.sh",
     "preview": "vite preview",

@@ -9,22 +9,24 @@ cd "$(dirname "$0")/.."
 TARGET="all"
 case "${1:-}" in
   "") ;;
-  --all|--web|--backend|--auth|--la) TARGET="${1#--}" ;;
+  --all|--web|--backend|--auth|--la|--account) TARGET="${1#--}" ;;
   *)
-    echo "Usage: scripts/staging-deploy.sh [--all|--web|--backend|--auth|--la]" >&2
+    echo "Usage: scripts/staging-deploy.sh [--all|--web|--backend|--auth|--la|--account]" >&2
     exit 1
     ;;
 esac
 
 DEPLOY_AUTH=0
 DEPLOY_LA=0
+DEPLOY_ACCOUNT=0
 DEPLOY_RULES=0
 DEPLOY_WEB=0
 case "$TARGET" in
-  all) DEPLOY_AUTH=1; DEPLOY_LA=1; DEPLOY_RULES=1; DEPLOY_WEB=1 ;;
-  backend) DEPLOY_AUTH=1; DEPLOY_LA=1; DEPLOY_RULES=1 ;;
+  all) DEPLOY_AUTH=1; DEPLOY_LA=1; DEPLOY_ACCOUNT=1; DEPLOY_RULES=1; DEPLOY_WEB=1 ;;
+  backend) DEPLOY_AUTH=1; DEPLOY_LA=1; DEPLOY_ACCOUNT=1; DEPLOY_RULES=1 ;;
   auth) DEPLOY_AUTH=1 ;;
   la) DEPLOY_LA=1 ;;
+  account) DEPLOY_ACCOUNT=1 ;;
   web) DEPLOY_WEB=1 ;;
 esac
 
@@ -36,6 +38,7 @@ OAUTH_SECRET="google-oauth-client-secret"
 APNS_SECRET="apns-liveactivity-key"
 AUTH_SA="timeblock-auth-runtime@${PROJECT}.iam.gserviceaccount.com"
 LA_SA="timeblock-la-runtime@${PROJECT}.iam.gserviceaccount.com"
+ACCOUNT_SA="timeblock-account-runtime@${PROJECT}.iam.gserviceaccount.com"
 TASKS_SA="timeblock-tasks-oidc@${PROJECT}.iam.gserviceaccount.com"
 BUILD_SA="timeblock-build@${PROJECT}.iam.gserviceaccount.com"
 BUILD_SA_RESOURCE="projects/${PROJECT}/serviceAccounts/${BUILD_SA}"
@@ -128,6 +131,27 @@ if ((DEPLOY_LA)); then
     --build-service-account="$BUILD_SA_RESOURCE" \
     --set-env-vars "^|^APNS_KEY_ID=${APNS_KEY_ID_VALUE}|APNS_TEAM_ID=${APNS_TEAM_ID_VALUE}|APNS_BUNDLE=${APNS_BUNDLE}|TASKS_QUEUE=projects/${PROJECT}/locations/${REGION}/queues/la-seams|LA_BASE_URL=${LA_URL}|TASKS_SA=${TASKS_SA}|FIREBASE_PROJECT_ID=${PROJECT}|LA_ALLOWED_ORIGINS=${HOSTED_ORIGINS}" \
     --set-secrets "APNS_KEY_B64=${APNS_SECRET}:latest"
+
+fi
+
+if ((DEPLOY_ACCOUNT)); then
+  echo "==> Deploying account to $PROJECT/$REGION"
+  # ACCOUNT_DELETION_ENABLED is pinned to false here on purpose: enabling
+  # deletion is a conscious operations step (edit this line or the live
+  # function config), never a side effect of a routine redeploy. Disabled
+  # mode is a pure 403 before the request body is even parsed.
+  gcloud functions deploy account \
+    --gen2 \
+    --project "$PROJECT" \
+    --region "$REGION" \
+    --runtime nodejs22 \
+    --source server \
+    --entry-point account \
+    --trigger-http \
+    --allow-unauthenticated \
+    --service-account="$ACCOUNT_SA" \
+    --build-service-account="$BUILD_SA_RESOURCE" \
+    --set-env-vars "^|^ACCOUNT_DELETION_ENABLED=false|FIREBASE_PROJECT_ID=${PROJECT}|FIREBASE_STORAGE_BUCKET=${FIREBASE_STORAGE_BUCKET_VALUE}|TASKS_QUEUE=projects/${PROJECT}/locations/${REGION}/queues/la-seams|ALLOWED_ORIGINS=${HOSTED_ORIGINS}"
 
 fi
 
