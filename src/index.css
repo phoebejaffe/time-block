@@ -6296,12 +6296,17 @@ body.is-task-reordering .settings-modal-body {
 .task-form-alarms-toggle-icon {
   flex-shrink: 0;
   display: inline-flex;
-  color: var(--warn);
 }
 
-/* Collapsed summary reads as one alarm-yellow indicator, icon included. */
+/* Collapsed summaries use the app's green accent unless an alarm needs
+   attention; collisions and after-plan-end rules turn the summary orange. */
 .task-form-alarms-toggle[aria-expanded='false'],
 .task-form-alarms-toggle[aria-expanded='false'] .muted {
+  color: var(--accent);
+}
+
+.task-form-alarms-toggle.has-issue[aria-expanded='false'],
+.task-form-alarms-toggle.has-issue[aria-expanded='false'] .muted {
   color: var(--warn);
 }
 

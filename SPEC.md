@@ -1127,7 +1127,10 @@ Top to bottom:
        collapse under one date label ("Dec 12, 10:00a, 10:10a"); days join
        with ";" and today carries no label. Reopening a block that
        already has ≥2 alarms starts collapsed; a fresh editor starts
-       expanded, and **Add alarm** re-expands the list.
+       expanded, and **Add alarm** re-expands the list. The collapsed
+       summary is green when no alarm has an editing-time issue and
+       warning orange when any enabled alarm collides or fires after the
+       plan ends.
        A card whose resolved instant collides with another alarm's — a
        sibling on the same block or an alarm on a neighboring block —
        gains a full-width line naming which side wins, computed by
@@ -1140,9 +1143,13 @@ Top to bottom:
        same time". Same-block siblings are named generically ("another
        alarm on this block"); a colliding rule with a name is identified
        as 'the "name" alarm on "X"', and the winning card lists every
-       suppressed rule. A collapsed block row containing a colliding
-       alarm shows a small warning triangle beside its alarm-count
-       badge. **Add alarm** appends another card. Sound previews use
+       suppressed rule. A card whose draft fire time falls after the end
+       of the final block participating in the draft stack likewise gains
+       a warning-colored line prefixed with ⚠️: "This alarm fires after
+       the plan has ended" (a fire time exactly at the plan end does not
+       warn). A collapsed block row containing either kind of alarm issue
+       shows a small warning triangle beside its alarm-count badge.
+       **Add alarm** appends another card. Sound previews use
        browser-friendly copies of the bundled sounds; starting one stops
        any other preview and previews stop when the editor/modal unmounts.
        **The editor applies changes immediately — there is no Save:**

@@ -203,6 +203,14 @@ export type AlarmCollision = {
   others: AlarmCollisionOther[]
 }
 
+export type AlarmIssueKind = 'collision' | 'after-plan-end'
+
+export type AlarmIssue =
+  | { kind: 'collision'; collision: AlarmCollision }
+  | { kind: 'after-plan-end' }
+
+type AlarmDraft = { durationMinutes: number; alarms: BlockAlarm[] }
+
 type AlarmFireBucketEntry = {
   key: string
   taskId: string
@@ -246,27 +254,31 @@ export function collidingTaskIds(
   return ids
 }
 
-/**
- * `taskId`'s alarms that resolve to the same instant as another alarm — on
- * this block or a sibling — so `resolveBlockAlarms` would not arm every one
- * of them. For each, reports whether it is the one that would fire and what
- * it shares the instant with. `draft` substitutes the editor's unsaved
- * duration and alarms for `taskId` before resolving, so the answer tracks
- * the form's current state rather than the stored task.
- */
-export function collidingAlarms(
+function substituteDraft(
   group: Pick<BlockGroup, 'id' | 'tasks' | 'anchor'>,
   taskId: string,
-  draft: { durationMinutes: number; alarms: BlockAlarm[] },
+  draft: AlarmDraft,
+): Pick<BlockGroup, 'id' | 'tasks' | 'anchor'> {
+  return {
+    ...group,
+    tasks: group.tasks.map((task) =>
+      task.id === taskId
+        ? {
+            ...task,
+            durationMinutes: draft.durationMinutes,
+            alarms: draft.alarms,
+          }
+        : task,
+    ),
+  }
+}
+
+function collisionMapForTask(
+  group: Pick<BlockGroup, 'id' | 'tasks' | 'anchor'>,
+  taskId: string,
 ): Map<string, AlarmCollision> {
-  const tasks = group.tasks.map((task) =>
-    task.id === taskId
-      ? { ...task, durationMinutes: draft.durationMinutes, alarms: draft.alarms }
-      : task,
-  )
-  const byFireAt = alarmFireBuckets({ ...group, tasks })
   const collisions = new Map<string, AlarmCollision>()
-  for (const entries of byFireAt.values()) {
+  for (const entries of alarmFireBuckets(group).values()) {
     if (entries.length < 2) continue
     // The smallest alarm key is armed, matching resolveBlockAlarms' dedup.
     const ranked = [...entries].sort((a, b) => a.key.localeCompare(b.key))
@@ -286,6 +298,90 @@ export function collidingAlarms(
     }
   }
   return collisions
+}
+
+/** End of the final block still participating in stack layout. */
+function planEndMs(
+  group: Pick<BlockGroup, 'id' | 'tasks' | 'anchor'>,
+): number | null {
+  let endMs: number | null = null
+  for (const task of resolveStack(group.tasks, group.anchor)) {
+    if (!isTaskDisabled(task)) endMs = task.end.getTime()
+  }
+  return endMs
+}
+
+/**
+ * `taskId`'s alarms that resolve to the same instant as another alarm — on
+ * this block or a sibling — so `resolveBlockAlarms` would not arm every one
+ * of them. For each, reports whether it is the one that would fire and what
+ * it shares the instant with. `draft` substitutes the editor's unsaved
+ * duration and alarms for `taskId` before resolving, so the answer tracks
+ * the form's current state rather than the stored task.
+ */
+export function collidingAlarms(
+  group: Pick<BlockGroup, 'id' | 'tasks' | 'anchor'>,
+  taskId: string,
+  draft: AlarmDraft,
+): Map<string, AlarmCollision> {
+  return collisionMapForTask(substituteDraft(group, taskId, draft), taskId)
+}
+
+/**
+ * Every editing-time issue with `taskId`'s alarms. In addition to instant
+ * collisions, an enabled rule is flagged when it fires after the end of the
+ * final block participating in the draft stack. Both calculations use the
+ * form's unsaved duration and alarm rules.
+ */
+export function alarmIssues(
+  group: Pick<BlockGroup, 'id' | 'tasks' | 'anchor'>,
+  taskId: string,
+  draft: AlarmDraft,
+): Map<string, AlarmIssue[]> {
+  const draftGroup = substituteDraft(group, taskId, draft)
+  const issues = new Map<string, AlarmIssue[]>()
+  for (const [alarmId, collision] of collisionMapForTask(draftGroup, taskId)) {
+    issues.set(alarmId, [{ kind: 'collision', collision }])
+  }
+
+  const endMs = planEndMs(draftGroup)
+  if (endMs == null) return issues
+  for (const instant of iterateAlarmInstants(draftGroup)) {
+    if (instant.task.id !== taskId || instant.fireAt <= endMs) continue
+    const existing = issues.get(instant.alarm.id) ?? []
+    existing.push({ kind: 'after-plan-end' })
+    issues.set(instant.alarm.id, existing)
+  }
+  return issues
+}
+
+/**
+ * Alarm issue kinds present on each task, used to flag collapsed rows.
+ * Collision warnings mark both sides; plan-end warnings mark only the block
+ * carrying the late rule.
+ */
+export function taskAlarmIssueKinds(
+  group: Pick<BlockGroup, 'id' | 'tasks' | 'anchor'>,
+): Map<string, AlarmIssueKind[]> {
+  const issueKinds = new Map<string, AlarmIssueKind[]>()
+  const add = (taskId: string, kind: AlarmIssueKind) => {
+    const existing = issueKinds.get(taskId) ?? []
+    if (!existing.includes(kind)) existing.push(kind)
+    issueKinds.set(taskId, existing)
+  }
+
+  for (const entries of alarmFireBuckets(group).values()) {
+    if (entries.length < 2) continue
+    for (const entry of entries) add(entry.taskId, 'collision')
+  }
+
+  const endMs = planEndMs(group)
+  if (endMs != null) {
+    for (const instant of iterateAlarmInstants(group)) {
+      if (instant.fireAt > endMs) add(instant.task.id, 'after-plan-end')
+    }
+  }
+  return issueKinds
 }
 
 function joinAnd(items: string[]): string {

@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
+  alarmIssues,
   collidingAlarms,
   collidingTaskIds,
   describeAlarm,
   describeAlarmCollision,
   formatAlarmTimeList,
   resolveBlockAlarms,
+  taskAlarmIssueKinds,
   type AlarmCollision,
   type AlarmCollisionOther,
 } from './blockAlarms'
@@ -340,6 +342,141 @@ describe('resolveBlockAlarms', () => {
     const [alarm] = resolveBlockAlarms(group)
     expect(alarm!.blockStart).toBe(Date.parse('2026-07-18T09:00:00.000Z'))
     expect(alarm!.fireAt).toBe(Date.parse('2026-07-18T10:00:00.000Z'))
+  })
+})
+
+describe('alarmIssues', () => {
+  it('flags draft alarms firing after the plan ends', () => {
+    const group = groupWithTasks([
+      {
+        id: 'task-a',
+        title: 'A',
+        durationMinutes: 30,
+        alarms: [],
+      },
+      {
+        id: 'task-b',
+        title: 'B',
+        durationMinutes: 30,
+        alarms: [],
+      },
+    ])
+    const issues = alarmIssues(group, 'task-a', {
+      durationMinutes: 30,
+      alarms: [
+        { id: 'at-end', pin: 'end', offsetMinutes: 0 },
+        { id: 'after-plan', pin: 'end', offsetMinutes: 31 },
+      ],
+    })
+    expect(issues.get('at-end')).toBeUndefined()
+    expect(issues.get('after-plan')).toEqual([{ kind: 'after-plan-end' }])
+  })
+
+  it('uses the draft duration when finding the plan end', () => {
+    const group = groupWithTasks([
+      { id: 'task-a', title: 'A', durationMinutes: 30, alarms: [] },
+      { id: 'task-b', title: 'B', durationMinutes: 30, alarms: [] },
+    ])
+    const issues = alarmIssues(group, 'task-a', {
+      durationMinutes: 60,
+      alarms: [{ id: 'after-end', pin: 'start', offsetMinutes: 65 }],
+    })
+    // The longer draft pushes the plan end from 10:00 to 10:30, so +65
+    // minutes after task-a starts lands inside the plan rather than beyond it.
+    expect(issues.size).toBe(0)
+  })
+
+  it('can report a collision and a plan-end warning on the same alarm', () => {
+    const group = groupWithTasks([
+      {
+        id: 'task-a',
+        title: 'A',
+        durationMinutes: 30,
+        alarms: [{ id: 'existing', pin: 'end', offsetMinutes: 31 }],
+      },
+    ])
+    const issues = alarmIssues(group, 'task-a', {
+      durationMinutes: 30,
+      alarms: [
+        { id: 'a-late', pin: 'end', offsetMinutes: 31 },
+        { id: 'z-existing', pin: 'end', offsetMinutes: 31 },
+      ],
+    })
+    expect(issues.get('a-late')?.map((issue) => issue.kind).sort()).toEqual([
+      'after-plan-end',
+      'collision',
+    ])
+    expect(issues.get('z-existing')?.map((issue) => issue.kind).sort()).toEqual([
+      'after-plan-end',
+      'collision',
+    ])
+  })
+
+  it('ignores disabled rules and trailing disabled blocks do not extend the plan', () => {
+    const group = groupWithTasks([
+      {
+        id: 'task-a',
+        title: 'A',
+        durationMinutes: 30,
+        alarms: [],
+      },
+      {
+        id: 'disabled-tail',
+        title: 'Disabled',
+        durationMinutes: 60,
+        disabled: true,
+        alarms: [],
+      },
+    ])
+    const issues = alarmIssues(group, 'task-a', {
+      durationMinutes: 30,
+      alarms: [
+        { id: 'off', pin: 'end', offsetMinutes: 10, disabled: true },
+        { id: 'on', pin: 'end', offsetMinutes: 10 },
+      ],
+    })
+    expect(issues.get('off')).toBeUndefined()
+    expect(issues.get('on')).toEqual([{ kind: 'after-plan-end' }])
+  })
+})
+
+describe('taskAlarmIssueKinds', () => {
+  it('flags collision and after-plan-end issues separately by task', () => {
+    const group = groupWithTasks([
+      {
+        id: 'task-a',
+        title: 'A',
+        durationMinutes: 30,
+        alarms: [{ id: 'a-end', pin: 'end', offsetMinutes: 0 }],
+      },
+      {
+        id: 'task-b',
+        title: 'B',
+        durationMinutes: 30,
+        alarms: [
+          { id: 'b-start', pin: 'start', offsetMinutes: 0 },
+          { id: 'b-late', pin: 'end', offsetMinutes: 1 },
+        ],
+      },
+    ])
+    expect(taskAlarmIssueKinds(group)).toEqual(
+      new Map([
+        ['task-a', ['collision']],
+        ['task-b', expect.arrayContaining(['collision', 'after-plan-end'])],
+      ]),
+    )
+  })
+
+  it('does not flag alarms ending exactly with the plan', () => {
+    const group = groupWithTasks([
+      {
+        id: 'task-a',
+        title: 'A',
+        durationMinutes: 30,
+        alarms: [{ id: 'at-plan-end', pin: 'end', offsetMinutes: 0 }],
+      },
+    ])
+    expect(taskAlarmIssueKinds(group).size).toBe(0)
   })
 })
 

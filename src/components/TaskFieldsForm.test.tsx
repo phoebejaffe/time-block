@@ -1,10 +1,12 @@
-import { act } from 'react'
+import { act, type ComponentProps } from 'react'
 import { createRoot } from 'react-dom/client'
 import { describe, expect, it } from 'vitest'
 import type { Task } from '../lib/tasks'
 import { TaskFieldsForm } from './TaskFieldsForm'
 
-function renderForm() {
+function renderForm(
+  overrides: Partial<ComponentProps<typeof TaskFieldsForm>> = {},
+) {
   const applied: Omit<Task, 'id'>[] = []
   const container = document.createElement('div')
   document.body.appendChild(container)
@@ -16,6 +18,7 @@ function renderForm() {
         initialDuration={45}
         onApply={(draft) => applied.push(draft)}
         onClose={() => {}}
+        {...overrides}
       />,
     )
   })
@@ -45,6 +48,56 @@ function inputValue(input: HTMLInputElement, value: string) {
   setter?.call(input, value)
   input.dispatchEvent(new Event('input', { bubbles: true }))
 }
+
+describe('TaskFieldsForm alarm issues', () => {
+  it('shows a warning when an alarm fires after the plan has ended', () => {
+    const view = renderForm({
+      initialAlarms: [{ id: 'late', pin: 'end', offsetMinutes: 10 }],
+      alarmIssues: () =>
+        new Map([['late', [{ kind: 'after-plan-end' as const }]]]),
+    })
+    try {
+      expect(view.container.textContent).toContain(
+        'This alarm fires after the plan has ended',
+      )
+    } finally {
+      view.cleanup()
+    }
+  })
+
+  it('marks the collapsed alarm summary only when an alarm has an issue', () => {
+    const initialAlarms = [
+      { id: 'first', pin: 'start' as const, offsetMinutes: 0 },
+      { id: 'second', pin: 'end' as const, offsetMinutes: 0 },
+    ]
+    const healthy = renderForm({
+      initialAlarms,
+      alarmIssues: () => new Map(),
+    })
+    try {
+      const toggle = healthy.container.querySelector(
+        '.task-form-alarms-toggle',
+      )
+      expect(toggle?.classList.contains('has-issue')).toBe(false)
+    } finally {
+      healthy.cleanup()
+    }
+
+    const withIssue = renderForm({
+      initialAlarms,
+      alarmIssues: () =>
+        new Map([['second', [{ kind: 'after-plan-end' as const }]]]),
+    })
+    try {
+      const toggle = withIssue.container.querySelector(
+        '.task-form-alarms-toggle',
+      )
+      expect(toggle?.classList.contains('has-issue')).toBe(true)
+    } finally {
+      withIssue.cleanup()
+    }
+  })
+})
 
 describe('TaskFieldsForm live duration editing', () => {
   it('applies typed duration changes while the field remains focused', () => {

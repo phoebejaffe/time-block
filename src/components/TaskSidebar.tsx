@@ -8,7 +8,7 @@ import {
   useState,
 } from 'react'
 import type { GoogleCalendar, SyncProgress } from '../lib/calendarApi'
-import { collidingAlarms, collidingTaskIds } from '../lib/blockAlarms'
+import { alarmIssues, taskAlarmIssueKinds } from '../lib/blockAlarms'
 import type {
   AnchorChangeOptions,
   BlockGroup,
@@ -1662,7 +1662,7 @@ export function BlockGroupPanel({
         new Date(group.intendedEndAt),
       )
     : 0
-  const collidingTasks = useMemo(() => collidingTaskIds(group), [group])
+  const alarmIssueTasks = useMemo(() => taskAlarmIssueKinds(group), [group])
   const currentTaskId =
     isExecutingPlan
       ? (resolved.find(
@@ -2739,6 +2739,13 @@ export function BlockGroupPanel({
                 optionalColor(task.color) ?? optionalColor(group.color),
               ).backgroundColor
             : null
+          const alarmIssueTitle = (alarmIssueTasks.get(task.id) ?? [])
+            .map((kind) =>
+              kind === 'collision'
+                ? 'An alarm on this block shares its time with another alarm — only one will ring'
+                : 'An alarm on this block fires after the plan has ended',
+            )
+            .join('\n')
 
           function toggleTaskDone() {
             if (consumeReorderClickSuppression(suppressClickRef)) return
@@ -2807,8 +2814,8 @@ export function BlockGroupPanel({
                       ? (text) => onCustomAddPasteMultiline(text, index)
                       : undefined
                   }
-                  alarmCollisions={(draft) =>
-                    collidingAlarms(group, task.id, draft)
+                  alarmIssues={(draft) =>
+                    alarmIssues(group, task.id, draft)
                   }
                   onClose={() => {
                     setFocusNoteOnEdit(false)
@@ -2899,11 +2906,11 @@ export function BlockGroupPanel({
                         </span>
                       )}
                       <AlarmCountBadge count={task.alarms?.length ?? 0} />
-                      {collidingTasks.has(task.id) && (
+                      {alarmIssueTitle !== '' && (
                         <span
                           className="task-alarm-collision-icon"
-                          title="An alarm on this block shares its time with another alarm — only one will ring"
-                          aria-label="An alarm on this block shares its time with another alarm — only one will ring"
+                          title={alarmIssueTitle}
+                          aria-label={alarmIssueTitle}
                           role="img"
                         >
                           <WarningIcon />

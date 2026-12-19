@@ -28,6 +28,12 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-19',
     kind: 'feature',
+    title: 'Clearer alarm warnings',
+    text: 'The block editor now warns when an alarm would fire after its plan ends. Collapsed alarm summaries stay green when everything looks right and turn orange when an alarm needs attention.',
+  },
+  {
+    date: '2026-12-19',
+    kind: 'feature',
     title: 'A ready-made block library',
     text: 'A new library now starts with Morning, Work, and Evening categories filled with reusable everyday blocks in a typical order. Edit, reorder, or delete any of them to make it yours.',
   },

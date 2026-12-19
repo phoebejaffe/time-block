@@ -13,6 +13,7 @@ import {
   describeAlarmCollision,
   formatAlarmTimeList,
   type AlarmCollision,
+  type AlarmIssue,
 } from '../lib/blockAlarms'
 import { resolveClockFormat, type ClockFormat } from '../lib/clockFormat'
 import { AlarmSoundSelect } from './AlarmSoundSelect'
@@ -174,7 +175,7 @@ export function TaskFieldsForm({
   previewGroupId,
   previewTaskId,
   onTaskEditPreview,
-  alarmCollisions,
+  alarmIssues,
   onApply,
   onClose,
   onDelete,
@@ -221,13 +222,14 @@ export function TaskFieldsForm({
     durationMinutes: number
     empty?: boolean
   } | null) => void
-  /** Group-aware check for alarms resolving to the same instant (the
-   * resolver arms only one per instant). Absent — e.g. block library —
-   * falls back to collisions among this block's own alarms. */
-  alarmCollisions?: (draft: {
+  /** Group-aware check for editing-time alarm issues: instant collisions
+   * (the resolver arms only one per instant) and rules firing after the
+   * plan ends. Absent — e.g. block library — falls back to collisions among
+   * this block's own alarms. */
+  alarmIssues?: (draft: {
     durationMinutes: number
     alarms: BlockAlarm[]
-  }) => ReadonlyMap<string, AlarmCollision>
+  }) => ReadonlyMap<string, AlarmIssue[]>
   /** Fired with the normalized draft whenever it changes — edits apply live. */
   onApply: (task: Omit<Task, 'id'>) => void
   /** Close the editor (Escape, Done, Enter on a field). */
@@ -283,9 +285,9 @@ export function TaskFieldsForm({
     () => (initialAlarms?.length ?? 0) >= 2,
   )
   const draftDuration = resolveTotalMinutes(hours, minutes)
-  const collidingAlarmMap = useMemo(() => {
-    if (alarmCollisions) {
-      return alarmCollisions({ durationMinutes: draftDuration, alarms })
+  const alarmIssueMap = useMemo(() => {
+    if (alarmIssues) {
+      return alarmIssues({ durationMinutes: draftDuration, alarms })
     }
     const byOffset = new Map<number, BlockAlarm[]>()
     for (const alarm of alarms) {
@@ -321,8 +323,15 @@ export function TaskFieldsForm({
         })
       }
     }
-    return collisions
-  }, [alarmCollisions, alarms, draftDuration])
+    const issues = new Map<string, AlarmIssue[]>()
+    for (const [alarmId, collision] of collisions) {
+      issues.set(alarmId, [{ kind: 'collision', collision }])
+    }
+    return issues
+  }, [alarmIssues, alarms, draftDuration])
+  const hasAlarmIssue = alarms.some(
+    (alarm) => (alarmIssueMap.get(alarm.id)?.length ?? 0) > 0,
+  )
   const alarmSummaryTimes = useMemo(() => {
     if (blockStartMs == null || alarms.length < 2) return ''
     const fireAts = alarms
@@ -772,7 +781,12 @@ export function TaskFieldsForm({
           {alarms.length >= 2 && (
             <button
               type="button"
-              className="task-form-alarms-toggle"
+              className={[
+                'task-form-alarms-toggle',
+                hasAlarmIssue ? 'has-issue' : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
               aria-expanded={!alarmsCollapsed}
               onClick={() => setAlarmsCollapsed((collapsed) => !collapsed)}
             >
@@ -791,7 +805,7 @@ export function TaskFieldsForm({
             </button>
           )}
           {!alarmsCollapsed && alarms.map((alarm) => {
-                const collision = collidingAlarmMap.get(alarm.id)
+                const issues = alarmIssueMap.get(alarm.id) ?? []
                 const relation = alarm.offsetMinutes > 0 ? 'after' : 'before'
                 const minutesAbs = Math.abs(alarm.offsetMinutes)
                 const timingKey = `${alarm.offsetMinutes === 0 ? 'at' : relation}-${alarm.pin}`
@@ -890,22 +904,28 @@ export function TaskFieldsForm({
                           onChange={(id) => updateAlarm(alarm.id, { soundId: id })}
                         />
                       </div>
-                      {collision && (
-                        <div
-                          className={[
-                            'task-form-alarm-collision',
-                            collision.fires ? 'is-suppressing' : '',
-                          ]
-                            .filter(Boolean)
-                            .join(' ')}
-                          role="status"
-                        >
-                          {!collision.fires && (
-                            <span aria-hidden>⚠️ </span>
-                          )}
-                          {describeAlarmCollision(collision)}
-                        </div>
-                      )}
+                      {issues.map((issue) => {
+                        const collision =
+                          issue.kind === 'collision' ? issue.collision : null
+                        const suppressing = collision?.fires === true
+                        return (
+                          <div
+                            key={issue.kind}
+                            className={[
+                              'task-form-alarm-collision',
+                              suppressing ? 'is-suppressing' : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' ')}
+                            role="status"
+                          >
+                            {!suppressing && <span aria-hidden>⚠️ </span>}
+                            {collision
+                              ? describeAlarmCollision(collision)
+                              : 'This alarm fires after the plan has ended'}
+                          </div>
+                        )
+                      })}
                     </div>
                     <button
                       type="button"
