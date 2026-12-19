@@ -115,7 +115,9 @@ configured worktree pool (default `3412`-`3418`, overridable with
 and dev-only rewrites the served page title to `[branch] Time Block` without
 editing app source. Browser-facing port `3411` is reserved for a main-branch
 instance (commonly the VM fallback) and must not be assigned to a feature
-worktree. If the machine also configures a different
+worktree. The primary checkout still defaults to `3410`; on an unshifted
+machine such as the VM, start a main-branch fallback instance explicitly with
+`PORT=3411 npm run dev`. If the machine also configures a different
 `browserPortBase`, the wrapper prints the browser-facing URL separately from
 the internal Vite port; always report the browser-facing URL. Leases live in
 `.git/worktree-dev-ports.json`; inspect them with

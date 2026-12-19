@@ -41,7 +41,9 @@ available port from `3412` through `3418` instead, copies a missing `.env`
 from the primary checkout, and serves the page as `[branch] Time Block`;
 parallel dev tabs are easy to tell apart. Port `3411` is reserved for a
 main-branch instance (commonly the VM fallback) and is not assigned to
-feature worktrees. The label is injected only by the dev server;
+feature worktrees. The primary checkout still defaults to `3410`; on an
+unshifted machine such as the VM, start a main-branch fallback instance
+explicitly with `PORT=3411 npm run dev`. The label is injected only by the dev server;
 the app source and production build are unchanged. Port assignments live
 in the repo's `.git` metadata rather than the working tree. Inspect them
 with `node scripts/dev-server.js --list`, or release the current
