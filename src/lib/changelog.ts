@@ -26,6 +26,22 @@ export type ChangelogEntry = {
 /** Newest first. */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: '2026-12-19',
+    kind: 'feature',
+    title: 'A ready-made block library',
+    text: 'A new library now starts with Morning, Work, and Evening categories filled with reusable everyday blocks in a typical order. Edit, reorder, or delete any of them to make it yours.',
+  },
+  {
+    date: '2026-12-19',
+    kind: 'fix',
+    text: 'Automatic calendar sync no longer stays paused after dragging or reordering blocks.',
+  },
+  {
+    date: '2026-12-19',
+    kind: 'fix',
+    text: 'Duration changes in the block editor now apply as you type or use the arrow keys, so automatic calendar sync can follow them after a one-second pause.',
+  },
+  {
     date: '2026-12-18',
     kind: 'fix',
     text: 'Edits made on your other devices now reliably show up, even when a device clock is slightly off.',

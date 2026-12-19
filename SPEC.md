@@ -411,9 +411,19 @@ type BlockLibrary = { categories: BlockLibraryCategory[]; updatedAt: string }
 A separate, user-managed catalog of individual reusable blocks (distinct
 from a group's checkpoint, §4.6 — a library block gets appended to whatever
 group you're editing, one or many at a time, rather than replacing/
-restoring the whole list). Users create categories, add/edit/delete/
-reorder blocks within a category via drag, and rename/reorder/delete whole
-categories, from a dedicated "Block library" modal (opened from the app
+restoring the whole list). When no block-library data exists for an
+account, it starts with three ordinary starter categories in this order:
+**Morning** (Slow wake 15m, Morning hygiene 20m, Work out 30m, Shower 15m,
+Get dressed 10m, Breakfast 20m, Plan the day 10m, Commute 30m), **Work**
+(Email & messages 20m, Meetings 30m, Deep work 60m, Lunch 30m, Focus work
+45m, Break 15m, Admin tasks 20m, Wrap up 15m), and **Evening** (Commute
+home 30m, Evening walk 20m, Dinner 30m, Chores 20m, Family time 45m,
+Personal project 30m, Prepare for tomorrow 15m, Wind down 30m, Sleep 8h).
+The starter order follows a typical daily sequence; the categories and
+blocks have no special protection once created. Users create categories,
+add/edit/delete/reorder blocks within a category via drag, and
+rename/reorder/delete whole categories, from a dedicated "Block library"
+modal (opened from the app
 menu). Each saved block row is draggable as a whole: a click on its title or
 duration opens editing, while a drag reorders within a category or moves the
 block between categories, including empty categories. Short vertical touch
@@ -1133,20 +1143,20 @@ Top to bottom:
        any other preview and previews stop when the editor/modal unmounts.
        **The editor applies changes immediately — there is no Save:**
        every field commits to the block as it changes (title, note,
-       location, color, empty flag, and alarm add/edit/delete/disable all
-       go live per keystroke/click). The duration hours/minutes fields are
-       the exception: focusing one selects its text so typing replaces it,
-       and typed values commit only when the field blurs — clicking
-       another block, switching to another field, or scrubbing (which
-       blurs the field first, so scrub ticks still apply live). A blank
-       title never applies (the block keeps its last non-blank title), and
-       a cleared duration field resolves as its own last valid value —
+       location, color, empty flag, duration, and alarm
+       add/edit/delete/disable all go live per keystroke/click). Focusing
+       a duration hours/minutes field selects its text so typing replaces
+       it; valid typed and arrow-key values apply while the field remains
+       focused, and blur normalizes the pair. A blank title
+       never applies (the block keeps its last non-blank title), and a
+       cleared duration field resolves as its own last valid value —
        blanking one or both fields restores that field's previous number
-       rather than collapsing the duration toward 1 minute. **Done**, **Escape**, or **Enter** in a text/duration
-       field closes the editor, flushing any not-yet-blurred duration
-       first; unmounting without a close path (the block was deleted on
-       another device, the group switched) flushes the same draft so a
-       typed-but-unblurred duration is never lost. In place of the old Cancel, opening the editor snapshots the
+       rather than collapsing the duration toward 1 minute. **Done**,
+       **Escape**, or **Enter** in a text/duration field closes the editor,
+       flushing the latest draft first; unmounting without a close path
+       (the block was deleted on another device, the group switched)
+       flushes the same draft so a just-typed duration is never lost. In
+       place of the old Cancel, opening the editor snapshots the
        block: closing it after any change fires an undo toast ("Block
        updated." / "Block added." — Quick-undo seconds) that restores the
        pre-edit state, while closing it with the title still blank
@@ -1329,8 +1339,8 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
     hours after the last active block, default 2).
   - **App**: export/import JSON for the block library and for Home plans
     + archived plans (import confirms replace); session diagnostics;
-    alarm diagnostics — an expandable card with the device log plus, on
-    iOS, the **Test alarm** buttons.
+    diagnostics — an expandable card with the device log plus, on iOS, the
+    **Test alarm** buttons.
   Closed via header "×", click-outside, or Escape.
 - **Block library** (opened from the app menu, not from a group) — a
   wider dialog listing every category, each with a name heading, a small
@@ -2361,7 +2371,12 @@ or create that new day's events by itself.
   preserve resolved event times do not queue a write. Scrubbing a time
   control also queues immediately, but an automatic pass never starts while
   a primary mouse button or touch/pen contact remains down; it starts after
-  every active pointer is released. Duration scrubbing still uses the
+  every active pointer is released. Native HTML5 block reordering can end
+  without a matching pointerup, so drop/dragend clear mouse/pen holds, and
+  a primary mouseup clears a mouse hold. If a mouse/pen release outside the
+  window is missed, the next movement whose button mask reports no primary button
+  clears that stale hold rather than suppressing writes forever. Duration
+  scrubbing still uses the
   one-second numeric inactivity window after its final applied tick. A new
   untitled Custom draft block suppresses automatic writes for its group
   until it has a non-blank title or is discarded, so the draft cannot create
@@ -2375,6 +2390,12 @@ or create that new day's events by itself.
   Google session has not already granted calendar write access, the write
   fails with a persistent error telling the user to open Auto-sync and run
   Update once.
+- **Diagnostics**: the persistent local diagnostics log records concise
+  lifecycle evidence for automatic sync — edit evaluation and skip reasons,
+  queue/debounce firing, pointer-held starts, write start/end/failure, and
+  write-pass exit reasons. It records short plan id prefixes, day keys,
+  pacing, counts, and error strings, but not event titles, notes, locations,
+  or calendar event contents.
 - **Feedback**: success is quiet — no toast, stepped text, or progress bar.
   The plan's Auto-sync button shows a spinner only while a serialized write
   is actually running — not during the edit debounce or a pointer hold — and
@@ -3099,7 +3120,7 @@ denied.
   them. The widget extension also declares an AlarmKit
   `ActivityConfiguration` for `AlarmAttributes<TimeBlockAlarmMetadata>` so
   the system's Live-Activity-backed alarm presentation has a render target.
-- **Test alarm** (Settings → App → Alarm diagnostics, iOS only): the bridge's
+- **Test alarm** (Settings → App → Diagnostics, iOS only): the bridge's
   `testAlarm` method schedules a real one-shot ~15 seconds out so users can
   verify delivery, sound, and permission end-to-end. On iOS 26+ it registers
   an AlarmKit alarm tracked under `testAlarmIds` in the native sync-state
@@ -3160,9 +3181,9 @@ denied.
 
 #### Diagnostics
 
-Alarm scheduling uses a persistent local diagnostics log rather than relying
-on transient console output. Native AlarmKit reconciliation records the
-desired future set, existing system alarm ids/states/fire dates, reuse,
+Alarm scheduling and calendar auto-sync use a persistent local diagnostics log
+rather than relying on transient console output. Native AlarmKit reconciliation
+records the desired future set, existing system alarm ids/states/fire dates, reuse,
 cancel, due-preservation, scheduling errors, and post-sync verification. The
 TypeScript scheduler records run arming/clearing, execution start/end intent
 and execution-transition outbox begin/success/failure/conflict, synced execution
@@ -3178,7 +3199,7 @@ in the shared app-group `Library/Caches/timeblock-diagnostics.log` (older
 root-level `diag.log` contents are migrated there because `devicectl` cannot
 copy files at the app-group root), are trimmed to a bounded recent history,
 survive force-quits, and can be reviewed/copied/cleared from Settings → App →
-Alarm diagnostics. On a development-connected phone,
+Diagnostics. On a development-connected phone,
 `scripts/pull-ios-diagnostics.sh` copies the same file to the Mac with
 `devicectl`. The log is diagnostic evidence, not proof that iOS presented an
 alert: once an alarm is handed to AlarmKit or local notifications, delivery

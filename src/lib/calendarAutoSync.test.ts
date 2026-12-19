@@ -403,6 +403,38 @@ describe('CalendarAutoSyncCoordinator', () => {
     expect(perform).not.toHaveBeenCalled()
   })
 
+  it('reports queue, write start, and write completion diagnostics', async () => {
+    vi.useFakeTimers()
+    const perform = vi.fn(async () => {})
+    const events: Array<[string, Record<string, unknown> | undefined]> = []
+    const writes = new CalendarAutoSyncCoordinator({
+      perform,
+      onDiagnostic: (event, details) => events.push([event, details]),
+    })
+
+    writes.queue('group-123456789', '2026-10-15', 0)
+    await vi.advanceTimersByTimeAsync(0)
+    await flushMicrotasks()
+
+    expect(events.map(([event]) => event)).toEqual([
+      'queue',
+      'debounce-fire',
+      'write-start',
+      'write-end',
+    ])
+    expect(events[0]?.[1]).toMatchObject({
+      groupId: 'group-12',
+      dayKey: '2026-10-15',
+      source: 'automatic',
+      debounceMs: 0,
+    })
+    expect(events[2]?.[1]).toMatchObject({ source: 'automatic' })
+    expect(events[3]?.[1]).toMatchObject({
+      source: 'automatic',
+      outcome: 'success',
+    })
+  })
+
   it('cancels a pending automatic write when a manual operation takes over', async () => {
     vi.useFakeTimers()
     const perform = vi.fn(async () => {})

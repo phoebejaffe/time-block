@@ -417,10 +417,9 @@ export function TaskFieldsForm({
    * Live apply: fires onApply whenever the normalized draft changes after
    * mount. A blank title never applies (the committed value holds the last
    * non-blank one; a fresh draft block is discarded by the caller on close).
-   * Duration edits stay local while a duration field is focused — they apply
-   * on blur (scrubbing blurs first, so scrub ticks still apply live).
+   * Valid duration edits apply live too; a blanked-out field resolves as its
+   * last valid value until another valid number arrives.
    */
-  const [durationDirty, setDurationDirty] = useState(false)
   const lastAppliedRef = useRef<string | null | undefined>(undefined)
 
   function buildDraft(durationMinutes: number): Omit<Task, 'id'> | null {
@@ -468,9 +467,7 @@ export function TaskFieldsForm({
   useEffect(() => () => flushDraftRef.current(), [])
 
   useEffect(() => {
-    const draft = buildDraft(
-      durationDirty ? initialDuration : resolveTotalMinutes(hours, minutes),
-    )
+    const draft = buildDraft(resolveTotalMinutes(hours, minutes))
     const json = draft ? JSON.stringify(draft) : null
     if (lastAppliedRef.current === undefined) {
       lastAppliedRef.current = json
@@ -491,8 +488,6 @@ export function TaskFieldsForm({
     note,
     location,
     alarms,
-    durationDirty,
-    initialDuration,
     defaultSoundId,
     resolveTotalMinutes,
     onApply,
@@ -505,7 +500,6 @@ export function TaskFieldsForm({
   }
 
   function commitDurationBlur() {
-    setDurationDirty(false)
     const normalized = normalizeDurationFields(
       hours === '' ? lastValidDurationRef.current.hours : hours,
       minutes === '' ? lastValidDurationRef.current.minutes : minutes,
@@ -516,7 +510,6 @@ export function TaskFieldsForm({
 
   function focusDurationField(e: React.FocusEvent<HTMLInputElement>) {
     e.currentTarget.select()
-    setDurationDirty(true)
   }
 
   function handleHoursChange(raw: string) {

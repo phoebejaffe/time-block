@@ -176,15 +176,17 @@ afterEach(() => {
 })
 
 function dispatchPointer(
-  type: 'pointerdown' | 'pointerup' | 'pointercancel',
+  type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel',
   pointerId: number,
   pointerType: 'mouse' | 'touch',
+  buttons = 0,
 ) {
   const event = new Event(type) as PointerEvent
   Object.defineProperties(event, {
     pointerId: { value: pointerId },
     pointerType: { value: pointerType },
     button: { value: 0 },
+    buttons: { value: buttons },
   })
   window.dispatchEvent(event)
 }
@@ -224,6 +226,41 @@ describe('useCalendarAutoSync', () => {
         expect.stringContaining("Couldn't auto-sync calendar"),
       )
     } finally {
+      view.unmount()
+    }
+  })
+
+  it('records persistent lifecycle diagnostics for an automatic write', async () => {
+    vi.useFakeTimers()
+    window.localStorage.removeItem('timeblock.appDiagnostics.v1')
+    apiMocks.hasWriteScope.mockReturnValue(true)
+    const view = renderController()
+    apiMocks.syncGroupToCalendars.mockResolvedValue(
+      successfulSyncResult(view.events, view.group, view.dayKey),
+    )
+    try {
+      view.rerender({ localEditRevision: 1, localEditPace: 'instant' })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+
+      const log = window.localStorage.getItem('timeblock.appDiagnostics.v1') ?? ''
+      for (const event of [
+        'calendar-auto-sync-evaluate-start',
+        'calendar-auto-sync-evaluate-queue',
+        'calendar-auto-sync-queue',
+        'calendar-auto-sync-debounce-fire',
+        'calendar-auto-sync-write-start',
+        'calendar-auto-sync-write-pass-start',
+        'calendar-auto-sync-write-pass-complete',
+        'calendar-auto-sync-write-end',
+      ]) {
+        expect(log).toContain(event)
+      }
+      expect(log).toContain('"pace":"instant"')
+      expect(log).toContain(view.dayKey)
+    } finally {
+      window.localStorage.removeItem('timeblock.appDiagnostics.v1')
       view.unmount()
     }
   })
@@ -277,6 +314,61 @@ describe('useCalendarAutoSync', () => {
     } finally {
       dispatchPointer('pointerup', 1, 'mouse')
       dispatchPointer('pointerup', 2, 'touch')
+      view.unmount()
+    }
+  })
+
+  it('recovers when a mouse release outside the window is missed', async () => {
+    vi.useFakeTimers()
+    apiMocks.hasWriteScope.mockReturnValue(true)
+    const view = renderController()
+    apiMocks.syncGroupToCalendars.mockResolvedValue(
+      successfulSyncResult(view.events, view.group, view.dayKey),
+    )
+    try {
+      dispatchPointer('pointerdown', 1, 'mouse', 1)
+      view.rerender({ localEditRevision: 1, localEditPace: 'instant' })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(500)
+      })
+      expect(apiMocks.syncGroupToCalendars).not.toHaveBeenCalled()
+
+      dispatchPointer('pointermove', 1, 'mouse', 0)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
+    } finally {
+      dispatchPointer('pointerup', 1, 'mouse')
+      view.unmount()
+    }
+  })
+
+  it('releases mouse suppression when an HTML5 block drag ends without pointerup', async () => {
+    vi.useFakeTimers()
+    apiMocks.hasWriteScope.mockReturnValue(true)
+    const view = renderController()
+    apiMocks.syncGroupToCalendars.mockResolvedValue(
+      successfulSyncResult(view.events, view.group, view.dayKey),
+    )
+    try {
+      dispatchPointer('pointerdown', 1, 'mouse', 1)
+      view.rerender({ localEditRevision: 1, localEditPace: 'instant' })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(500)
+      })
+      expect(apiMocks.syncGroupToCalendars).not.toHaveBeenCalled()
+
+      const dragSource = document.createElement('div')
+      document.body.appendChild(dragSource)
+      dragSource.dispatchEvent(new Event('dragend', { bubbles: true }))
+      dragSource.remove()
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
+    } finally {
+      dispatchPointer('pointerup', 1, 'mouse')
       view.unmount()
     }
   })

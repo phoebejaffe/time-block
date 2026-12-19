@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatError } from './errors'
+import { diagnosticErrorText, formatError } from './errors'
 
 describe('formatError', () => {
   it('reads common gapi error shapes', () => {
@@ -55,5 +55,14 @@ describe('formatError', () => {
         error_description: 'User denied access',
       }),
     ).toBe('User denied access')
+  })
+})
+
+describe('diagnosticErrorText', () => {
+  it('redacts quoted event titles and bounds long diagnostics', () => {
+    expect(
+      diagnosticErrorText(new Error('Couldn’t update “Secret block” (update): HTTP 500')),
+    ).toBe('Couldn’t update “…” (update): HTTP 500')
+    expect(diagnosticErrorText('x'.repeat(600))).toHaveLength(500)
   })
 })

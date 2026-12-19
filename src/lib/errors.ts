@@ -1,3 +1,8 @@
+export function diagnosticErrorText(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error)
+  return message.replace(/“[^”]*”/g, '“…”').slice(0, 500)
+}
+
 /**
  * Turn thrown values (especially Google / gapi error objects) into a short
  * human-readable string. Avoids the useless "[object Object]" fallback.

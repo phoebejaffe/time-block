@@ -477,7 +477,9 @@ describe('subscribeUserState', () => {
     emitUserDoc({ updatedAt: NOW, plan: { groups: [] } })
 
     const payload = s.payloads[0]!
-    expect(payload.blockLibrary.categories).toEqual([])
+    expect(
+      payload.blockLibrary.categories.map((category) => category.name),
+    ).toEqual(['Morning', 'Work', 'Evening'])
     expect(payload.targetCalendarId).toBe('')
     expect(payload.pushedEvents).toEqual([])
     expect(payload.pushSnapshots).toEqual([])

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { syncGroupToCalendars } from '../lib/calendarApi'
+import { logDiagnostic } from '../lib/appDiagnostics'
 import {
   CalendarAutoSyncCoordinator,
   calendarAutoSyncDebounceMs,
@@ -11,8 +12,7 @@ import {
   type CalendarAutoSync,
   type CalendarAutoSyncStateMap,
 } from '../lib/calendarAutoSync'
-import { logDiagnostic } from '../lib/appDiagnostics'
-import { formatError } from '../lib/errors'
+import { diagnosticErrorText, formatError } from '../lib/errors'
 import { hasWriteScope } from '../lib/google'
 import type { NoticeKind, NoticeOptions } from '../lib/notice'
 import {
@@ -26,6 +26,13 @@ import {
   type Plan,
   type PlanContentEditPace,
 } from '../lib/tasks'
+
+function autoSyncDiagnostic(
+  event: string,
+  details?: Record<string, unknown>,
+): void {
+  logDiagnostic('sync', `calendar-auto-sync-${event}`, details)
+}
 
 type ShowNotice = (
   kind: NoticeKind,
@@ -84,8 +91,8 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
   const autoSyncPerformRef = useRef<(groupId: string, dayKey: string) => Promise<void>>(
     async () => {},
   )
-  const activePointerIdsRef = useRef<Set<number> | null>(null)
-  if (!activePointerIdsRef.current) activePointerIdsRef.current = new Set()
+  const activePointerIdsRef = useRef<Map<number, string> | null>(null)
+  if (!activePointerIdsRef.current) activePointerIdsRef.current = new Map()
   const activePointerIds = activePointerIdsRef.current
   const calendarWritesRef = useRef<CalendarAutoSyncCoordinator | null>(null)
   if (!calendarWritesRef.current) {
@@ -93,12 +100,13 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
       canStart: () => activePointerIds.size === 0,
       perform: (groupId, dayKey) => autoSyncPerformRef.current(groupId, dayKey),
       onUnhandledError: (error, groupId, dayKey) => {
-        logDiagnostic('sync', 'calendar-auto-sync-unhandled-error', {
-          groupId,
+        autoSyncDiagnostic('unhandled-error', {
+          groupId: groupId.slice(0, 8),
           dayKey,
-          error: error instanceof Error ? error.message : String(error),
+          error: diagnosticErrorText(error),
         })
       },
+      onDiagnostic: autoSyncDiagnostic,
     })
   }
   const calendarWrites = calendarWritesRef.current
@@ -157,12 +165,40 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
   function evaluateCalendarAutoSyncs(pace: PlanContentEditPace = 'instant') {
     const context = contextRef.current
     if (pace === 'none') return
-    if (!context.signedIn || context.offline || context.userDataLoading) return
+    autoSyncDiagnostic('evaluate-start', {
+      pace,
+      revision: localEditRevision,
+      instances: context.calendarAutoSyncs.length,
+    })
+    if (!context.signedIn || context.offline || context.userDataLoading) {
+      autoSyncDiagnostic('evaluate-skip', {
+        pace,
+        reason: !context.signedIn
+          ? 'signed-out'
+          : context.offline
+            ? 'offline'
+            : 'user-data-loading',
+      })
+      return
+    }
 
+    let queuedAny = false
     for (const instance of context.calendarAutoSyncs) {
       const group = context.plan.groups.find((g) => g.id === instance.groupId)
-      if (!group) continue
+      if (!group) {
+        autoSyncDiagnostic('instance-skip', {
+          groupId: instance.groupId.slice(0, 8),
+          dayKey: instance.dayKey,
+          reason: 'group-missing',
+        })
+        continue
+      }
       if (hasUntitledCalendarSyncBlock(group.tasks)) {
+        autoSyncDiagnostic('evaluate-cancel', {
+          groupId: instance.groupId.slice(0, 8),
+          dayKey: instance.dayKey,
+          reason: 'untitled-draft',
+        })
         calendarWrites.cancel(instance.groupId, instance.dayKey)
         continue
       }
@@ -174,14 +210,29 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
       // Auto-sync is deliberately scoped to the concrete day instance that
       // was pushed. A floating template rolling into tomorrow does not carry
       // the setting — or create tomorrow's events — by itself.
-      if (dayKey !== instance.dayKey) continue
+      if (dayKey !== instance.dayKey) {
+        autoSyncDiagnostic('instance-skip', {
+          groupId: instance.groupId.slice(0, 8),
+          dayKey: instance.dayKey,
+          targetDayKey: dayKey,
+          reason: 'day-mismatch',
+        })
+        continue
+      }
       const calendarIds = calendarAutoSyncTargetCalendarIds(
         context.pushedEvents,
         context.pushSnapshots,
         instance.groupId,
         instance.dayKey,
       )
-      if (calendarIds.length === 0) continue
+      if (calendarIds.length === 0) {
+        autoSyncDiagnostic('instance-skip', {
+          groupId: instance.groupId.slice(0, 8),
+          dayKey: instance.dayKey,
+          reason: 'no-target-calendars',
+        })
+        continue
+      }
       const fingerprint = stackPushFingerprint(resolveStack(group.tasks, anchor))
       const key = calendarAutoSyncKey(instance.groupId, instance.dayKey)
       const needsSync = calendarAutoSyncNeedsSync(
@@ -192,17 +243,43 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
         fingerprint,
       )
       if (needsSync) {
+        queuedAny = true
+        autoSyncDiagnostic('evaluate-queue', {
+          groupId: instance.groupId.slice(0, 8),
+          dayKey: instance.dayKey,
+          pace,
+        })
         queueCalendarAutoSync(instance.groupId, instance.dayKey, pace)
-      } else if (!calendarWrites.hasWork(instance.groupId, instance.dayKey)) {
-        clearAutoSyncState(key)
+      } else {
+        autoSyncDiagnostic('instance-skip', {
+          groupId: instance.groupId.slice(0, 8),
+          dayKey: instance.dayKey,
+          reason: 'no-drift',
+        })
+        if (!calendarWrites.hasWork(instance.groupId, instance.dayKey)) {
+          clearAutoSyncState(key)
+        }
       }
     }
+    if (!queuedAny) autoSyncDiagnostic('evaluate-no-writes', { pace })
   }
 
   async function performCalendarAutoSync(groupId: string, dayKey: string) {
     const key = calendarAutoSyncKey(groupId, dayKey)
     const context = contextRef.current
     const clearState = () => clearAutoSyncState(key)
+    const exitPass = (reason: string) => {
+      autoSyncDiagnostic('write-pass-exit', {
+        groupId: groupId.slice(0, 8),
+        dayKey,
+        reason,
+      })
+      clearState()
+    }
+    autoSyncDiagnostic('write-pass-start', {
+      groupId: groupId.slice(0, 8),
+      dayKey,
+    })
     setAutoSyncState(key, { status: 'syncing' })
     try {
       if (!context.signedIn || context.offline) {
@@ -211,16 +288,16 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
       if (!context.calendarAutoSyncs.some(
         (instance) => instance.groupId === groupId && instance.dayKey === dayKey,
       )) {
-        clearState()
+        exitPass('setting-removed')
         return
       }
       const group = context.plan.groups.find((g) => g.id === groupId)
       if (!group) {
-        clearState()
+        exitPass('group-missing')
         return
       }
       if (hasUntitledCalendarSyncBlock(group.tasks)) {
-        clearState()
+        exitPass('untitled-draft')
         return
       }
       const { anchor, dayKey: currentDayKey } = resolveCalendarActionTarget(
@@ -229,7 +306,7 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
         context.executingGroupId,
       )
       if (currentDayKey !== dayKey) {
-        clearState()
+        exitPass(`day-mismatch:${currentDayKey}`)
         return
       }
       const calendarIds = calendarAutoSyncTargetCalendarIds(
@@ -239,7 +316,7 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
         dayKey,
       )
       if (calendarIds.length === 0) {
-        clearState()
+        exitPass('no-target-calendars')
         return
       }
       const fingerprint = stackPushFingerprint(resolveStack(group.tasks, anchor))
@@ -250,7 +327,7 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
         dayKey,
         fingerprint,
       )) {
-        clearState()
+        exitPass('no-drift')
         return
       }
       if (!hasWriteScope()) {
@@ -292,11 +369,31 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
       }
 
       if (result.failures.length > 0) {
+        autoSyncDiagnostic('write-pass-failure', {
+          groupId: groupId.slice(0, 8),
+          dayKey,
+          updated: result.updated,
+          created: result.created,
+          removed: result.removed,
+          failures: result.failures.length,
+          firstAction: result.failures[0]?.action,
+          firstError: result.failures[0]?.message == null
+            ? undefined
+            : diagnosticErrorText(result.failures[0].message),
+        })
         const first = result.failures[0]!
         throw new Error(
           `Couldn't update “${first.title}” (${first.action}): ${first.message}`,
         )
       }
+      autoSyncDiagnostic('write-pass-complete', {
+        groupId: groupId.slice(0, 8),
+        dayKey,
+        updated: result.updated,
+        created: result.created,
+        removed: result.removed,
+        refreshOk: !refreshError,
+      })
       clearState()
       if (refreshError) {
         show(
@@ -306,6 +403,11 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
       }
     } catch (err) {
       const message = formatError(err)
+      autoSyncDiagnostic('write-pass-error', {
+        groupId: groupId.slice(0, 8),
+        dayKey,
+        error: diagnosticErrorText(message),
+      })
       setAutoSyncState(key, { status: 'error', message })
       show('error', `Couldn't auto-sync calendar: ${message}`)
     }
@@ -328,22 +430,47 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
   useEffect(() => {
     function handlePointerDown(event: PointerEvent) {
       if (event.pointerType === 'mouse' && event.button !== 0) return
-      activePointerIds.add(event.pointerId)
+      activePointerIds.set(event.pointerId, event.pointerType)
     }
     function handlePointerEnd(event: PointerEvent) {
       activePointerIds.delete(event.pointerId)
+    }
+    function handlePointerMove(event: PointerEvent) {
+      if (event.pointerType !== 'mouse' && event.pointerType !== 'pen') return
+      if ((event.buttons & 1) !== 0) return
+      clearPointerType(event.pointerType)
+    }
+    function clearPointerType(pointerType: string) {
+      for (const [pointerId, activeType] of activePointerIds) {
+        if (activeType === pointerType) activePointerIds.delete(pointerId)
+      }
+    }
+    function handleMouseUp(event: MouseEvent) {
+      if (event.button === 0) clearPointerType('mouse')
+    }
+    function handleNativeDragEnd() {
+      clearPointerType('mouse')
+      clearPointerType('pen')
     }
     function clearPointers() {
       activePointerIds.clear()
     }
     window.addEventListener('pointerdown', handlePointerDown, true)
+    window.addEventListener('pointermove', handlePointerMove, true)
     window.addEventListener('pointerup', handlePointerEnd, true)
     window.addEventListener('pointercancel', handlePointerEnd, true)
+    window.addEventListener('mouseup', handleMouseUp, true)
+    window.addEventListener('dragend', handleNativeDragEnd, true)
+    window.addEventListener('drop', handleNativeDragEnd, true)
     window.addEventListener('blur', clearPointers)
     return () => {
       window.removeEventListener('pointerdown', handlePointerDown, true)
+      window.removeEventListener('pointermove', handlePointerMove, true)
       window.removeEventListener('pointerup', handlePointerEnd, true)
       window.removeEventListener('pointercancel', handlePointerEnd, true)
+      window.removeEventListener('mouseup', handleMouseUp, true)
+      window.removeEventListener('dragend', handleNativeDragEnd, true)
+      window.removeEventListener('drop', handleNativeDragEnd, true)
       window.removeEventListener('blur', clearPointers)
     }
   }, [activePointerIds])
