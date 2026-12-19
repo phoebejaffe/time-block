@@ -1444,7 +1444,7 @@ export function CalendarView({
           slotHeaderClass={handleSlotHeaderClass}
           slotHeaderDidMount={handleSlotHeaderDidMount}
           slotHeaderContent={handleSlotHeaderContent}
-          slotLaneDidMount={(info) => info.el.classList.add('tb-slat-lane')}
+          slotLaneClass="tb-slat-lane"
           scrollTime="06:00:00"
           slotDuration="00:15:00"
           slotHeaderInterval="01:00:00"
