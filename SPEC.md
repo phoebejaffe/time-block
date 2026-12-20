@@ -820,6 +820,13 @@ unsupported inside WKWebView — see §12.1). Both paths return the same
 
 ### 7.1 Top-level structure
 
+Before the module bundle or app stylesheet arrives, `index.html` paints a
+self-contained boot splash: a fixed black full-viewport surface with a
+centered muted-white spinner. The crawler/no-JS fallback stays in the
+initial DOM but is visually hidden behind that splash; `noscript` CSS hides the splash
+and restores the fallback when scripts cannot run. React replaces all of it
+on first render.
+
 Three states, chosen by session/auth status:
 
 1. **Loading gate** — centered spinner + "Loading your plan…". Shown while a
