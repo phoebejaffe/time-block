@@ -31,7 +31,6 @@ import {
   DEFAULT_GROUP_COLOR,
   createSavedBlock,
   formatDurationMinutes,
-  fromLocalTimeValue,
   getStackEndStatus,
   calendarEventColors,
   groupEventColors,
@@ -57,9 +56,7 @@ import {
   stackBoundaryDayOffsets,
   stackDayKey,
   stackDurationMinutes,
-  stepLocalTime,
   toggleAnchorPreservingStack,
-  toLocalTimeValue,
   touchBlockLibrary,
   unpinAnchor,
 } from '../lib/tasks'
@@ -85,6 +82,7 @@ import { PLAN_COLOR_PRESETS } from '../lib/colors'
 import { isAnyMenuOpen, swallowNextClick } from '../lib/menuDismiss'
 import { FixedMenuPortal } from './FixedMenuPortal'
 import { AnchorDayPicker } from './AnchorDayPicker'
+import { PlanTimeInput } from './PlanTimeInput'
 import { HelpNudge } from './HelpNudge'
 import { BlockColorDot, ColorSwatchGrid } from './ColorSwatchGrid'
 import {
@@ -133,8 +131,6 @@ import {
 } from '@atlaskit/pragmatic-drag-and-drop-hitbox/closest-edge'
 import { ArchivedPlansModal } from './ArchivedPlansModal'
 
-const ANCHOR_SCRUB_PX = 25
-const ANCHOR_SCRUB_ACTIVATE_PX = 8
 const TASK_FOCUS_SCROLL_MARGIN = 40
 const ADD_ROW_FIT_CLASSES = [
   'task-new-row-fit-library-label',
@@ -207,23 +203,7 @@ function scrollTaskIntoViewWithMargin(card: HTMLElement) {
   }
 }
 
-type AnchorField = 'hour' | 'minute'
 type ModalKind = 'commit' | 'name'
-
-function readSelectionStart(input: HTMLInputElement): number | null {
-  try {
-    return input.selectionStart
-  } catch {
-    return null
-  }
-}
-
-/** Value shape: HH:mm */
-function anchorFieldFromSelection(start: number | null): AnchorField {
-  if (start == null) return 'minute'
-  if (start <= 2) return 'hour'
-  return 'minute'
-}
 
 type TaskSidebarProps = {
   groups: BlockGroup[]
@@ -1508,12 +1488,7 @@ export function BlockGroupPanel({
   const insertDragXRef = useRef(0)
   const insertDragYRef = useRef(0)
   const suppressClickRef = useRef(false)
-  const timePointerActiveRef = useRef(false)
   const tasksLengthRef = useRef(tasks.length)
-  const anchorRef = useRef(anchor)
-  anchorRef.current = anchor
-  const intendedEndAtRef = useRef(group.intendedEndAt)
-  intendedEndAtRef.current = group.intendedEndAt
   const [nowMs, setNowMs] = useState(() => Date.now())
   const [wasExecutingPlan, setWasExecutingPlan] = useState(isExecutingPlan)
   if (wasExecutingPlan !== isExecutingPlan) {
@@ -1968,131 +1943,6 @@ export function BlockGroupPanel({
     )
   }
 
-  function beginTimeScrub(
-    e: React.PointerEvent<HTMLInputElement>,
-    getBaseIso: () => string,
-    onIsoChange: (iso: string) => void,
-  ) {
-    if (e.button !== 0) return
-    const input = e.currentTarget
-    const startY = e.clientY
-    const startX = e.clientX
-    const pointerId = e.pointerId
-    let active = false
-    let lastTick = 0
-    let field: AnchorField = 'minute'
-    // Prefer React state over input.value — native minute-segment UI can
-    // wrap :00→:55 in the DOM before our scrub activates.
-    const originIso = getBaseIso()
-    timePointerActiveRef.current = true
-    window.getSelection()?.removeAllRanges()
-
-    function isoForTick(tick: number): string {
-      return stepLocalTime(originIso, field, tick, timeStepMinutes)
-    }
-
-    function onMove(ev: PointerEvent) {
-      if (ev.pointerId !== pointerId) return
-      const dx = ev.clientX - startX
-      const dy = ev.clientY - startY
-      if (!active) {
-        if (Math.abs(dy) < ANCHOR_SCRUB_ACTIVATE_PX) return
-        if (Math.abs(dy) < Math.abs(dx)) {
-          cleanup()
-          return
-        }
-        active = true
-        field = anchorFieldFromSelection(readSelectionStart(input))
-        document.body.classList.add('is-datetime-scrubbing')
-        window.getSelection()?.removeAllRanges()
-        input.blur()
-        try {
-          input.setPointerCapture(pointerId)
-        } catch {
-          /* ignore */
-        }
-      }
-      ev.preventDefault()
-      window.getSelection()?.removeAllRanges()
-      const tick = Math.trunc(-dy / ANCHOR_SCRUB_PX)
-      if (tick === lastTick) return
-      lastTick = tick
-      onIsoChange(isoForTick(tick))
-    }
-
-    function cleanup() {
-      timePointerActiveRef.current = false
-      document.removeEventListener('pointermove', onMove)
-      document.removeEventListener('pointerup', onUp)
-      document.removeEventListener('pointercancel', onUp)
-      document.body.classList.remove('is-datetime-scrubbing')
-      try {
-        if (input.hasPointerCapture(pointerId)) {
-          input.releasePointerCapture(pointerId)
-        }
-      } catch {
-        /* ignore */
-      }
-    }
-
-    function onUp(ev: PointerEvent) {
-      if (ev.pointerId !== pointerId) return
-      cleanup()
-    }
-
-    document.addEventListener('pointermove', onMove, { passive: false })
-    document.addEventListener('pointerup', onUp)
-    document.addEventListener('pointercancel', onUp)
-  }
-
-  function applyTimeInputChange(
-    value: string,
-    baseIso: string,
-    onIsoChange: (iso: string) => void,
-  ) {
-    if (!value) return
-    if (
-      timePointerActiveRef.current ||
-      document.body.classList.contains('is-datetime-scrubbing')
-    ) {
-      return
-    }
-    onIsoChange(fromLocalTimeValue(value, baseIso))
-  }
-
-  function handleTimeKeyDown(
-    e: React.KeyboardEvent<HTMLInputElement>,
-    baseIso: string,
-    onIsoChange: (iso: string) => void,
-  ) {
-    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
-    e.preventDefault()
-    const field = anchorFieldFromSelection(readSelectionStart(e.currentTarget))
-    const steps = e.key === 'ArrowUp' ? 1 : -1
-    onIsoChange(stepLocalTime(baseIso, field, steps, timeStepMinutes))
-  }
-
-  function beginAnchorScrub(e: React.PointerEvent<HTMLInputElement>) {
-    beginTimeScrub(
-      e,
-      () => anchorRef.current.at,
-      (iso) =>
-        onAnchorChange(
-          { ...anchorRef.current, at: iso },
-          { editPace: 'instant' },
-        ),
-    )
-  }
-
-  function beginIntendedEndScrub(e: React.PointerEvent<HTMLInputElement>) {
-    if (!onIntendedEndChange) return
-    beginTimeScrub(
-      e,
-      () => intendedEndAtRef.current || anchorRef.current.at,
-      (iso) => onIntendedEndChange(iso),
-    )
-  }
-
   function handleDropAt(insertAt: number, from: number) {
     setDragIndex(null)
     setDropLineIndex(null)
@@ -2493,36 +2343,18 @@ export function BlockGroupPanel({
               <span className="muted stack-anchor-at" aria-hidden="true">
                 at
               </span>
-              <label className="stack-anchor-time">
-                <span className="sr-only">
-                  {anchor.kind === 'start' ? 'List starts at' : 'List ends at'}
-                </span>
-                <span className="stack-anchor-time-display" aria-hidden="true">
-                  {formatClockTime(new Date(anchor.at), clockFmt)}
-                </span>
-                <input
-                  type="time"
-                  step={timeStepMinutes * 60}
-                  value={toLocalTimeValue(anchor.at)}
-                  onChange={(e) => {
-                    applyTimeInputChange(e.target.value, anchor.at, (iso) =>
-                      onAnchorChange(
-                        { ...anchor, at: iso },
-                        { editPace: 'number' },
-                      ),
-                    )
-                  }}
-                  onKeyDown={(e) =>
-                    handleTimeKeyDown(e, anchor.at, (iso) =>
-                      onAnchorChange(
-                        { ...anchor, at: iso },
-                        { editPace: 'number' },
-                      ),
-                    )
-                  }
-                  onPointerDown={beginAnchorScrub}
-                />
-              </label>
+              <PlanTimeInput
+                iso={anchor.at}
+                clockFormat={clockFmt}
+                stepMinutes={timeStepMinutes}
+                label={anchor.kind === 'start' ? 'List starts at' : 'List ends at'}
+                onIsoChange={(nextIso, source) =>
+                  onAnchorChange(
+                    { ...anchor, at: nextIso },
+                    { editPace: source === 'scrub' ? 'instant' : 'number' },
+                  )
+                }
+              />
               {isExecutingPlan ? (
                 <AnchorDayPicker
                   anchor={occurrenceDisplayAnchor}
@@ -2578,41 +2410,15 @@ export function BlockGroupPanel({
                 onIntendedEndChange && (
                   <div className="execution-intended-end">
                     <span className="execution-intended-label">Goal:</span>
-                    <label className="stack-anchor-time execution-delay-intended">
-                      <span className="sr-only">Intended end time</span>
-                      <span
-                        className="stack-anchor-time-display"
-                        aria-hidden="true"
-                      >
-                        {formatClockTime(
-                          new Date(group.intendedEndAt),
-                          clockFmt,
-                        )}
-                      </span>
-                      <input
-                        type="time"
-                        step={timeStepMinutes * 60}
-                        value={toLocalTimeValue(group.intendedEndAt)}
-                        disabled={busy}
-                        onChange={(e) => {
-                          if (!group.intendedEndAt) return
-                          applyTimeInputChange(
-                            e.target.value,
-                            group.intendedEndAt,
-                            onIntendedEndChange,
-                          )
-                        }}
-                        onKeyDown={(e) => {
-                          if (!group.intendedEndAt) return
-                          handleTimeKeyDown(
-                            e,
-                            group.intendedEndAt,
-                            onIntendedEndChange,
-                          )
-                        }}
-                        onPointerDown={beginIntendedEndScrub}
-                      />
-                    </label>
+                    <PlanTimeInput
+                      iso={group.intendedEndAt}
+                      clockFormat={clockFmt}
+                      stepMinutes={timeStepMinutes}
+                      label="Intended end time"
+                      disabled={busy}
+                      className="execution-delay-intended"
+                      onIsoChange={onIntendedEndChange}
+                    />
                     {intendedEndDayOffset !== 0 && (
                       <span
                         className="anchor-day-derived"
