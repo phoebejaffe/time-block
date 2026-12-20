@@ -356,6 +356,14 @@ export class CalendarAutoSyncCoordinator {
     if (hadWork) this.diagnostic('cancel', key)
   }
 
+  /** Cancel matured or debounced automatic passes whose plan-day setting no longer exists. */
+  cancelQueuedKeysExcept(activeKeys: ReadonlySet<string>): void {
+    const keys = new Set([...this.timers.keys(), ...this.queuedKeys])
+    for (const key of keys) {
+      if (!activeKeys.has(key)) this.cancelKey(key)
+    }
+  }
+
   hasWork(groupId: string, dayKey: string): boolean {
     const key = calendarAutoSyncKey(groupId, dayKey)
     return (
