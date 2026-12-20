@@ -23,6 +23,16 @@ test('desktop typing replaces the anchor time as a complete value', async ({
       ]),
     )
     .toEqual([0, '10:00 PM'.length])
+  const selectionStyle = await input.evaluate((el) => {
+    const style = getComputedStyle(el, '::selection')
+    return {
+      background: style.backgroundColor,
+      color: style.color,
+      inputColor: getComputedStyle(el).color,
+    }
+  })
+  expect(selectionStyle.background).not.toBe('rgba(0, 0, 0, 0)')
+  expect(selectionStyle.color).not.toBe(selectionStyle.inputColor)
 
   await page.keyboard.type('12:15')
   await expect(display).toHaveText('12:15 PM')

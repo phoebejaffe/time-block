@@ -1300,6 +1300,11 @@ body.is-sidebar-resizing .main-panel {
   -webkit-user-select: text;
 }
 
+.stack-anchor .stack-anchor-time input[type='text']::selection {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
 .stack-anchor-time:has(input[type='text']:focus) .stack-anchor-time-display {
   opacity: 0;
 }
