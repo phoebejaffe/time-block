@@ -28,6 +28,14 @@ export default defineConfig({
       },
     },
     {
+      name: 'desktop-webkit',
+      testMatch: /time-entry\.spec\.ts/,
+      use: {
+        ...devices['Desktop Safari'],
+        locale: 'en-US',
+      },
+    },
+    {
       name: 'mobile-chromium',
       testIgnore: /time-entry\.spec\.ts/,
       use: {

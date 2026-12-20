@@ -125,6 +125,7 @@ export function PlanTimeInput({
   const completedDraftRef = useRef(false)
   const discardDraftRef = useRef(false)
   const scrubActiveRef = useRef(false)
+  const selectOnClickRef = useRef(false)
   const isoRef = useRef(iso)
   isoRef.current = iso
 
@@ -180,6 +181,7 @@ export function PlanTimeInput({
         }
         active = true
         field = pointerField ?? fieldFromSelection(input)
+        selectOnClickRef.current = false
         document.body.classList.add('is-datetime-scrubbing')
         window.getSelection()?.removeAllRanges()
         input.blur()
@@ -301,7 +303,11 @@ export function PlanTimeInput({
           completedDraftRef.current = false
           discardDraftRef.current = false
           setDraft(displayTime)
-          e.currentTarget.select()
+          if (selectOnClickRef.current) return
+          const input = e.currentTarget
+          requestAnimationFrame(() => {
+            if (document.activeElement === input) input.select()
+          })
         }}
         onBlur={(e) => {
           if (!directTextEntry) return
@@ -310,21 +316,23 @@ export function PlanTimeInput({
           }
           completedDraftRef.current = false
           discardDraftRef.current = false
+          selectOnClickRef.current = false
           setDraft(null)
+        }}
+        onClick={(e) => {
+          if (!directTextEntry || !selectOnClickRef.current) return
+          selectOnClickRef.current = false
+          e.currentTarget.select()
         }}
         onChange={handleChange}
         onKeyDown={handleKeyDown}
         onPointerDown={(e) => {
-          if (
-            directTextEntry &&
-            e.button === 0 &&
-            document.activeElement !== e.currentTarget
-          ) {
-            e.preventDefault()
-            e.currentTarget.focus()
-            e.currentTarget.select()
-          } else if (directTextEntry && e.button === 0) {
-            completedDraftRef.current = false
+          if (directTextEntry && e.button === 0) {
+            if (document.activeElement !== e.currentTarget) {
+              selectOnClickRef.current = true
+            } else {
+              completedDraftRef.current = false
+            }
           }
           beginScrub(e)
         }}
