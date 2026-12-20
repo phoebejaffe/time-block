@@ -33,7 +33,7 @@ import {
   desaturateEventColors,
   formatCalendarRange,
   pickViewDate,
-  shortWeekday,
+  longWeekday,
   resolveStack,
   shiftAnchor,
   startOfLocalDay,
@@ -281,7 +281,7 @@ function adjacentDayLabelPlacement(
 function slotDayLabel(viewDay: Date, minutes: number): string {
   const day = new Date(viewDay)
   day.setDate(day.getDate() + Math.floor(minutes / (24 * 60)))
-  return shortWeekday(day).toUpperCase()
+  return longWeekday(day).toUpperCase()
 }
 
 function formatSlotMinutes(minutes: number): string {

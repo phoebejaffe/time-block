@@ -29,7 +29,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: '2026-12-20',
     kind: 'feature',
     title: 'Clearer days past midnight',
-    text: 'When a plan continues past midnight, the calendar gutter now uses stronger orange or blue shading and shows the adjacent day sideways. The old direction arrows are gone.',
+    text: 'When a plan continues past midnight, the calendar gutter now uses stronger orange or blue shading and shows the full adjacent weekday sideways in muted type. The old direction arrows are gone.',
   },
   {
     date: '2026-12-19',

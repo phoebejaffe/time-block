@@ -4749,10 +4749,12 @@ body.is-task-reordering .settings-modal-body {
 }
 
 .calendar-body .tb-slot-header.calendar-previous-day-slot-label-cell {
+  --adjacent-day-label-shadow: var(--previous-day-wash);
   background: var(--previous-day-wash);
 }
 
 .calendar-body .tb-slot-header.calendar-next-day-slot-label-cell {
+  --adjacent-day-label-shadow: var(--next-day-wash);
   background: var(--next-day-wash);
 }
 
@@ -4767,16 +4769,20 @@ body.is-task-reordering .settings-modal-body {
 
 .calendar-adjacent-day-label {
   position: absolute;
-  left: 4px;
-  transform: translateY(-50%);
+  left: 50%;
+  transform: translate(-50%, -50%);
   writing-mode: vertical-rl;
   text-orientation: sideways;
-  color: inherit;
+  color: var(--ink-muted);
   font-size: 0.62rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   line-height: 1;
-  opacity: 0.85;
+  opacity: 0.78;
+  text-shadow:
+    0 0 1px var(--adjacent-day-label-shadow),
+    0 0 2px var(--adjacent-day-label-shadow),
+    0 0 4px var(--adjacent-day-label-shadow);
   pointer-events: none;
   z-index: 3;
 }
@@ -6743,16 +6749,6 @@ body.is-task-reordering .settings-modal-body {
   box-shadow:
     0 -3px 28px rgba(244, 241, 234, 0.08),
     0 -1px 8px rgba(244, 241, 234, 0.05);
-}
-
-/* The prev/next-day slot glyphs are black-stroke SVGs — flip them in dark. */
-:root[data-theme='dark']
-  .calendar-body
-  .tb-slot-header.calendar-previous-day-slot-label-cell[data-time$=':30:00']::after,
-:root[data-theme='dark']
-  .calendar-body
-  .tb-slot-header.calendar-next-day-slot-label-cell[data-time$=':30:00']::after {
-  filter: invert(0.9);
 }
 
 /* The search-field clear glyph is a black-stroke SVG — flip it in dark. */

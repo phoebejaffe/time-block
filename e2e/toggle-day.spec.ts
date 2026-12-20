@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { wallClockMinutesFromDay } from '../src/lib/calendarOccurrences'
-import { formatCalendarDay, shortWeekday } from '../src/lib/tasks'
+import { formatCalendarDay, longWeekday, shortWeekday } from '../src/lib/tasks'
 
 function wallClockDurationMinutes(startMs: number, endMs: number): number {
   const start = new Date(startMs)
@@ -175,8 +175,25 @@ test.describe('overnight plan anchor toggle', () => {
     const tomorrow = new Date()
     tomorrow.setDate(tomorrow.getDate() + 1)
     await expect(page.locator('.calendar-adjacent-day-label')).toHaveText(
-      shortWeekday(tomorrow).toUpperCase(),
+      longWeekday(tomorrow).toUpperCase(),
     )
+    const dayLabelStyleAt = async () =>
+      page.locator('.calendar-adjacent-day-label').evaluate((el) => {
+        const rect = el.getBoundingClientRect()
+        const cellRect = el.closest('.tb-slot-header')!.getBoundingClientRect()
+        const style = getComputedStyle(el)
+        return {
+          color: style.color,
+          horizontalCenterDelta: Math.abs(
+            rect.left + rect.width / 2 - (cellRect.left + cellRect.width / 2),
+          ),
+          textShadow: style.textShadow,
+        }
+      })
+    const nextDayLabelStyle = await dayLabelStyleAt()
+    expect(nextDayLabelStyle.color).toBe('rgb(92, 107, 99)')
+    expect(nextDayLabelStyle.horizontalCenterDelta).toBeLessThanOrEqual(1)
+    expect(nextDayLabelStyle.textShadow).toContain('rgba(10, 132, 255')
     const nextColors = await colorsAt(96)
 
     // Viewed from the following day, the same occurrence opens previous-day
@@ -195,8 +212,12 @@ test.describe('overnight plan anchor toggle', () => {
     expect(await arrowImageAt(2)).toBe('none')
     const today = new Date()
     await expect(page.locator('.calendar-adjacent-day-label')).toHaveText(
-      shortWeekday(today).toUpperCase(),
+      longWeekday(today).toUpperCase(),
     )
+    const previousDayLabelStyle = await dayLabelStyleAt()
+    expect(previousDayLabelStyle.color).toBe('rgb(92, 107, 99)')
+    expect(previousDayLabelStyle.horizontalCenterDelta).toBeLessThanOrEqual(1)
+    expect(previousDayLabelStyle.textShadow).toContain('rgba(218, 111, 26')
     const previousColors = await colorsAt(0)
 
     expect(previousColors.background).toBe('rgba(218, 111, 26, 0.23)')
