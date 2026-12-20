@@ -125,9 +125,10 @@ the internal Vite port; always report the browser-facing URL. Leases live in
 `node scripts/dev-server.js --release` after stopping its server. Ports
 become available again after their servers stop, so the next worktree uses
 the lowest free one. Report the URL when you start one. While
-that server is running, end every response with its URL on the final line —
-for example, `Dev server: http://localhost:3412/` — so parallel worktrees
-are easy to inspect.
+that server is running, end every response with its URL on the final line as
+an explicit Markdown link so it always renders clickable — for example,
+`Dev server: [http://localhost:3412/](http://localhost:3412/)` — so parallel
+worktrees are easy to inspect.
 
 The SPA deploys to GitHub Pages automatically when `production` is pushed,
 which triggers `.github/workflows/deploy.yml`. Pushing `staging` triggers
