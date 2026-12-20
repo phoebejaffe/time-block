@@ -50,6 +50,12 @@ with `node scripts/dev-server.js --list`, or release the current
 worktree's assignment after stopping its server with
 `node scripts/dev-server.js --release`.
 
+Dev servers bind `127.0.0.1` rather than the hostname `localhost`. The browser
+origin remains `http://localhost:3410/` (or the assigned worktree port), while
+SSH/local fallback forwarding can reliably target IPv4 loopback; on macOS,
+binding the hostname can otherwise produce an IPv6-only listener that those
+forwards cannot reach.
+
 Machines that need the browser-facing ports owned by a local proxy can move
 the worktree servers' internal pool with `TIMEBLOCK_WORKTREE_PORT_BASE` or
 `~/.config/time-block/worktree-dev.json`. The optional browser port base,

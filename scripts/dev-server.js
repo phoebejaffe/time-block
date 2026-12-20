@@ -148,7 +148,7 @@ function isPortFree(port) {
     const tester = net.createServer()
     tester.unref()
     tester.once('error', () => resolve(false))
-    tester.listen({ host: 'localhost', port }, () => {
+    tester.listen({ host: '127.0.0.1', port }, () => {
       tester.close(() => resolve(true))
     })
   })
@@ -403,7 +403,7 @@ async function main() {
     clearScreen: false,
     plugins: [worktreeTitlePlugin(label)],
     server: {
-      host: 'localhost',
+      host: '127.0.0.1',
       port,
       strictPort: true,
       ws: browserPort === port ? undefined : { clientPort: browserPort },
