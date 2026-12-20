@@ -63,7 +63,7 @@ const DETAILS = [
 export function LandingPage({ onSignIn, signInBusy }: LandingPageProps) {
   useEffect(() => {
     const previous = document.title
-    document.title = 'Time Block — be on time, even when hours are hard to judge'
+    document.title = 'Time Block — built for ADHD and time blindness'
     return () => {
       document.title = previous
     }
@@ -163,7 +163,7 @@ export function LandingPage({ onSignIn, signInBusy }: LandingPageProps) {
 
       <footer className="landing-footer">
         <span>Time Block</span>
-        <span>Be on time, even when hours are hard to judge.</span>
+        <span>Built for ADHD and time blindness.</span>
         <a href="./privacy.html">Privacy</a>
         <a href="./terms.html">Terms</a>
       </footer>

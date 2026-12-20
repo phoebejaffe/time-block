@@ -987,8 +987,9 @@ Top to bottom:
        pushed events keep their day). The toggle is disabled while the
        group is running — execution anchors on Starts (§7.9) and the kind
        can't change back to Ends until the run ends; the word "at"; a
-       native time input
-       showing the anchor's local time (`HH:mm`, step from Settings); the
+       scrubbable time control
+       showing the anchor's local time (step from Settings; native on touch,
+       direct text entry on desktop — see §7.7); the
        word "on"; a compact occurrence-day chip; and, if the group has
        any tasks, a read-only summary of the whole stack's start–end time
        range. The chip shows the current pinned day, or the unpinned plan's
@@ -1524,9 +1525,10 @@ than vanishing).
 
 ### 7.7 Time & duration "scrub" interaction
 
-Both the anchor's time `<input type="time">` and a task's duration
-hours/minutes `<input type="number">` fields support a secondary
-"click-and-drag vertically to change the value" interaction layered on top
+Both the anchor's time control (native `<input type="time">` on
+touch/coarse-pointer devices, direct text entry on fine-pointer desktops)
+and a task's duration hours/minutes `<input type="number">` fields support
+a secondary "click-and-drag vertically to change the value" interaction layered on top
 of their normal click-to-type behavior, tuned for both mouse and touch:
 
 - A small movement threshold (a few pixels) must be exceeded, and only if
@@ -1543,13 +1545,26 @@ of their normal click-to-type behavior, tuned for both mouse and touch:
   - Duration **hours** field: 1-hour increments (minutes preserved).
   - Anchor / intended-end time: step-minute increments for minutes (rolling the
     hour when crossing a step boundary), or whole-hour increments if the drag started
-    with the cursor/caret over the hour portion of the `HH:mm` text. Arrow
+    with the cursor/caret over the hour portion of the time text. Arrow
     keys use the same stepping (native minute-segment wrap is overridden).
   - Duration minutes can also be nudged by 5 minutes (hours by 1 hour) via
     the Up/Down arrow keys while the field is focused.
 - Releasing simply stops the drag; if scrubbing never activated (i.e. the
   pointer barely moved), the field still receives its normal click
   behavior (focus + select the text, for typing).
+
+- On fine-pointer desktop browsers, focusing the anchor/intended-end time
+  reveals the otherwise invisible control as a normal text draft with the
+  whole current time selected. Typing a complete replacement such as
+  `12:15` or `1215` applies once the minutes are complete. Once a typed
+  time is complete, starting another digit entry replaces it rather than
+  appending digits; moving the caret or deleting first returns to ordinary
+  text editing. In a 12-hour clock format, an omitted meridiem preserves
+  the current AM/PM for hours 1–11; a bare `12` means noon, while `0` and
+  `13`–`23` behave as 24-hour values. An explicit `a`/`am`/`p`/`pm` suffix
+  wins. Enter or leaving the field also accepts finished shorthand (`915`,
+  `12`, or `12:5`), Escape discards the draft, and an invalid draft reverts
+  on blur. Touch/coarse-pointer devices keep the native time input/picker.
 
 ### 7.8 Sidebar drag-to-reorder (tasks within a group, and blocks within a
 library category)
