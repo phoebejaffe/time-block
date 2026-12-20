@@ -145,12 +145,11 @@ test.describe('overnight plan anchor toggle', () => {
         .locator('.tb-slot-header')
         .nth(rowIndex)
         .evaluate((el) => [...el.classList].sort())
-    const iconCountAt = async (rowIndex: number) =>
+    const arrowImageAt = async (rowIndex: number) =>
       page
         .locator('.tb-slot-header')
         .nth(rowIndex)
-        .locator('.calendar-adjacent-slot-icon')
-        .count()
+        .evaluate((el) => getComputedStyle(el, '::after').backgroundImage)
     const colorsAt = async (rowIndex: number) =>
       page
         .locator('.tb-slot-header')
@@ -172,7 +171,12 @@ test.describe('overnight plan anchor toggle', () => {
       'calendar-adjacent-slot-label-cell',
     )
     expect(await classesAt(96)).toContain('calendar-next-day-slot-label-cell')
-    expect(await iconCountAt(96)).toBe(0)
+    expect(await arrowImageAt(98)).toBe('none')
+    const tomorrow = new Date()
+    tomorrow.setDate(tomorrow.getDate() + 1)
+    await expect(page.locator('.calendar-adjacent-day-label')).toHaveText(
+      shortWeekday(tomorrow).toUpperCase(),
+    )
     const nextColors = await colorsAt(96)
 
     // Viewed from the following day, the same occurrence opens previous-day
@@ -188,10 +192,15 @@ test.describe('overnight plan anchor toggle', () => {
     expect(await classesAt(103)).not.toContain(
       'calendar-adjacent-slot-label-cell',
     )
-    expect(await iconCountAt(0)).toBe(0)
+    expect(await arrowImageAt(2)).toBe('none')
+    const today = new Date()
+    await expect(page.locator('.calendar-adjacent-day-label')).toHaveText(
+      shortWeekday(today).toUpperCase(),
+    )
     const previousColors = await colorsAt(0)
 
-    expect(previousColors.background).not.toBe(nextColors.background)
+    expect(previousColors.background).toBe('rgba(218, 111, 26, 0.23)')
+    expect(nextColors.background).toBe('rgba(10, 132, 255, 0.2)')
     expect(previousColors.text).not.toBe(nextColors.text)
   })
 

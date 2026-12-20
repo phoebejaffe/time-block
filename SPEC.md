@@ -1983,9 +1983,12 @@ whenever the calendar's visible date range changes.
   (including slot overflow) rather than a fixed ±1-day padding. Prepending
   earlier hours compensates `scrollTop` so the visible clock time does not
   jump. The full left time-label area for overflow slots, including unlabeled
-  quarter-hour rows, is tinted light orange for previous-day hours and light
-  blue for next-day hours; labeled overflow rows use matching orange or blue
-  text. Unlabeled half-hour rows retain a subtle direction watermark.
+  quarter-hour rows, is tinted saturated light orange for previous-day hours
+  and saturated light blue for next-day hours; labeled overflow rows use
+  matching orange or blue text. The gutter centers the adjacent day's
+  uppercase short weekday (for example, **TUES**) sideways within each
+  previous/next-day overflow range; the current logical day carries no
+  sideways day label, and overflow rows do not use direction arrows.
 - **Zoom**: pinch gesture (touch) or Ctrl/Cmd + mouse-wheel scroll changes a
   vertical zoom factor (clamped 0.3×–2.5×) applied to the calendar's
   row heights via a CSS custom property. Zoom is anchored to the pointer

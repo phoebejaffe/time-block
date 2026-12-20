@@ -25,10 +25,12 @@
   --danger-ink: #b42318;
   --info: #0a84ff;
   --info-ink: #3f6f8f;
+  --next-day-wash: rgba(10, 132, 255, 0.2);
   --warn-wash: #f3eee1;
   --warn-line: rgba(110, 90, 30, 0.25);
   --warn-ink: #b46318;
   --previous-day-ink: #9f6a3d;
+  --previous-day-wash: rgba(218, 111, 26, 0.23);
   --success-wash: #e4f3ea;
   --auto-sync-wash: #eef7f2;
   --success-line: rgba(15, 110, 86, 0.22);
@@ -4747,11 +4749,11 @@ body.is-task-reordering .settings-modal-body {
 }
 
 .calendar-body .tb-slot-header.calendar-previous-day-slot-label-cell {
-  background: color-mix(in srgb, var(--previous-day-ink) 20%, transparent);
+  background: var(--previous-day-wash);
 }
 
 .calendar-body .tb-slot-header.calendar-next-day-slot-label-cell {
-  background: color-mix(in srgb, var(--info-ink) 14%, transparent);
+  background: var(--next-day-wash);
 }
 
 .calendar-adjacent-slot-label {
@@ -4763,29 +4765,20 @@ body.is-task-reordering .settings-modal-body {
   color: var(--info-ink);
 }
 
-.calendar-body .tb-slot-header.calendar-previous-day-slot-label-cell[data-time$=':30:00']::after,
-.calendar-body .tb-slot-header.calendar-next-day-slot-label-cell[data-time$=':30:00']::after {
+.calendar-adjacent-day-label {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: 0.85rem;
-  height: 0.85rem;
-  background-repeat: no-repeat;
-  background-position: center;
-  background-size: contain;
-  opacity: 0.25;
+  left: 4px;
+  transform: translateY(-50%);
+  writing-mode: vertical-rl;
+  text-orientation: sideways;
+  color: inherit;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  opacity: 0.85;
   pointer-events: none;
-}
-
-.calendar-body .tb-slot-header.calendar-previous-day-slot-label-cell[data-time$=':30:00']::after {
-  content: '';
-  background-image: url('../calendar-previous-day.svg');
-}
-
-.calendar-body .tb-slot-header.calendar-next-day-slot-label-cell[data-time$=':30:00']::after {
-  content: '';
-  background-image: url('../calendar-next-day.svg');
+  z-index: 3;
 }
 
 .calendar-shell .tb-now-line {
@@ -5951,10 +5944,12 @@ body.is-task-reordering .settings-modal-body {
   --danger-ink: #b42318;
   --info: #0a84ff;
   --info-ink: #3f6f8f;
+  --next-day-wash: rgba(10, 132, 255, 0.2);
   --warn-wash: #f3eee1;
   --warn-line: rgba(110, 90, 30, 0.25);
   --warn-ink: #b46318;
   --previous-day-ink: #9f6a3d;
+  --previous-day-wash: rgba(218, 111, 26, 0.23);
   --success-wash: #e4f3ea;
   --success-line: rgba(15, 110, 86, 0.22);
   --success-ink: #0f6e56;
@@ -6701,10 +6696,12 @@ body.is-task-reordering .settings-modal-body {
   --danger-line: rgba(224, 104, 95, 0.35);
   --danger-ink: #e8908a;
   --info-ink: #82a9bd;
+  --next-day-wash: rgba(71, 155, 255, 0.27);
   --warn-wash: rgba(217, 165, 68, 0.13);
   --warn-line: rgba(217, 165, 68, 0.32);
   --warn-ink: #e5b45f;
   --previous-day-ink: #c49b73;
+  --previous-day-wash: rgba(226, 128, 43, 0.28);
   --success-wash: rgba(103, 201, 166, 0.12);
   --auto-sync-wash: rgba(103, 201, 166, 0.16);
   --success-line: rgba(103, 201, 166, 0.32);

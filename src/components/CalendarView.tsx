@@ -33,6 +33,7 @@ import {
   desaturateEventColors,
   formatCalendarRange,
   pickViewDate,
+  shortWeekday,
   resolveStack,
   shiftAnchor,
   startOfLocalDay,
@@ -245,15 +246,42 @@ function fullCalendarTimeFormat(clockFormat: ClockFormat) {
   }
 }
 
-function slotHeaderDayDirection(arg: SlotHeaderInfo): -1 | 0 | 1 {
+function slotHeaderMinutes(arg: SlotHeaderInfo): number {
   // FullCalendar's slot-header `date` is anchored at epoch day zero; `time` is
   // the actual duration on the continuous slot timeline.
   const time = arg.time
-  const minutes =
-    (time?.days ?? 0) * 24 * 60 + (time?.milliseconds ?? 0) / 60_000
+  return (time?.days ?? 0) * 24 * 60 + (time?.milliseconds ?? 0) / 60_000
+}
+
+function slotHeaderDayDirection(arg: SlotHeaderInfo): -1 | 0 | 1 {
+  const minutes = slotHeaderMinutes(arg)
   if (minutes < 0) return -1
   if (minutes >= 24 * 60) return 1
   return 0
+}
+
+function adjacentDayLabelPlacement(
+  minutes: number,
+  minMinutes: number,
+  maxMinutes: number,
+): number | null {
+  const dayIndex = Math.floor(minutes / (24 * 60))
+  if (dayIndex === 0) return null
+
+  const rangeStart = Math.max(dayIndex * 24 * 60, minMinutes)
+  const rangeEnd = Math.min((dayIndex + 1) * 24 * 60, maxMinutes)
+  if (rangeStart >= rangeEnd) return null
+
+  const center = (rangeStart + rangeEnd) / 2
+  const labeledHour = Math.floor(center / 60) * 60
+  if (minutes !== labeledHour) return null
+  return ((center - minutes) / CALENDAR_SLOT_MINUTES) * 100
+}
+
+function slotDayLabel(viewDay: Date, minutes: number): string {
+  const day = new Date(viewDay)
+  day.setDate(day.getDate() + Math.floor(minutes / (24 * 60)))
+  return shortWeekday(day).toUpperCase()
 }
 
 function formatSlotMinutes(minutes: number): string {
@@ -1125,12 +1153,32 @@ export function CalendarView({
     const label = formatClockTime(arg.date, clockFmt)
     if (direction === 0) return label
 
+    const minutes = slotHeaderMinutes(arg)
+    const dayLabel = slotDayLabel(viewDay, minutes)
+    const placement =
+      viewType === 'timeGridDay'
+        ? adjacentDayLabelPlacement(
+            minutes,
+            slotRange.minMinutes,
+            slotRange.maxMinutes,
+          )
+        : null
+    const directionLabel = direction < 0 ? 'Previous day' : 'Next day'
+
     return (
       <span
         className="calendar-adjacent-slot-label"
-        title={direction < 0 ? 'Previous day' : 'Next day'}
+        title={`${directionLabel}, ${dayLabel}`}
       >
         {label}
+        {placement != null && (
+          <span
+            className="calendar-adjacent-day-label"
+            style={{ top: `${placement}%` }}
+          >
+            {dayLabel}
+          </span>
+        )}
       </span>
     )
   }
