@@ -193,6 +193,8 @@ test.describe('overnight plan anchor toggle', () => {
           const style = getComputedStyle(el)
           return {
             color: style.color,
+            fontSize: style.fontSize,
+            fontWeight: style.fontWeight,
             full: el.getAttribute('data-full'),
             fullDisplay: before.display,
             justifyItems: style.justifyItems,
@@ -245,7 +247,9 @@ test.describe('overnight plan anchor toggle', () => {
     )
     const nextDayLabelStyle = await dayLabelStyleAt()
     expect(nextDayLabelStyle.color).toBe('rgb(92, 107, 99)')
-    expect(nextDayLabelStyle.opacity).toBe('0.4')
+    expect(nextDayLabelStyle.fontSize).toBe('12px')
+    expect(nextDayLabelStyle.fontWeight).toBe('400')
+    expect(nextDayLabelStyle.opacity).toBe('0.5')
     expect(nextDayLabelStyle.justifyItems).toBe('center')
     expect(nextDayLabelStyle.textShadow).toContain('rgba(10, 132, 255')
     expect(nextDayLabelStyle.fullDisplay).toBe('block')
@@ -280,7 +284,9 @@ test.describe('overnight plan anchor toggle', () => {
     ).toHaveAttribute('data-full', todayFull)
     const previousDayLabelStyle = await dayLabelStyleAt()
     expect(previousDayLabelStyle.color).toBe('rgb(92, 107, 99)')
-    expect(previousDayLabelStyle.opacity).toBe('0.4')
+    expect(previousDayLabelStyle.fontSize).toBe('12px')
+    expect(previousDayLabelStyle.fontWeight).toBe('400')
+    expect(previousDayLabelStyle.opacity).toBe('0.5')
     expect(previousDayLabelStyle.justifyItems).toBe('center')
     expect(previousDayLabelStyle.textShadow).toContain('rgba(218, 111, 26')
 

@@ -4787,11 +4787,11 @@ body.is-task-reordering .settings-modal-body {
   writing-mode: vertical-rl;
   text-orientation: sideways;
   color: var(--ink-muted);
-  font-size: 0.62rem;
-  font-weight: 700;
+  font-size: 0.75rem;
+  font-weight: 400;
   letter-spacing: 0.08em;
   line-height: 1;
-  opacity: 0.4;
+  opacity: 0.5;
   text-shadow:
     0 0 1px var(--adjacent-day-label-shadow),
     0 0 2px var(--adjacent-day-label-shadow),
@@ -4813,7 +4813,7 @@ body.is-task-reordering .settings-modal-body {
   display: none;
 }
 
-@container adjacent-day-label (max-height: 3.5rem) {
+@container adjacent-day-label (max-height: 3.875rem) {
   .calendar-adjacent-day-label-length-6 .calendar-adjacent-day-label::before {
     display: none;
   }
@@ -4823,7 +4823,7 @@ body.is-task-reordering .settings-modal-body {
   }
 }
 
-@container adjacent-day-label (max-height: 3.75rem) {
+@container adjacent-day-label (max-height: 4rem) {
   .calendar-adjacent-day-label-length-7 .calendar-adjacent-day-label::before {
     display: none;
   }
@@ -4833,7 +4833,7 @@ body.is-task-reordering .settings-modal-body {
   }
 }
 
-@container adjacent-day-label (max-height: 4.375rem) {
+@container adjacent-day-label (max-height: 4.625rem) {
   .calendar-adjacent-day-label-length-8 .calendar-adjacent-day-label::before {
     display: none;
   }
@@ -4843,7 +4843,7 @@ body.is-task-reordering .settings-modal-body {
   }
 }
 
-@container adjacent-day-label (max-height: 5rem) {
+@container adjacent-day-label (max-height: 5.375rem) {
   .calendar-adjacent-day-label-length-9 .calendar-adjacent-day-label::before {
     display: none;
   }
@@ -4853,7 +4853,7 @@ body.is-task-reordering .settings-modal-body {
   }
 }
 
-@container adjacent-day-label (max-height: 2rem) {
+@container adjacent-day-label (max-height: 2.25rem) {
   .calendar-adjacent-day-label-window .calendar-adjacent-day-label {
     display: none;
   }
