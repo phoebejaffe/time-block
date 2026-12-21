@@ -11,23 +11,29 @@
 //     --project time-block-staging-502417
 import { initializeApp } from 'firebase/app'
 import { getAuth, signInWithCustomToken, deleteUser } from 'firebase/auth'
-import { getFirestore, doc, setDoc, deleteDoc, serverTimestamp, Timestamp } from 'firebase/firestore'
+import { getFirestore, doc, setDoc, serverTimestamp, Timestamp } from 'firebase/firestore'
 import { getStorage, ref, uploadBytes } from 'firebase/storage'
 import { execSync } from 'node:child_process'
 
-const PROJECT = 'time-block-staging-502417'
+// Target env vars: TB_PROJECT (default staging), TB_FIREBASE_API_KEY,
+// TB_FIREBASE_APP_ID, TB_LA_SA (signing identity used to mint tokens —
+// staging uses the dedicated runtime SA, prod the default compute SA).
+const PROJECT = process.env.TB_PROJECT || 'time-block-staging-502417'
 const REGION = 'us-west1'
 const ENDPOINT = `https://${REGION}-${PROJECT}.cloudfunctions.net/la`
-const LA_SA = `timeblock-la-runtime@${PROJECT}.iam.gserviceaccount.com`
+const IS_PROD = PROJECT === 'time-blocker-502417'
+const LA_SA = process.env.TB_LA_SA || (IS_PROD
+  ? '597708660954-compute@developer.gserviceaccount.com'
+  : `timeblock-la-runtime@${PROJECT}.iam.gserviceaccount.com`)
 const TEST_UID = `e2e-report-${Date.now().toString(36)}`
-const API_KEY = 'AIzaSyAyTPPnn4WwcuPrp14pzzAZI0YWIgWyb7w'
+const API_KEY = process.env.TB_FIREBASE_API_KEY || 'AIzaSyAyTPPnn4WwcuPrp14pzzAZI0YWIgWyb7w'
 
 const firebaseConfig = {
   apiKey: API_KEY,
   authDomain: `${PROJECT}.firebaseapp.com`,
   projectId: PROJECT,
   storageBucket: `${PROJECT}.firebasestorage.app`,
-  appId: '1:642025731586:web:bceb13f51eb0ae8c69591b',
+  appId: process.env.TB_FIREBASE_APP_ID || '1:642025731586:web:bceb13f51eb0ae8c69591b',
 }
 
 function b64url(buf) {
