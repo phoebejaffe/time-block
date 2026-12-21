@@ -153,6 +153,34 @@ example:
 This makes parallel worktrees easy to inspect without filling the thread or
 sending the user to a rewritten proxy origin.
 
+## Pull-request worktree cleanup
+
+Temporary PR worktrees and branches are not artifacts to keep. When a PR you
+own is merged, cleanup is part of completing the PR, not an optional extra:
+
+- If you merge the PR yourself, clean up in that same turn after verifying
+  the merge.
+- In T3 Code, when a worktree-backed PR is waiting for someone else to merge,
+  leave a PR watch running with `until: "merged"` before ending the turn; a
+  settled chat does not clean anything up by itself. On the merge wake, clean
+  up before settling again. If the host cannot watch through merge, say that
+  automatic cleanup is not guaranteed instead of assuming it happened.
+- Before deleting anything, verify that the PR is merged, no commits were
+  added to the head branch after the merge, no other open or stacked PR still
+  uses the branch, and the worktree has no uncommitted or untracked
+  non-ignored files. Never clean up shared or deployment branches such as
+  `main`, `production`, or `staging`.
+- Cleanup order: stop any foreground dev server, release the worktree
+  dev-port lease (`node scripts/dev-server.js --release` from that worktree),
+  remove the worktree, delete the local branch, then delete the remote head
+  branch. Remote branch deletion applies to ordinary PR branches even when a
+  squash or rebase merge means the branch tip is not an ancestor of `main`;
+  the merge-state and no-post-merge-commit checks above are the guard, not
+  ancestry alone.
+- When every guard passes, this exact cleanup is preauthorized; do not ask
+  again. If any guard fails, stop and report what remains rather than forcing
+  deletion.
+
 The SPA deploys to GitHub Pages automatically when `production` is pushed,
 which triggers `.github/workflows/deploy.yml`. Pushing `staging` triggers
 `.github/workflows/deploy-staging.yml`, which deploys the staging backend,
