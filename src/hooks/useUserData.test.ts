@@ -713,6 +713,118 @@ describe('field-scoped writes', () => {
     }
   })
 
+  it('keeps a run visible when the execution snapshot beats the remote plan commit', async () => {
+    vi.useFakeTimers()
+    const v = view()
+    const owner = {
+      deviceId: 'device-1',
+      platform: 'ios' as const,
+      label: 'This iPhone',
+      startedAt: '2026-10-01T09:00:00.000Z',
+    }
+    const run = {
+      runId: 'run-cold-start',
+      groupId: 'g1',
+      owner,
+    }
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        plan: { groups: [createBlockGroup({ id: 'g1' })] },
+        executingGroupId: 'g1',
+        executionOwner: owner,
+        executionRunId: run.runId,
+        executionMirrorRevision: 2,
+      })
+      executionOnData?.({
+        exists: true,
+        revision: 2,
+        active: run,
+        endFacts: [],
+      })
+    })
+
+    expect(v.current.executingGroupId).toBe('g1')
+    expect(
+      globalThis.localStorage.getItem('timeblock.appDiagnostics.v1') ?? '',
+    ).not.toContain('execution-group-missing')
+  })
+
+  it('does not hide an authoritative run before the first user document arrives', async () => {
+    vi.useFakeTimers()
+    const owner = {
+      deviceId: 'device-1',
+      platform: 'ios' as const,
+      label: 'This iPhone',
+      startedAt: '2026-10-01T09:00:00.000Z',
+    }
+    executionRemoteState = {
+      exists: true,
+      revision: 2,
+      active: {
+        runId: 'run-before-userdoc',
+        groupId: 'g1',
+        owner,
+      },
+      endFacts: [],
+    }
+    const v = view()
+
+    expect(v.current.executingGroupId).toBe('g1')
+
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        plan: { groups: [createBlockGroup({ id: 'g1' })] },
+        executingGroupId: 'g1',
+        executionOwner: owner,
+        executionRunId: 'run-before-userdoc',
+        executionMirrorRevision: 2,
+      })
+    })
+    expect(v.current.executingGroupId).toBe('g1')
+    expect(
+      globalThis.localStorage.getItem('timeblock.appDiagnostics.v1') ?? '',
+    ).not.toContain('execution-group-missing')
+  })
+
+  it('hides an authoritative run when the loaded plan no longer contains its group', async () => {
+    vi.useFakeTimers()
+    const owner = {
+      deviceId: 'device-1',
+      platform: 'ios' as const,
+      label: 'This iPhone',
+      startedAt: '2026-10-01T09:00:00.000Z',
+    }
+    executionRemoteState = {
+      exists: true,
+      revision: 2,
+      active: {
+        runId: 'run-missing-group',
+        groupId: 'deleted-group',
+        owner,
+      },
+      endFacts: [],
+    }
+    const v = view()
+
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        plan: { groups: [] },
+        executingGroupId: 'deleted-group',
+        executionOwner: owner,
+        executionRunId: 'run-missing-group',
+        executionMirrorRevision: 2,
+      })
+    })
+
+    expect(v.current.executingGroupId).toBeNull()
+    expect(
+      globalThis.localStorage.getItem('timeblock.appDiagnostics.v1') ?? '',
+    ).toContain('execution-group-missing')
+  })
+
   it('starts a replacement as one exact end-plus-start transition', async () => {
     vi.useFakeTimers()
     const v = view()

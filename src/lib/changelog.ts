@@ -28,6 +28,11 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-21',
     kind: 'fix',
+    text: 'Reopening Time Block during a run now keeps the plan running, and the Live Activity starts more reliably when a plan has several alarms.',
+  },
+  {
+    date: '2026-12-21',
+    kind: 'fix',
     text: 'Zooming the calendar now keeps the same time under your pointer or fingers, even during quick repeated zooms.',
   },
   {
