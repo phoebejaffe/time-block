@@ -100,7 +100,10 @@ describe('ReportProblemModal', () => {
       expect(input.includeDiagnostics).toBe(true)
       expect(input.diagnosticsLog).toBe('diagnostic log')
       expect(view.container.textContent).toContain('Report sent')
-      expect(view.container.textContent).toContain('user@example.com')
+      expect(view.container.textContent).toContain(
+        "we'll reply to your account email",
+      )
+      expect(view.container.textContent).not.toContain('user@example.com')
     } finally {
       view.cleanup()
     }

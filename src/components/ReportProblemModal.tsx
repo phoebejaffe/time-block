@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { readDiagnostics } from '../lib/appDiagnostics'
-import { getFirebaseAuth } from '../lib/firebase'
 import {
   fileProblemReportTicket,
   ProblemReportError,
@@ -18,14 +17,6 @@ type PrepareState =
       message: string
       retryTicketOnly?: string
     }
-
-function accountEmail(): string | null {
-  try {
-    return getFirebaseAuth().currentUser?.email ?? null
-  } catch {
-    return null
-  }
-}
 
 function formatMB(bytes: number): string {
   return `${Math.max(0.1, Math.round((bytes / (1024 * 1024)) * 10) / 10)} MB`
@@ -45,7 +36,6 @@ export function ReportProblemModal({
   const [pickError, setPickError] = useState<string | null>(null)
   const [state, setState] = useState<PrepareState>({ status: 'editing' })
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const email = accountEmail()
   const submitting = state.status === 'submitting'
 
   useEffect(() => {
@@ -169,9 +159,7 @@ export function ReportProblemModal({
                 Report sent — thank you!
               </p>
               <p className="muted">
-                {email
-                  ? `If we need more detail, we'll reply to ${email}.`
-                  : "If we need more detail, we'll reply to your account email."}
+                If we need more detail, we'll reply to your account email.
               </p>
               <div className="modal-actions">
                 <button

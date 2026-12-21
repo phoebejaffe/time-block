@@ -1449,8 +1449,8 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
   upload failures retry the whole submission; a ticket-filing failure after
   the report is durably stored offers a ticket-only retry that cannot
   duplicate the report. Progress shows per-file upload state. On success
-  the modal confirms and notes replies go to the account email. Closed via
-  header ×, click-outside, or Escape.
+  the modal confirms and notes replies go to the account email without
+  displaying the address. Closed via header ×, click-outside, or Escape.
 - **How Time Block works** (help) — a wide modal teaching the core loop in
   first-use order, with larger explanatory type, concise copy, and extra
   space between sections. Each section pairs copy with an interactive

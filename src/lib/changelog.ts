@@ -27,6 +27,11 @@ export type ChangelogEntry = {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-21',
+    kind: 'fix',
+    text: 'Report a problem no longer shows your email address after sending. Replies still go to your account email.',
+  },
+  {
+    date: '2026-12-21',
     kind: 'feature',
     title: 'Report problems with screenshots or videos',
     text: 'Menu › Report a problem now reports bugs right inside the app: describe what happened, attach screenshots or a screen recording, and send. Everything you send is private and deletes automatically after seven days. Time Block can include a diagnostics snapshot to help reproduce the problem — you can turn it off before sending.',
