@@ -214,8 +214,7 @@ test('compact run bar centers the current block over segmented plan progress', a
     }
   })
   expect(surface.backgroundColor).toBe('rgb(243, 243, 242)')
-  expect(surface.backgroundImage).toContain('linear-gradient')
-  expect(surface.backgroundImage).toContain('rgb(255, 252, 246)')
+  expect(surface.backgroundImage).toBe('none')
   expect(surface.boxShadow).toContain('0px 3px 8px')
   expect(surface.boxShadow).toContain('rgba(255, 255, 255, 0.22)')
   expect(surface.liveDotColor).toBe('rgb(234, 88, 12)')
@@ -366,6 +365,11 @@ test('tapping the compact bar opens the run sheet as a top overlay', async ({
   expect(geometry.width - geometry.barWidth).toBeLessThan(30)
 
   await page.keyboard.press('Escape')
+  await expect(dock).toHaveCount(0)
+
+  await page.locator('.mobile-run-bar').click()
+  await expect(dock).toBeVisible()
+  await dock.getByRole('button', { name: 'Collapse run details' }).click()
   await expect(dock).toHaveCount(0)
 
   await page.locator('.mobile-run-bar').click()

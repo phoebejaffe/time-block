@@ -18,7 +18,7 @@ import {
 import { formatAlarmTime } from '../lib/blockAlarms'
 import type { RunAlarmView } from '../lib/iosAlarms'
 import { isAnyMenuOpen } from '../lib/menuDismiss'
-import { BellIcon, FinishedCheckIcon, PendingIcon } from './icons'
+import { BellIcon, DisableBlockIcon, FinishedCheckIcon, PendingIcon } from './icons'
 import {
   fmtLeft,
   useNowMs,
@@ -69,6 +69,7 @@ export function RunSheetContent({
   clockFormat,
   alarms = [],
   disabledAlarmKeys = [],
+  alarmControls,
   onClose,
   onEnd,
   onGotDelayed,
@@ -87,6 +88,11 @@ export function RunSheetContent({
   alarms?: RunAlarmView[]
   /** Alarm keys muted for this run on the owner device. */
   disabledAlarmKeys?: string[]
+  /** Owner-device run alarm controls; omitted on read-only devices. */
+  alarmControls?: {
+    onSetAlarmDisabled: (key: string, disabled: boolean) => void
+    onSetAllAlarmsMuted: (muted: boolean) => void
+  }
   onClose: () => void
   onEnd: () => void
   onGotDelayed: () => void
@@ -159,6 +165,10 @@ export function RunSheetContent({
         : null
   const upcomingBlocks =
     currentIndex >= 0 ? run.active.slice(currentIndex + 1, currentIndex + 3) : []
+  const enabledAlarmCount = alarms.filter(
+    (alarm) => !disabledAlarmKeys.includes(alarm.key),
+  ).length
+  const allAlarmsMuted = alarms.length > 0 && enabledAlarmCount === 0
 
   function toggleDone(task: ResolvedTask) {
     if (isTaskDelay(task) || isTaskDisabled(task)) return
@@ -188,6 +198,12 @@ export function RunSheetContent({
               : 'run-sheet-list-head'
           }
         >
+          <button
+            type="button"
+            className="run-sheet-collapse-hit"
+            aria-label="Collapse run details"
+            onClick={onClose}
+          />
           {summary ? (
             <div className="run-sheet-summary-head-copy">
               <div className="run-sheet-summary-title-row">
@@ -314,10 +330,36 @@ export function RunSheetContent({
 
       {alarms.length > 0 && (
         <section className="run-sheet-alarms" aria-label="Upcoming alarms">
-          <h3 className="run-sheet-alarms-head">Alarms</h3>
+          <div className="run-sheet-alarms-head-row">
+            <h3 className="run-sheet-alarms-head">Alarms</h3>
+            {alarmControls && (
+              <button
+                type="button"
+                className="run-sheet-mute-all"
+                aria-pressed={allAlarmsMuted}
+                aria-label={
+                  allAlarmsMuted
+                    ? 'Unmute all alarms for this run'
+                    : 'Mute all alarms for this run'
+                }
+                title={
+                  allAlarmsMuted
+                    ? 'Unmute all alarms for this run'
+                    : 'Mute all alarms for this run'
+                }
+                onClick={() =>
+                  alarmControls.onSetAllAlarmsMuted(!allAlarmsMuted)
+                }
+              >
+                <DisableBlockIcon crossedOut={allAlarmsMuted} />
+                <span>{allAlarmsMuted ? 'Unmute all' : 'Mute all'}</span>
+              </button>
+            )}
+          </div>
           <ul className="run-sheet-alarms-list">
             {alarms.map((alarm) => {
               const muted = disabledAlarmKeys.includes(alarm.key)
+              const alarmTitle = alarm.name || alarm.taskTitle || 'Untitled block'
               return (
                 <li
                   key={alarm.key}
@@ -329,15 +371,35 @@ export function RunSheetContent({
                   <span className="run-sheet-alarm-time">
                     {formatAlarmTime(alarm.fireAt, clockFmt)}
                   </span>
-                  <span className="run-sheet-alarm-title">
-                    {alarm.name || alarm.taskTitle || 'Untitled block'}
-                  </span>
+                  <span className="run-sheet-alarm-title">{alarmTitle}</span>
                   <span className="run-sheet-alarm-meta">
                     {alarm.timingLabel.replace(/^(\d+) min/, '$1m')}
                     {alarm.name
                       ? ` · ${alarm.taskTitle || 'Untitled block'}`
                       : ''}
                   </span>
+                  {alarmControls && (
+                    <button
+                      type="button"
+                      className="run-sheet-alarm-mute"
+                      aria-pressed={muted}
+                      aria-label={
+                        muted
+                          ? `Unmute ${alarmTitle} alarm for this run`
+                          : `Mute ${alarmTitle} alarm for this run`
+                      }
+                      title={
+                        muted
+                          ? `Unmute ${alarmTitle} alarm for this run`
+                          : `Mute ${alarmTitle} alarm for this run`
+                      }
+                      onClick={() =>
+                        alarmControls.onSetAlarmDisabled(alarm.key, !muted)
+                      }
+                    >
+                      <DisableBlockIcon crossedOut={muted} />
+                    </button>
+                  )}
                 </li>
               )
             })}

@@ -1717,8 +1717,8 @@ block list on desktop, or a compact agenda summary on mobile:
    arranged in three columns: a small live dot and the plan name at the
    left, the current block bolded and centered (`Up next: …` before the
    first block, `Plan complete` after the last), and the compact countdown
-   at the right. The strip has a light surface over a gray lower band and a
-   soft white downward shadow to separate it from the plan list. Its live dot
+   at the right. The strip has a uniform gray surface and a soft white
+   downward shadow to separate it from the plan list. Its live dot
    is orange, independent of the plan accent. Beneath the text row are two
    linear progress tracks: the upper
    track is the current block's elapsed fraction and the lower track is the
@@ -1730,7 +1730,8 @@ block list on desktop, or a compact agenda summary on mobile:
    run sheet as a fixed top overlay above the rest of the app (over a
    dimming scrim, below the modal layer); the overlay is bottom-rounded,
    sized to its summary content up to `min(88dvh, 46rem)`, and closes back
-   to the compact strip through its × button, Escape, or tapping the scrim.
+   to the compact strip through its × button, tapping its top header, Escape,
+   or tapping the scrim.
 
    **Desktop expansion:** the expanded run sheet is the same bottom-docked
    card grown in place (a height animation measured between the two
@@ -1749,10 +1750,12 @@ block list on desktop, or a compact agenda summary on mobile:
    the scrollable full ordered block list headed by a "Running" kicker
    beside the plan name, with the block count and run start–end range at
    the right, followed by an × close button; the run's upcoming alarms
-   (read-only, struck through when muted for this run; hidden when none
-   remain or the run is web-owned — and while the sheet is expanded the
-   ambient alarms peek bar hides, since the sheet lists them); the
-   current/up-next hero pinned always-visible at the bottom (larger ring,
+   (struck through when muted for this run, with per-alarm mute toggles and
+   a Mute all control on the owner device while other devices see them
+   read-only; hidden when none remain or the run is web-owned — and while
+   the sheet is expanded the ambient alarms peek bar hides, since the sheet
+   lists them); the current/up-next hero pinned always-visible at the bottom
+   (larger ring,
    countdown, completion count, segmented progress bar); and the footer
    actions.
    On phones the sheet uses a compact summary instead of the full ordered
@@ -1777,9 +1780,9 @@ block list on desktop, or a compact agenda summary on mobile:
    a row collapses the sheet and opens that block's normal inline editor
    in the Plan sidebar rather than duplicating the editor inside the
    sheet. The footer keeps **I'm delayed** as the large primary action
-   beside **End run**. The × button, Escape, or tapping the scrim returns
-   to the ambient surface (the bottom tray on desktop, the top strip on
-   mobile).
+   beside **End run**. The × button, tapping the sheet's top header, Escape,
+   or tapping the scrim returns to the ambient surface (the bottom tray on
+   desktop, the top strip on mobile).
 
    **"I’m delayed"** (the running sidebar card's row action and the run
    sheet's primary action) inserts an empty spacer titled "Delay" with

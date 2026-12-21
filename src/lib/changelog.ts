@@ -27,6 +27,12 @@ export type ChangelogEntry = {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-21',
+    kind: 'feature',
+    title: 'Easier run controls',
+    text: 'Tap the top of the expanded run view to collapse it. The iPhone that manages a run can now mute one alarm or all alarms without leaving that view. On phones, the compact run bar uses one gray surface from top to bottom.',
+  },
+  {
+    date: '2026-12-21',
     kind: 'fix',
     text: 'Automatic calendar sync now retries up to three times when a network connection drops, and tries again when you return to the app or reconnect instead of leaving a warning right away.',
   },
