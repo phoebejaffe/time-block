@@ -138,6 +138,9 @@ fi
 if [[ -n "${STAGING_VITE_GOOGLE_API_KEY:-}" ]]; then
   set_var VITE_GOOGLE_API_KEY "$STAGING_VITE_GOOGLE_API_KEY"
 fi
+if [[ -n "${STAGING_VITE_YOUTRACK_FORM_URL:-}" ]]; then
+  set_var VITE_YOUTRACK_FORM_URL "$STAGING_VITE_YOUTRACK_FORM_URL"
+fi
 
 if [[ -n "${STAGING_APNS_KEY_ID:-}" && -n "${STAGING_APNS_TEAM_ID:-}" ]]; then
   echo "GitHub staging environment variables are configured."

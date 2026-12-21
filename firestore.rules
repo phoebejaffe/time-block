@@ -10,6 +10,63 @@ service cloud.firestore {
         );
     }
 
+    match /diagnosticReports/{reportId} {
+      // Client-created support diagnostics only. They are write-once and not
+      // readable back through the client API; project owners inspect them in
+      // the Firebase console or with admin tooling. expiresAt carries the
+      // Firestore TTL policy. The upper bound allows one hour of client-clock
+      // skew around the app's seven-day expiry.
+      allow create: if request.auth != null
+        && !exists(
+          /databases/$(database)/documents/accountDeletionTombstones/$(request.auth.uid)
+        )
+        && request.resource.data.keys().hasOnly([
+          'schemaVersion',
+          'reportId',
+          'uid',
+          'log',
+          'deviceId',
+          'deviceLabel',
+          'platform',
+          'appBuildTime',
+          'userAgent',
+          'language',
+          'timeZone',
+          'createdAt',
+          'expiresAt',
+        ])
+        && request.resource.data.schemaVersion == 1
+        && request.resource.data.reportId is string
+        && request.resource.data.reportId == reportId
+        && request.resource.data.reportId.size() <= 128
+        && request.resource.data.uid is string
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.log is string
+        && request.resource.data.log.size() <= 65536
+        && request.resource.data.deviceId is string
+        && request.resource.data.deviceId.size() <= 128
+        && request.resource.data.deviceLabel is string
+        && request.resource.data.deviceLabel.size() <= 200
+        && request.resource.data.platform in ['ios', 'web']
+        && request.resource.data.appBuildTime is string
+        && request.resource.data.appBuildTime.size() <= 64
+        && (!request.resource.data.keys().hasAny(['userAgent'])
+          || (request.resource.data.userAgent is string
+            && request.resource.data.userAgent.size() <= 512))
+        && (!request.resource.data.keys().hasAny(['language'])
+          || (request.resource.data.language is string
+            && request.resource.data.language.size() <= 64))
+        && (!request.resource.data.keys().hasAny(['timeZone'])
+          || (request.resource.data.timeZone is string
+            && request.resource.data.timeZone.size() <= 128))
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.expiresAt is timestamp
+        && request.resource.data.expiresAt > request.time
+        && request.resource.data.expiresAt
+          <= request.time + duration.value(169, 'h');
+      allow read, update, delete: if false;
+    }
+
     match /users/{userId} {
       allow read: if accountActive(userId);
       // customSounds (user-uploaded alarm sounds) is a map capped at 25

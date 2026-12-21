@@ -137,6 +137,12 @@ if ((DEPLOY_LA)); then
 fi
 
 if ((DEPLOY_RULES)); then
+  echo "==> Ensuring Firestore diagnostics-report TTL policy"
+  gcloud firestore fields ttls update expiresAt \
+    --collection-group=diagnosticReports \
+    --enable-ttl \
+    --project "$PROJECT"
+
   echo "==> Deploying Firestore and Storage rules"
   firebase_cli --config firebase.staging.json \
     --project "$PROJECT" \

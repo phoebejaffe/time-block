@@ -27,6 +27,12 @@ export type ChangelogEntry = {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-21',
+    kind: 'feature',
+    title: 'Report problems with screenshots or videos',
+    text: 'Menu › Report a problem opens a private support form where you can describe a bug and attach screenshots or videos. Time Block can include a private diagnostics snapshot linked by ID; it deletes automatically after seven days, and you can turn it off before continuing.',
+  },
+  {
+    date: '2026-12-21',
     kind: 'fix',
     text: 'Zooming the calendar now keeps the same time under your pointer or fingers, even during quick repeated zooms.',
   },

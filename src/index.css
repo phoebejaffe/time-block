@@ -6868,3 +6868,56 @@ body.is-task-reordering .settings-modal-body {
 :root[data-theme='dark'] .settings-field select {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b3a897' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
 }
+
+.report-problem-dialog {
+  width: min(27rem, 100%);
+}
+
+.report-problem-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.report-problem-body p {
+  margin: 0;
+}
+
+.report-problem-checkbox {
+  align-items: flex-start;
+}
+
+.report-problem-checkbox span {
+  line-height: 1.35;
+}
+
+.report-problem-id-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper-2);
+}
+
+.report-problem-id-row code {
+  overflow-wrap: anywhere;
+  font-size: 0.78rem;
+}
+
+.report-problem-id-label {
+  font-size: 0.72rem;
+}
+
+.report-problem-error {
+  color: var(--danger);
+}
+
+.report-problem-open {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}

@@ -40,7 +40,15 @@ After deploying this function, also:
 
 1. Enable **Google** under Firebase → Authentication → Sign-in method, using the same Web client ID.
 2. Deploy Firestore rules: `firebase deploy --only firestore:rules --project time-blocker-502417`
-3. Set `VITE_FIREBASE_*` in the SPA `.env` (see root `.env.example`).
+3. Enable seven-day diagnostics cleanup:
+
+   ```bash
+   gcloud firestore fields ttls update expiresAt \
+     --collection-group=diagnosticReports \
+     --enable-ttl --project time-blocker-502417
+   ```
+
+4. Set `VITE_FIREBASE_*` in the SPA `.env` (see root `.env.example`).
 
 ## Local dev
 
@@ -199,7 +207,8 @@ not block retries of pending operations.
   push-start can identify its account only to receive `account_deleting`
   and end locally. Those credential records are physically deleted after
   owned cleanup and before Firebase Auth deletion.
-- Cleanup queries only the four uid-scoped Live Activity collections. It
+- Cleanup queries the four uid-scoped Live Activity collections plus
+  `diagnosticReports` records owned by the uid. It
   derives deterministic task names from owned `laPush`/`laRotate` records
   and deletes at most 2,000 names per request, advancing a tombstone cursor
   across retries. It does not enumerate the shared queue. It refuses more
@@ -245,9 +254,12 @@ gcloud iam service-accounts add-iam-policy-binding \
   --member="service-$PROJECT_NUMBER@gcp-sa-cloudtasks.iam.gserviceaccount.com" \
   --role=roles/iam.serviceAccountTokenCreator --project "$PROJECT"
 
-# Set the expiresAt TTL policy on the tombstone collection group.
+# Set the expiresAt TTL policy on the tombstone and diagnostics collection groups.
 gcloud firestore fields ttls update expiresAt \
   --collection-group=accountDeletionTombstones \
+  --enable-ttl --project "$PROJECT"
+gcloud firestore fields ttls update expiresAt \
+  --collection-group=diagnosticReports \
   --enable-ttl --project "$PROJECT"
 
 # Deploy tombstone-aware Firestore and Storage rules before the function.
@@ -349,8 +361,8 @@ ID token. The service is idempotent; Auth deletion remains last. If Auth was
 already removed and the final response was lost, a cached Firebase ID token
 may remain usable until it expires. If the user can no longer authenticate,
 an operator must verify the tombstone's `remaining` categories and inspect
-only that uid's four Live Activity collections, `users/{uid}`, and
-`users/{uid}/sounds/` before resolving anything. Do not scan the shared
+only that uid's four Live Activity collections, `diagnosticReports` records,
+`users/{uid}`, and `users/{uid}/sounds/` before resolving anything. Do not scan the shared
 Cloud Tasks queue or manually expire a pending tombstone. Orphan tasks
 without an owned activity record are allowed to reach their schedule and
 no-op against the tombstone.

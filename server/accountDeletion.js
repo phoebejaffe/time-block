@@ -222,6 +222,7 @@ export function createAccountDeletionService({
     let rotations
     let activities
     let endedRuns
+    let liveActivityInventoryFailed = false
     try {
       ;[starts, rotations, activities, endedRuns] = await Promise.all([
         ownedDocs(db, 'laStart', uid),
@@ -230,7 +231,23 @@ export function createAccountDeletionService({
         ownedDocs(db, 'laEndedRuns', uid),
       ])
     } catch {
-      const remaining = ['live-activity-data', 'firebase-auth']
+      liveActivityInventoryFailed = true
+    }
+
+    let diagnosticReports
+    let diagnosticInventoryFailed = false
+    try {
+      diagnosticReports = await ownedDocs(db, 'diagnosticReports', uid)
+    } catch {
+      diagnosticInventoryFailed = true
+    }
+
+    if (liveActivityInventoryFailed || diagnosticInventoryFailed) {
+      const remaining = [
+        ...(liveActivityInventoryFailed ? ['live-activity-data'] : []),
+        ...(diagnosticInventoryFailed ? ['diagnostic-reports'] : []),
+        'firebase-auth',
+      ]
       await markPending(tombstoneRef, remaining)
       return { ok: false, remaining }
     }
@@ -311,6 +328,12 @@ export function createAccountDeletionService({
       await bucket.deleteFiles({ prefix: `users/${uid}/sounds/` })
     } catch {
       remaining.push('storage-sounds')
+    }
+
+    try {
+      await deleteDocs(db, diagnosticReports)
+    } catch {
+      remaining.push('diagnostic-reports')
     }
 
     try {

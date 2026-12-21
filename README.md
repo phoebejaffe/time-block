@@ -128,10 +128,14 @@ VITE_FIREBASE_PROJECT_ID=your-project-id
 VITE_FIREBASE_APP_ID=1:123456789:web:...
 ```
 
-3. Enable **Firestore** (native mode) and deploy security rules from this repo:
+3. Enable **Firestore** (native mode), deploy security rules from this repo, and enable the automatic seven-day cleanup field for uploaded diagnostics:
 
 ```bash
 firebase deploy --only firestore:rules --project your-project-id
+gcloud firestore fields ttls update expiresAt \
+  --collection-group=diagnosticReports \
+  --enable-ttl \
+  --project your-project-id
 ```
 
 4. In **Authentication → Sign-in method**, enable **Google** and paste the same OAuth **Web client ID** from step 2.
@@ -139,6 +143,29 @@ firebase deploy --only firestore:rules --project your-project-id
 Restart `npm run dev` after changing `.env`.
 
 If the OAuth app is in **Testing** mode, add your Google account as a test user.
+
+### 4. Problem reports (optional)
+
+Menu → **Report a problem** appears when `VITE_YOUTRACK_FORM_URL` is set. The
+intended free-tier receiver is a JetBrains YouTrack Cloud helpdesk project
+(unlimited reporters and three agents are free):
+
+1. Create a YouTrack Cloud instance and a **Helpdesk** project.
+2. In the project, open **Settings → Channels → Online Forms** and customize
+   the default form. Keep email and summary required, include the description,
+   drag in an **Attachments** block so reporters can add screenshots/videos,
+   and enable CAPTCHA spam protection.
+3. Copy the form's direct link and set it as `VITE_YOUTRACK_FORM_URL` in `.env`
+   for development or as a GitHub Actions repository/environment variable for
+   deployed builds. The value is public client configuration, not a secret.
+4. Keep the Firestore TTL command from the Firebase setup enabled. When a
+   signed-in user chooses to include diagnostics, the app stores the recent
+   device log in the `diagnosticReports` collection with a random diagnostics
+   ID, then opens the YouTrack form with that ID in the description parameter.
+   The app also shows the ID with a Copy button as a fallback because YouTrack
+   controls whether direct-link prefill is applied for the reporter. The
+   ticket text and attachments live in YouTrack; the diagnostics live in
+   Firestore and become eligible for automatic deletion after seven days.
 
 Redeploy the auth backend after pulling changes (it forwards the Google `id_token` needed for Firebase):
 
@@ -159,7 +186,7 @@ The idempotent setup scripts live in `scripts/`:
 
 ```bash
 # Creates/checks the project, billing link, APIs, Firestore, Storage bucket,
-# service accounts, Cloud Tasks queue, tombstone TTL policy, secret containers,
+# service accounts, Cloud Tasks queue, Firestore TTL policies, secret containers,
 # Firebase web/iOS apps, hosting site, rules, Auth provider config, and GitHub
 # Workload Identity.
 scripts/staging-bootstrap.sh
