@@ -131,30 +131,30 @@ if [[ -n "$APNS_KEY_PATH" ]]; then
   fi
 fi
 
-# YouTrack permanent API token for problem-report triage tickets. Provide it
+# Linear personal API key for problem-report triage tickets. Provide it
 # in a file so the value never touches shell history or CI logs:
-#   STAGING_YOUTRACK_TOKEN_FILE=/path/to/token scripts/staging-upload-secrets.sh
-YOUTRACK_TOKEN_PATH="${STAGING_YOUTRACK_TOKEN_FILE:-}"
-if [[ -n "$YOUTRACK_TOKEN_PATH" ]]; then
-  if [[ ! -f "$YOUTRACK_TOKEN_PATH" ]]; then
-    echo "YouTrack token file not found: $YOUTRACK_TOKEN_PATH" >&2
+#   STAGING_LINEAR_KEY_FILE=/path/to/key scripts/staging-upload-secrets.sh
+LINEAR_KEY_PATH="${STAGING_LINEAR_KEY_FILE:-}"
+if [[ -n "$LINEAR_KEY_PATH" ]]; then
+  if [[ ! -f "$LINEAR_KEY_PATH" ]]; then
+    echo "Linear key file not found: $LINEAR_KEY_PATH" >&2
     exit 1
   fi
-  if ! grep -qE '^perm[:-]' "$YOUTRACK_TOKEN_PATH"; then
-    echo "$YOUTRACK_TOKEN_PATH does not look like a YouTrack permanent token (perm:… or perm-…)." >&2
+  if ! grep -qE '^lin_api_' "$LINEAR_KEY_PATH"; then
+    echo "$LINEAR_KEY_PATH does not look like a Linear personal API key (lin_api_…)." >&2
     exit 1
   fi
-  ensure_secret "youtrack-api-token"
+  ensure_secret "linear-api-key"
   SECRET_FILE="$(mktemp)"
   TEMP_FILES+=("$SECRET_FILE")
-  tr -d '\n\r ' <"$YOUTRACK_TOKEN_PATH" >"$SECRET_FILE"
-  gcloud secrets versions add "youtrack-api-token" \
+  tr -d '\n\r ' <"$LINEAR_KEY_PATH" >"$SECRET_FILE"
+  gcloud secrets versions add "linear-api-key" \
     --data-file="$SECRET_FILE" \
     --project "$PROJECT" >/dev/null
-  gcloud secrets add-iam-policy-binding "youtrack-api-token" \
+  gcloud secrets add-iam-policy-binding "linear-api-key" \
     --member="serviceAccount:$LA_SA" \
     --role=roles/secretmanager.secretAccessor \
     --project "$PROJECT" \
     --quiet >/dev/null
-  echo "Uploaded the YouTrack API token."
+  echo "Uploaded the Linear API key."
 fi

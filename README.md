@@ -166,25 +166,25 @@ screenshots/screen recordings, and consented device diagnostics all upload
 straight to Firebase — report text and diagnostics to Firestore
 (`problemReports`, create-only, seven-day TTL), attachments to Firebase
 Storage (create-only, seven-day lifecycle). The `la` backend then files one
-triage ticket per report in a JetBrains YouTrack Cloud helpdesk project
-(unlimited reporters and three agents are free). YouTrack only ever holds
-the ticket text, the reporter's email, and short-lived signed attachment
-links — attachments and raw diagnostics stay in Firebase and self-delete
-after seven days.
+triage ticket per report in Linear. Linear only ever holds the ticket
+text, the reporter's email, and short-lived signed attachment links —
+attachments and raw diagnostics stay in Firebase and self-delete after
+seven days.
 
 Backend configuration (see `server/README.md` for the deploy env):
 
-1. Create a YouTrack Cloud instance and a **Helpdesk** project.
-2. Create a permanent API token (profile → Account Security → Tokens) with
-   issue-create permission and store it as the `youtrack-api-token` secret
-   in Secret Manager, readable by the `la` runtime service account
+1. Create a Linear workspace and team (enable **Triage** for the team so
+   reports land in the triage inbox).
+2. Create a personal API key (Settings → Security & access → Personal API
+   keys) with issue-create permission — scoping it to the one team is good
+   hygiene — and store it as the `linear-api-key` secret in Secret Manager,
+   readable by the `la` runtime service account
    (`scripts/staging-upload-secrets.sh` automates this for staging; never
    pass the value through chat, shell history, or CI logs).
-3. Deploy `la` with `YOUTRACK_BASE_URL` (e.g.
-   `https://timeblock.youtrack.cloud`), `YOUTRACK_PROJECT` (the project
-   short name, e.g. `TB`), and `YOUTRACK_TOKEN` referencing the secret.
-   Without these the `/problem-report` route answers 503 and the rest of
-   the backend is unaffected.
+3. Deploy `la` with `LINEAR_TEAM` (the team key, e.g. `TB`) and
+   `LINEAR_TOKEN` referencing the secret. Without these the
+   `/problem-report` route answers 503 and the rest of the backend is
+   unaffected.
 4. Grant the `la` runtime service account
    `roles/iam.serviceAccountTokenCreator` **on itself** — V4 signed URLs
    for attachment links are minted through IAM signBlob.

@@ -178,7 +178,7 @@ reportId}` (implemented in `problemReports.js`). The app writes
 `problemReports/{reportId}` plus optional attachments in Cloud Storage
 directly from the client, then calls this route. The handler verifies the
 caller owns the report, mints short-lived V4 signed URLs for its
-attachments, and files one YouTrack issue containing the reporter email,
+attachments, and files one Linear issue containing the reporter email,
 report text, device metadata, and attachment links. The raw diagnostics log
 never leaves Firestore — the ticket names the report document as the
 correlation key. Dedupe uses the report document's `ticketId` with a
@@ -188,11 +188,13 @@ duplicate tickets.
 Required environment — without it the route answers 503
 (`ticketing_unconfigured`) and everything else is unaffected:
 
-- `YOUTRACK_BASE_URL` — e.g. `https://timeblock.youtrack.cloud`
-- `YOUTRACK_PROJECT` — project short name, e.g. `TB`
-- `YOUTRACK_TOKEN` — a YouTrack permanent API token; store it in Secret
-  Manager as `youtrack-api-token` and reference it with `--set-secrets`,
-  never on the deploy command line.
+- `LINEAR_TEAM` — team key, e.g. `TB` (resolved to the team UUID at
+  runtime and cached; enable the team's Triage feature so reports land in
+  the triage inbox)
+- `LINEAR_TOKEN` — a Linear personal API key; store it in Secret Manager
+  as `linear-api-key` and reference it with `--set-secrets`, never on the
+  deploy command line. Note that Linear passes the key verbatim in the
+  `Authorization` header — there is no `Bearer` prefix.
 
 Two supporting pieces are mandatory for the feature to work end to end:
 

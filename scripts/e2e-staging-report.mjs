@@ -1,6 +1,6 @@
 // Throwaway end-to-end harness for the problem-report pipeline on staging.
 // Mirrors the client exactly: storage upload -> firestore report doc ->
-// POST /problem-report, then verifies the YouTrack ticket and its signed
+// POST /problem-report, then verifies the Linear ticket and its signed
 // attachment link, and cleans up after itself.
 //
 // Usage: node scripts/e2e-staging-report.mjs
@@ -186,21 +186,34 @@ try {
   )
 
   if (ticketId) {
-    // --- verify YouTrack content + signed link
-    const ytToken = execSync(
-      `gcloud secrets versions access latest --secret=youtrack-api-token --project ${PROJECT}`,
+    // --- verify Linear content + signed link
+    const linearKey = execSync(
+      `gcloud secrets versions access latest --secret=linear-api-key --project ${PROJECT}`,
     ).toString().trim()
-    const issueResponse = await fetch(
-      `https://timeblock.youtrack.cloud/api/issues/${ticketId}?fields=id,summary,description`,
-      { headers: { Authorization: `Bearer ${ytToken}`, Accept: 'application/json' } },
+    const linearGraphql = async (query, variables) => {
+      const response = await fetch('https://api.linear.app/graphql', {
+        method: 'POST',
+        headers: {
+          Authorization: linearKey,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({ query, variables }),
+      })
+      return { ok: response.ok, body: await response.json().catch(() => ({})) }
+    }
+    const issueResult = await linearGraphql(
+      'query ($id: String!) { issue(id: $id) { id title description } }',
+      { id: ticketId },
     )
-    const issue = await issueResponse.json()
+    const issue = issueResult.body?.data?.issue ?? {}
     step(
-      'youtrack ticket exists with report text',
-      issueResponse.ok && issue.description?.includes('Automated end-to-end pipeline verification'),
-      `summary: ${issue.summary}`,
+      'linear ticket exists with report text',
+      issueResult.ok && issue.description?.includes('Automated end-to-end pipeline verification'),
+      `title: ${issue.title}`,
     )
-    const linkMatch = issue.description?.match(/\((https:\/\/storage\.googleapis\.com\/[^)]+)\)/)
+    // Linear normalizes markdown links to angle-bracket form: [n](<url>)
+    const linkMatch = issue.description?.match(/\(<(https:\/\/storage\.googleapis\.com\/[^>]+)>/) ?? issue.description?.match(/\((https:\/\/storage\.googleapis\.com\/[^)]+)\)/)
     step('ticket contains a signed attachment link', Boolean(linkMatch))
     if (linkMatch) {
       const download = await fetch(linkMatch[1])
@@ -211,12 +224,12 @@ try {
         `HTTP ${download.status}, ${bytes.length} bytes${download.ok ? '' : ' — ' + bytes.toString('utf8').slice(0, 300)}`,
       )
     }
-    // cleanup: delete the test ticket
-    const del = await fetch(`https://timeblock.youtrack.cloud/api/issues/${ticketId}`, {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${ytToken}` },
-    })
-    step('test ticket cleaned up', del.ok, `HTTP ${del.status}`)
+    // cleanup: delete the test ticket (linear moves it to trash)
+    const del = await linearGraphql(
+      'mutation ($id: String!) { issueDelete(id: $id) { success } }',
+      { id: ticketId },
+    )
+    step('test ticket cleaned up', del.ok && del.body?.data?.issueDelete?.success === true)
   }
 
   // --- cleanup firestore + storage best effort (report would expire in 7d anyway)

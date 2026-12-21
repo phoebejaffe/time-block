@@ -109,24 +109,33 @@ function validReport(overrides = {}) {
 function withEnv(fn) {
   return async () => {
     const saved = { ...process.env }
-    process.env.YOUTRACK_BASE_URL = 'https://yt.test'
-    process.env.YOUTRACK_TOKEN = 'perm:token'
-    process.env.YOUTRACK_PROJECT = 'TB'
+    process.env.LINEAR_TOKEN = 'lin_api_test'
+    process.env.LINEAR_TEAM = 'TB'
     const originalFetch = globalThis.fetch
     const calls = []
     globalThis.fetch = async (url, init) => {
       calls.push({ url, init })
-      if (url.includes('/api/admin/projects')) {
+      const query = JSON.parse(init.body).query ?? ''
+      if (query.includes('teams')) {
         return {
           ok: true,
           status: 200,
-          json: async () => [{ id: '0-1', shortName: 'TB' }],
+          json: async () => ({
+            data: { teams: { nodes: [{ id: 'team-uuid-1', key: 'TB' }] } },
+          }),
         }
       }
       return {
         ok: true,
         status: 200,
-        json: async () => ({ id: 'x', idReadable: 'TB-42' }),
+        json: async () => ({
+          data: {
+            issueCreate: {
+              success: true,
+              issue: { id: 'x', identifier: 'TB-42' },
+            },
+          },
+        }),
       }
     }
     try {
@@ -143,7 +152,7 @@ function post(body) {
 }
 
 test(
-  'files a YouTrack ticket with signed attachment links',
+  'files a Linear ticket with signed attachment links',
   withEnv(async (calls) => {
     const db = fakeDb(validReport())
     const bucket = fakeBucket()
@@ -160,15 +169,23 @@ test(
     assert.deepEqual(bucket.signed, [
       'problemReports/uid-123/report-abc/att-0-shot.png',
     ])
-    const issueCall = calls.find((call) => call.url.includes('/api/issues'))
-    const issue = JSON.parse(issueCall.init.body)
-    assert.equal(issue.project.id, '0-1')
-    assert.equal(issue.summary, 'alarm silent')
-    assert.match(issue.description, /user@example\.com/)
-    assert.match(issue.description, /nothing played/)
-    assert.match(issue.description, /storage\.test\/signed/)
-    assert.match(issue.description, /problemReports\/report-abc/)
-    assert.ok(!issue.description.includes('att-0-shot.png`'), 'no raw paths needed')
+    const issueCall = calls.find((call) =>
+      JSON.parse(call.init.body).query?.includes('issueCreate'),
+    )
+    assert.equal(issueCall.url, 'https://api.linear.app/graphql')
+    assert.equal(
+      issueCall.init.headers.Authorization,
+      'lin_api_test',
+      'personal keys go verbatim, no Bearer prefix',
+    )
+    const { input } = JSON.parse(issueCall.init.body).variables
+    assert.equal(input.teamId, 'team-uuid-1')
+    assert.equal(input.title, 'alarm silent')
+    assert.match(input.description, /user@example\.com/)
+    assert.match(input.description, /nothing played/)
+    assert.match(input.description, /storage\.test\/signed/)
+    assert.match(input.description, /problemReports\/report-abc/)
+    assert.ok(!input.description.includes('att-0-shot.png`'), 'no raw paths needed')
 
     const ticketUpdate = db.updates.find(
       (update) => 'ticketId' in update.fields,
@@ -195,7 +212,9 @@ test(
     assert.equal(res.body.ticketId, 'TB-9')
     assert.equal(res.body.existing, true)
     assert.equal(
-      calls.filter((call) => call.url.includes('/api/issues')).length,
+      calls.filter((call) =>
+        JSON.parse(call.init.body).query?.includes('issueCreate'),
+      ).length,
       0,
     )
   }),
@@ -274,11 +293,10 @@ test(
   }),
 )
 
-test('answers 503 when YouTrack is unconfigured', async () => {
+test('answers 503 when Linear is unconfigured', async () => {
   const saved = { ...process.env }
-  delete process.env.YOUTRACK_BASE_URL
-  delete process.env.YOUTRACK_TOKEN
-  delete process.env.YOUTRACK_PROJECT
+  delete process.env.LINEAR_TOKEN
+  delete process.env.LINEAR_TEAM
   try {
     const handler = createProblemReportHandler({
       admin: fakeAdmin(),

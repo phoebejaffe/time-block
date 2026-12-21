@@ -111,18 +111,16 @@ if ((DEPLOY_LA)); then
   require_value "APNs key id (STAGING_APNS_KEY_ID or APNS_KEY_ID)" "$APNS_KEY_ID_VALUE"
   require_value "APNs team id (STAGING_APNS_TEAM_ID or APNS_TEAM_ID)" "$APNS_TEAM_ID_VALUE"
   # Problem-report triage tickets are optional per environment: when the
-  # youtrack-api-token secret exists the la function files YouTrack tickets,
+  # linear-api-key secret exists the la function files Linear tickets,
   # otherwise its /problem-report route answers 503 and nothing else breaks.
-  YOUTRACK_ENV_SUFFIX=""
-  YOUTRACK_SECRET_SUFFIX=""
-  if secret_has_version "youtrack-api-token"; then
-    YOUTRACK_BASE_URL_VALUE="${STAGING_YOUTRACK_BASE_URL:-${YOUTRACK_BASE_URL:-}}"
-    YOUTRACK_PROJECT_VALUE="${STAGING_YOUTRACK_PROJECT:-${YOUTRACK_PROJECT:-TB}}"
-    require_value "YouTrack base URL (STAGING_YOUTRACK_BASE_URL or YOUTRACK_BASE_URL)" "$YOUTRACK_BASE_URL_VALUE"
-    YOUTRACK_ENV_SUFFIX="|YOUTRACK_BASE_URL=${YOUTRACK_BASE_URL_VALUE}|YOUTRACK_PROJECT=${YOUTRACK_PROJECT_VALUE}"
-    YOUTRACK_SECRET_SUFFIX=",YOUTRACK_TOKEN=youtrack-api-token:latest"
+  LINEAR_ENV_SUFFIX=""
+  LINEAR_SECRET_SUFFIX=""
+  if secret_has_version "linear-api-key"; then
+    LINEAR_TEAM_VALUE="${STAGING_LINEAR_TEAM:-${LINEAR_TEAM:-TB}}"
+    LINEAR_ENV_SUFFIX="|LINEAR_TEAM=${LINEAR_TEAM_VALUE}"
+    LINEAR_SECRET_SUFFIX=",LINEAR_TOKEN=linear-api-key:latest"
   else
-    echo "Secret youtrack-api-token has no versions; /problem-report will answer 503 until it is uploaded."
+    echo "Secret linear-api-key has no versions; /problem-report will answer 503 until it is uploaded."
   fi
   # V4 signed URLs for report attachments are minted through IAM signBlob,
   # which needs the runtime service account to be its own token creator.
@@ -161,8 +159,8 @@ if ((DEPLOY_LA)); then
     --timeout=540s \
     --service-account="$LA_SA" \
     --build-service-account="$BUILD_SA_RESOURCE" \
-    --set-env-vars "^|^APNS_KEY_ID=${APNS_KEY_ID_VALUE}|APNS_TEAM_ID=${APNS_TEAM_ID_VALUE}|APNS_BUNDLE=${APNS_BUNDLE}|TASKS_QUEUE=projects/${PROJECT}/locations/${REGION}/queues/la-seams|LA_BASE_URL=${LA_URL}|TASKS_SA=${TASKS_SA}|FIREBASE_PROJECT_ID=${PROJECT}|FIREBASE_STORAGE_BUCKET=${FIREBASE_STORAGE_BUCKET_VALUE}|ACCOUNT_DELETION_ENABLED=false|LA_ALLOWED_ORIGINS=${HOSTED_ORIGINS}${YOUTRACK_ENV_SUFFIX}" \
-    --set-secrets "APNS_KEY_B64=${APNS_SECRET}:latest${YOUTRACK_SECRET_SUFFIX}"
+    --set-env-vars "^|^APNS_KEY_ID=${APNS_KEY_ID_VALUE}|APNS_TEAM_ID=${APNS_TEAM_ID_VALUE}|APNS_BUNDLE=${APNS_BUNDLE}|TASKS_QUEUE=projects/${PROJECT}/locations/${REGION}/queues/la-seams|LA_BASE_URL=${LA_URL}|TASKS_SA=${TASKS_SA}|FIREBASE_PROJECT_ID=${PROJECT}|FIREBASE_STORAGE_BUCKET=${FIREBASE_STORAGE_BUCKET_VALUE}|ACCOUNT_DELETION_ENABLED=false|LA_ALLOWED_ORIGINS=${HOSTED_ORIGINS}${LINEAR_ENV_SUFFIX}" \
+    --set-secrets "APNS_KEY_B64=${APNS_SECRET}:latest${LINEAR_SECRET_SUFFIX}"
 
 fi
 
