@@ -6,10 +6,22 @@ Capacitor (iOS 18+) wrapper around the same SPA in `../src`; see the root
 
 **Installing on a device:** Xcode only packages the web bundle from the
 last `ios:sync` — it never rebuilds it, so an Xcode-only build ships stale
-code. `scripts/push-ios-device.sh` does the whole flow headlessly. Do NOT
-use `npx cap run ios`: it misreads `capacitor.config.ts`'s URL `scheme`
-('https') as an Xcode scheme name and fails — use the script or Xcode's
-Cmd+R after `ios:sync`.
+code. `npm run ios:push -- [device]` does the whole flow headlessly,
+including relaunching the app; when no device is given it uses the only
+paired physical iOS device it finds. Do NOT use `npx cap run ios`: it
+misreads `capacitor.config.ts`'s URL `scheme` ('https') as an Xcode scheme
+name and fails — use the script or Xcode's Cmd+R after `ios:sync`.
+
+**Uploading to TestFlight:** use `npm run deploy:testflight` from the repo
+root. The script syncs the web bundle, gives the build a unique timestamped
+`CURRENT_PROJECT_VERSION`, archives Release into the ignored
+`ios/App/build/testflight-<build>/` directory, exports with automatic
+signing, uploads to App Store Connect, and prints the delivery UUID/state it
+can recover. It uses an App Store Connect API key when `ASC_KEY_ID`,
+`ASC_ISSUER_ID`, and either `ASC_KEY_PATH` or `ASC_PRIVATE_KEY` are present;
+otherwise it uses the Apple account signed in to Xcode. A successful upload
+only starts Apple processing — it does not wait for processing or assign the
+build to a beta group.
 
 `npm run ios:sync` already chains `ruby ios/setup-targets.rb` — `cap sync`
 regenerates `capacitor.config.json`'s `packageClassList` from node_modules

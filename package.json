@@ -13,6 +13,10 @@
     "test:e2e": "playwright test",
     "test:ios": "scripts/test-ios.sh",
     "preview": "vite preview",
+    "deploy:production": "scripts/deploy-environment.sh production",
+    "deploy:staging": "scripts/deploy-environment.sh staging",
+    "deploy:testflight": "scripts/testflight-upload.sh",
+    "ios:push": "scripts/push-ios-device.sh",
     "ios:sync": "VITE_LAB=off npm run build && npx cap sync ios && ruby ios/setup-targets.rb",
     "ios": "npm run ios:sync && npx cap open ios"
   },
