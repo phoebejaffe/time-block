@@ -212,7 +212,8 @@ try {
       issueResult.ok && issue.description?.includes('Automated end-to-end pipeline verification'),
       `title: ${issue.title}`,
     )
-    const linkMatch = issue.description?.match(/\((https:\/\/storage\.googleapis\.com\/[^)]+)\)/)
+    // Linear normalizes markdown links to angle-bracket form: [n](<url>)
+    const linkMatch = issue.description?.match(/\(<(https:\/\/storage\.googleapis\.com\/[^>]+)>/) ?? issue.description?.match(/\((https:\/\/storage\.googleapis\.com\/[^)]+)\)/)
     step('ticket contains a signed attachment link', Boolean(linkMatch))
     if (linkMatch) {
       const download = await fetch(linkMatch[1])
