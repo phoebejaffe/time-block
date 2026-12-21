@@ -130,3 +130,31 @@ if [[ -n "$APNS_KEY_PATH" ]]; then
     echo "Uploaded the APNs key."
   fi
 fi
+
+# YouTrack permanent API token for problem-report triage tickets. Provide it
+# in a file so the value never touches shell history or CI logs:
+#   STAGING_YOUTRACK_TOKEN_FILE=/path/to/token scripts/staging-upload-secrets.sh
+YOUTRACK_TOKEN_PATH="${STAGING_YOUTRACK_TOKEN_FILE:-}"
+if [[ -n "$YOUTRACK_TOKEN_PATH" ]]; then
+  if [[ ! -f "$YOUTRACK_TOKEN_PATH" ]]; then
+    echo "YouTrack token file not found: $YOUTRACK_TOKEN_PATH" >&2
+    exit 1
+  fi
+  if ! grep -qE '^perm[:-]' "$YOUTRACK_TOKEN_PATH"; then
+    echo "$YOUTRACK_TOKEN_PATH does not look like a YouTrack permanent token (perm:… or perm-…)." >&2
+    exit 1
+  fi
+  ensure_secret "youtrack-api-token"
+  SECRET_FILE="$(mktemp)"
+  TEMP_FILES+=("$SECRET_FILE")
+  tr -d '\n\r ' <"$YOUTRACK_TOKEN_PATH" >"$SECRET_FILE"
+  gcloud secrets versions add "youtrack-api-token" \
+    --data-file="$SECRET_FILE" \
+    --project "$PROJECT" >/dev/null
+  gcloud secrets add-iam-policy-binding "youtrack-api-token" \
+    --member="serviceAccount:$LA_SA" \
+    --role=roles/secretmanager.secretAccessor \
+    --project "$PROJECT" \
+    --quiet >/dev/null
+  echo "Uploaded the YouTrack API token."
+fi

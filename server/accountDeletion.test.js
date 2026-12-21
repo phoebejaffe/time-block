@@ -283,12 +283,17 @@ test('successful deletion orders owned cleanup before Auth and starts TTL only a
     seams: [NOW_SECONDS + 30],
   })
   ownedDoc(db, 'laEndedRuns', 'user-A:run-A', 'user-A')
+  ownedDoc(db, 'problemReports', 'report-A', 'user-A')
+  ownedDoc(db, 'problemReports', 'report-B', 'user-B')
   const { service, deletedUsers, deletedFiles, deletedTasks } = makeService(db)
 
   const result = await service('user-A')
   assert.deepEqual(result, { ok: true, remaining: [] })
   assert.deepEqual(deletedUsers, ['user-A'])
-  assert.deepEqual(deletedFiles, ['users/user-A/sounds/'])
+  assert.deepEqual(deletedFiles, [
+    'users/user-A/sounds/',
+    'problemReports/user-A/',
+  ])
   assert.ok(
     deletedTasks.includes(
       `projects/test/locations/us-west1/queues/la-seams/tasks/la-activity-A-${NOW_SECONDS + 30}`,
@@ -296,6 +301,8 @@ test('successful deletion orders owned cleanup before Auth and starts TTL only a
   )
   assert.equal(db.docs.has('laPush/activity-B'), true)
   assert.equal(db.docs.has('laPush/activity-A'), false)
+  assert.equal(db.docs.has('problemReports/report-A'), false)
+  assert.equal(db.docs.has('problemReports/report-B'), true)
   assert.equal(db.docs.has('users/user-A'), false)
   const tombstone = db.docs.get(`${TOMBSTONE_COLLECTION}/user-A`)
   assert.equal(tombstone.state, 'complete')
@@ -401,7 +408,7 @@ test('Storage failure leaves a non-expiring tombstone and keeps Auth', async () 
   const result = await service('user-A')
   assert.deepEqual(result, {
     ok: false,
-    remaining: ['storage-sounds', 'firebase-auth'],
+    remaining: ['storage-sounds', 'problem-reports', 'firebase-auth'],
   })
   assert.deepEqual(deletedUsers, [])
   assert.equal(
@@ -419,6 +426,24 @@ test('recursive Firestore deletion failure leaves a non-expiring tombstone', asy
   assert.deepEqual(result, {
     ok: false,
     remaining: ['firestore-user-data', 'firebase-auth'],
+  })
+  assert.deepEqual(deletedUsers, [])
+  assert.equal(
+    Object.hasOwn(db.docs.get(`${TOMBSTONE_COLLECTION}/user-A`), 'expiresAt'),
+    false,
+  )
+})
+
+test('problem-report inventory above the per-collection bound stays pending', async () => {
+  const db = new FakeDb()
+  for (let index = 0; index < 1001; index += 1) {
+    ownedDoc(db, 'problemReports', `report-${index}`, 'user-A')
+  }
+  const { service, deletedUsers } = makeService(db)
+
+  assert.deepEqual(await service('user-A'), {
+    ok: false,
+    remaining: ['problem-reports', 'firebase-auth'],
   })
   assert.deepEqual(deletedUsers, [])
   assert.equal(

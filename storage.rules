@@ -41,5 +41,19 @@ service firebase.storage {
           || soundFile.split('.')[0] in customSounds().keys()
         );
     }
+
+    // Problem-report attachments: problemReports/{uid}/{reportId}/att-N-name.
+    // Create-only, never readable or listable by clients — only the backend
+    // (admin SDK) reads them when filing triage tickets. The att-[0-3] index
+    // prefix plus create-only semantics cap each report at four objects;
+    // types are limited to images/videos, each at most 64 MiB. Objects expire
+    // through the bucket lifecycle rule (7 days).
+    match /problemReports/{userId}/{reportId}/{objectName} {
+      allow create: if accountActive(userId)
+        && request.resource.size <= 64 * 1024 * 1024
+        && request.resource.contentType.matches('(image|video)/.*')
+        && objectName.matches('^att-[0-3]-[A-Za-z0-9._-]{1,160}$');
+      allow read, update, delete, list: if false;
+    }
   }
 }

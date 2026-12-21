@@ -128,6 +128,12 @@ gcloud firestore fields ttls update expiresAt \
   --enable-ttl \
   --project "$PROJECT"
 
+log "Ensuring the problem-report TTL policy"
+gcloud firestore fields ttls update expiresAt \
+  --collection-group=problemReports \
+  --enable-ttl \
+  --project "$PROJECT"
+
 log "Provisioning the default Firebase Storage bucket if needed"
 ACCESS_TOKEN="$(gcloud auth print-access-token)"
 BUCKET_BODY="$(mktemp)"

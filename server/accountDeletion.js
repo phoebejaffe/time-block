@@ -222,6 +222,7 @@ export function createAccountDeletionService({
     let rotations
     let activities
     let endedRuns
+    let liveActivityInventoryFailed = false
     try {
       ;[starts, rotations, activities, endedRuns] = await Promise.all([
         ownedDocs(db, 'laStart', uid),
@@ -230,7 +231,23 @@ export function createAccountDeletionService({
         ownedDocs(db, 'laEndedRuns', uid),
       ])
     } catch {
-      const remaining = ['live-activity-data', 'firebase-auth']
+      liveActivityInventoryFailed = true
+    }
+
+    let problemReports
+    let problemReportInventoryFailed = false
+    try {
+      problemReports = await ownedDocs(db, 'problemReports', uid)
+    } catch {
+      problemReportInventoryFailed = true
+    }
+
+    if (liveActivityInventoryFailed || problemReportInventoryFailed) {
+      const remaining = [
+        ...(liveActivityInventoryFailed ? ['live-activity-data'] : []),
+        ...(problemReportInventoryFailed ? ['problem-reports'] : []),
+        'firebase-auth',
+      ]
       await markPending(tombstoneRef, remaining)
       return { ok: false, remaining }
     }
@@ -311,6 +328,25 @@ export function createAccountDeletionService({
       await bucket.deleteFiles({ prefix: `users/${uid}/sounds/` })
     } catch {
       remaining.push('storage-sounds')
+    }
+
+    // Report attachments are create-only and never listed by clients;
+    // delete the whole uid prefix so even orphaned uploads (report doc
+    // write failed after the files landed) are wiped. The two deletions
+    // are independent — a Storage outage must not strand the Firestore
+    // records, nor the reverse.
+    try {
+      await bucket.deleteFiles({ prefix: `problemReports/${uid}/` })
+    } catch {
+      remaining.push('problem-reports')
+    }
+
+    try {
+      await deleteDocs(db, problemReports)
+    } catch {
+      if (!remaining.includes('problem-reports')) {
+        remaining.push('problem-reports')
+      }
     }
 
     try {

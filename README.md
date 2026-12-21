@@ -128,10 +128,29 @@ VITE_FIREBASE_PROJECT_ID=your-project-id
 VITE_FIREBASE_APP_ID=1:123456789:web:...
 ```
 
-3. Enable **Firestore** (native mode) and deploy security rules from this repo:
+3. Enable **Firestore** (native mode), deploy security rules from this repo, and enable the automatic seven-day cleanup for problem reports and their attachments:
 
 ```bash
-firebase deploy --only firestore:rules --project your-project-id
+firebase deploy --only firestore:rules,storage --project your-project-id
+gcloud firestore fields ttls update expiresAt \
+  --collection-group=problemReports \
+  --enable-ttl \
+  --project your-project-id
+```
+
+Then add a bucket lifecycle rule deleting objects under `problemReports/`
+after 7 days (see `scripts/staging-deploy.sh` for the exact `gcloud storage
+buckets update` merge it automates).
+
+**Cross-service rules need one manual IAM grant.** The storage rules call
+`firestore.exists()`, which requires the Firestore service agent role on the
+Firebase Storage service account — CLI deploys never prompt for it, and
+without it **every** storage upload in the project is rejected:
+
+```bash
+gcloud projects add-iam-policy-binding your-project-id \
+  --member="serviceAccount:service-$(gcloud projects describe your-project-id --format='value(projectNumber)')@gcp-sa-firebasestorage.iam.gserviceaccount.com" \
+  --role="roles/firebaserules.firestoreServiceAgent"
 ```
 
 4. In **Authentication → Sign-in method**, enable **Google** and paste the same OAuth **Web client ID** from step 2.
@@ -139,6 +158,39 @@ firebase deploy --only firestore:rules --project your-project-id
 Restart `npm run dev` after changing `.env`.
 
 If the OAuth app is in **Testing** mode, add your Google account as a test user.
+
+### 4. Problem reports (optional)
+
+Menu → **Report a problem** opens an in-app composer: summary, details,
+screenshots/screen recordings, and consented device diagnostics all upload
+straight to Firebase — report text and diagnostics to Firestore
+(`problemReports`, create-only, seven-day TTL), attachments to Firebase
+Storage (create-only, seven-day lifecycle). The `la` backend then files one
+triage ticket per report in a JetBrains YouTrack Cloud helpdesk project
+(unlimited reporters and three agents are free). YouTrack only ever holds
+the ticket text, the reporter's email, and short-lived signed attachment
+links — attachments and raw diagnostics stay in Firebase and self-delete
+after seven days.
+
+Backend configuration (see `server/README.md` for the deploy env):
+
+1. Create a YouTrack Cloud instance and a **Helpdesk** project.
+2. Create a permanent API token (profile → Account Security → Tokens) with
+   issue-create permission and store it as the `youtrack-api-token` secret
+   in Secret Manager, readable by the `la` runtime service account
+   (`scripts/staging-upload-secrets.sh` automates this for staging; never
+   pass the value through chat, shell history, or CI logs).
+3. Deploy `la` with `YOUTRACK_BASE_URL` (e.g.
+   `https://timeblock.youtrack.cloud`), `YOUTRACK_PROJECT` (the project
+   short name, e.g. `TB`), and `YOUTRACK_TOKEN` referencing the secret.
+   Without these the `/problem-report` route answers 503 and the rest of
+   the backend is unaffected.
+4. Grant the `la` runtime service account
+   `roles/iam.serviceAccountTokenCreator` **on itself** — V4 signed URLs
+   for attachment links are minted through IAM signBlob.
+5. Keep the Firestore TTL policy and bucket lifecycle rule from the
+   Firebase setup in place — they are what makes the seven-day retention
+   promise real.
 
 Redeploy the auth backend after pulling changes (it forwards the Google `id_token` needed for Firebase):
 
@@ -159,7 +211,7 @@ The idempotent setup scripts live in `scripts/`:
 
 ```bash
 # Creates/checks the project, billing link, APIs, Firestore, Storage bucket,
-# service accounts, Cloud Tasks queue, tombstone TTL policy, secret containers,
+# service accounts, Cloud Tasks queue, Firestore TTL policies, secret containers,
 # Firebase web/iOS apps, hosting site, rules, Auth provider config, and GitHub
 # Workload Identity.
 scripts/staging-bootstrap.sh

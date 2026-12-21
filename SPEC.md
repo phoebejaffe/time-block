@@ -1361,8 +1361,9 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
     hours after the last active block, default 2).
   - **App**: export/import JSON for the block library and for Home plans
     + archived plans (import confirms replace); session diagnostics;
-    diagnostics — an expandable card with the device log plus, on iOS, the
-    **Test alarm** buttons.
+    diagnostics — an expandable card with the device-local log plus, on iOS,
+    the **Test alarm** buttons. Uploading that log happens only through the
+    separate Report a problem flow and only after explicit consent there.
   Closed via header "×", click-outside, or Escape.
 - **Block library** (opened from the app menu, not from a group) — a
   wider dialog listing every category, each with a name heading, a small
@@ -1410,6 +1411,46 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
   Empty archive: "Archive a plan from its ··· menu."
   Closed via header "×", click-outside, or Escape. Plans can be
   drag-reordered within a folder (same touch hold as §7.8).
+- **Report a problem** — an in-app report composer. The composer collects
+  a summary (required, ≤200 chars), optional details (≤4000 chars), up to
+  four image/video attachments (each ≤64 MiB; oversized or non-media files
+  are skipped at pick time with a note), and an **Include diagnostics from
+  this device** checkbox (checked by default). Submitting is disabled until
+  the summary is non-empty and while a submission is in flight. A signed-out
+  user sees a sign-in gate instead of the form. On **Send report** the
+  client, in order: (1) uploads each attachment direct-to-Firebase-Storage
+  at `problemReports/{uid}/{reportId}/att-{index}-{sanitizedName}`
+  (create-only per storage.rules — clients can never read, list, overwrite,
+  or delete report attachments; types restricted to image/video, size ≤64
+  MiB, at most four objects per report enforced by the `att-[0-3]` index
+  prefix); (2) creates `problemReports/{reportId}` in Firestore — schema
+  version 2, random report id matching the document id, owner uid, reporter
+  email, trimmed summary/details, attachment metadata (name, size, content
+  type, storage path), server `createdAt`, client-computed `expiresAt`
+  seven days later, and — only when consent is checked — the bounded
+  diagnostics bundle: recent log text (≤64 KiB, newest-retained),
+  installation/device id and label, platform, app build time, optional user
+  agent/language/time zone. This is consent-based support data, not
+  continuous telemetry. Firestore rules allow authenticated create only
+  when the shape and bounds match; clients cannot read, update, or delete
+  reports. (3) POSTs `{idToken, reportId}` to the backend `/problem-report`
+  route, which verifies the token, checks ownership, mints short-lived
+  signed download URLs for the attachments, and files one YouTrack triage
+  ticket containing the reporter email, report text, device metadata, and
+  attachment links — the raw diagnostics log stays in Firestore and the
+  ticket names its document id as the correlation key. The backend dedupes
+  on the report document's `ticketId` with a two-minute filing lease, so
+  retries never create duplicate tickets. Retention: a Firestore TTL policy
+  on `expiresAt` deletes each report document after seven days, a bucket
+  lifecycle rule deletes objects under `problemReports/` seven days after
+  upload (which also kills the signed links), and account deletion wipes
+  both the documents and the whole `problemReports/{uid}/` object prefix
+  including orphaned uploads. Failure UX is stage-aware: attachment/report
+  upload failures retry the whole submission; a ticket-filing failure after
+  the report is durably stored offers a ticket-only retry that cannot
+  duplicate the report. Progress shows per-file upload state. On success
+  the modal confirms and notes replies go to the account email. Closed via
+  header ×, click-outside, or Escape.
 - **How Time Block works** (help) — a wide modal teaching the core loop in
   first-use order, with larger explanatory type, concise copy, and extra
   space between sections. Each section pairs copy with an interactive
@@ -1477,7 +1518,8 @@ modal, §7.4), and a compact Appearance control (System / Light / Dark — the
 same per-device preference as Settings → Interface, applied immediately
 without closing the menu); — separator — / "What's new" (opens the
 changelog modal, with an unread dot when there are new entries),
-"How Time Block works" (opens the help modal), "Share app" (copies
+"How Time Block works" (opens the help modal), "Report a problem" (visible when the backend endpoint and
+Firebase are configured; opens the support report composer in §7.4), "Share app" (copies
 `https://timeblock.day/` to the clipboard and toasts
 "Link copied."), "Reload app" (clears
 Cache Storage / service workers if any, then navigates to the same URL with
@@ -2268,7 +2310,15 @@ whenever the calendar's visible date range changes.
 - **Security model**: Firestore rules restrict every document under
   `users/{uid}` to being read/written only by a request whose
   authenticated uid equals that document's `{userId}` path segment —
-  i.e. users can only ever touch their own document.
+  i.e. users can only ever touch their own document. Separately,
+  `problemReports/{reportId}` accepts tightly shape- and size-checked
+  create-only problem reports owned by the authenticated uid; clients
+  cannot read, update, or delete those reports after creation (§7.4).
+  Report attachments in Firebase Storage under
+  `problemReports/{uid}/{reportId}/` are likewise create-only (image/video,
+  ≤64 MiB, ≤4 per report) and never readable or listable by clients; only
+  the backend reads them, to mint short-lived signed URLs for the triage
+  ticket.
 
 - **Custom alarm sounds** — `users/{uid}.customSounds` is a map
   `{custom-<uuid>: {label, durationSeconds, sizeBytes, storagePath,
@@ -2518,6 +2568,8 @@ and it removes that group+day's automatic-sync setting.
 | Google OAuth session (access/refresh token, granted scopes) | `localStorage` (device) | No |
 | Pending account-deletion retry marker | `localStorage` (device; stores uid + server-pending/local-cleanup stage) | No |
 | Deletion tombstone | Firestore `accountDeletionTombstones/{uid}` (backend only) | No |
+| Problem reports + consented diagnostics | Firestore `problemReports/{reportId}` (create-only, expires after seven days; deleted with the account) | No — support-only account-owned record |
+| Problem-report attachments | Firebase Storage `problemReports/{uid}/{reportId}/` (create-only, lifecycle-deleted seven days after upload; deleted with the account) | No — support-only account-owned record |
 | Sidebar width (desktop) | `localStorage` (device) | No |
 | Mobile split percentage | `localStorage` (device) | No |
 | Which calendars are toggled visible | Firestore `users/{uid}.settings.visibleCalendarIds` | Yes (missing = seed from Google selected/primary; hidden calendars from Settings are omitted from the picker) |
@@ -2576,9 +2628,11 @@ Cleanup is ordered and retryable:
    after the tombstone is created and expire at their scheduled horizon.
 4. Delete `laRotate`, successfully ended `laPush`, and (after activity
    cleanup succeeds) `laEndedRuns`; delete sound files under
-   `users/{uid}/sounds/`; recursively delete `users/{uid}` and every
-   fragment document; then physically delete the now-disabled `laStart`
-   records.
+   `users/{uid}/sounds/`; delete report attachments under
+   `problemReports/{uid}/` and remaining owned `problemReports` documents
+   (the two deletions are independent so one outage strands neither);
+   recursively delete `users/{uid}` and every fragment document; then
+   physically delete the now-disabled `laStart` records.
 5. Delete Firebase Auth last, treating `auth/user-not-found` as success;
    only then mark the tombstone complete and start its TTL.
 
@@ -3264,7 +3318,9 @@ in the shared app-group `Library/Caches/timeblock-diagnostics.log` (older
 root-level `diag.log` contents are migrated there because `devicectl` cannot
 copy files at the app-group root), are trimmed to a bounded recent history,
 survive force-quits, and can be reviewed/copied/cleared from Settings → App →
-Diagnostics. On a development-connected phone,
+Diagnostics. They remain device-local unless the user explicitly chooses
+**Include diagnostics from this device** in the Report a problem flow (§7.4);
+nothing uploads them automatically. On a development-connected phone,
 `scripts/pull-ios-diagnostics.sh` copies the same file to the Mac with
 `devicectl`. The log is diagnostic evidence, not proof that iOS presented an
 alert: once an alarm is handed to AlarmKit or local notifications, delivery

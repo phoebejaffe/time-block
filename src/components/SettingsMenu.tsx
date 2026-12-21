@@ -20,6 +20,8 @@ import type { UserSettings } from '../lib/userSettings'
 import { hardReloadApp } from '../lib/hardReload'
 import { openChangelog } from '../lib/changelog'
 import { openHelp } from '../lib/helpModal'
+import { problemReportsAvailable } from '../lib/problemReports'
+import { ReportProblemModal } from './ReportProblemModal'
 import { useFixedMenu } from '../hooks/useFixedMenu'
 import {
   getThemePreference,
@@ -114,6 +116,7 @@ export function SettingsMenu({
   const [open, setOpen] = useState(false)
   const [libraryOpen, setLibraryOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [reportProblemOpen, setReportProblemOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
   const menu = useFixedMenu({
     open,
@@ -219,6 +222,19 @@ export function SettingsMenu({
         >
           How Time Block works
         </button>
+        {problemReportsAvailable() && (
+          <button
+            type="button"
+            role="menuitem"
+            className="calendar-menu-item"
+            onClick={() => {
+              setOpen(false)
+              setReportProblemOpen(true)
+            }}
+          >
+            Report a problem
+          </button>
+        )}
         <button
           type="button"
           role="menuitem"
@@ -294,6 +310,12 @@ export function SettingsMenu({
         <div className="calendar-menu-sep" role="separator" />
         <p className="settings-menu-build">{buildTime}</p>
       </FixedMenuPortal>
+      {reportProblemOpen && (
+        <ReportProblemModal
+          signedIn={signedIn === true}
+          onClose={() => setReportProblemOpen(false)}
+        />
+      )}
       {libraryOpen && (
         <BlockLibraryModal
           library={blockLibrary}

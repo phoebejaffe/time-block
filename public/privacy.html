@@ -83,7 +83,7 @@
       <a class="brand" href="./"><img src="./favicon.svg" alt="" /> Time Block</a>
 
       <h1>Privacy policy</h1>
-      <p class="updated">Last updated: December 19, 2026</p>
+      <p class="updated">Last updated: December 21, 2026</p>
 
       <p>
         Time Block is a small independent time-blocking app: you sign in with
@@ -190,10 +190,45 @@
         device.
       </p>
 
+      <h3>Support reports and diagnostics</h3>
+      <p>
+        If you choose Menu → Report a problem, Time Block collects your
+        summary, description, and any screenshots or videos you attach right
+        inside the app. Everything you send is stored in our own Firebase
+        project under your account: the report text in Firestore and the
+        attachments in Firebase Storage. Neither is ever readable back
+        through the app, and both delete automatically after seven days —
+        the attachments and the report document alike — or sooner as part of
+        account deletion.
+      </p>
+      <p>
+        Our backend then files one ticket per report in a private tracker
+        hosted by JetBrains YouTrack so we can triage it. That ticket
+        contains your account email, the text you wrote, basic device
+        metadata, and time-limited download links to your attachments. The
+        links stop working when the files expire after seven days. JetBrains
+        processes the ticket content under
+        <a href="https://www.jetbrains.com/legal/docs/privacy/privacy/"
+          >JetBrains' privacy notice</a
+        >.
+      </p>
+      <p>
+        The app does not upload diagnostics automatically. If you leave
+        <strong>Include diagnostics from this device</strong> checked, Time
+        Block stores a snapshot of the recent local alarm/sync log plus basic
+        device metadata (installation/device identifiers, platform, app
+        build, browser or device user agent, language, and time zone) with
+        the report in Firestore. The raw log never leaves Firebase — the
+        ticket only names the report it belongs to. You can uncheck the box
+        and still send a report without diagnostics. Diagnostics are not used
+        for analytics.
+      </p>
+
       <h3>Voluntary correspondence</h3>
       <p>
-        If you file an issue on GitHub or write to us, we keep that
-        correspondence so we can respond and refer back to it.
+        If you submit a support ticket, file an issue on GitHub, or write to
+        us, we keep that correspondence so we can respond and refer back to
+        it.
       </p>
 
       <h3>What we don't collect</h3>
@@ -281,6 +316,13 @@
           its own privacy statement.
         </li>
         <li>
+          <strong>JetBrains YouTrack</strong> — hosts the private support
+          tracker and stores the ticket text, your email address, and
+          time-limited links to any attachments. The attachments themselves
+          stay in our Firebase Storage and delete automatically after seven
+          days.
+        </li>
+        <li>
           <strong>A payment provider</strong> — if an optional supporter
           purchase is offered, checkout happens on the provider's site (for
           example, a Stripe payment link). We never see your card details; we
@@ -305,8 +347,9 @@
         <li>
           <strong>Deletion:</strong> use Settings → Delete account to remove
           your Time Block account and synced plans, block library, archive,
-          synced settings, uploaded sounds, sign-in/account data, and Live
-          Activity operational records. The flow verifies your current
+          synced settings, uploaded sounds, unexpired uploaded diagnostics,
+          sign-in/account data, and Live Activity operational records. The
+          flow verifies your current
           account, then revokes Time Block's Google access before deletion
           begins. It reports any cleanup that needs a retry. Contact us if
           the in-app retry cannot finish (see below). Events Time Block created
@@ -344,8 +387,11 @@
       <p>
         Some data expires on its own: Live Activity state and activity push
         tokens are removed when a card ends or expires; device push-to-start
-        tokens are removed after about 90 days of disuse, and terminal
-        suppression markers expire after 35 days. Operational service logs
+        tokens are removed after about 90 days of disuse, terminal
+        suppression markers expire after 35 days, and support reports,
+        their attachments, and any consented diagnostics become eligible
+        for deletion after seven days.
+        Operational service logs
         rotate out within 30 days (see Service logs, above). During account
         deletion, residual queued task metadata may remain until its
         scheduled time (within the task service's scheduling horizon); it

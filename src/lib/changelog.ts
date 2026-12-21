@@ -27,6 +27,12 @@ export type ChangelogEntry = {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-21',
+    kind: 'feature',
+    title: 'Report problems with screenshots or videos',
+    text: 'Menu › Report a problem now reports bugs right inside the app: describe what happened, attach screenshots or a screen recording, and send. Everything you send is private and deletes automatically after seven days. Time Block can include a diagnostics snapshot to help reproduce the problem — you can turn it off before sending.',
+  },
+  {
+    date: '2026-12-21',
     kind: 'fix',
     text: 'If reopening the app briefly loses track of a running plan, iPhone alarms can re-arm when the run reappears, and run-specific alarm mutes are preserved.',
   },
