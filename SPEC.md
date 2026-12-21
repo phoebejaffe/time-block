@@ -1992,13 +1992,16 @@ whenever the calendar's visible date range changes.
   jump. The full left time-label area for overflow slots, including unlabeled
   quarter-hour rows, is tinted saturated light orange for previous-day hours
   and saturated light blue for next-day hours; labeled overflow rows use
-  matching orange or blue text. The gutter centers the adjacent day's
-  uppercase full weekday (for example, **TUESDAY**) sideways within each
-  previous/next-day overflow range. The sideways label uses muted neutral
-  ink, is horizontally centered in the gutter, and has a text shadow in the
-  same orange or blue wash as the gutter for legibility. The current logical
-  day carries no sideways day label, and overflow rows do not use direction
-  arrows.
+  matching orange or blue text. The gutter repeats the adjacent day's
+  uppercase full weekday (for example, **TUESDAY**) sideways once per hour,
+  centered horizontally in the gutter and vertically in the visual gap
+  between the hour labels bounding that hour. The sideways label uses muted
+  neutral ink and has a text shadow in the same orange or blue wash as the
+  gutter for legibility. CSS container queries swap the full weekday for its
+  uppercase three-letter form when the full word does not fit the available
+  inter-hour space (and hide it when even the short form does not fit); no
+  JavaScript measures that space. The current logical day carries no
+  sideways day label, and overflow rows do not use direction arrows.
 - **Zoom**: pinch gesture (touch) or Ctrl/Cmd + mouse-wheel scroll changes a
   vertical zoom factor (clamped 0.3×–2.5×) applied to the calendar's
   row heights via a CSS custom property. Zoom is anchored to the pointer

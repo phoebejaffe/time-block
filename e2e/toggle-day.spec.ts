@@ -16,6 +16,28 @@ async function installAfternoonClock(page: Page) {
   await page.clock.install({ time: afternoon })
 }
 
+async function ctrlWheel(page: Page, deltaY: number, count: number) {
+  for (let i = 0; i < count; i += 1) {
+    await page.evaluate((delta) => {
+      const body = document.querySelector('.calendar-body')
+      if (!body) return
+      const rect = body.getBoundingClientRect()
+      body.dispatchEvent(
+        new WheelEvent('wheel', {
+          bubbles: true,
+          cancelable: true,
+          ctrlKey: true,
+          deltaY: delta,
+          clientX: rect.left + rect.width / 2,
+          clientY: rect.top + rect.height / 2,
+        }),
+      )
+    }, deltaY)
+    await page.waitForTimeout(30)
+  }
+  await page.waitForTimeout(120)
+}
+
 /**
  * Toggling Starts ↔ Ends on a midnight-crossing plan moves the calendar view
  * to the new anchor's day while keeping the resolved stack (and its pushed
@@ -161,6 +183,43 @@ test.describe('overnight plan anchor toggle', () => {
             text: label ? getComputedStyle(label).color : '',
           }
         })
+    const dayLabelStyleAt = async (index = 0) =>
+      page
+        .locator('.calendar-adjacent-day-label')
+        .nth(index)
+        .evaluate((el) => {
+          const before = getComputedStyle(el, '::before')
+          const after = getComputedStyle(el, '::after')
+          const style = getComputedStyle(el)
+          return {
+            color: style.color,
+            full: el.getAttribute('data-full'),
+            fullDisplay: before.display,
+            justifyItems: style.justifyItems,
+            opacity: style.opacity,
+            short: el.getAttribute('data-short'),
+            shortDisplay: after.display,
+            textShadow: style.textShadow,
+          }
+        })
+    const hourTextBoundsAt = async (rowIndex: number) =>
+      page
+        .locator('.tb-slot-header')
+        .nth(rowIndex)
+        .evaluate((el) => {
+          const content = el.querySelector(':scope > div > div')
+          if (!content) throw new Error('missing hour text content')
+          const rect = content.getBoundingClientRect()
+          return { bottom: rect.bottom, top: rect.top }
+        })
+    const dayLabelCenterAt = async (index: number) =>
+      page
+        .locator('.calendar-adjacent-day-label-window')
+        .nth(index)
+        .evaluate((el) => {
+          const rect = el.getBoundingClientRect()
+          return rect.top + rect.height / 2
+        })
 
     // On the starting day the single occurrence opens only next-day overflow
     // (through 1am). Rows are 15 minutes.
@@ -174,27 +233,30 @@ test.describe('overnight plan anchor toggle', () => {
     expect(await arrowImageAt(98)).toBe('none')
     const tomorrow = new Date()
     tomorrow.setDate(tomorrow.getDate() + 1)
-    await expect(page.locator('.calendar-adjacent-day-label')).toHaveText(
-      longWeekday(tomorrow).toUpperCase(),
+    const tomorrowFull = longWeekday(tomorrow).toUpperCase()
+    await expect(page.locator('.calendar-adjacent-day-label-window')).toHaveCount(1)
+    await expect(page.locator('.calendar-adjacent-day-label')).toHaveAttribute(
+      'data-full',
+      tomorrowFull,
     )
-    const dayLabelStyleAt = async () =>
-      page.locator('.calendar-adjacent-day-label').evaluate((el) => {
-        const rect = el.getBoundingClientRect()
-        const cellRect = el.closest('.tb-slot-header')!.getBoundingClientRect()
-        const style = getComputedStyle(el)
-        return {
-          color: style.color,
-          horizontalCenterDelta: Math.abs(
-            rect.left + rect.width / 2 - (cellRect.left + cellRect.width / 2),
-          ),
-          textShadow: style.textShadow,
-        }
-      })
+    await expect(page.locator('.calendar-adjacent-day-label')).toHaveAttribute(
+      'data-short',
+      tomorrowFull.slice(0, 3),
+    )
     const nextDayLabelStyle = await dayLabelStyleAt()
     expect(nextDayLabelStyle.color).toBe('rgb(92, 107, 99)')
-    expect(nextDayLabelStyle.horizontalCenterDelta).toBeLessThanOrEqual(1)
+    expect(nextDayLabelStyle.opacity).toBe('0.62')
+    expect(nextDayLabelStyle.justifyItems).toBe('center')
     expect(nextDayLabelStyle.textShadow).toContain('rgba(10, 132, 255')
+    expect(nextDayLabelStyle.fullDisplay).toBe('block')
+    expect(nextDayLabelStyle.shortDisplay).toBe('none')
     const nextColors = await colorsAt(96)
+
+    await ctrlWheel(page, 10, 6)
+    const zoomedDayLabelStyle = await dayLabelStyleAt()
+    expect(zoomedDayLabelStyle.fullDisplay).toBe('none')
+    expect(zoomedDayLabelStyle.shortDisplay).toBe('block')
+    await ctrlWheel(page, -10, 6)
 
     // Viewed from the following day, the same occurrence opens previous-day
     // overflow instead of repeating as another evening occurrence.
@@ -211,13 +273,26 @@ test.describe('overnight plan anchor toggle', () => {
     )
     expect(await arrowImageAt(2)).toBe('none')
     const today = new Date()
-    await expect(page.locator('.calendar-adjacent-day-label')).toHaveText(
-      longWeekday(today).toUpperCase(),
-    )
+    const todayFull = longWeekday(today).toUpperCase()
+    await expect(page.locator('.calendar-adjacent-day-label-window')).toHaveCount(2)
+    await expect(
+      page.locator('.calendar-adjacent-day-label').first(),
+    ).toHaveAttribute('data-full', todayFull)
     const previousDayLabelStyle = await dayLabelStyleAt()
     expect(previousDayLabelStyle.color).toBe('rgb(92, 107, 99)')
-    expect(previousDayLabelStyle.horizontalCenterDelta).toBeLessThanOrEqual(1)
+    expect(previousDayLabelStyle.opacity).toBe('0.62')
+    expect(previousDayLabelStyle.justifyItems).toBe('center')
     expect(previousDayLabelStyle.textShadow).toContain('rgba(218, 111, 26')
+
+    const tenPm = await hourTextBoundsAt(0)
+    const elevenPm = await hourTextBoundsAt(4)
+    const midnight = await hourTextBoundsAt(8)
+    expect(
+      Math.abs((await dayLabelCenterAt(0)) - (tenPm.bottom + elevenPm.top) / 2),
+    ).toBeLessThanOrEqual(2.5)
+    expect(
+      Math.abs((await dayLabelCenterAt(1)) - (elevenPm.bottom + midnight.top) / 2),
+    ).toBeLessThanOrEqual(2.5)
     const previousColors = await colorsAt(0)
 
     expect(previousColors.background).toBe('rgba(218, 111, 26, 0.23)')

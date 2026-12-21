@@ -260,28 +260,28 @@ function slotHeaderDayDirection(arg: SlotHeaderInfo): -1 | 0 | 1 {
   return 0
 }
 
-function adjacentDayLabelPlacement(
+function shouldRenderAdjacentDayLabel(
   minutes: number,
   minMinutes: number,
   maxMinutes: number,
-): number | null {
+): boolean {
+  if (minutes % 60 !== 0) return false
   const dayIndex = Math.floor(minutes / (24 * 60))
-  if (dayIndex === 0) return null
+  if (dayIndex === 0) return false
 
   const rangeStart = Math.max(dayIndex * 24 * 60, minMinutes)
   const rangeEnd = Math.min((dayIndex + 1) * 24 * 60, maxMinutes)
-  if (rangeStart >= rangeEnd) return null
-
-  const center = (rangeStart + rangeEnd) / 2
-  const labeledHour = Math.floor(center / 60) * 60
-  if (minutes !== labeledHour) return null
-  return ((center - minutes) / CALENDAR_SLOT_MINUTES) * 100
+  return minutes >= rangeStart && minutes + 60 <= rangeEnd
 }
 
-function slotDayLabel(viewDay: Date, minutes: number): string {
+function slotDayLabels(viewDay: Date, minutes: number): {
+  full: string
+  short: string
+} {
   const day = new Date(viewDay)
   day.setDate(day.getDate() + Math.floor(minutes / (24 * 60)))
-  return longWeekday(day).toUpperCase()
+  const full = longWeekday(day).toUpperCase()
+  return { full, short: full.slice(0, 3) }
 }
 
 function formatSlotMinutes(minutes: number): string {
@@ -1154,29 +1154,32 @@ export function CalendarView({
     if (direction === 0) return label
 
     const minutes = slotHeaderMinutes(arg)
-    const dayLabel = slotDayLabel(viewDay, minutes)
-    const placement =
-      viewType === 'timeGridDay'
-        ? adjacentDayLabelPlacement(
-            minutes,
-            slotRange.minMinutes,
-            slotRange.maxMinutes,
-          )
-        : null
+    const dayLabels = slotDayLabels(viewDay, minutes)
+    const showDayLabel =
+      viewType === 'timeGridDay' &&
+      shouldRenderAdjacentDayLabel(
+        minutes,
+        slotRange.minMinutes,
+        slotRange.maxMinutes,
+      )
     const directionLabel = direction < 0 ? 'Previous day' : 'Next day'
 
     return (
       <span
         className="calendar-adjacent-slot-label"
-        title={`${directionLabel}, ${dayLabel}`}
+        title={`${directionLabel}, ${dayLabels.full}`}
       >
         {label}
-        {placement != null && (
+        {showDayLabel && (
           <span
-            className="calendar-adjacent-day-label"
-            style={{ top: `${placement}%` }}
+            className={`calendar-adjacent-day-label-window calendar-adjacent-day-label-length-${dayLabels.full.length}`}
+            aria-hidden="true"
           >
-            {dayLabel}
+            <span
+              className="calendar-adjacent-day-label"
+              data-full={dayLabels.full}
+              data-short={dayLabels.short}
+            />
           </span>
         )}
       </span>
