@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { wallClockMinutesFromDay } from '../src/lib/calendarOccurrences'
-import { formatCalendarDay, shortWeekday } from '../src/lib/tasks'
+import { formatCalendarDay, longWeekday, shortWeekday } from '../src/lib/tasks'
 
 function wallClockDurationMinutes(startMs: number, endMs: number): number {
   const start = new Date(startMs)
@@ -14,6 +14,28 @@ async function installAfternoonClock(page: Page) {
   const afternoon = new Date()
   afternoon.setHours(15, 0, 0, 0)
   await page.clock.install({ time: afternoon })
+}
+
+async function ctrlWheel(page: Page, deltaY: number, count: number) {
+  for (let i = 0; i < count; i += 1) {
+    await page.evaluate((delta) => {
+      const body = document.querySelector('.calendar-body')
+      if (!body) return
+      const rect = body.getBoundingClientRect()
+      body.dispatchEvent(
+        new WheelEvent('wheel', {
+          bubbles: true,
+          cancelable: true,
+          ctrlKey: true,
+          deltaY: delta,
+          clientX: rect.left + rect.width / 2,
+          clientY: rect.top + rect.height / 2,
+        }),
+      )
+    }, deltaY)
+    await page.waitForTimeout(30)
+  }
+  await page.waitForTimeout(120)
 }
 
 /**
@@ -145,12 +167,11 @@ test.describe('overnight plan anchor toggle', () => {
         .locator('.tb-slot-header')
         .nth(rowIndex)
         .evaluate((el) => [...el.classList].sort())
-    const iconCountAt = async (rowIndex: number) =>
+    const arrowImageAt = async (rowIndex: number) =>
       page
         .locator('.tb-slot-header')
         .nth(rowIndex)
-        .locator('.calendar-adjacent-slot-icon')
-        .count()
+        .evaluate((el) => getComputedStyle(el, '::after').backgroundImage)
     const colorsAt = async (rowIndex: number) =>
       page
         .locator('.tb-slot-header')
@@ -162,6 +183,45 @@ test.describe('overnight plan anchor toggle', () => {
             text: label ? getComputedStyle(label).color : '',
           }
         })
+    const dayLabelStyleAt = async (index = 0) =>
+      page
+        .locator('.calendar-adjacent-day-label')
+        .nth(index)
+        .evaluate((el) => {
+          const before = getComputedStyle(el, '::before')
+          const after = getComputedStyle(el, '::after')
+          const style = getComputedStyle(el)
+          return {
+            color: style.color,
+            fontSize: style.fontSize,
+            fontWeight: style.fontWeight,
+            full: el.getAttribute('data-full'),
+            fullDisplay: before.display,
+            justifyItems: style.justifyItems,
+            opacity: style.opacity,
+            short: el.getAttribute('data-short'),
+            shortDisplay: after.display,
+            textShadow: style.textShadow,
+          }
+        })
+    const hourTextBoundsAt = async (rowIndex: number) =>
+      page
+        .locator('.tb-slot-header')
+        .nth(rowIndex)
+        .evaluate((el) => {
+          const content = el.querySelector(':scope > div > div')
+          if (!content) throw new Error('missing hour text content')
+          const rect = content.getBoundingClientRect()
+          return { bottom: rect.bottom, top: rect.top }
+        })
+    const dayLabelCenterAt = async (index: number) =>
+      page
+        .locator('.calendar-adjacent-day-label-window')
+        .nth(index)
+        .evaluate((el) => {
+          const rect = el.getBoundingClientRect()
+          return rect.top + rect.height / 2
+        })
 
     // On the starting day the single occurrence opens only next-day overflow
     // (through 1am). Rows are 15 minutes.
@@ -172,8 +232,35 @@ test.describe('overnight plan anchor toggle', () => {
       'calendar-adjacent-slot-label-cell',
     )
     expect(await classesAt(96)).toContain('calendar-next-day-slot-label-cell')
-    expect(await iconCountAt(96)).toBe(0)
+    expect(await arrowImageAt(98)).toBe('none')
+    const tomorrow = new Date()
+    tomorrow.setDate(tomorrow.getDate() + 1)
+    const tomorrowFull = longWeekday(tomorrow).toUpperCase()
+    await expect(page.locator('.calendar-adjacent-day-label-window')).toHaveCount(1)
+    await expect(page.locator('.calendar-adjacent-day-label')).toHaveAttribute(
+      'data-full',
+      tomorrowFull,
+    )
+    await expect(page.locator('.calendar-adjacent-day-label')).toHaveAttribute(
+      'data-short',
+      tomorrowFull.slice(0, 3),
+    )
+    const nextDayLabelStyle = await dayLabelStyleAt()
+    expect(nextDayLabelStyle.color).toBe('rgb(92, 107, 99)')
+    expect(nextDayLabelStyle.fontSize).toBe('12px')
+    expect(nextDayLabelStyle.fontWeight).toBe('400')
+    expect(nextDayLabelStyle.opacity).toBe('0.5')
+    expect(nextDayLabelStyle.justifyItems).toBe('center')
+    expect(nextDayLabelStyle.textShadow).toContain('rgba(10, 132, 255')
+    expect(nextDayLabelStyle.fullDisplay).toBe('block')
+    expect(nextDayLabelStyle.shortDisplay).toBe('none')
     const nextColors = await colorsAt(96)
+
+    await ctrlWheel(page, 10, 6)
+    const zoomedDayLabelStyle = await dayLabelStyleAt()
+    expect(zoomedDayLabelStyle.fullDisplay).toBe('none')
+    expect(zoomedDayLabelStyle.shortDisplay).toBe('block')
+    await ctrlWheel(page, -10, 6)
 
     // Viewed from the following day, the same occurrence opens previous-day
     // overflow instead of repeating as another evening occurrence.
@@ -188,10 +275,34 @@ test.describe('overnight plan anchor toggle', () => {
     expect(await classesAt(103)).not.toContain(
       'calendar-adjacent-slot-label-cell',
     )
-    expect(await iconCountAt(0)).toBe(0)
+    expect(await arrowImageAt(2)).toBe('none')
+    const today = new Date()
+    const todayFull = longWeekday(today).toUpperCase()
+    await expect(page.locator('.calendar-adjacent-day-label-window')).toHaveCount(2)
+    await expect(
+      page.locator('.calendar-adjacent-day-label').first(),
+    ).toHaveAttribute('data-full', todayFull)
+    const previousDayLabelStyle = await dayLabelStyleAt()
+    expect(previousDayLabelStyle.color).toBe('rgb(92, 107, 99)')
+    expect(previousDayLabelStyle.fontSize).toBe('12px')
+    expect(previousDayLabelStyle.fontWeight).toBe('400')
+    expect(previousDayLabelStyle.opacity).toBe('0.5')
+    expect(previousDayLabelStyle.justifyItems).toBe('center')
+    expect(previousDayLabelStyle.textShadow).toContain('rgba(218, 111, 26')
+
+    const tenPm = await hourTextBoundsAt(0)
+    const elevenPm = await hourTextBoundsAt(4)
+    const midnight = await hourTextBoundsAt(8)
+    expect(
+      Math.abs((await dayLabelCenterAt(0)) - (tenPm.bottom + elevenPm.top) / 2),
+    ).toBeLessThanOrEqual(2.5)
+    expect(
+      Math.abs((await dayLabelCenterAt(1)) - (elevenPm.bottom + midnight.top) / 2),
+    ).toBeLessThanOrEqual(2.5)
     const previousColors = await colorsAt(0)
 
-    expect(previousColors.background).not.toBe(nextColors.background)
+    expect(previousColors.background).toBe('rgba(218, 111, 26, 0.23)')
+    expect(nextColors.background).toBe('rgba(10, 132, 255, 0.2)')
     expect(previousColors.text).not.toBe(nextColors.text)
   })
 

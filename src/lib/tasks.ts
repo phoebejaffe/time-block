@@ -1776,9 +1776,22 @@ export function localDateKey(isoOrDate: string | Date): string {
 }
 
 const SHORT_WEEKDAYS = ['Sun', 'Mon', 'Tues', 'Wed', 'Thurs', 'Fri', 'Sat'] as const
+const LONG_WEEKDAYS = [
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+] as const
 
 export function shortWeekday(date: Date): string {
   return SHORT_WEEKDAYS[date.getDay()]!
+}
+
+export function longWeekday(date: Date): string {
+  return LONG_WEEKDAYS[date.getDay()]!
 }
 
 function utcDayNumber(date: Date): number {

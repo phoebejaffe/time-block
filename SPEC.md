@@ -820,6 +820,13 @@ unsupported inside WKWebView — see §12.1). Both paths return the same
 
 ### 7.1 Top-level structure
 
+Before the module bundle or app stylesheet arrives, `index.html` paints a
+self-contained boot splash: a fixed black full-viewport surface with a
+centered muted-white spinner. The crawler/no-JS fallback stays in the
+initial DOM but is visually hidden behind that splash; `noscript` CSS hides the splash
+and restores the fallback when scripts cannot run. React replaces all of it
+on first render.
+
 Three states, chosen by session/auth status:
 
 1. **Loading gate** — centered spinner + "Loading your plan…". Shown while a
@@ -1998,9 +2005,18 @@ whenever the calendar's visible date range changes.
   (including slot overflow) rather than a fixed ±1-day padding. Prepending
   earlier hours compensates `scrollTop` so the visible clock time does not
   jump. The full left time-label area for overflow slots, including unlabeled
-  quarter-hour rows, is tinted light orange for previous-day hours and light
-  blue for next-day hours; labeled overflow rows use matching orange or blue
-  text. Unlabeled half-hour rows retain a subtle direction watermark.
+  quarter-hour rows, is tinted saturated light orange for previous-day hours
+  and saturated light blue for next-day hours; labeled overflow rows use
+  matching orange or blue text. The gutter repeats the adjacent day's
+  uppercase full weekday (for example, **TUESDAY**) sideways once per hour,
+  centered horizontally in the gutter and vertically in the visual gap
+  between the hour labels bounding that hour. The sideways label uses muted
+  neutral ink and has a text shadow in the same orange or blue wash as the
+  gutter for legibility. CSS container queries swap the full weekday for its
+  uppercase three-letter form when the full word does not fit the available
+  inter-hour space (and hide it when even the short form does not fit); no
+  JavaScript measures that space. The current logical day carries no
+  sideways day label, and overflow rows do not use direction arrows.
 - **Zoom**: pinch gesture (touch) or Ctrl/Cmd + mouse-wheel scroll changes a
   vertical zoom factor (clamped 0.3×–2.5×) applied to the calendar's
   row heights via a CSS custom property. Zoom is anchored to the pointer
