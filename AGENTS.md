@@ -37,6 +37,12 @@ ideas, and `AGENTS.local.md` (gitignored) for machine-local notes.
   (`.github/workflows/deploy-staging.yml`), including its backend functions,
   Firebase rules, and hosting. Treat it as a deployment, not a scratch branch.
 
+## Communication
+
+- Always show times in Pacific Time in user-facing replies, including when
+  restating UTC log timestamps. Label the zone explicitly (for example,
+  "3:01 AM PST").
+
 ## Status markers — end replies with these
 
 When a turn ends with shipped work, close the reply with one line per
