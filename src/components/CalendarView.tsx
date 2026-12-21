@@ -615,19 +615,6 @@ export function CalendarView({
   const syncStackDragTransformsRef = useRef(syncStackDragTransforms)
   syncStackDragTransformsRef.current = syncStackDragTransforms
 
-  const { zoom, pinchingRef, setZoomUnanchored } = useCalendarZoom({
-    bodyRef: calendarBodyRef,
-    onPinchStart: () => {
-      // Two fingers: zoom only — never create or commit a stack move.
-      discardDragRef.current = true
-      pendingDeltaRef.current = 0
-      mirrorNudgeMsRef.current = 0
-      cancelStackDrag()
-      syncTaskEventTimes()
-      onStackShiftPreviewRef.current?.(null, null)
-    },
-  })
-
   const visiblePlanGroups = useMemo(() => {
     if (!viewRange) return groups
     return groups.filter((group) =>
@@ -639,6 +626,47 @@ export function CalendarView({
       ),
     )
   }, [groups, viewRange])
+
+  const slotRange = useMemo(() => {
+    const occupiedRange =
+      viewType === 'timeGridDay'
+        ? (dayOccurrenceLayout?.range ?? null)
+        : enabledPlansTimeRange(visiblePlanGroups)
+    const bounds = calendarSlotBounds(
+      occupiedRange,
+      DAY_VIEW_OVERFLOW_DAYS,
+    )
+    return {
+      ...bounds,
+      min: formatSlotMinutes(bounds.minMinutes),
+      max: formatSlotMinutes(bounds.maxMinutes),
+    }
+  }, [dayOccurrenceLayout, visiblePlanGroups, viewType])
+
+  const { zoom, pinchingRef, setZoomUnanchored } = useCalendarZoom({
+    bodyRef: calendarBodyRef,
+    onAnchoredZoom: ({ targetScrollTop, zoom: zoomAtCommit }) => {
+      const slotHeight = Math.round(SLOT_BASE_PX * zoomAtCommit)
+      if (slotHeight <= 0) return
+      const borderlessScrollTop =
+        targetScrollTop > 0 ? targetScrollTop - 1 : targetScrollTop
+      const topMinutes =
+        slotRange.minMinutes +
+        (borderlessScrollTop / slotHeight) * CALENDAR_SLOT_MINUTES
+      calendarRef.current
+        ?.getApi()
+        .scrollToTime(topMinutes * 60_000)
+    },
+    onPinchStart: () => {
+      // Two fingers: zoom only — never create or commit a stack move.
+      discardDragRef.current = true
+      pendingDeltaRef.current = 0
+      mirrorNudgeMsRef.current = 0
+      cancelStackDrag()
+      syncTaskEventTimes()
+      onStackShiftPreviewRef.current?.(null, null)
+    },
+  })
 
   useFitEnabledPlans({
     groups: viewType === 'timeGridDay' ? dayRenderedGroups : visiblePlanGroups,
@@ -913,22 +941,6 @@ export function CalendarView({
   }, [resolvedTaskEvents])
 
   const logicalViewDay = useCallback((): Date => viewDay, [viewDay])
-
-  const slotRange = useMemo(() => {
-    const occupiedRange =
-      viewType === 'timeGridDay'
-        ? (dayOccurrenceLayout?.range ?? null)
-        : enabledPlansTimeRange(visiblePlanGroups)
-    const bounds = calendarSlotBounds(
-      occupiedRange,
-      DAY_VIEW_OVERFLOW_DAYS,
-    )
-    return {
-      ...bounds,
-      min: formatSlotMinutes(bounds.minMinutes),
-      max: formatSlotMinutes(bounds.maxMinutes),
-    }
-  }, [dayOccurrenceLayout, visiblePlanGroups, viewType])
 
   // `--now-top-px` owns the now-indicator's `top` (index.css overrides FC's
   // inline style): it pins the line to `now` in measured slot coordinates so
