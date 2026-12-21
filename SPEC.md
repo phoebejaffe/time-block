@@ -820,6 +820,13 @@ unsupported inside WKWebView — see §12.1). Both paths return the same
 
 ### 7.1 Top-level structure
 
+Before the module bundle or app stylesheet arrives, `index.html` paints a
+self-contained boot splash: a fixed black full-viewport surface with a
+centered muted-white spinner. The crawler/no-JS fallback stays in the
+initial DOM but is visually hidden behind that splash; `noscript` CSS hides the splash
+and restores the fallback when scripts cannot run. React replaces all of it
+on first render.
+
 Three states, chosen by session/auth status:
 
 1. **Loading gate** — centered spinner + "Loading your plan…". Shown while a
@@ -1998,21 +2005,36 @@ whenever the calendar's visible date range changes.
   (including slot overflow) rather than a fixed ±1-day padding. Prepending
   earlier hours compensates `scrollTop` so the visible clock time does not
   jump. The full left time-label area for overflow slots, including unlabeled
-  quarter-hour rows, is tinted light orange for previous-day hours and light
-  blue for next-day hours; labeled overflow rows use matching orange or blue
-  text. Unlabeled half-hour rows retain a subtle direction watermark.
+  quarter-hour rows, is tinted saturated light orange for previous-day hours
+  and saturated light blue for next-day hours; labeled overflow rows use
+  matching orange or blue text. The gutter repeats the adjacent day's
+  uppercase full weekday (for example, **TUESDAY**) sideways once per hour,
+  centered horizontally in the gutter and vertically in the visual gap
+  between the hour labels bounding that hour. The sideways label uses muted
+  neutral ink and has a text shadow in the same orange or blue wash as the
+  gutter for legibility. CSS container queries swap the full weekday for its
+  uppercase three-letter form when the full word does not fit the available
+  inter-hour space (and hide it when even the short form does not fit); no
+  JavaScript measures that space. The current logical day carries no
+  sideways day label, and overflow rows do not use direction arrows.
 - **Zoom**: pinch gesture (touch) or Ctrl/Cmd + mouse-wheel scroll changes a
-  vertical zoom factor (clamped 0.3×–2.5×) applied to the calendar's
-  row heights via a CSS custom property. Zoom is anchored to the pointer
-  (wheel) or the midpoint between the two touches (pinch), adjusting the
-  time-grid scroller so content under that point stays put instead of
-  stretching from the top. The left gutter's time labels keep a constant
-  font size at every zoom, and the red now-line stays pinned to the current
-  absolute time on the viewed day's continuous timeline, including overflow
-  (its position is driven by a `--now-top-px` property recomputed
-  from the measured positions of the individual slot rows — FullCalendar's
-  own slot metrics only refresh when a measured dimension changes, so each
-  zoom commit nudges the scroller harness by 1px to force that remeasure).
+  vertical zoom factor (clamped 0.3×–2.5×) applied to the calendar's row
+  heights and exposed as a CSS custom property for zoom-dependent labels.
+  Zoom is anchored to the pointer (wheel) or the midpoint between the two
+  touches (pinch), adjusting the time-grid scroller so content under that
+  point stays put instead of stretching from the top. The anchor is measured
+  as a fractional position among the rendered slot rows rather than inferred
+  from the nominal zoom ratio, so integer-rounded row heights do not
+  accumulate drift. A continuous wheel burst retains its initial anchor until
+  the wheel pauses or the pointer moves; a pinch retains the anchor captured
+  when the gesture starts. After each zoom commit FullCalendar receives the
+  matching scroll time before a direct measured correction, preventing its
+  deferred scroll restoration from overwriting the anchor; one next-frame
+  measured pass covers any late slot layout. The left gutter's time labels
+  keep a constant font size at every zoom, and the red now-line stays pinned
+  to the current absolute time on the viewed day's continuous timeline,
+  including overflow (its position is driven by a `--now-top-px` property
+  recomputed from the measured positions of the individual slot rows).
   Starting a pinch while a block drag is in progress cancels the drag/discards
   its pending move.
 - **Fit enabled plans**: when a plan's enabled flag flips on — toggled on

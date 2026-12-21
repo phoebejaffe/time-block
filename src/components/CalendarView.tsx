@@ -33,6 +33,7 @@ import {
   desaturateEventColors,
   formatCalendarRange,
   pickViewDate,
+  longWeekday,
   resolveStack,
   shiftAnchor,
   startOfLocalDay,
@@ -245,15 +246,42 @@ function fullCalendarTimeFormat(clockFormat: ClockFormat) {
   }
 }
 
-function slotHeaderDayDirection(arg: SlotHeaderInfo): -1 | 0 | 1 {
+function slotHeaderMinutes(arg: SlotHeaderInfo): number {
   // FullCalendar's slot-header `date` is anchored at epoch day zero; `time` is
   // the actual duration on the continuous slot timeline.
   const time = arg.time
-  const minutes =
-    (time?.days ?? 0) * 24 * 60 + (time?.milliseconds ?? 0) / 60_000
+  return (time?.days ?? 0) * 24 * 60 + (time?.milliseconds ?? 0) / 60_000
+}
+
+function slotHeaderDayDirection(arg: SlotHeaderInfo): -1 | 0 | 1 {
+  const minutes = slotHeaderMinutes(arg)
   if (minutes < 0) return -1
   if (minutes >= 24 * 60) return 1
   return 0
+}
+
+function shouldRenderAdjacentDayLabel(
+  minutes: number,
+  minMinutes: number,
+  maxMinutes: number,
+): boolean {
+  if (minutes % 60 !== 0) return false
+  const dayIndex = Math.floor(minutes / (24 * 60))
+  if (dayIndex === 0) return false
+
+  const rangeStart = Math.max(dayIndex * 24 * 60, minMinutes)
+  const rangeEnd = Math.min((dayIndex + 1) * 24 * 60, maxMinutes)
+  return minutes >= rangeStart && minutes + 60 <= rangeEnd
+}
+
+function slotDayLabels(viewDay: Date, minutes: number): {
+  full: string
+  short: string
+} {
+  const day = new Date(viewDay)
+  day.setDate(day.getDate() + Math.floor(minutes / (24 * 60)))
+  const full = longWeekday(day).toUpperCase()
+  return { full, short: full.slice(0, 3) }
 }
 
 function formatSlotMinutes(minutes: number): string {
@@ -587,19 +615,6 @@ export function CalendarView({
   const syncStackDragTransformsRef = useRef(syncStackDragTransforms)
   syncStackDragTransformsRef.current = syncStackDragTransforms
 
-  const { zoom, pinchingRef, setZoomUnanchored } = useCalendarZoom({
-    bodyRef: calendarBodyRef,
-    onPinchStart: () => {
-      // Two fingers: zoom only — never create or commit a stack move.
-      discardDragRef.current = true
-      pendingDeltaRef.current = 0
-      mirrorNudgeMsRef.current = 0
-      cancelStackDrag()
-      syncTaskEventTimes()
-      onStackShiftPreviewRef.current?.(null, null)
-    },
-  })
-
   const visiblePlanGroups = useMemo(() => {
     if (!viewRange) return groups
     return groups.filter((group) =>
@@ -611,6 +626,47 @@ export function CalendarView({
       ),
     )
   }, [groups, viewRange])
+
+  const slotRange = useMemo(() => {
+    const occupiedRange =
+      viewType === 'timeGridDay'
+        ? (dayOccurrenceLayout?.range ?? null)
+        : enabledPlansTimeRange(visiblePlanGroups)
+    const bounds = calendarSlotBounds(
+      occupiedRange,
+      DAY_VIEW_OVERFLOW_DAYS,
+    )
+    return {
+      ...bounds,
+      min: formatSlotMinutes(bounds.minMinutes),
+      max: formatSlotMinutes(bounds.maxMinutes),
+    }
+  }, [dayOccurrenceLayout, visiblePlanGroups, viewType])
+
+  const { zoom, pinchingRef, setZoomUnanchored } = useCalendarZoom({
+    bodyRef: calendarBodyRef,
+    onAnchoredZoom: ({ targetScrollTop, zoom: zoomAtCommit }) => {
+      const slotHeight = Math.round(SLOT_BASE_PX * zoomAtCommit)
+      if (slotHeight <= 0) return
+      const borderlessScrollTop =
+        targetScrollTop > 0 ? targetScrollTop - 1 : targetScrollTop
+      const topMinutes =
+        slotRange.minMinutes +
+        (borderlessScrollTop / slotHeight) * CALENDAR_SLOT_MINUTES
+      calendarRef.current
+        ?.getApi()
+        .scrollToTime(topMinutes * 60_000)
+    },
+    onPinchStart: () => {
+      // Two fingers: zoom only — never create or commit a stack move.
+      discardDragRef.current = true
+      pendingDeltaRef.current = 0
+      mirrorNudgeMsRef.current = 0
+      cancelStackDrag()
+      syncTaskEventTimes()
+      onStackShiftPreviewRef.current?.(null, null)
+    },
+  })
 
   useFitEnabledPlans({
     groups: viewType === 'timeGridDay' ? dayRenderedGroups : visiblePlanGroups,
@@ -886,22 +942,6 @@ export function CalendarView({
 
   const logicalViewDay = useCallback((): Date => viewDay, [viewDay])
 
-  const slotRange = useMemo(() => {
-    const occupiedRange =
-      viewType === 'timeGridDay'
-        ? (dayOccurrenceLayout?.range ?? null)
-        : enabledPlansTimeRange(visiblePlanGroups)
-    const bounds = calendarSlotBounds(
-      occupiedRange,
-      DAY_VIEW_OVERFLOW_DAYS,
-    )
-    return {
-      ...bounds,
-      min: formatSlotMinutes(bounds.minMinutes),
-      max: formatSlotMinutes(bounds.maxMinutes),
-    }
-  }, [dayOccurrenceLayout, visiblePlanGroups, viewType])
-
   // `--now-top-px` owns the now-indicator's `top` (index.css overrides FC's
   // inline style): it pins the line to `now` in measured slot coordinates so
   // it stays exact at every zoom even if FC's slat coords lag a commit.
@@ -1125,12 +1165,35 @@ export function CalendarView({
     const label = formatClockTime(arg.date, clockFmt)
     if (direction === 0) return label
 
+    const minutes = slotHeaderMinutes(arg)
+    const dayLabels = slotDayLabels(viewDay, minutes)
+    const showDayLabel =
+      viewType === 'timeGridDay' &&
+      shouldRenderAdjacentDayLabel(
+        minutes,
+        slotRange.minMinutes,
+        slotRange.maxMinutes,
+      )
+    const directionLabel = direction < 0 ? 'Previous day' : 'Next day'
+
     return (
       <span
         className="calendar-adjacent-slot-label"
-        title={direction < 0 ? 'Previous day' : 'Next day'}
+        title={`${directionLabel}, ${dayLabels.full}`}
       >
         {label}
+        {showDayLabel && (
+          <span
+            className={`calendar-adjacent-day-label-window calendar-adjacent-day-label-length-${dayLabels.full.length}`}
+            aria-hidden="true"
+          >
+            <span
+              className="calendar-adjacent-day-label"
+              data-full={dayLabels.full}
+              data-short={dayLabels.short}
+            />
+          </span>
+        )}
       </span>
     )
   }

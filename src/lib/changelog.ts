@@ -26,6 +26,17 @@ export type ChangelogEntry = {
 /** Newest first. */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: '2026-12-21',
+    kind: 'fix',
+    text: 'Zooming the calendar now keeps the same time under your pointer or fingers, even during quick repeated zooms.',
+  },
+  {
+    date: '2026-12-20',
+    kind: 'feature',
+    title: 'Clearer days past midnight',
+    text: 'When a plan continues past midnight, the calendar gutter now uses stronger orange or blue shading and repeats the adjacent weekday sideways in muted type, shortening it when space is tight. The old direction arrows are gone.',
+  },
+  {
     date: '2026-12-19',
     kind: 'fix',
     text: 'Typing a plan time in a browser is now easier: clicking the time selects the whole value, so typing a replacement like 12:15 updates it directly.',

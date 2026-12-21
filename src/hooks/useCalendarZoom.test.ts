@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { anchoredScrollTop, CAL_ZOOM_MIN } from './useCalendarZoom'
+import {
+  anchoredScrollTop,
+  CAL_ZOOM_MIN,
+  scrollTopForSlotAnchor,
+  slotPositionAtY,
+  slotYForPosition,
+} from './useCalendarZoom'
 
 describe('calendar zoom bounds', () => {
   it('allows the adjacent-day fit minimum zoom', () => {
@@ -34,5 +40,42 @@ describe('anchoredScrollTop', () => {
 
   it('is a no-op when zoom is unchanged', () => {
     expect(anchoredScrollTop(120, 80, 10, 1.5, 1.5)).toBe(120)
+  })
+})
+
+describe('measured slot anchoring', () => {
+  it('reads fractional slot positions from rendered rows', () => {
+    const rects = [
+      { top: 100, height: 26 },
+      { top: 126, height: 26 },
+      { top: 152, height: 26 },
+    ]
+    expect(slotPositionAtY(rects, 139)).toBe(1.5)
+    expect(slotYForPosition(rects, 1.5)).toBe(139)
+  })
+
+  it('preserves positions across unevenly rounded rows', () => {
+    const before = [
+      { top: 100, height: 8 },
+      { top: 108, height: 8.25 },
+      { top: 116.25, height: 8.25 },
+    ]
+    const after = [
+      { top: 60, height: 15 },
+      { top: 75, height: 15.5 },
+      { top: 90.5, height: 15.5 },
+    ]
+    const position = slotPositionAtY(before, 112.125)
+    expect(position).toBe(1.5)
+    expect(slotYForPosition(after, position!)).toBe(82.75)
+  })
+
+  it('corrects scrollTop by the rendered anchor displacement', () => {
+    const rects = [
+      { top: 60, height: 15 },
+      { top: 75, height: 15.5 },
+      { top: 90.5, height: 15.5 },
+    ]
+    expect(scrollTopForSlotAnchor(rects, 420, 139, 1.5)).toBe(363.75)
   })
 })

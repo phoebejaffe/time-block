@@ -123,22 +123,35 @@ browser-facing URL separately from the internal Vite port; always report the
 browser-facing URL. Leases are sticky while their worktree exists and live
 in `.git/worktree-dev-ports.json`; inspect them with
 `node scripts/dev-server.js --list` and release the current worktree with
-`node scripts/dev-server.js --release`.
+`node scripts/dev-server.js --release` after stopping any foreground server
+you started. On the VM, a launchd supervisor
+(`scripts/install-dev-supervisor.sh`) keeps main serving on `3411` and leased
+worktrees serving on `3412`-`3418`, restarting them after crashes,
+agent-shell exits, or a sustained Vite optimized-dependency failure. There,
+`npm run dev` registers/refreshes the lease, waits for the independent server
+to answer HTTP, and exits; do not expect it to remain running as a shell job.
+Releasing the lease makes the supervisor stop that worktree's managed server.
+Before telling the user a dev server is running, verify that `npm run dev`
+reported `status: responding to HTTP` or independently check the URL with
+`curl` — never infer availability merely because a command was started.
+Report the URL when you start one. When you choose to put work on a branch or
+in a worktree and that server is running, end the final assistant reply for
+the user prompt with a compact status line naming the current branch or
+worktree and its exact browser-facing dev-server URL. Do not make the URL a
+Markdown link when the user is reading through a client that rewrites
+loopback links (T3 Code does): the rewritten ephemeral proxy origin breaks
+origin-sensitive auth such as Google sign-in. Put the URL in plain inline
+code so the user can copy it exactly, and include tunnel instructions when
+the dev machine is remote. Do not put the line at the beginning of replies or
+repeat it around tool calls, intermediate updates, or other sub-turns. For
+example:
 
-On the VM, a launchd supervisor (`scripts/install-dev-supervisor.sh`) keeps
-main serving on `3411` and leased worktrees serving on `3412`-`3418`,
-restarting them after crashes, agent-shell exits, or a sustained Vite
-optimized-dependency failure. There, `npm run dev`
-registers/refreshes the lease, waits for the independent server to answer
-HTTP, and exits; do not expect it to remain running as a shell job. Before
-telling the user a dev server is running, verify that `npm run dev` reported
-`status: responding to HTTP` or independently check the URL with `curl` —
-never infer availability merely because a command was started. Report the
-URL when you start one. While that server is running, end every response
-with its URL on the final line as an explicit Markdown link so it always
-renders clickable — for example,
-`Dev server: [http://localhost:3412/](http://localhost:3412/)` — so parallel
-worktrees are easy to inspect.
+```text
+✨ Working on feature/example • Dev server: http://localhost:3412/
+```
+
+This makes parallel worktrees easy to inspect without filling the thread or
+sending the user to a rewritten proxy origin.
 
 The SPA deploys to GitHub Pages automatically when `production` is pushed,
 which triggers `.github/workflows/deploy.yml`. Pushing `staging` triggers

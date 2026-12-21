@@ -8,6 +8,8 @@ import {
 
 export const CAL_ZOOM_MIN = 0.3
 export const CAL_ZOOM_MAX = 2.5
+const WHEEL_ANCHOR_CONTINUATION_MS = 350
+const WHEEL_ANCHOR_MOUSE_TOLERANCE_PX = 2
 
 function clampZoom(value: number): number {
   return Math.min(CAL_ZOOM_MAX, Math.max(CAL_ZOOM_MIN, value))
@@ -55,11 +57,103 @@ export function anchoredScrollTop(
   return contentY * (newZoom / oldZoom) - offsetY
 }
 
+type VerticalRect = {
+  top: number
+  height: number
+}
+
+export function slotPositionAtY(
+  rects: VerticalRect[],
+  clientY: number,
+): number | null {
+  let firstIndex = -1
+  let lastIndex = -1
+  for (let index = 0; index < rects.length; index += 1) {
+    const rect = rects[index]!
+    if (rect.height <= 0) continue
+    if (firstIndex === -1) firstIndex = index
+    lastIndex = index
+    if (clientY >= rect.top && clientY < rect.top + rect.height) {
+      return index + (clientY - rect.top) / rect.height
+    }
+  }
+  if (firstIndex === -1) return null
+  const first = rects[firstIndex]!
+  if (clientY < first.top) {
+    return firstIndex + (clientY - first.top) / first.height
+  }
+  const last = rects[lastIndex]!
+  return lastIndex + (clientY - last.top) / last.height
+}
+
+export function slotYForPosition(
+  rects: VerticalRect[],
+  slotPosition: number,
+): number | null {
+  if (rects.length === 0) return null
+  const index = Math.max(
+    0,
+    Math.min(rects.length - 1, Math.floor(slotPosition)),
+  )
+  const rect = rects[index]!
+  if (rect.height <= 0) return null
+  return rect.top + rect.height * (slotPosition - index)
+}
+
+export function scrollTopForSlotAnchor(
+  rects: VerticalRect[],
+  scrollTop: number,
+  clientY: number,
+  slotPosition: number,
+): number | null {
+  const anchorY = slotYForPosition(rects, slotPosition)
+  if (anchorY == null) return null
+  return scrollTop + anchorY - clientY
+}
+
+function slotRects(scroller: HTMLElement): VerticalRect[] {
+  return Array.from(
+    scroller.querySelectorAll<HTMLElement>('.tb-slat-lane'),
+  ).map((row) => {
+    const rect = row.getBoundingClientRect()
+    return { top: rect.top, height: rect.height }
+  })
+}
+
+function measuredSlotPositionAtClientY(
+  scroller: HTMLElement,
+  clientY: number,
+): number | null {
+  return slotPositionAtY(slotRects(scroller), clientY)
+}
+
+function measuredScrollTopForSlotAnchor(
+  scroller: HTMLElement,
+  clientY: number,
+  slotPosition: number,
+): number | null {
+  return scrollTopForSlotAnchor(
+    slotRects(scroller),
+    scroller.scrollTop,
+    clientY,
+    slotPosition,
+  )
+}
+
+function assignScrollTop(scroller: HTMLElement, target: number): void {
+  scroller.scrollTop = target
+  if (Math.abs(scroller.scrollTop - target) < 0.01) return
+  const rounded = Math.round(target)
+  if (scroller.scrollTop !== rounded) scroller.scrollTop = rounded
+}
+
 type ZoomAnchor = {
   clientY: number
   /** Content Y under the pointer before this zoom step (oldZoom coordinates). */
   contentY: number
   oldZoom: number
+  slotPosition: number | null
+  fixedSlotPosition?: number | null
   /** Pinch: content Y locked at gesture start (startZoom coordinates). */
   contentAnchorY?: number
   startZoom?: number
@@ -69,6 +163,10 @@ type UseCalendarZoomOptions = {
   bodyRef: RefObject<HTMLElement | null>
   /** Remeasure after slot heights change (e.g. FullCalendar updateSize). */
   onZoomChange?: () => void
+  onAnchoredZoom?: (details: {
+    targetScrollTop: number
+    zoom: number
+  }) => void
   /** Fired when a two-finger pinch begins (so calendar can cancel drag/select). */
   onPinchStart?: () => void
 }
@@ -81,6 +179,7 @@ type UseCalendarZoomOptions = {
 export function useCalendarZoom({
   bodyRef,
   onZoomChange,
+  onAnchoredZoom,
   onPinchStart,
 }: UseCalendarZoomOptions) {
   const [zoom, setZoom] = useState(1)
@@ -90,11 +189,19 @@ export function useCalendarZoom({
     startDistance: number
     startZoom: number
     contentAnchorY: number
+    contentAnchorSlotPosition: number | null
   } | null>(null)
   const pendingAnchorRef = useRef<ZoomAnchor | null>(null)
+  const wheelAnchorRef = useRef<{
+    at: number
+    clientY: number
+    slotPosition: number | null
+  } | null>(null)
   const onZoomChangeRef = useRef(onZoomChange)
+  const onAnchoredZoomRef = useRef(onAnchoredZoom)
   const onPinchStartRef = useRef(onPinchStart)
   onZoomChangeRef.current = onZoomChange
+  onAnchoredZoomRef.current = onAnchoredZoom
   onPinchStartRef.current = onPinchStart
 
   useLayoutEffect(() => {
@@ -111,19 +218,48 @@ export function useCalendarZoom({
     if (!scroller) return
 
     const rect = scroller.getBoundingClientRect()
-    if (
+    const anchorSlotPosition =
+      anchor.fixedSlotPosition !== undefined
+        ? anchor.fixedSlotPosition
+        : anchor.slotPosition
+    const measuredTarget =
+      anchorSlotPosition == null
+        ? null
+        : measuredScrollTopForSlotAnchor(
+            scroller,
+            anchor.clientY,
+            anchorSlotPosition,
+          )
+    let targetScrollTop: number
+    if (measuredTarget != null) {
+      targetScrollTop = measuredTarget
+    } else if (
       anchor.contentAnchorY != null &&
       anchor.startZoom != null &&
       anchor.startZoom !== 0
     ) {
-      scroller.scrollTop =
+      targetScrollTop =
         anchor.contentAnchorY * (zoom / anchor.startZoom) -
         (anchor.clientY - rect.top)
-      return
+    } else {
+      targetScrollTop =
+        anchor.contentY * (zoom / anchor.oldZoom) - (anchor.clientY - rect.top)
     }
 
-    scroller.scrollTop =
-      anchor.contentY * (zoom / anchor.oldZoom) - (anchor.clientY - rect.top)
+    onAnchoredZoomRef.current?.({ targetScrollTop, zoom })
+    assignScrollTop(scroller, targetScrollTop)
+    const frame = requestAnimationFrame(() => {
+      const remeasuredTarget =
+        anchorSlotPosition == null
+          ? null
+          : measuredScrollTopForSlotAnchor(
+              scroller,
+              anchor.clientY,
+              anchorSlotPosition,
+            )
+      assignScrollTop(scroller, remeasuredTarget ?? targetScrollTop)
+    })
+    return () => cancelAnimationFrame(frame)
   }, [zoom, bodyRef])
 
   useEffect(() => {
@@ -156,41 +292,71 @@ export function useCalendarZoom({
       if (!pinch || pinch.startZoom === 0) return
       const scroller = findTimegridScroller(body)
       if (!scroller) return
+      if (pinch.contentAnchorSlotPosition != null) {
+        const measuredTarget = measuredScrollTopForSlotAnchor(
+          scroller,
+          clientY,
+          pinch.contentAnchorSlotPosition,
+        )
+        if (measuredTarget != null) {
+          assignScrollTop(scroller, measuredTarget)
+          return
+        }
+      }
       const rect = scroller.getBoundingClientRect()
-      scroller.scrollTop =
+      assignScrollTop(
+        scroller,
         pinch.contentAnchorY * (zoomRef.current / pinch.startZoom) -
-        (clientY - rect.top)
+          (clientY - rect.top),
+      )
     }
 
     function requestZoomAroundClientY(
       nextZoom: number,
       clientY: number,
-      pinch?: { contentAnchorY: number; startZoom: number },
-    ): void {
+      options?: {
+        pinch?: {
+          contentAnchorY: number
+          contentAnchorSlotPosition: number | null
+          startZoom: number
+        }
+        fixedSlotPosition?: number | null
+      },
+    ): number | null {
       const clamped = clampZoom(nextZoom)
       const oldZoom = zoomRef.current
       const scroller = findTimegridScroller(body)
+      const pinch = options?.pinch
+
+      let contentY = 0
+      let slotPosition: number | null = null
+      if (scroller) {
+        const rect = scroller.getBoundingClientRect()
+        contentY = scroller.scrollTop + (clientY - rect.top)
+        slotPosition = measuredSlotPositionAtClientY(scroller, clientY)
+      }
 
       if (clamped === oldZoom) {
         // At the zoom clamp, still follow a moving pinch midpoint.
         if (pinch) applyPinchScrollOnly(clientY)
-        return
+        return slotPosition
       }
 
-      let contentY = 0
-      if (scroller) {
-        const rect = scroller.getBoundingClientRect()
-        contentY = scroller.scrollTop + (clientY - rect.top)
-      }
-
+      const fixedSlotPosition =
+        options?.fixedSlotPosition !== undefined
+          ? options.fixedSlotPosition
+          : pinch?.contentAnchorSlotPosition
       pendingAnchorRef.current = {
         clientY,
         contentY,
         oldZoom,
+        slotPosition,
+        fixedSlotPosition,
         contentAnchorY: pinch?.contentAnchorY,
         startZoom: pinch?.startZoom,
       }
       setZoom(clamped)
+      return slotPosition
     }
 
     function onTouchStart(event: TouchEvent) {
@@ -206,14 +372,20 @@ export function useCalendarZoom({
       const scroller = findTimegridScroller(body)
       const midY = touchMidY(a, b)
       let contentAnchorY = 0
+      let contentAnchorSlotPosition: number | null = null
       if (scroller) {
         const rect = scroller.getBoundingClientRect()
         contentAnchorY = scroller.scrollTop + (midY - rect.top)
+        contentAnchorSlotPosition = measuredSlotPositionAtClientY(
+          scroller,
+          midY,
+        )
       }
       pinchRef.current = {
         startDistance: touchDistance(a, b),
         startZoom: zoomRef.current,
         contentAnchorY,
+        contentAnchorSlotPosition,
       }
       if (!wasPinching) onPinchStartRef.current?.()
     }
@@ -228,8 +400,11 @@ export function useCalendarZoom({
       const nextZoom =
         pinch.startZoom * (touchDistance(a, b) / pinch.startDistance)
       requestZoomAroundClientY(nextZoom, touchMidY(a, b), {
-        contentAnchorY: pinch.contentAnchorY,
-        startZoom: pinch.startZoom,
+        pinch: {
+          contentAnchorY: pinch.contentAnchorY,
+          contentAnchorSlotPosition: pinch.contentAnchorSlotPosition,
+          startZoom: pinch.startZoom,
+        },
       })
     }
 
@@ -244,7 +419,29 @@ export function useCalendarZoom({
       if (!event.ctrlKey && !event.metaKey) return
       event.preventDefault()
       const factor = Math.exp(-event.deltaY * 0.01)
-      requestZoomAroundClientY(zoomRef.current * factor, event.clientY)
+      const now = performance.now()
+      const previous = wheelAnchorRef.current
+      const continuing =
+        previous != null &&
+        now - previous.at < WHEEL_ANCHOR_CONTINUATION_MS &&
+        Math.abs(event.clientY - previous.clientY) <=
+          WHEEL_ANCHOR_MOUSE_TOLERANCE_PX
+      const fixedSlotPosition = continuing
+        ? previous.slotPosition
+        : undefined
+      const measuredSlotPosition = requestZoomAroundClientY(
+        zoomRef.current * factor,
+        event.clientY,
+        { fixedSlotPosition },
+      )
+      wheelAnchorRef.current = {
+        at: now,
+        clientY: event.clientY,
+        slotPosition:
+          fixedSlotPosition !== undefined
+            ? fixedSlotPosition
+            : measuredSlotPosition,
+      }
     }
 
     body.addEventListener('touchstart', onTouchStart, { passive: false })

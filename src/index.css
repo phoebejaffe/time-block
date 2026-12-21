@@ -25,10 +25,12 @@
   --danger-ink: #b42318;
   --info: #0a84ff;
   --info-ink: #3f6f8f;
+  --next-day-wash: rgba(10, 132, 255, 0.2);
   --warn-wash: #f3eee1;
   --warn-line: rgba(110, 90, 30, 0.25);
   --warn-ink: #b46318;
   --previous-day-ink: #9f6a3d;
+  --previous-day-wash: rgba(218, 111, 26, 0.23);
   --success-wash: #e4f3ea;
   --auto-sync-wash: #eef7f2;
   --success-line: rgba(15, 110, 86, 0.22);
@@ -4775,11 +4777,13 @@ body.is-task-reordering .settings-modal-body {
 }
 
 .calendar-body .tb-slot-header.calendar-previous-day-slot-label-cell {
-  background: color-mix(in srgb, var(--previous-day-ink) 20%, transparent);
+  --adjacent-day-label-shadow: var(--previous-day-wash);
+  background: var(--previous-day-wash);
 }
 
 .calendar-body .tb-slot-header.calendar-next-day-slot-label-cell {
-  background: color-mix(in srgb, var(--info-ink) 14%, transparent);
+  --adjacent-day-label-shadow: var(--next-day-wash);
+  background: var(--next-day-wash);
 }
 
 .calendar-adjacent-slot-label {
@@ -4791,29 +4795,96 @@ body.is-task-reordering .settings-modal-body {
   color: var(--info-ink);
 }
 
-.calendar-body .tb-slot-header.calendar-previous-day-slot-label-cell[data-time$=':30:00']::after,
-.calendar-body .tb-slot-header.calendar-next-day-slot-label-cell[data-time$=':30:00']::after {
+.calendar-adjacent-day-label-window {
   position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  width: 0.85rem;
-  height: 0.85rem;
-  background-repeat: no-repeat;
-  background-position: center;
-  background-size: contain;
-  opacity: 0.25;
+  top: 1.67em;
+  left: 0;
+  width: 100%;
+  height: calc(400% - 1.33em);
+  container-type: size;
+  container-name: adjacent-day-label;
   pointer-events: none;
+  z-index: 3;
 }
 
-.calendar-body .tb-slot-header.calendar-previous-day-slot-label-cell[data-time$=':30:00']::after {
-  content: '';
-  background-image: url('../calendar-previous-day.svg');
+.calendar-adjacent-day-label {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  writing-mode: vertical-rl;
+  text-orientation: sideways;
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  opacity: 0.5;
+  text-shadow:
+    0 0 1px var(--adjacent-day-label-shadow),
+    0 0 2px var(--adjacent-day-label-shadow),
+    0 0 4px var(--adjacent-day-label-shadow);
 }
 
-.calendar-body .tb-slot-header.calendar-next-day-slot-label-cell[data-time$=':30:00']::after {
-  content: '';
-  background-image: url('../calendar-next-day.svg');
+.calendar-adjacent-day-label::before,
+.calendar-adjacent-day-label::after {
+  grid-area: 1 / 1;
+  place-self: center;
+}
+
+.calendar-adjacent-day-label::before {
+  content: attr(data-full);
+}
+
+.calendar-adjacent-day-label::after {
+  content: attr(data-short);
+  display: none;
+}
+
+@container adjacent-day-label (max-height: 3.875rem) {
+  .calendar-adjacent-day-label-length-6 .calendar-adjacent-day-label::before {
+    display: none;
+  }
+
+  .calendar-adjacent-day-label-length-6 .calendar-adjacent-day-label::after {
+    display: block;
+  }
+}
+
+@container adjacent-day-label (max-height: 4rem) {
+  .calendar-adjacent-day-label-length-7 .calendar-adjacent-day-label::before {
+    display: none;
+  }
+
+  .calendar-adjacent-day-label-length-7 .calendar-adjacent-day-label::after {
+    display: block;
+  }
+}
+
+@container adjacent-day-label (max-height: 4.625rem) {
+  .calendar-adjacent-day-label-length-8 .calendar-adjacent-day-label::before {
+    display: none;
+  }
+
+  .calendar-adjacent-day-label-length-8 .calendar-adjacent-day-label::after {
+    display: block;
+  }
+}
+
+@container adjacent-day-label (max-height: 5.375rem) {
+  .calendar-adjacent-day-label-length-9 .calendar-adjacent-day-label::before {
+    display: none;
+  }
+
+  .calendar-adjacent-day-label-length-9 .calendar-adjacent-day-label::after {
+    display: block;
+  }
+}
+
+@container adjacent-day-label (max-height: 2.25rem) {
+  .calendar-adjacent-day-label-window .calendar-adjacent-day-label {
+    display: none;
+  }
 }
 
 .calendar-shell .tb-now-line {
@@ -5979,10 +6050,12 @@ body.is-task-reordering .settings-modal-body {
   --danger-ink: #b42318;
   --info: #0a84ff;
   --info-ink: #3f6f8f;
+  --next-day-wash: rgba(10, 132, 255, 0.2);
   --warn-wash: #f3eee1;
   --warn-line: rgba(110, 90, 30, 0.25);
   --warn-ink: #b46318;
   --previous-day-ink: #9f6a3d;
+  --previous-day-wash: rgba(218, 111, 26, 0.23);
   --success-wash: #e4f3ea;
   --success-line: rgba(15, 110, 86, 0.22);
   --success-ink: #0f6e56;
@@ -6729,10 +6802,12 @@ body.is-task-reordering .settings-modal-body {
   --danger-line: rgba(224, 104, 95, 0.35);
   --danger-ink: #e8908a;
   --info-ink: #82a9bd;
+  --next-day-wash: rgba(71, 155, 255, 0.27);
   --warn-wash: rgba(217, 165, 68, 0.13);
   --warn-line: rgba(217, 165, 68, 0.32);
   --warn-ink: #e5b45f;
   --previous-day-ink: #c49b73;
+  --previous-day-wash: rgba(226, 128, 43, 0.28);
   --success-wash: rgba(103, 201, 166, 0.12);
   --auto-sync-wash: rgba(103, 201, 166, 0.16);
   --success-line: rgba(103, 201, 166, 0.32);
@@ -6774,16 +6849,6 @@ body.is-task-reordering .settings-modal-body {
   box-shadow:
     0 -3px 28px rgba(244, 241, 234, 0.08),
     0 -1px 8px rgba(244, 241, 234, 0.05);
-}
-
-/* The prev/next-day slot glyphs are black-stroke SVGs — flip them in dark. */
-:root[data-theme='dark']
-  .calendar-body
-  .tb-slot-header.calendar-previous-day-slot-label-cell[data-time$=':30:00']::after,
-:root[data-theme='dark']
-  .calendar-body
-  .tb-slot-header.calendar-next-day-slot-label-cell[data-time$=':30:00']::after {
-  filter: invert(0.9);
 }
 
 /* The search-field clear glyph is a black-stroke SVG — flip it in dark. */
