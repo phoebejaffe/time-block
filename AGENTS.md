@@ -101,6 +101,15 @@ scripts/push-ios-device.sh [device] # sync + xcodebuild + devicectl install (dev
 [`ios/AGENTS.md`](ios/AGENTS.md) (loaded automatically when working under
 `ios/`). The iOS app is a Capacitor (iOS 18+) wrapper around the same SPA.
 
+**Machine-local networking:** before changing or troubleshooting dev-port,
+VM, Tailscale, or forwarding behavior, read `NETWORKING.local.md` in the
+primary checkout when it exists (gitignored; use `git worktree list` to find
+the primary checkout). It is the canonical map of this machine's
+MacBook/VM/Tailscale setup. Update it in the same change whenever you alter
+port ownership, forwarding, VM networking, LaunchAgents, or dev-server
+supervision. Because this repo is public, keep machine-specific network
+identifiers there rather than committing them.
+
 **Working in a git worktree:** committed public client defaults live in
 `dev-public.env`; the dev wrapper loads them only when the shell or local
 `.env` has not supplied a usable value. They are public because every
@@ -336,6 +345,8 @@ testing.
 - **Supporter prompt scaffolding (disabled)** → [`FUTURE.md`](FUTURE.md)
 - **Branch-stack view (`gt ls`)** → `AGENTS.local.md` (gitignored,
   machine-local)
+- **MacBook/VM/Tailscale dev networking** → `NETWORKING.local.md` in the
+  primary checkout (gitignored, machine-local)
 
 ## Privacy policy and terms
 
