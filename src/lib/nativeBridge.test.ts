@@ -12,7 +12,7 @@ const GRACE = 10 * 60_000
 const NOW = Date.parse('2026-10-01T12:00:00.000Z')
 
 describe('serializeActivity', () => {
-  it('carries alarm block ownership through the Live Activity state', () => {
+  it('emits only the fire instants Live Activity alarm rendering needs', () => {
     const group = {
       id: 'group-1',
       name: 'Morning',
@@ -40,7 +40,9 @@ describe('serializeActivity', () => {
       serializeActivity(group, new Date('2026-10-01T15:55:00.000Z'), [alarm]),
     )
 
-    expect(state.upcomingAlarms).toEqual([alarm])
+    expect(state.upcomingAlarms).toEqual([
+      { fireAt: '2026-10-01T16:30:00.000Z' },
+    ])
   })
 
   it('carries the immutable execution run id when present', () => {

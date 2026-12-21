@@ -13,6 +13,9 @@ test('uses configured hosted origins while retaining native and local origins', 
   assert.equal(origins.has('https://staging.example.com'), true)
   assert.equal(origins.has('https://staging.web.app'), true)
   assert.equal(origins.has('capacitor://localhost'), true)
-  assert.equal(origins.has('http://localhost:3410'), true)
+  for (const port of [3410, 3411, 3418]) {
+    assert.equal(origins.has(`http://localhost:${port}`), true)
+    assert.equal(origins.has(`http://127.0.0.1:${port}`), true)
+  }
   assert.equal(origins.has('https://timeblock.day'), false)
 })

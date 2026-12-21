@@ -21,7 +21,7 @@ gcloud functions deploy auth \
   --entry-point auth \
   --trigger-http \
   --allow-unauthenticated \
-  --set-env-vars "^@^GOOGLE_CLIENT_ID=<client id>@GOOGLE_CLIENT_SECRET=<client secret>@ALLOWED_ORIGINS=https://timeblock.day,https://phoebejaffe.github.io,http://localhost:5173,http://localhost:3410,http://127.0.0.1:3410"
+  --set-env-vars "^@^GOOGLE_CLIENT_ID=<client id>@GOOGLE_CLIENT_SECRET=<client secret>@ALLOWED_ORIGINS=https://timeblock.day,https://phoebejaffe.github.io"
 ```
 
 The client secret comes from Google Cloud console → APIs & Services →
@@ -46,8 +46,7 @@ After deploying this function, also:
 
 ```bash
 cd server && npm install
-GOOGLE_CLIENT_ID=... GOOGLE_CLIENT_SECRET=... \
-ALLOWED_ORIGINS=http://localhost:3410,http://127.0.0.1:3410 npm start
+GOOGLE_CLIENT_ID=... GOOGLE_CLIENT_SECRET=... npm start
 ```
 
 ## `la` — APNs Live Activity seam pushes
@@ -285,7 +284,7 @@ gcloud functions deploy la \
   --gen2 --project "$PROJECT" --region "$REGION" --runtime nodejs22 \
   --source server --entry-point la --trigger-http --allow-unauthenticated \
   --memory=512MiB --timeout=540s \
-  --set-env-vars "^#^APNS_KEY_ID=$APNS_KEY_ID#APNS_TEAM_ID=$APNS_TEAM_ID#APNS_BUNDLE=$APNS_BUNDLE#TASKS_QUEUE=projects/$PROJECT/locations/$REGION/queues/$QUEUE#LA_BASE_URL=$LA_URL#TASKS_SA=$PROJECT_NUMBER-compute@developer.gserviceaccount.com#FIREBASE_PROJECT_ID=$PROJECT#FIREBASE_STORAGE_BUCKET=$PROJECT.firebasestorage.app#ACCOUNT_DELETION_ENABLED=false#LA_ALLOWED_ORIGINS=https://staging.timeblock.day,https://${PROJECT}.web.app,https://${PROJECT}.firebaseapp.com,http://localhost:3410,http://127.0.0.1:3410" \
+  --set-env-vars "^#^APNS_KEY_ID=$APNS_KEY_ID#APNS_TEAM_ID=$APNS_TEAM_ID#APNS_BUNDLE=$APNS_BUNDLE#TASKS_QUEUE=projects/$PROJECT/locations/$REGION/queues/$QUEUE#LA_BASE_URL=$LA_URL#TASKS_SA=$PROJECT_NUMBER-compute@developer.gserviceaccount.com#FIREBASE_PROJECT_ID=$PROJECT#FIREBASE_STORAGE_BUCKET=$PROJECT.firebasestorage.app#ACCOUNT_DELETION_ENABLED=false#LA_ALLOWED_ORIGINS=https://staging.timeblock.day,https://${PROJECT}.web.app,https://${PROJECT}.firebaseapp.com" \
   --set-secrets "APNS_KEY_B64=$APNS_SECRET:latest"
 ```
 

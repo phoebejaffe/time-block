@@ -19,13 +19,20 @@ import {
  * versions rather than crash.
  */
 export type WidgetSnapshotAlarm = {
-  key: string
+  /** Render identity in legacy payloads. */
+  key?: string
   /** Id of the block whose rule produced the alarm. */
-  taskId: string
+  taskId?: string
   /** Absolute alarm fire time. */
   fireAt: string
   /** Title of the block the alarm belongs to. */
-  blockTitle: string
+  blockTitle?: string
+}
+
+export function compactWidgetSnapshotAlarm(
+  alarm: WidgetSnapshotAlarm,
+): WidgetSnapshotAlarm {
+  return { fireAt: alarm.fireAt }
 }
 
 export type WidgetSnapshotBlock = {
@@ -228,7 +235,9 @@ export function buildWidgetSnapshot(
   return {
     version: 1,
     generatedAt: now.toISOString(),
-    ...(executingGroupId && upcomingAlarms.length > 0 ? { upcomingAlarms } : {}),
+    ...(executingGroupId && upcomingAlarms.length > 0
+      ? { upcomingAlarms: upcomingAlarms.map(compactWidgetSnapshotAlarm) }
+      : {}),
     ...(Object.keys(occurrences).length > 0 ? { occurrences } : {}),
     ...(executingGroupId && executionRunId ? { executionRunId } : {}),
     groups: snapshotGroups,

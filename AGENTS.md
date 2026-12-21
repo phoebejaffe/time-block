@@ -37,6 +37,15 @@ ideas, and `AGENTS.local.md` (gitignored) for machine-local notes.
   (`.github/workflows/deploy-staging.yml`), including its backend functions,
   Firebase rules, and hosting. Treat it as a deployment, not a scratch branch.
 
+## Communication
+
+- Always show times in Pacific Time in user-facing replies, including when
+  restating UTC log timestamps. Label the zone explicitly (for example,
+  "3:01 AM PST").
+- Do not include personal names or other PII in commit messages, PR titles
+  or descriptions, or other public artifacts. Refer to people generically
+  instead; when several users need distinguishing, use labels like "User 1".
+
 ## Status markers — end replies with these
 
 When a turn ends with shipped work, close the reply with one line per
@@ -83,7 +92,7 @@ signed-in user. Sign-in is mandatory — there's no local-only mode.
 ## Commands
 
 ```bash
-npm run dev      # primary checkout on localhost:3410; linked worktrees use the lowest available port in the configured worktree pool (default browser-facing localhost:3412-3418)
+npm run dev      # foreground primary checkout on localhost:3410; on the supervised VM main answers at localhost:3411 and linked worktrees use localhost:3412-3418
 npm run dev:plain # bypass the worktree dev wrapper and public-default injection
 npm run build    # tsc -b && vite build (typecheck is part of the build)
 npm run test     # unit tests + Playwright e2e
@@ -115,35 +124,45 @@ identifiers there rather than committing them.
 `.env` has not supplied a usable value. They are public because every
 `VITE_*` value ships in the client bundle — never put real secrets in them.
 `.env` remains gitignored for personal overrides or a separate backend. When
-you create a worktree for coding, install dependencies if needed and start
-`npm run dev` in the background before handing off unless the user asked
-otherwise. In a linked worktree, the dev wrapper copies a missing `.env`
-from the main checkout, reserves the lowest-numbered available port in the
-configured worktree pool (default `3412`-`3418`, overridable with
+you create a worktree for coding, install dependencies if needed and ensure
+`npm run dev` has started its server before handing off (use a background
+shell on machines where it runs in the foreground) unless the user asked
+otherwise. In a linked worktree, the dev wrapper copies a missing `.env` from the main
+checkout, reserves the lowest-numbered available port in the configured
+worktree pool (default `3412`-`3418`, overridable with
 `TIMEBLOCK_WORKTREE_PORT_BASE` or `~/.config/time-block/worktree-dev.json`),
 and dev-only rewrites the served page title to `[branch] Time Block` without
-editing app source. Browser-facing port `3411` is reserved for a main-branch
-instance (commonly the VM fallback) and must not be assigned to a feature
-worktree. The primary checkout still defaults to `3410`; on an unshifted
-machine such as the VM, start a main-branch fallback instance explicitly with
-`PORT=3411 npm run dev`. If the machine also configures a different
-`browserPortBase`, the wrapper prints the browser-facing URL separately from
-the internal Vite port; always report the browser-facing URL. Leases live in
-`.git/worktree-dev-ports.json`; inspect them with
+editing app source. Browser-facing port `3411` is reserved for the VM main
+checkout and must not be assigned to a feature worktree. Port `3410` is the
+foreground main-checkout default outside the supervisor; on the MacBook, keep
+`3411`-`3418` free for exact-port forwarding to the VM. If the machine also
+configures a different `browserPortBase`, the wrapper prints the
+browser-facing URL separately from the internal Vite port; always report the
+browser-facing URL. Leases are sticky while their worktree exists and live
+in `.git/worktree-dev-ports.json`; inspect them with
 `node scripts/dev-server.js --list` and release the current worktree with
-`node scripts/dev-server.js --release` after stopping its server. Ports
-become available again after their servers stop, so the next worktree uses
-the lowest free one. Report the URL when you start one. When you choose to
-put work on a branch or in a worktree and that server is running, end the
-final assistant reply for the user prompt with a compact status line naming
-the current branch or worktree and its exact browser-facing dev-server URL.
-Do not make the URL a Markdown link when the user is reading through a client
-that rewrites loopback links (T3 Code does): the rewritten ephemeral proxy
-origin breaks origin-sensitive auth such as Google sign-in. Put the URL in
-plain inline code so the user can copy it exactly, and include tunnel
-instructions when the dev machine is remote. Do not put the line at the
-beginning of replies or repeat it around tool calls, intermediate updates, or
-other sub-turns. For example:
+`node scripts/dev-server.js --release` after stopping any foreground server
+you started. On the VM, a launchd supervisor
+(`scripts/install-dev-supervisor.sh`) keeps main serving on `3411` and leased
+worktrees serving on `3412`-`3418`, restarting them after crashes,
+agent-shell exits, or a sustained Vite optimized-dependency failure. There,
+`npm run dev` registers/refreshes the lease, waits for the independent server
+to answer HTTP, and exits; do not expect it to remain running as a shell job.
+Releasing the lease makes the supervisor stop that worktree's managed server.
+Before telling the user a dev server is running, verify that `npm run dev`
+reported `status: responding to HTTP` or independently check the URL with
+`curl` — never infer availability merely because a command was started.
+Report the URL when you start one. When you choose to put work on a branch or
+in a worktree and that server is running, end the final assistant reply for
+the user prompt with a compact status line naming the current branch or
+worktree and its exact browser-facing dev-server URL. Do not make the URL a
+Markdown link when the user is reading through a client that rewrites
+loopback links (T3 Code does): the rewritten ephemeral proxy origin breaks
+origin-sensitive auth such as Google sign-in. Put the URL in plain inline
+code so the user can copy it exactly, and include tunnel instructions when
+the dev machine is remote. Do not put the line at the beginning of replies or
+repeat it around tool calls, intermediate updates, or other sub-turns. For
+example:
 
 ```text
 ✨ Working on feature/example • Dev server: http://localhost:3412/
@@ -151,6 +170,34 @@ other sub-turns. For example:
 
 This makes parallel worktrees easy to inspect without filling the thread or
 sending the user to a rewritten proxy origin.
+
+## Pull-request worktree cleanup
+
+Temporary PR worktrees and branches are not artifacts to keep. When a PR you
+own is merged, cleanup is part of completing the PR, not an optional extra:
+
+- If you merge the PR yourself, clean up in that same turn after verifying
+  the merge.
+- In T3 Code, when a worktree-backed PR is waiting for someone else to merge,
+  leave a PR watch running with `until: "merged"` before ending the turn; a
+  settled chat does not clean anything up by itself. On the merge wake, clean
+  up before settling again. If the host cannot watch through merge, say that
+  automatic cleanup is not guaranteed instead of assuming it happened.
+- Before deleting anything, verify that the PR is merged, no commits were
+  added to the head branch after the merge, no other open or stacked PR still
+  uses the branch, and the worktree has no uncommitted or untracked
+  non-ignored files. Never clean up shared or deployment branches such as
+  `main`, `production`, or `staging`.
+- Cleanup order: stop any foreground dev server, release the worktree
+  dev-port lease (`node scripts/dev-server.js --release` from that worktree),
+  remove the worktree, delete the local branch, then delete the remote head
+  branch. Remote branch deletion applies to ordinary PR branches even when a
+  squash or rebase merge means the branch tip is not an ancestor of `main`;
+  the merge-state and no-post-merge-commit checks above are the guard, not
+  ancestry alone.
+- When every guard passes, this exact cleanup is preauthorized; do not ask
+  again. If any guard fails, stop and report what remains rather than forcing
+  deletion.
 
 The SPA deploys to GitHub Pages automatically when `production` is pushed,
 which triggers `.github/workflows/deploy.yml`. Pushing `staging` triggers

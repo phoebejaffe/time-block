@@ -97,6 +97,34 @@ final class WidgetSnapshotStoreTests: XCTestCase {
     }
 
     #if canImport(ActivityKit)
+    func testLiveActivityContentStateDecodesMinimalAlarmInstants() throws {
+        let json = """
+        {
+          "group": {
+            "id": "group",
+            "name": "Morning",
+            "color": "#0f6e56",
+            "executing": true,
+            "blocks": []
+          },
+          "startedAt": "2023-11-14T22:13:20.000Z",
+          "upcomingAlarms": [{
+            "fireAt": "2023-11-14T22:20:00.000Z"
+          }]
+        }
+        """
+        let state = try JSONDecoder.timeBlock.decode(
+            TimeBlockActivityAttributes.ContentState.self, from: Data(json.utf8))
+        let alarm = try XCTUnwrap(state.upcomingAlarms?.first)
+        XCTAssertEqual(
+            alarm.fireAt.timeIntervalSince1970,
+            1_700_000_400,
+            accuracy: 0.0005)
+        XCTAssertNil(alarm.key)
+        XCTAssertNil(alarm.taskId)
+        XCTAssertNil(alarm.blockTitle)
+    }
+
     func testLiveActivityContentStateDecodesRunLineageAndAlarms() throws {
         let json = """
         {

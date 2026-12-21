@@ -1,5 +1,9 @@
 import { registerPlugin, type PluginListenerHandle } from '@capacitor/core'
-import type { WidgetSnapshot, WidgetSnapshotAlarm } from './widgetSnapshot'
+import {
+  compactWidgetSnapshotAlarm,
+  type WidgetSnapshot,
+  type WidgetSnapshotAlarm,
+} from './widgetSnapshot'
 import type { LaPushRegistration } from './laPush'
 
 /**
@@ -268,7 +272,9 @@ export function serializeActivity(
     group,
     startedAt: startedAt.toISOString(),
     ...(executionRunId ? { executionRunId } : {}),
-    ...(upcomingAlarms.length > 0 ? { upcomingAlarms } : {}),
+    ...(upcomingAlarms.length > 0
+      ? { upcomingAlarms: upcomingAlarms.map(compactWidgetSnapshotAlarm) }
+      : {}),
   }
   return JSON.stringify(state)
 }

@@ -9,9 +9,9 @@ name = "dev"
 type = "service"
 runtime = "shell"
 cmd = "npm run dev -- --host 127.0.0.1 --port $PORT"
-port = 3410
-port_range = [3410, 3419]
-health = "http://127.0.0.1:3410/"
+port = 3411
+port_range = [3411, 3418]
+health = "http://127.0.0.1:3411/"
 
 [[process]]
 name = "build"
