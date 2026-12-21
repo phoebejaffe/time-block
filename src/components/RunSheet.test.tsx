@@ -1,6 +1,7 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { describe, expect, it, vi } from 'vitest'
+import type { RunAlarmView } from '../lib/iosAlarms'
 import type { BlockGroup } from '../lib/tasks'
 import { RunSheetContent } from './RunSheet'
 
@@ -104,6 +105,116 @@ describe('RunSheetContent', () => {
       expect(rows[1]).toContain('Block 3')
       expect(rows[2]).toContain('Block 4')
       expect(container.textContent).not.toContain('Block 5')
+    } finally {
+      act(() => {
+        root.unmount()
+      })
+      container.remove()
+    }
+  })
+
+  it('collapses when the top of the sheet is tapped', () => {
+    const group: BlockGroup = {
+      id: 'group',
+      name: 'Morning plan',
+      tasks: [{ id: 'task', title: 'Focus', durationMinutes: 30 }],
+      anchor: { kind: 'start', at: new Date().toISOString() },
+    }
+    const onClose = vi.fn()
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    try {
+      act(() => {
+        root.render(
+          <RunSheetContent
+            group={group}
+            onClose={onClose}
+            onEnd={() => {}}
+            onGotDelayed={() => {}}
+            onUpdateTask={() => {}}
+            onEditTask={() => {}}
+          />,
+        )
+      })
+
+      const collapse = container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Collapse run details"]',
+      )
+      expect(collapse).not.toBeNull()
+      act(() => {
+        collapse?.click()
+      })
+      expect(onClose).toHaveBeenCalledTimes(1)
+    } finally {
+      act(() => {
+        root.unmount()
+      })
+      container.remove()
+    }
+  })
+
+  it('mutes all alarms or one alarm from the expanded sheet', () => {
+    const group: BlockGroup = {
+      id: 'group',
+      name: 'Morning plan',
+      tasks: [{ id: 'task', title: 'Focus', durationMinutes: 30 }],
+      anchor: { kind: 'start', at: new Date().toISOString() },
+    }
+    const alarm: RunAlarmView = {
+      key: 'group:task:alarm',
+      groupId: 'group',
+      taskId: 'task',
+      alarmId: 'alarm',
+      fireAt: Date.now() + 10 * 60_000,
+      taskTitle: 'Focus',
+      name: '',
+      alertTitle: 'Focus',
+      alertBody: '',
+      effectiveSoundId: '',
+      timingLabel: '5 min before',
+    }
+    const onSetAlarmDisabled = vi.fn()
+    const onSetAllAlarmsMuted = vi.fn()
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    try {
+      act(() => {
+        root.render(
+          <RunSheetContent
+            group={group}
+            alarms={[alarm]}
+            alarmControls={{
+              onSetAlarmDisabled,
+              onSetAllAlarmsMuted,
+            }}
+            onClose={() => {}}
+            onEnd={() => {}}
+            onGotDelayed={() => {}}
+            onUpdateTask={() => {}}
+            onEditTask={() => {}}
+          />,
+        )
+      })
+
+      const muteAll = container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Mute all alarms for this run"]',
+      )
+      const muteOne = container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Mute Focus alarm for this run"]',
+      )
+      expect(muteAll).not.toBeNull()
+      expect(muteOne).not.toBeNull()
+
+      act(() => {
+        muteAll?.click()
+        muteOne?.click()
+      })
+      expect(onSetAllAlarmsMuted).toHaveBeenCalledWith(true)
+      expect(onSetAlarmDisabled).toHaveBeenCalledWith('group:task:alarm', true)
     } finally {
       act(() => {
         root.unmount()

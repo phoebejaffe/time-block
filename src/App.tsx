@@ -2000,6 +2000,14 @@ export default function App() {
             : runAlarms.upcomingAlarms
         }
         disabledAlarmKeys={runAlarms.disabledAlarmKeys}
+        alarmControls={
+          runAlarms.isOwner
+            ? {
+                onSetAlarmDisabled: runAlarms.setDisabledForRun,
+                onSetAllAlarmsMuted: runAlarms.setMutedForRun,
+              }
+            : undefined
+        }
         onClose={() => setRunSheetOpen(false)}
         onEnd={handleEndExecution}
         onGotDelayed={() => handleGotDelayed(executingGroup.id)}
