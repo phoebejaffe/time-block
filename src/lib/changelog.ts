@@ -28,6 +28,11 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-21',
     kind: 'fix',
+    text: 'If reopening the app briefly loses track of a running plan, iPhone alarms can re-arm when the run reappears, and run-specific alarm mutes are preserved.',
+  },
+  {
+    date: '2026-12-21',
+    kind: 'fix',
     text: 'Reopening Time Block during a run now keeps the plan running, and the Live Activity starts more reliably when a plan has several alarms.',
   },
   {

@@ -3110,14 +3110,16 @@ mechanism. Reopening a run on any device leaves ownership untouched.
   started run is not reconciled against stale React inputs before ownership
   state reaches the scheduler. Ending a run locally cancels alarms
   immediately rather than waiting for the Firestore transaction to finish.
-- There is no silent ownership re-adoption. If the synced owner is missing,
-  names the web, or names this iPhone but the exact local owner record is
-  absent/mismatched, the device does not recreate ownership or arm alarms
-  from sync alone. The run surface explicitly says alarms are not armed and
-  tells the user to end and restart the run on this iPhone to arm them here.
-  Only a surviving exact local owner record plus matching synced ownership
-  keeps an interrupted app session armed; a contradicting owner, an exact
-  end fact, a different run, or missing ownership clears it.
+- Missing local ownership is recoverable only when sync proves that the
+  same device still owns the visible run. If the authoritative execution
+  state names this iPhone as owner and the executing group is present, the
+  device recreates an absent local record from the synced owner, including
+  mirrored run-disabled keys and blanket mute, then reschedules alarms.
+  This is recovery from local state loss, not ownership takeover: web-owned
+  and other-device-owned runs are never adopted, and a contradicting owner
+  or exact end still clears a surviving record. If ownership cannot be
+  proven, the run surface explicitly says alarms are not armed and tells the
+  user to end and restart the run on this iPhone to arm them here.
 
 #### Scheduling lifecycle
 
