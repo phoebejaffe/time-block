@@ -83,7 +83,7 @@ signed-in user. Sign-in is mandatory — there's no local-only mode.
 ## Commands
 
 ```bash
-npm run dev      # primary checkout on localhost:3411; linked worktrees use the lowest available port in the configured worktree pool (default browser-facing localhost:3412-3418)
+npm run dev      # foreground primary checkout on localhost:3410; on the supervised VM main answers at localhost:3411 and linked worktrees use localhost:3412-3418
 npm run dev:plain # bypass the worktree dev wrapper and public-default injection
 npm run build    # tsc -b && vite build (typecheck is part of the build)
 npm run test     # unit tests + Playwright e2e
@@ -114,8 +114,10 @@ checkout, reserves the lowest-numbered available port in the configured
 worktree pool (default `3412`-`3418`, overridable with
 `TIMEBLOCK_WORKTREE_PORT_BASE` or `~/.config/time-block/worktree-dev.json`),
 and dev-only rewrites the served page title to `[branch] Time Block` without
-editing app source. Browser-facing port `3411` is reserved for the main
-checkout and must not be assigned to a feature worktree. If the machine also
+editing app source. Browser-facing port `3411` is reserved for the VM main
+checkout and must not be assigned to a feature worktree. Port `3410` is the
+foreground main-checkout default outside the supervisor; on the MacBook, keep
+`3411`-`3418` free for exact-port forwarding to the VM. If the machine also
 configures a different `browserPortBase`, the wrapper prints the
 browser-facing URL separately from the internal Vite port; always report the
 browser-facing URL. Leases are sticky while their worktree exists and live

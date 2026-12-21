@@ -1,7 +1,7 @@
 import { configDefaults, defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 
-const port = Number(process.env.PORT) || 3411
+const port = Number(process.env.PORT) || 3410
 
 // https://vite.dev/config/
 export default defineConfig({

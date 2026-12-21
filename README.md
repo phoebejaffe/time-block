@@ -24,7 +24,7 @@ npm install
 npm run dev
 ```
 
-Open [http://localhost:3411](http://localhost:3411).
+Open [http://localhost:3410](http://localhost:3410).
 
 The committed `dev-public.env` supplies public client identifiers for the
 production Google/Firebase project, so a fresh VM or worktree can run
@@ -39,7 +39,7 @@ browser bundle.
 In a linked git worktree, `npm run dev` reserves the lowest-numbered
 available port from `3412` through `3418` instead, copies a missing `.env`
 from the primary checkout, and serves the page as `[branch] Time Block`;
-parallel dev tabs are easy to tell apart. Port `3411` is reserved for the
+parallel dev tabs are easy to tell apart. On the VM, port `3411` is reserved for the
 main checkout and is not assigned to feature worktrees. The label is
 injected only by the dev server; the app source and production build are
 unchanged. Port assignments are sticky while their worktree exists and live
@@ -48,9 +48,11 @@ with `node scripts/dev-server.js --list`, or release the current worktree's
 assignment with `node scripts/dev-server.js --release`.
 
 On the VM, `scripts/install-dev-supervisor.sh` installs a macOS launch
-agent that keeps the main checkout serving on `3411` and every leased
-worktree serving on its assigned port, restarting servers after crashes or
-agent-shell exits. With that supervisor enabled, `npm run dev` registers or
+agent that keeps the VM main checkout serving on `3411` and every leased
+VM worktree serving on its assigned port, restarting servers after crashes or
+agent-shell exits. Port `3410` remains the foreground main-checkout default on
+machines without the supervisor, so the MacBook can use it while `3411`-`3418`
+stay reserved for the VM. With that supervisor enabled, `npm run dev` registers or
 refreshes the worktree lease, waits until the independent server responds
 to HTTP, prints its URL, and exits — the server does not depend on that
 shell staying alive. The supervisor log is
@@ -60,10 +62,12 @@ script writes this). Without the supervisor, `npm run dev` keeps the
 traditional foreground behavior.
 
 Dev servers bind `127.0.0.1` rather than the hostname `localhost`. The browser
-origin remains `http://localhost:3411/` (or the assigned worktree port), while
-SSH/local fallback forwarding can reliably target IPv4 loopback; on macOS,
+origin remains the assigned `localhost` port, while
+T3/local forwarding can reliably target IPv4 loopback; on macOS,
 binding the hostname can otherwise produce an IPv6-only listener that those
-forwards cannot reach.
+forwards cannot reach. On the MacBook, do not run other servers on `3411`-`3418`;
+keeping that range free lets T3 desktop preserve the VM port exactly instead of
+choosing an ephemeral local port.
 
 Machines that need the browser-facing ports owned by a local proxy can move
 the worktree servers' internal pool with `TIMEBLOCK_WORKTREE_PORT_BASE` or
@@ -99,10 +103,11 @@ start with `cp .env.example .env` and fill in the values below.
    - `openid`, `email`, `profile` (for Firebase Auth — usually added automatically when you sign in)
 4. Create credentials → **OAuth client ID** → Application type **Web application**.
 5. Under **Authorized JavaScript origins**, add:
-   - Every origin from `http://localhost:3411` through
-     `http://localhost:3418` (eight separate entries; Google does not
-     support wildcard ports). Port `3411` covers the reserved main-branch
-     instance; `3412`-`3418` cover parallel worktree dev servers. Add the
+   - Every origin from `http://localhost:3410` through
+     `http://localhost:3418` (nine separate entries; Google does not
+     support wildcard ports). Port `3410` covers a foreground main-branch
+     instance, `3411` covers the VM main-branch instance, and `3412`-`3418`
+     cover parallel worktree dev servers. Add the
      corresponding `127.0.0.1` origins too if you use that hostname.
    - Your production origin (e.g. `https://timeblock.day`; before a custom domain, `https://<user>.github.io`)
 6. Copy the client ID into `.env`:
