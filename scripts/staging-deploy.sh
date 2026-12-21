@@ -41,7 +41,7 @@ BUILD_SA="timeblock-build@${PROJECT}.iam.gserviceaccount.com"
 BUILD_SA_RESOURCE="projects/${PROJECT}/serviceAccounts/${BUILD_SA}"
 AUTH_URL="https://${REGION}-${PROJECT}.cloudfunctions.net/auth"
 LA_URL="https://${REGION}-${PROJECT}.cloudfunctions.net/la"
-HOSTED_ORIGINS="https://${DOMAIN},https://${PROJECT}.web.app,https://${PROJECT}.firebaseapp.com,http://localhost:3410,http://127.0.0.1:3410"
+HOSTED_ORIGINS="https://${DOMAIN},https://${PROJECT}.web.app,https://${PROJECT}.firebaseapp.com"
 
 GOOGLE_CLIENT_ID="${STAGING_GOOGLE_CLIENT_ID:-${VITE_GOOGLE_CLIENT_ID:-}}"
 GOOGLE_IOS_CLIENT_ID="${STAGING_GOOGLE_IOS_CLIENT_ID:-${VITE_GOOGLE_IOS_CLIENT_ID:-}}"

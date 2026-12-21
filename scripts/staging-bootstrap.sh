@@ -390,8 +390,8 @@ Manual checkpoints that Google/Apple do not fully automate:
        https://$DOMAIN
        https://$PROJECT.web.app
        https://$PROJECT.firebaseapp.com
-       http://localhost:3410
-       http://127.0.0.1:3410
+       http://localhost:3411 through http://localhost:3418
+         (eight separate entries; Google does not support wildcard ports)
   3. Upload the OAuth client secret and APNs key without echoing them. The
      Firebase-generated OAuth client secret is read automatically on first use;
      STAGING_OAUTH_CLIENT_JSON=/path/to/downloaded-client.json is an optional override.

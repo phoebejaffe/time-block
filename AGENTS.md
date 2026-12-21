@@ -83,7 +83,7 @@ signed-in user. Sign-in is mandatory — there's no local-only mode.
 ## Commands
 
 ```bash
-npm run dev      # primary checkout on localhost:3410; linked worktrees use the lowest available port in the configured worktree pool (default browser-facing localhost:3412-3418)
+npm run dev      # primary checkout on localhost:3411; linked worktrees use the lowest available port in the configured worktree pool (default browser-facing localhost:3412-3418)
 npm run dev:plain # bypass the worktree dev wrapper and public-default injection
 npm run build    # tsc -b && vite build (typecheck is part of the build)
 npm run test     # unit tests + Playwright e2e
@@ -106,27 +106,34 @@ scripts/push-ios-device.sh [device] # sync + xcodebuild + devicectl install (dev
 `.env` has not supplied a usable value. They are public because every
 `VITE_*` value ships in the client bundle — never put real secrets in them.
 `.env` remains gitignored for personal overrides or a separate backend. When
-you create a worktree for coding, install dependencies if needed and start
-`npm run dev` in the background before handing off unless the user asked
-otherwise. In a linked worktree, the dev wrapper copies a missing `.env`
-from the main checkout, reserves the lowest-numbered available port in the
-configured worktree pool (default `3412`-`3418`, overridable with
+you create a worktree for coding, install dependencies if needed and ensure
+`npm run dev` has started its server before handing off (use a background
+shell on machines where it runs in the foreground) unless the user asked
+otherwise. In a linked worktree, the dev wrapper copies a missing `.env` from the main
+checkout, reserves the lowest-numbered available port in the configured
+worktree pool (default `3412`-`3418`, overridable with
 `TIMEBLOCK_WORKTREE_PORT_BASE` or `~/.config/time-block/worktree-dev.json`),
 and dev-only rewrites the served page title to `[branch] Time Block` without
-editing app source. Browser-facing port `3411` is reserved for a main-branch
-instance (commonly the VM fallback) and must not be assigned to a feature
-worktree. The primary checkout still defaults to `3410`; on an unshifted
-machine such as the VM, start a main-branch fallback instance explicitly with
-`PORT=3411 npm run dev`. If the machine also configures a different
-`browserPortBase`, the wrapper prints the browser-facing URL separately from
-the internal Vite port; always report the browser-facing URL. Leases live in
-`.git/worktree-dev-ports.json`; inspect them with
+editing app source. Browser-facing port `3411` is reserved for the main
+checkout and must not be assigned to a feature worktree. If the machine also
+configures a different `browserPortBase`, the wrapper prints the
+browser-facing URL separately from the internal Vite port; always report the
+browser-facing URL. Leases are sticky while their worktree exists and live
+in `.git/worktree-dev-ports.json`; inspect them with
 `node scripts/dev-server.js --list` and release the current worktree with
-`node scripts/dev-server.js --release` after stopping its server. Ports
-become available again after their servers stop, so the next worktree uses
-the lowest free one. Report the URL when you start one. While
-that server is running, end every response with its URL on the final line as
-an explicit Markdown link so it always renders clickable — for example,
+`node scripts/dev-server.js --release`.
+
+On the VM, a launchd supervisor (`scripts/install-dev-supervisor.sh`) keeps
+main serving on `3411` and leased worktrees serving on `3412`-`3418`,
+restarting them after crashes or agent-shell exits. There, `npm run dev`
+registers/refreshes the lease, waits for the independent server to answer
+HTTP, and exits; do not expect it to remain running as a shell job. Before
+telling the user a dev server is running, verify that `npm run dev` reported
+`status: responding to HTTP` or independently check the URL with `curl` —
+never infer availability merely because a command was started. Report the
+URL when you start one. While that server is running, end every response
+with its URL on the final line as an explicit Markdown link so it always
+renders clickable — for example,
 `Dev server: [http://localhost:3412/](http://localhost:3412/)` — so parallel
 worktrees are easy to inspect.
 

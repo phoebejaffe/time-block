@@ -1,9 +1,12 @@
+const LOCAL_DEV_PORTS = Array.from({ length: 9 }, (_, index) => 3410 + index)
 const LOCAL_LA_ORIGINS = [
   'capacitor://localhost',
   'ionic://localhost',
   'http://localhost',
-  'http://localhost:3410',
-  'http://127.0.0.1:3410',
+  ...LOCAL_DEV_PORTS.flatMap((port) => [
+    `http://localhost:${port}`,
+    `http://127.0.0.1:${port}`,
+  ]),
 ]
 
 export function resolveLaOrigins(envValue) {
