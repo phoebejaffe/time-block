@@ -132,6 +132,14 @@ if ((DEPLOY_LA)); then
     --member="serviceAccount:${LA_SA}" \
     --role="roles/iam.serviceAccountTokenCreator" \
     --quiet >/dev/null
+  # GCS authorizes signed-URL reads as the signing identity, so the runtime
+  # service account also needs object read access on the attachments bucket.
+  echo "==> Granting the la runtime service account object read on the storage bucket"
+  gcloud storage buckets add-iam-policy-binding "gs://${FIREBASE_STORAGE_BUCKET_VALUE}" \
+    --project "$PROJECT" \
+    --member="serviceAccount:${LA_SA}" \
+    --role="roles/storage.objectViewer" \
+    --quiet >/dev/null
   if ! secret_has_version "$APNS_SECRET"; then
     echo "Secret $APNS_SECRET has no versions. Run scripts/staging-upload-secrets.sh first." >&2
     exit 1
@@ -174,7 +182,7 @@ try:
     bucket = json.loads(os.environ.get("CURRENT_LIFECYCLE") or "{}")
 except json.JSONDecodeError:
     bucket = {}
-rules = (bucket.get("lifecycle") or {}).get("rule") or []
+rules = (bucket.get("lifecycle_config") or bucket.get("lifecycle") or {}).get("rule") or []
 prefix_rule = {
     "action": {"type": "Delete"},
     "condition": {"age": 7, "matchesPrefix": ["problemReports/"]},

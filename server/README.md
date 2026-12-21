@@ -197,7 +197,10 @@ Required environment — without it the route answers 503
 Two supporting pieces are mandatory for the feature to work end to end:
 
 1. The runtime service account needs `roles/iam.serviceAccountTokenCreator`
-   **on itself** — signed URLs are minted through IAM signBlob.
+   **on itself** — signed URLs are minted through IAM signBlob — and
+   `roles/storage.objectViewer` **on the attachments bucket**
+   (`gs://<project>.firebasestorage.app`), because GCS authorizes signed-URL
+   reads as the signing identity.
 2. The retention promise: the Firestore TTL policy on
    `problemReports.expiresAt` plus a bucket lifecycle rule deleting objects
    under `problemReports/` after 7 days. `scripts/staging-deploy.sh`
@@ -292,6 +295,11 @@ gcloud iam service-accounts add-iam-policy-binding \
   "$PROJECT_NUMBER-compute@developer.gserviceaccount.com" \
   --member="service-$PROJECT_NUMBER@gcp-sa-cloudtasks.iam.gserviceaccount.com" \
   --role=roles/iam.serviceAccountTokenCreator --project "$PROJECT"
+
+  gcloud storage buckets add-iam-policy-binding \
+    "gs://${PROJECT}.firebasestorage.app" \
+    --member="serviceAccount:<la runtime service account>" \
+    --role=roles/storage.objectViewer --project "$PROJECT"
 
 # Set the expiresAt TTL policy on the tombstone and diagnostics collection groups.
 gcloud firestore fields ttls update expiresAt \

@@ -142,6 +142,17 @@ Then add a bucket lifecycle rule deleting objects under `problemReports/`
 after 7 days (see `scripts/staging-deploy.sh` for the exact `gcloud storage
 buckets update` merge it automates).
 
+**Cross-service rules need one manual IAM grant.** The storage rules call
+`firestore.exists()`, which requires the Firestore service agent role on the
+Firebase Storage service account — CLI deploys never prompt for it, and
+without it **every** storage upload in the project is rejected:
+
+```bash
+gcloud projects add-iam-policy-binding your-project-id \
+  --member="serviceAccount:service-$(gcloud projects describe your-project-id --format='value(projectNumber)')@gcp-sa-firebasestorage.iam.gserviceaccount.com" \
+  --role="roles/firebaserules.firestoreServiceAgent"
+```
+
 4. In **Authentication → Sign-in method**, enable **Google** and paste the same OAuth **Web client ID** from step 2.
 
 Restart `npm run dev` after changing `.env`.
