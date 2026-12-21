@@ -3135,8 +3135,11 @@ ref and is destroyed on unmount; a React StrictMode remount recreates a
 destroyed instance before inputs are republished. The first reconciliation
 for a newly armed run runs immediately once the prepared group is available;
 later content churn remains debounced, and an end/replacement invalidates
-the old run before any queued scheduling can use it. Past fire times are ignored for
-new scheduling; disabled and done blocks are suppressed (§4.10). Because
+the old run before any queued scheduling can use it. Cancellation retries
+belong to the clearing operation that created them; re-established or
+replacement ownership invalidates them so a late retry cannot cancel newly
+re-armed alarms. Past fire times are ignored for new scheduling; disabled
+and done blocks are suppressed (§4.10). Because
 delay spacers shift `resolveStack`, “I’m delayed” automatically moves later
 alarms rather than leaving stale times. When a run begins, alarms that
 resolve into the past on the prepared stack are never armed. The app does
