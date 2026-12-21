@@ -5,67 +5,63 @@
 // POST /problem-report with {idToken, reportId}. This handler verifies the
 // caller owns the report, mints short-lived signed URLs for its attachments
 // (they die with the objects, which the bucket lifecycle deletes after 7
-// days), and files one YouTrack issue per report. The issue carries the
+// days), and files one Linear issue per report. The issue carries the
 // report text, the reporter's email, and the links — the raw diagnostics
 // log stays in Firestore (the ticket names the document) so support traffic
-// in YouTrack never holds more than the user typed.
+// in Linear never holds more than the user typed.
 //
 // Dedupe: the report doc's ticketId is the idempotency key. A two-minute
 // ticketClaimedAt lease excludes concurrent filings; the lease is cleared
 // on failure so the client retry can claim again.
 //
 // Required env:
-//   YOUTRACK_BASE_URL  e.g. https://timeblock.youtrack.cloud
-//   YOUTRACK_TOKEN     permanent API token (Authorization: Bearer …)
-//   YOUTRACK_PROJECT   project shortName, e.g. TB
+//   LINEAR_TOKEN   personal API key (Authorization: <key>, no Bearer prefix)
+//   LINEAR_TEAM    team key, e.g. TB
 
 const REPORT_ID_RE = /^[A-Za-z0-9-]{1,128}$/
 const CLAIM_LEASE_MS = 2 * 60 * 1000
 const SIGNED_URL_MAX_MS = 6.9 * 24 * 3600 * 1000 // V4 signed-url ceiling is 7d
-const YOUTRACK_TIMEOUT_MS = 12_000
-const YOUTRACK_SUMMARY_MAX = 255 // YouTrack rejects longer summaries
+const LINEAR_TIMEOUT_MS = 12_000
+const LINEAR_TITLE_MAX = 255 // defensive cap; Linear titles are effectively unbounded
 
-let cachedProjectId = null
+let cachedTeamId = null
 
-function youtrackConfigured() {
-  return Boolean(
-    process.env.YOUTRACK_BASE_URL &&
-      process.env.YOUTRACK_TOKEN &&
-      process.env.YOUTRACK_PROJECT,
-  )
+function linearConfigured() {
+  return Boolean(process.env.LINEAR_TOKEN && process.env.LINEAR_TEAM)
 }
 
-async function youtrackFetch(path, init = {}) {
-  const base = process.env.YOUTRACK_BASE_URL.replace(/\/+$/, '')
-  const response = await fetch(`${base}${path}`, {
-    ...init,
+// Linear personal API keys go in the Authorization header verbatim —
+// unlike most APIs there is no Bearer prefix. GraphQL returns 200 even for
+// partial failures, so callers must check the errors array.
+async function linearGraphql(query, variables) {
+  const response = await fetch('https://api.linear.app/graphql', {
+    method: 'POST',
     headers: {
-      Authorization: `Bearer ${process.env.YOUTRACK_TOKEN}`,
+      Authorization: process.env.LINEAR_TOKEN,
+      'Content-Type': 'application/json',
       Accept: 'application/json',
-      ...(init.body ? { 'Content-Type': 'application/json' } : {}),
-      ...init.headers,
     },
-    signal: AbortSignal.timeout(YOUTRACK_TIMEOUT_MS),
+    body: JSON.stringify({ query, variables }),
+    signal: AbortSignal.timeout(LINEAR_TIMEOUT_MS),
   })
   const body = await response.json().catch(() => ({}))
   return { ok: response.ok, status: response.status, body }
 }
 
-async function resolveProjectId() {
-  if (cachedProjectId) return cachedProjectId
-  const wanted = process.env.YOUTRACK_PROJECT
-  const { ok, body } = await youtrackFetch(
-    '/api/admin/projects?fields=id,shortName&$top=200',
+async function resolveTeamId() {
+  if (cachedTeamId) return cachedTeamId
+  const wanted = process.env.LINEAR_TEAM
+  const { ok, body } = await linearGraphql(
+    'query { teams(first: 100) { nodes { id key } } }',
   )
-  if (!ok || !Array.isArray(body)) {
-    throw new Error('youtrack_project_lookup_failed')
+  const teams = body?.data?.teams?.nodes
+  if (!ok || !Array.isArray(teams)) {
+    throw new Error('linear_team_lookup_failed')
   }
-  const match = body.find(
-    (project) => project.shortName === wanted || project.id === wanted,
-  )
-  if (!match) throw new Error('youtrack_project_not_found')
-  cachedProjectId = match.id
-  return cachedProjectId
+  const match = teams.find((team) => team.key === wanted || team.id === wanted)
+  if (!match) throw new Error('linear_team_not_found')
+  cachedTeamId = match.id
+  return cachedTeamId
 }
 
 function escapeMarkdown(text) {
@@ -150,7 +146,7 @@ function buildIssueBody(data, uid, reportId, links) {
 
 export function createProblemReportHandler({ admin, db, bucket }) {
   return async function handleProblemReport(req, res) {
-    if (!youtrackConfigured()) {
+    if (!linearConfigured()) {
       res.status(503).json({ error: 'ticketing_unconfigured' })
       return
     }
@@ -218,34 +214,39 @@ export function createProblemReportHandler({ admin, db, bucket }) {
       const attachments = validAttachments(data, uid, reportId)
       const expiresAtMs = data.expiresAt?.toMillis?.() ?? Date.now() + SIGNED_URL_MAX_MS
       const links = await signedAttachmentLinks(bucket, attachments, expiresAtMs)
-      const projectId = await resolveProjectId()
+      const teamId = await resolveTeamId()
       const summary =
         (typeof data.summary === 'string' && data.summary.trim()) ||
         'Problem report'
-      const { ok, status, body } = await youtrackFetch(
-        '/api/issues?fields=id,idReadable',
+      const { ok, status, body } = await linearGraphql(
+        `mutation IssueCreate($input: IssueCreateInput!) {
+          issueCreate(input: $input) {
+            success
+            issue { id identifier }
+          }
+        }`,
         {
-          method: 'POST',
-          body: JSON.stringify({
-            project: { id: projectId },
-            summary: summary.slice(0, YOUTRACK_SUMMARY_MAX),
+          input: {
+            teamId,
+            title: summary.slice(0, LINEAR_TITLE_MAX),
             description: buildIssueBody(data, uid, reportId, links),
-          }),
+          },
         },
       )
-      if (!ok || !body.idReadable) {
+      const issue = body?.data?.issueCreate?.issue
+      if (!ok || body?.errors || !issue?.identifier) {
         console.error(
-          `problem-report: YouTrack issue creation failed (${status}):`,
-          JSON.stringify(body).slice(0, 500),
+          `problem-report: Linear issue creation failed (${status}):`,
+          JSON.stringify(body?.errors ?? body).slice(0, 500),
         )
-        throw new Error('youtrack_issue_failed')
+        throw new Error('linear_issue_failed')
       }
       await ref.update({
-        ticketId: body.idReadable,
+        ticketId: issue.identifier,
         ticketFiledAt: admin.firestore.FieldValue.serverTimestamp(),
         ticketClaimedAt: admin.firestore.FieldValue.delete(),
       })
-      res.json({ ok: true, ticketId: body.idReadable })
+      res.json({ ok: true, ticketId: issue.identifier })
     } catch (err) {
       console.error('problem-report: filing failed:', err?.message || err)
       // Best effort: release the lease so the client's retry can re-claim.

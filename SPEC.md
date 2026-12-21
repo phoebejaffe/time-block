@@ -1435,7 +1435,7 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
   when the shape and bounds match; clients cannot read, update, or delete
   reports. (3) POSTs `{idToken, reportId}` to the backend `/problem-report`
   route, which verifies the token, checks ownership, mints short-lived
-  signed download URLs for the attachments, and files one YouTrack triage
+  signed download URLs for the attachments, and files one Linear triage
   ticket containing the reporter email, report text, device metadata, and
   attachment links — the raw diagnostics log stays in Firestore and the
   ticket names its document id as the correlation key. The backend dedupes
