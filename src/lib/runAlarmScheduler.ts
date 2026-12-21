@@ -646,7 +646,44 @@ export class RunAlarmScheduler {
     this.emit()
   }
 
+  private recoverOwnershipRecord(): void {
+    if (this.record || !this.nativeIOS || !this.identityReady) return
+    const { group, executingGroupId, signedIn, syncLoading, ownershipReady } =
+      this.input
+    const owner = this.effectiveExecutionOwner()
+    if (
+      !ownershipReady ||
+      !signedIn ||
+      syncLoading ||
+      !group ||
+      !executingGroupId ||
+      group.id !== executingGroupId ||
+      owner?.platform !== 'ios' ||
+      !this.ownerDeviceMatches()
+    ) {
+      return
+    }
+    this.clearCancelRetryTimer()
+    this.record = {
+      groupId: executingGroupId,
+      startedAt: owner.startedAt,
+      ownerDeviceId: owner.deviceId,
+      ...(owner.label ? { ownerLabel: owner.label } : {}),
+      disabledAlarmKeys: [...(owner.disabledAlarmKeys ?? [])],
+      ...(owner.muteAllForRun === true ? { muteAllForRun: true } : {}),
+    }
+    saveRunAlarmRecord(this.record)
+    logDiagnostic('alarm', 'ownership-recovered', {
+      groupId: executingGroupId,
+      startedAt: owner.startedAt,
+      ownerDeviceId: shortLogId(owner.deviceId),
+      disabledAlarmKeyCount: this.record.disabledAlarmKeys.length,
+      muteAllForRun: this.record.muteAllForRun === true,
+    })
+  }
+
   private reconcileOwnership(): void {
+    this.recoverOwnershipRecord()
     if (this.record && !this.computeIsOwner()) {
       if (this.nativeIOS && !this.identityReady) return
       if (!this.input.ownershipReady) return
