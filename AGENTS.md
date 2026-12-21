@@ -171,6 +171,21 @@ example:
 This makes parallel worktrees easy to inspect without filling the thread or
 sending the user to a rewritten proxy origin.
 
+## Linear tickets
+
+User problem reports and planned work are tracked as Linear tickets in the
+Time Block team, referenced by identifier (`TB-8`). Linear's GitHub
+integration watches this repo: mentioning `TB-<n>` in a branch name, commit
+message, or PR title/body links the work to the ticket, and the magic words
+`fixes`/`closes`/`resolves TB-<n>` in a PR body move the ticket to Done when
+the PR merges. When work you're doing addresses a known ticket — because the
+user named it or you found the match — reference it in the PR body (magic
+word when the PR fully resolves it, plain mention otherwise) and prefer
+branch names that carry the id (`fix/tb-8-double-alarm`). The Linear MCP
+server is configured for agents in the maintainer's environment: use it to
+read ticket details when a prompt names a ticket, rather than asking the
+user to paste the contents.
+
 ## Pull-request worktree cleanup
 
 Temporary PR worktrees and branches are not artifacts to keep. When a PR you
