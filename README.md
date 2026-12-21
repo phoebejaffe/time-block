@@ -128,15 +128,19 @@ VITE_FIREBASE_PROJECT_ID=your-project-id
 VITE_FIREBASE_APP_ID=1:123456789:web:...
 ```
 
-3. Enable **Firestore** (native mode), deploy security rules from this repo, and enable the automatic seven-day cleanup field for uploaded diagnostics:
+3. Enable **Firestore** (native mode), deploy security rules from this repo, and enable the automatic seven-day cleanup for problem reports and their attachments:
 
 ```bash
-firebase deploy --only firestore:rules --project your-project-id
+firebase deploy --only firestore:rules,storage --project your-project-id
 gcloud firestore fields ttls update expiresAt \
-  --collection-group=diagnosticReports \
+  --collection-group=problemReports \
   --enable-ttl \
   --project your-project-id
 ```
+
+Then add a bucket lifecycle rule deleting objects under `problemReports/`
+after 7 days (see `scripts/staging-deploy.sh` for the exact `gcloud storage
+buckets update` merge it automates).
 
 4. In **Authentication → Sign-in method**, enable **Google** and paste the same OAuth **Web client ID** from step 2.
 
@@ -146,26 +150,36 @@ If the OAuth app is in **Testing** mode, add your Google account as a test user.
 
 ### 4. Problem reports (optional)
 
-Menu → **Report a problem** appears when `VITE_YOUTRACK_FORM_URL` is set. The
-intended free-tier receiver is a JetBrains YouTrack Cloud helpdesk project
-(unlimited reporters and three agents are free):
+Menu → **Report a problem** opens an in-app composer: summary, details,
+screenshots/screen recordings, and consented device diagnostics all upload
+straight to Firebase — report text and diagnostics to Firestore
+(`problemReports`, create-only, seven-day TTL), attachments to Firebase
+Storage (create-only, seven-day lifecycle). The `la` backend then files one
+triage ticket per report in a JetBrains YouTrack Cloud helpdesk project
+(unlimited reporters and three agents are free). YouTrack only ever holds
+the ticket text, the reporter's email, and short-lived signed attachment
+links — attachments and raw diagnostics stay in Firebase and self-delete
+after seven days.
+
+Backend configuration (see `server/README.md` for the deploy env):
 
 1. Create a YouTrack Cloud instance and a **Helpdesk** project.
-2. In the project, open **Settings → Channels → Online Forms** and customize
-   the default form. Keep email and summary required, include the description,
-   drag in an **Attachments** block so reporters can add screenshots/videos,
-   and enable CAPTCHA spam protection.
-3. Copy the form's direct link and set it as `VITE_YOUTRACK_FORM_URL` in `.env`
-   for development or as a GitHub Actions repository/environment variable for
-   deployed builds. The value is public client configuration, not a secret.
-4. Keep the Firestore TTL command from the Firebase setup enabled. When a
-   signed-in user chooses to include diagnostics, the app stores the recent
-   device log in the `diagnosticReports` collection with a random diagnostics
-   ID, then opens the YouTrack form with that ID in the description parameter.
-   The app also shows the ID with a Copy button as a fallback because YouTrack
-   controls whether direct-link prefill is applied for the reporter. The
-   ticket text and attachments live in YouTrack; the diagnostics live in
-   Firestore and become eligible for automatic deletion after seven days.
+2. Create a permanent API token (profile → Account Security → Tokens) with
+   issue-create permission and store it as the `youtrack-api-token` secret
+   in Secret Manager, readable by the `la` runtime service account
+   (`scripts/staging-upload-secrets.sh` automates this for staging; never
+   pass the value through chat, shell history, or CI logs).
+3. Deploy `la` with `YOUTRACK_BASE_URL` (e.g.
+   `https://timeblock.youtrack.cloud`), `YOUTRACK_PROJECT` (the project
+   short name, e.g. `TB`), and `YOUTRACK_TOKEN` referencing the secret.
+   Without these the `/problem-report` route answers 503 and the rest of
+   the backend is unaffected.
+4. Grant the `la` runtime service account
+   `roles/iam.serviceAccountTokenCreator` **on itself** — V4 signed URLs
+   for attachment links are minted through IAM signBlob.
+5. Keep the Firestore TTL policy and bucket lifecycle rule from the
+   Firebase setup in place — they are what makes the seven-day retention
+   promise real.
 
 Redeploy the auth backend after pulling changes (it forwards the Google `id_token` needed for Firebase):
 

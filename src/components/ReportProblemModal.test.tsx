@@ -1,8 +1,12 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { readDiagnostics } from '../lib/appDiagnostics'
-import { uploadDiagnosticReport } from '../lib/problemReports'
+import {
+  fileProblemReportTicket,
+  ProblemReportError,
+  submitProblemReport,
+} from '../lib/problemReports'
 import { ReportProblemModal } from './ReportProblemModal'
 
 vi.mock('../lib/appDiagnostics', () => ({
@@ -13,12 +17,14 @@ vi.mock('../lib/problemReports', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/problemReports')>()
   return {
     ...actual,
-    uploadDiagnosticReport: vi.fn(),
+    submitProblemReport: vi.fn(),
+    fileProblemReportTicket: vi.fn(),
   }
 })
 
-const env = import.meta.env as Record<string, string | undefined>
-const originalFormUrl = env.VITE_YOUTRACK_FORM_URL
+vi.mock('../lib/firebase', () => ({
+  getFirebaseAuth: () => ({ currentUser: { email: 'user@example.com' } }),
+}))
 
 function renderModal(signedIn: boolean) {
   const container = document.createElement('div')
@@ -26,11 +32,7 @@ function renderModal(signedIn: boolean) {
   const root = createRoot(container)
   act(() => {
     root.render(
-      <ReportProblemModal
-        signedIn={signedIn}
-        onClose={() => {}}
-        onShowNotice={() => {}}
-      />,
+      <ReportProblemModal signedIn={signedIn} onClose={() => {}} />,
     )
   })
   return {
@@ -56,80 +58,117 @@ async function click(element: HTMLElement) {
   })
 }
 
+function summaryInput(container: HTMLElement): HTMLInputElement {
+  const input = container.querySelector<HTMLInputElement>(
+    '.report-problem-form input',
+  )
+  expect(input).toBeTruthy()
+  return input!
+}
+
+async function typeSummary(container: HTMLElement, text: string) {
+  const input = summaryInput(container)
+  const setter = Object.getOwnPropertyDescriptor(
+    window.HTMLInputElement.prototype,
+    'value',
+  )!.set!
+  await act(async () => {
+    setter.call(input, text)
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+}
+
 describe('ReportProblemModal', () => {
   beforeEach(() => {
-    env.VITE_YOUTRACK_FORM_URL = 'https://support.example.com/form/form-id'
     vi.mocked(readDiagnostics).mockReset().mockResolvedValue('diagnostic log')
-    vi.mocked(uploadDiagnosticReport)
+    vi.mocked(submitProblemReport)
       .mockReset()
-      .mockResolvedValue({
-        reportId: 'report-123',
-        expiresAt: new Date('2026-01-08T00:00:00Z'),
-      })
+      .mockResolvedValue({ reportId: 'report-123', ticketId: 'TB-1' })
+    vi.mocked(fileProblemReportTicket).mockReset().mockResolvedValue('TB-1')
   })
 
-  afterEach(() => {
-    if (originalFormUrl === undefined) delete env.VITE_YOUTRACK_FORM_URL
-    else env.VITE_YOUTRACK_FORM_URL = originalFormUrl
-  })
-
-  it('uploads diagnostics and links the form with their report ID', async () => {
+  it('submits summary, description, and diagnostics consent', async () => {
     const view = renderModal(true)
     try {
-      await click(button(view.container, 'Continue'))
+      expect(button(view.container, 'Send report').disabled).toBe(true)
+      await typeSummary(view.container, 'alarm silent')
+      await click(button(view.container, 'Send report'))
 
-      expect(readDiagnostics).toHaveBeenCalledTimes(1)
-      expect(uploadDiagnosticReport).toHaveBeenCalledWith('diagnostic log')
-      expect(view.container.textContent).toContain('report-123')
-      const link = view.container.querySelector<HTMLAnchorElement>(
-        'a[href*="support.example.com"]',
-      )
-      expect(link).not.toBeNull()
-      expect(new URL(link!.href).searchParams.get('description')).toContain(
-        'Diagnostics ID: report-123',
-      )
+      expect(submitProblemReport).toHaveBeenCalledTimes(1)
+      const input = vi.mocked(submitProblemReport).mock.calls[0][0]
+      expect(input.summary).toBe('alarm silent')
+      expect(input.includeDiagnostics).toBe(true)
+      expect(input.diagnosticsLog).toBe('diagnostic log')
+      expect(view.container.textContent).toContain('Report sent')
+      expect(view.container.textContent).toContain('user@example.com')
     } finally {
       view.cleanup()
     }
   })
 
-  it('opens the form without uploading when the signed-out user continues', async () => {
+  it('passes no diagnostics when consent is unchecked', async () => {
+    const view = renderModal(true)
+    try {
+      const checkbox = view.container.querySelector<HTMLInputElement>(
+        '.report-problem-checkbox input',
+      )!
+      await click(checkbox)
+      await typeSummary(view.container, 'alarm silent')
+      await click(button(view.container, 'Send report'))
+
+      const input = vi.mocked(submitProblemReport).mock.calls[0][0]
+      expect(input.includeDiagnostics).toBe(false)
+      expect(readDiagnostics).not.toHaveBeenCalled()
+    } finally {
+      view.cleanup()
+    }
+  })
+
+  it('shows the signed-out gate without a form', () => {
     const view = renderModal(false)
     try {
-      expect(view.container.textContent).toContain(
-        'Sign in before reporting to include diagnostics',
-      )
-      await click(button(view.container, 'Continue'))
-
-      expect(uploadDiagnosticReport).not.toHaveBeenCalled()
-      const link = view.container.querySelector<HTMLAnchorElement>(
-        'a[href*="support.example.com"]',
-      )
-      expect(link).not.toBeNull()
-      const description = new URL(link!.href).searchParams.get('description')
-      expect(description).toContain('What happened:')
-      expect(description).not.toContain('Diagnostics ID:')
+      expect(view.container.textContent).toContain('Sign in to report')
+      expect(
+        view.container.querySelector('.report-problem-form'),
+      ).toBeNull()
     } finally {
       view.cleanup()
     }
   })
 
-  it('offers the form without diagnostics after an upload failure', async () => {
-    vi.mocked(uploadDiagnosticReport).mockRejectedValueOnce(new Error('nope'))
+  it('offers a ticket-only retry when filing fails after upload', async () => {
+    const error = new ProblemReportError('ticket-failed', 'ticket', 'x')
+    error.reportId = 'report-123'
+    vi.mocked(submitProblemReport).mockRejectedValueOnce(error)
     const view = renderModal(true)
     try {
-      await click(button(view.container, 'Continue'))
+      await typeSummary(view.container, 'alarm silent')
+      await click(button(view.container, 'Send report'))
+      expect(view.container.textContent).toContain('will not be duplicated')
 
-      expect(view.container.textContent).toContain(
-        'Diagnostics could not be uploaded',
+      await click(button(view.container, 'Try again'))
+      expect(fileProblemReportTicket).toHaveBeenCalledWith('report-123')
+      expect(view.container.textContent).toContain('Report sent')
+    } finally {
+      view.cleanup()
+    }
+  })
+
+  it('retries the full submission for upload-stage failures', async () => {
+    vi.mocked(submitProblemReport)
+      .mockRejectedValueOnce(
+        new ProblemReportError('upload-failed', 'report', 'x'),
       )
-      const fallback = [...view.container.querySelectorAll('a')].find((link) =>
-        link.textContent?.includes('Open without diagnostics'),
-      )
-      expect(fallback).toBeTruthy()
-      expect(
-        new URL(fallback!.href).searchParams.get('description'),
-      ).not.toContain('Diagnostics ID:')
+      .mockResolvedValueOnce({ reportId: 'r2', ticketId: 'TB-2' })
+    const view = renderModal(true)
+    try {
+      await typeSummary(view.container, 'alarm silent')
+      await click(button(view.container, 'Send report'))
+      expect(view.container.textContent).toContain('could not be uploaded')
+
+      await click(button(view.container, 'Send report'))
+      expect(submitProblemReport).toHaveBeenCalledTimes(2)
+      expect(view.container.textContent).toContain('Report sent')
     } finally {
       view.cleanup()
     }

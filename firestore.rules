@@ -10,12 +10,15 @@ service cloud.firestore {
         );
     }
 
-    match /diagnosticReports/{reportId} {
-      // Client-created support diagnostics only. They are write-once and not
-      // readable back through the client API; project owners inspect them in
-      // the Firebase console or with admin tooling. expiresAt carries the
-      // Firestore TTL policy. The upper bound allows one hour of client-clock
-      // skew around the app's seven-day expiry.
+    match /problemReports/{reportId} {
+      // Client-created problem reports: text, consented diagnostics, and
+      // attachment metadata. Write-once and never readable back through the
+      // client API; project owners inspect them in the Firebase console or
+      // with admin tooling, and the backend reads them when filing triage
+      // tickets. expiresAt carries the Firestore TTL policy. The upper bound
+      // allows one hour of client-clock skew around the app's seven-day
+      // expiry. Diagnostics fields are all optional because the consent
+      // checkbox controls whether they are attached at all.
       allow create: if request.auth != null
         && !exists(
           /databases/$(database)/documents/accountDeletionTombstones/$(request.auth.uid)
@@ -24,6 +27,10 @@ service cloud.firestore {
           'schemaVersion',
           'reportId',
           'uid',
+          'reporterEmail',
+          'summary',
+          'description',
+          'attachments',
           'log',
           'deviceId',
           'deviceLabel',
@@ -35,21 +42,35 @@ service cloud.firestore {
           'createdAt',
           'expiresAt',
         ])
-        && request.resource.data.schemaVersion == 1
+        && request.resource.data.schemaVersion == 2
         && request.resource.data.reportId is string
         && request.resource.data.reportId == reportId
         && request.resource.data.reportId.size() <= 128
         && request.resource.data.uid is string
         && request.resource.data.uid == request.auth.uid
-        && request.resource.data.log is string
-        && request.resource.data.log.size() <= 65536
-        && request.resource.data.deviceId is string
-        && request.resource.data.deviceId.size() <= 128
-        && request.resource.data.deviceLabel is string
-        && request.resource.data.deviceLabel.size() <= 200
-        && request.resource.data.platform in ['ios', 'web']
-        && request.resource.data.appBuildTime is string
-        && request.resource.data.appBuildTime.size() <= 64
+        && request.resource.data.summary is string
+        && request.resource.data.summary.size() <= 200
+        && request.resource.data.description is string
+        && request.resource.data.description.size() <= 4000
+        && request.resource.data.attachments is list
+        && request.resource.data.attachments.size() <= 4
+        && (!request.resource.data.keys().hasAny(['reporterEmail'])
+          || (request.resource.data.reporterEmail is string
+            && request.resource.data.reporterEmail.size() <= 320))
+        && (!request.resource.data.keys().hasAny(['log'])
+          || (request.resource.data.log is string
+            && request.resource.data.log.size() <= 65536))
+        && (!request.resource.data.keys().hasAny(['deviceId'])
+          || (request.resource.data.deviceId is string
+            && request.resource.data.deviceId.size() <= 128))
+        && (!request.resource.data.keys().hasAny(['deviceLabel'])
+          || (request.resource.data.deviceLabel is string
+            && request.resource.data.deviceLabel.size() <= 200))
+        && (!request.resource.data.keys().hasAny(['platform'])
+          || request.resource.data.platform in ['ios', 'web'])
+        && (!request.resource.data.keys().hasAny(['appBuildTime'])
+          || (request.resource.data.appBuildTime is string
+            && request.resource.data.appBuildTime.size() <= 64))
         && (!request.resource.data.keys().hasAny(['userAgent'])
           || (request.resource.data.userAgent is string
             && request.resource.data.userAgent.size() <= 512))

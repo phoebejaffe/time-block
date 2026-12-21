@@ -20,7 +20,7 @@ import type { UserSettings } from '../lib/userSettings'
 import { hardReloadApp } from '../lib/hardReload'
 import { openChangelog } from '../lib/changelog'
 import { openHelp } from '../lib/helpModal'
-import { youTrackReportFormUrl } from '../lib/problemReports'
+import { problemReportsAvailable } from '../lib/problemReports'
 import { ReportProblemModal } from './ReportProblemModal'
 import { useFixedMenu } from '../hooks/useFixedMenu'
 import {
@@ -222,7 +222,7 @@ export function SettingsMenu({
         >
           How Time Block works
         </button>
-        {youTrackReportFormUrl() && (
+        {problemReportsAvailable() && (
           <button
             type="button"
             role="menuitem"
@@ -314,7 +314,6 @@ export function SettingsMenu({
         <ReportProblemModal
           signedIn={signedIn === true}
           onClose={() => setReportProblemOpen(false)}
-          onShowNotice={(text) => onShowNotice?.(text)}
         />
       )}
       {libraryOpen && (

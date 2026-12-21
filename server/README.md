@@ -40,11 +40,12 @@ After deploying this function, also:
 
 1. Enable **Google** under Firebase → Authentication → Sign-in method, using the same Web client ID.
 2. Deploy Firestore rules: `firebase deploy --only firestore:rules --project time-blocker-502417`
-3. Enable seven-day diagnostics cleanup:
+3. Enable seven-day problem-report cleanup (and mirror the bucket lifecycle
+   rule from `scripts/staging-deploy.sh`):
 
    ```bash
    gcloud firestore fields ttls update expiresAt \
-     --collection-group=diagnosticReports \
+     --collection-group=problemReports \
      --enable-ttl --project time-blocker-502417
    ```
 
@@ -170,6 +171,43 @@ successor and wakes the app — the plugin publishes the successor's token
 natively (device credential, no webview needed) as a new `laPush` doc;
 then an `end` push removes the old card.
 
+## Problem-report triage tickets (`/problem-report`)
+
+The `la` function also serves `POST /problem-report` with `{idToken,
+reportId}` (implemented in `problemReports.js`). The app writes
+`problemReports/{reportId}` plus optional attachments in Cloud Storage
+directly from the client, then calls this route. The handler verifies the
+caller owns the report, mints short-lived V4 signed URLs for its
+attachments, and files one YouTrack issue containing the reporter email,
+report text, device metadata, and attachment links. The raw diagnostics log
+never leaves Firestore — the ticket names the report document as the
+correlation key. Dedupe uses the report document's `ticketId` with a
+two-minute `ticketClaimedAt` lease, so client retries cannot create
+duplicate tickets.
+
+Required environment — without it the route answers 503
+(`ticketing_unconfigured`) and everything else is unaffected:
+
+- `YOUTRACK_BASE_URL` — e.g. `https://timeblock.youtrack.cloud`
+- `YOUTRACK_PROJECT` — project short name, e.g. `TB`
+- `YOUTRACK_TOKEN` — a YouTrack permanent API token; store it in Secret
+  Manager as `youtrack-api-token` and reference it with `--set-secrets`,
+  never on the deploy command line.
+
+Two supporting pieces are mandatory for the feature to work end to end:
+
+1. The runtime service account needs `roles/iam.serviceAccountTokenCreator`
+   **on itself** — signed URLs are minted through IAM signBlob.
+2. The retention promise: the Firestore TTL policy on
+   `problemReports.expiresAt` plus a bucket lifecycle rule deleting objects
+   under `problemReports/` after 7 days. `scripts/staging-deploy.sh`
+   automates both for staging, including merging the lifecycle rule without
+   clobbering unrelated rules.
+
+The handler only signs objects whose path starts with the report's own
+`problemReports/{uid}/{reportId}/att-` prefix — attachment metadata is
+client-written and never trusted beyond that.
+
 ## Account deletion: staging, rollout, and recovery
 
 The `la` function also owns authenticated `POST /delete-account/preflight`
@@ -208,7 +246,8 @@ not block retries of pending operations.
   and end locally. Those credential records are physically deleted after
   owned cleanup and before Firebase Auth deletion.
 - Cleanup queries the four uid-scoped Live Activity collections plus
-  `diagnosticReports` records owned by the uid. It
+  `problemReports` records owned by the uid, and deletes the uid's
+  `problemReports/{uid}/` attachment objects from Cloud Storage. It
   derives deterministic task names from owned `laPush`/`laRotate` records
   and deletes at most 2,000 names per request, advancing a tombstone cursor
   across retries. It does not enumerate the shared queue. It refuses more
@@ -259,7 +298,7 @@ gcloud firestore fields ttls update expiresAt \
   --collection-group=accountDeletionTombstones \
   --enable-ttl --project "$PROJECT"
 gcloud firestore fields ttls update expiresAt \
-  --collection-group=diagnosticReports \
+  --collection-group=problemReports \
   --enable-ttl --project "$PROJECT"
 
 # Deploy tombstone-aware Firestore and Storage rules before the function.
@@ -361,8 +400,9 @@ ID token. The service is idempotent; Auth deletion remains last. If Auth was
 already removed and the final response was lost, a cached Firebase ID token
 may remain usable until it expires. If the user can no longer authenticate,
 an operator must verify the tombstone's `remaining` categories and inspect
-only that uid's four Live Activity collections, `diagnosticReports` records,
-`users/{uid}`, and `users/{uid}/sounds/` before resolving anything. Do not scan the shared
+only that uid's four Live Activity collections, `problemReports` records,
+`users/{uid}`, `users/{uid}/sounds/`, and `problemReports/{uid}/` before
+resolving anything. Do not scan the shared
 Cloud Tasks queue or manually expire a pending tombstone. Orphan tasks
 without an owned activity record are allowed to reach their schedule and
 no-op against the tombstone.

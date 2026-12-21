@@ -110,6 +110,28 @@ fi
 if ((DEPLOY_LA)); then
   require_value "APNs key id (STAGING_APNS_KEY_ID or APNS_KEY_ID)" "$APNS_KEY_ID_VALUE"
   require_value "APNs team id (STAGING_APNS_TEAM_ID or APNS_TEAM_ID)" "$APNS_TEAM_ID_VALUE"
+  # Problem-report triage tickets are optional per environment: when the
+  # youtrack-api-token secret exists the la function files YouTrack tickets,
+  # otherwise its /problem-report route answers 503 and nothing else breaks.
+  YOUTRACK_ENV_SUFFIX=""
+  YOUTRACK_SECRET_SUFFIX=""
+  if secret_has_version "youtrack-api-token"; then
+    YOUTRACK_BASE_URL_VALUE="${STAGING_YOUTRACK_BASE_URL:-${YOUTRACK_BASE_URL:-}}"
+    YOUTRACK_PROJECT_VALUE="${STAGING_YOUTRACK_PROJECT:-${YOUTRACK_PROJECT:-TB}}"
+    require_value "YouTrack base URL (STAGING_YOUTRACK_BASE_URL or YOUTRACK_BASE_URL)" "$YOUTRACK_BASE_URL_VALUE"
+    YOUTRACK_ENV_SUFFIX="|YOUTRACK_BASE_URL=${YOUTRACK_BASE_URL_VALUE}|YOUTRACK_PROJECT=${YOUTRACK_PROJECT_VALUE}"
+    YOUTRACK_SECRET_SUFFIX=",YOUTRACK_TOKEN=youtrack-api-token:latest"
+  else
+    echo "Secret youtrack-api-token has no versions; /problem-report will answer 503 until it is uploaded."
+  fi
+  # V4 signed URLs for report attachments are minted through IAM signBlob,
+  # which needs the runtime service account to be its own token creator.
+  echo "==> Granting the la runtime service account signBlob on itself"
+  gcloud iam service-accounts add-iam-policy-binding "$LA_SA" \
+    --project "$PROJECT" \
+    --member="serviceAccount:${LA_SA}" \
+    --role="roles/iam.serviceAccountTokenCreator" \
+    --quiet >/dev/null
   if ! secret_has_version "$APNS_SECRET"; then
     echo "Secret $APNS_SECRET has no versions. Run scripts/staging-upload-secrets.sh first." >&2
     exit 1
@@ -131,17 +153,46 @@ if ((DEPLOY_LA)); then
     --timeout=540s \
     --service-account="$LA_SA" \
     --build-service-account="$BUILD_SA_RESOURCE" \
-    --set-env-vars "^|^APNS_KEY_ID=${APNS_KEY_ID_VALUE}|APNS_TEAM_ID=${APNS_TEAM_ID_VALUE}|APNS_BUNDLE=${APNS_BUNDLE}|TASKS_QUEUE=projects/${PROJECT}/locations/${REGION}/queues/la-seams|LA_BASE_URL=${LA_URL}|TASKS_SA=${TASKS_SA}|FIREBASE_PROJECT_ID=${PROJECT}|FIREBASE_STORAGE_BUCKET=${FIREBASE_STORAGE_BUCKET_VALUE}|ACCOUNT_DELETION_ENABLED=false|LA_ALLOWED_ORIGINS=${HOSTED_ORIGINS}" \
-    --set-secrets "APNS_KEY_B64=${APNS_SECRET}:latest"
+    --set-env-vars "^|^APNS_KEY_ID=${APNS_KEY_ID_VALUE}|APNS_TEAM_ID=${APNS_TEAM_ID_VALUE}|APNS_BUNDLE=${APNS_BUNDLE}|TASKS_QUEUE=projects/${PROJECT}/locations/${REGION}/queues/la-seams|LA_BASE_URL=${LA_URL}|TASKS_SA=${TASKS_SA}|FIREBASE_PROJECT_ID=${PROJECT}|FIREBASE_STORAGE_BUCKET=${FIREBASE_STORAGE_BUCKET_VALUE}|ACCOUNT_DELETION_ENABLED=false|LA_ALLOWED_ORIGINS=${HOSTED_ORIGINS}${YOUTRACK_ENV_SUFFIX}" \
+    --set-secrets "APNS_KEY_B64=${APNS_SECRET}:latest${YOUTRACK_SECRET_SUFFIX}"
 
 fi
 
 if ((DEPLOY_RULES)); then
-  echo "==> Ensuring Firestore diagnostics-report TTL policy"
+  echo "==> Ensuring Firestore problem-report TTL policy"
   gcloud firestore fields ttls update expiresAt \
-    --collection-group=diagnosticReports \
+    --collection-group=problemReports \
     --enable-ttl \
     --project "$PROJECT"
+
+  echo "==> Ensuring problem-report attachments expire after 7 days"
+  CURRENT_LIFECYCLE="$(gcloud storage buckets describe "gs://${FIREBASE_STORAGE_BUCKET_VALUE}" \
+    --format=json 2>/dev/null || echo '{}')"
+  MERGED_LIFECYCLE="$(CURRENT_LIFECYCLE="$CURRENT_LIFECYCLE" python3 - <<'PYEOF'
+import json, os
+try:
+    bucket = json.loads(os.environ.get("CURRENT_LIFECYCLE") or "{}")
+except json.JSONDecodeError:
+    bucket = {}
+rules = (bucket.get("lifecycle") or {}).get("rule") or []
+prefix_rule = {
+    "action": {"type": "Delete"},
+    "condition": {"age": 7, "matchesPrefix": ["problemReports/"]},
+}
+kept = [
+    rule
+    for rule in rules
+    if "problemReports/" not in ((rule.get("condition") or {}).get("matchesPrefix") or [])
+]
+kept.append(prefix_rule)
+print(json.dumps({"rule": kept}))
+PYEOF
+)"
+  LIFECYCLE_FILE="$(mktemp)"
+  printf '%s' "$MERGED_LIFECYCLE" >"$LIFECYCLE_FILE"
+  gcloud storage buckets update "gs://${FIREBASE_STORAGE_BUCKET_VALUE}" \
+    --lifecycle-file="$LIFECYCLE_FILE"
+  rm -f "$LIFECYCLE_FILE"
 
   echo "==> Deploying Firestore and Storage rules"
   firebase_cli --config firebase.staging.json \

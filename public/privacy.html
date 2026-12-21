@@ -192,27 +192,36 @@
 
       <h3>Support reports and diagnostics</h3>
       <p>
-        If you choose Menu → Report a problem, Time Block opens a support
-        ticket form hosted by JetBrains YouTrack. The email address, summary,
-        description, screenshots, videos, or other files you submit there are
-        processed by JetBrains under
+        If you choose Menu → Report a problem, Time Block collects your
+        summary, description, and any screenshots or videos you attach right
+        inside the app. Everything you send is stored in our own Firebase
+        project under your account: the report text in Firestore and the
+        attachments in Firebase Storage. Neither is ever readable back
+        through the app, and both delete automatically after seven days —
+        the attachments and the report document alike — or sooner as part of
+        account deletion.
+      </p>
+      <p>
+        Our backend then files one ticket per report in a private tracker
+        hosted by JetBrains YouTrack so we can triage it. That ticket
+        contains your account email, the text you wrote, basic device
+        metadata, and time-limited download links to your attachments. The
+        links stop working when the files expire after seven days. JetBrains
+        processes the ticket content under
         <a href="https://www.jetbrains.com/legal/docs/privacy/privacy/"
           >JetBrains' privacy notice</a
-        >
-        and are kept so we can respond and refer back to them.
+        >.
       </p>
       <p>
         The app does not upload diagnostics automatically. If you leave
-        <strong>Include diagnostics from this device</strong> checked before
-        continuing, Time Block stores a snapshot of the recent local alarm/sync
-        log plus basic device metadata (installation/device identifiers,
-        platform, app build, browser or device user agent, language, and time
-        zone) in Firestore under your account. The ticket contains only the
-        diagnostics ID, not the log itself. You can uncheck the box and still
-        send a ticket without diagnostics. Uploaded diagnostics are eligible
-        for automatic deletion after seven days, are not used for analytics,
-        and are removed as part of account deletion if they have not already
-        expired.
+        <strong>Include diagnostics from this device</strong> checked, Time
+        Block stores a snapshot of the recent local alarm/sync log plus basic
+        device metadata (installation/device identifiers, platform, app
+        build, browser or device user agent, language, and time zone) with
+        the report in Firestore. The raw log never leaves Firebase — the
+        ticket only names the report it belongs to. You can uncheck the box
+        and still send a report without diagnostics. Diagnostics are not used
+        for analytics.
       </p>
 
       <h3>Voluntary correspondence</h3>
@@ -307,9 +316,11 @@
           its own privacy statement.
         </li>
         <li>
-          <strong>JetBrains YouTrack</strong> — hosts the support ticket form
-          and stores the ticket text, email address, and any screenshots,
-          videos, or files you choose to submit through it.
+          <strong>JetBrains YouTrack</strong> — hosts the private support
+          tracker and stores the ticket text, your email address, and
+          time-limited links to any attachments. The attachments themselves
+          stay in our Firebase Storage and delete automatically after seven
+          days.
         </li>
         <li>
           <strong>A payment provider</strong> — if an optional supporter
@@ -377,8 +388,9 @@
         Some data expires on its own: Live Activity state and activity push
         tokens are removed when a card ends or expires; device push-to-start
         tokens are removed after about 90 days of disuse, terminal
-        suppression markers expire after 35 days, and uploaded support
-        diagnostics become eligible for deletion after seven days.
+        suppression markers expire after 35 days, and support reports,
+        their attachments, and any consented diagnostics become eligible
+        for deletion after seven days.
         Operational service logs
         rotate out within 30 days (see Service logs, above). During account
         deletion, residual queued task metadata may remain until its

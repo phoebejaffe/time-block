@@ -67,7 +67,7 @@ const REMAINING_LABELS: Record<string, string> = {
   'live-activity-tasks': 'scheduled Live Activity cleanup',
   'live-activity-end-pushes': 'active Live Activities',
   'storage-sounds': 'uploaded alarm sounds',
-  'diagnostic-reports': 'uploaded diagnostics',
+  'problem-reports': 'problem reports and attachments',
   'firestore-user-data': 'synced plans, settings, and archives',
   'firebase-auth': 'the Time Block sign-in account',
 }

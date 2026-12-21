@@ -128,9 +128,9 @@ gcloud firestore fields ttls update expiresAt \
   --enable-ttl \
   --project "$PROJECT"
 
-log "Ensuring the diagnostics-report TTL policy"
+log "Ensuring the problem-report TTL policy"
 gcloud firestore fields ttls update expiresAt \
-  --collection-group=diagnosticReports \
+  --collection-group=problemReports \
   --enable-ttl \
   --project "$PROJECT"
 

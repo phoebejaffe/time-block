@@ -61,6 +61,7 @@ import {
 } from './laRotation.js'
 import { upsertInstallationTokenUnlessDeleting } from './laStartOwnership.js'
 import { resolveLaOrigins } from './laOrigins.js'
+import { createProblemReportHandler } from './problemReports.js'
 
 const REF_EPOCH_S = 978307200 // 2001-01-01 → unix; APNs content-state Dates are offsets from this
 const DISMISS_AFTER_S = 600 // plan-complete cards linger 10min, then self-dismiss via event:end
@@ -1168,17 +1169,25 @@ async function sendAccountDeletionEndPush(activity) {
   )
 }
 
+const storageBucket = admin.storage().bucket(
+  process.env.FIREBASE_STORAGE_BUCKET ||
+    `${process.env.FIREBASE_PROJECT_ID || process.env.GCLOUD_PROJECT || 'unconfigured'}.firebasestorage.app`,
+)
+
 const deleteAccountData = createAccountDeletionService({
   db,
   auth: admin.auth(),
-  bucket: admin.storage().bucket(
-    process.env.FIREBASE_STORAGE_BUCKET ||
-      `${process.env.FIREBASE_PROJECT_ID || process.env.GCLOUD_PROJECT || 'unconfigured'}.firebasestorage.app`,
-  ),
+  bucket: storageBucket,
   tasksClient,
   queue: process.env.TASKS_QUEUE,
   sendEndPush: sendAccountDeletionEndPush,
   deleteFieldValue: admin.firestore.FieldValue.delete(),
+})
+
+const handleProblemReport = createProblemReportHandler({
+  admin,
+  db,
+  bucket: storageBucket,
 })
 
 async function checkAccountDeletionReadiness(uid) {
@@ -1290,6 +1299,8 @@ http('la', async (req, res) => {
       await handlePreflight(req, res)
     } else if (path.endsWith('/delete-account')) {
       await handleDelete(req, res)
+    } else if (path.endsWith('/problem-report')) {
+      await handleProblemReport(req, res)
     } else {
       res.status(404).json({ error: 'not_found' })
     }

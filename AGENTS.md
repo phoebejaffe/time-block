@@ -232,7 +232,7 @@ Domain model + pure logic (no React) lives in `src/lib/`:
 | `src/lib/blockNotifications.ts` / `src/lib/iosNotifications.ts` | Desired block alerts (pure) + LocalNotifications reconcile/action wiring |
 | `src/lib/billing.ts` | Runs-per-month meter + `pro` entitlement + storefront-gated checkout link (soft prompt only) |
 | `src/lib/firebase.ts` / `src/lib/userDataSync.ts` | Firebase init + the Firestore read/write for the per-user sync document |
-| `src/lib/problemReports.ts` | Consent-based support diagnostics upload (Firestore TTL reports) + configured YouTrack form-link construction |
+| `src/lib/problemReports.ts` | In-app problem reports: attachment upload to Firebase Storage, create-only Firestore report with consented diagnostics, backend triage-ticket filing |
 | `src/lib/errors.ts` / `src/lib/notice.ts` | Error-message normalization; toast/notice types + undo duration helpers |
 | `src/lib/changelog.ts` | `CHANGELOG_ENTRIES` (user-facing changelog) + week/day grouping + the What's-new modal's open flag |
 
