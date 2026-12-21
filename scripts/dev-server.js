@@ -473,6 +473,7 @@ async function createWorktreeServer({ port, label }) {
       host: '127.0.0.1',
       port,
       strictPort: true,
+      warmup: { clientFiles: ['./src/main.tsx'] },
       ws: browserPort === port ? undefined : { clientPort: browserPort },
     },
   })

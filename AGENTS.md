@@ -127,7 +127,8 @@ in `.git/worktree-dev-ports.json`; inspect them with
 
 On the VM, a launchd supervisor (`scripts/install-dev-supervisor.sh`) keeps
 main serving on `3411` and leased worktrees serving on `3412`-`3418`,
-restarting them after crashes or agent-shell exits. There, `npm run dev`
+restarting them after crashes, agent-shell exits, or a sustained Vite
+optimized-dependency failure. There, `npm run dev`
 registers/refreshes the lease, waits for the independent server to answer
 HTTP, and exits; do not expect it to remain running as a shell job. Before
 telling the user a dev server is running, verify that `npm run dev` reported

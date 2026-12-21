@@ -8,7 +8,12 @@ export default defineConfig({
   plugins: [react()],
   // Relative asset paths so the build works at any URL (e.g. GitHub Pages subpath).
   base: './',
-  server: { host: '127.0.0.1', port, strictPort: true },
+  server: {
+    host: '127.0.0.1',
+    port,
+    strictPort: true,
+    warmup: { clientFiles: ['./src/main.tsx'] },
+  },
   preview: { port, strictPort: true },
   define: {
     __BUILD_TIME__: JSON.stringify(new Date().toISOString()),

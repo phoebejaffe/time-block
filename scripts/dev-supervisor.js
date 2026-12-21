@@ -14,6 +14,8 @@ const defaultSlotStart = 3412
 const userPortConfigPath = path.join(os.homedir(), '.config', 'time-block', 'worktree-dev.json')
 const reconcileIntervalMs = 1_000
 const startupTimeoutMs = 30_000
+const dependencyHealthTimeoutMs = 1_500
+const dependencyUnhealthyRestartMs = 15_000
 
 function parsePortBase(value) {
   if (value === undefined || value === null || value === '') return undefined
@@ -109,6 +111,39 @@ function isTcpOpen(port) {
   })
 }
 
+async function fetchWithTimeout(url, options = {}) {
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), dependencyHealthTimeoutMs)
+  try {
+    return await fetch(url, { ...options, signal: controller.signal, redirect: 'manual' })
+  } catch {
+    return undefined
+  } finally {
+    clearTimeout(timeout)
+  }
+}
+
+function optimizedDependencyUrls(source) {
+  const urls = new Set()
+  for (const match of source.matchAll(/["'](\/node_modules\/\.vite\/deps\/[^"']+)["']/g)) {
+    urls.add(match[1])
+  }
+  return [...urls]
+}
+
+async function optimizedDependenciesHealthy(port) {
+  const mainResponse = await fetchWithTimeout(`http://127.0.0.1:${port}/src/main.tsx`)
+  if (!mainResponse || mainResponse.status !== 200) return false
+  const dependencyUrls = optimizedDependencyUrls(await mainResponse.text())
+  if (dependencyUrls.length === 0) return false
+  const responses = await Promise.all(
+    dependencyUrls.map((dependencyUrl) =>
+      fetchWithTimeout(`http://127.0.0.1:${port}${dependencyUrl}`, { method: 'HEAD' }),
+    ),
+  )
+  return responses.every((response) => response?.status === 200)
+}
+
 function desiredTargets() {
   const targets = new Map()
   targets.set(mainPort, {
@@ -140,6 +175,8 @@ function desiredTargets() {
 const children = new Map()
 const failures = new Map()
 const missingDependencyNotices = new Map()
+const dependencyUnhealthySince = new Map()
+const dependencyRecovery = new Map()
 let reconciling = false
 let shuttingDown = false
 
@@ -168,6 +205,7 @@ function markFailure(key) {
 function stopChild(key, entry, reason) {
   if (!children.has(key)) return
   children.delete(key)
+  dependencyUnhealthySince.delete(key)
   entry.stopping = true
   log(`[${entry.port}] stopping ${entry.root} (${reason})`)
   try {
@@ -238,16 +276,41 @@ async function reconcile() {
         [...targets.keys()].map(async (port) => [port, await isTcpOpen(port)]),
       ),
     )
+    const dependencyHealth = new Map(
+      await Promise.all(
+        [...targets.keys()].map(async (port) => [
+          port,
+          health.get(port) === true ? await optimizedDependenciesHealthy(port) : false,
+        ]),
+      ),
+    )
 
     for (const target of targets.values()) {
       const key = String(target.port)
       const healthy = health.get(target.port) === true
+      const dependenciesHealthy = dependencyHealth.get(target.port) === true
       const entry = children.get(key)
       if (healthy) failures.delete(key)
 
       if (entry) {
         if (!healthy && Date.now() - entry.startedAt > startupTimeoutMs) {
           stopChild(key, entry, 'did not start listening')
+        } else if (healthy) {
+          if (dependenciesHealthy) {
+            dependencyUnhealthySince.delete(key)
+            dependencyRecovery.delete(key)
+          } else {
+            const now = Date.now()
+            const unhealthySince = dependencyUnhealthySince.get(key) ?? now
+            dependencyUnhealthySince.set(key, unhealthySince)
+            const recovery = dependencyRecovery.get(key)
+            if (now - unhealthySince > dependencyUnhealthyRestartMs && (!recovery || now >= recovery.nextAt)) {
+              const count = (recovery?.count ?? 0) + 1
+              const nextAt = now + Math.min(15_000 * 2 ** (count - 1), 120_000)
+              dependencyRecovery.set(key, { count, nextAt })
+              stopChild(key, entry, 'optimized dependencies stopped responding')
+            }
+          }
         }
         continue
       }
