@@ -230,7 +230,13 @@ STAGING_APNS_KEY_ID=<key id> \
 STAGING_APNS_TEAM_ID=<team id> \
 scripts/staging-configure-github.sh
 
-# Manual deploy while iterating; CI uses the same script on pushes to staging.
+# Normal shared-environment deploy: fast-forward the staging branch to HEAD
+# (or pass another ref) and watch the CI deploy.
+npm run deploy:staging
+npm run deploy:staging -- <ref>
+
+# Manual infrastructure deploy while iterating; CI uses the same script on
+# pushes to staging.
 scripts/staging-deploy.sh --all
 ```
 
@@ -264,8 +270,11 @@ widget (incl. StandBy), and an execution Live Activity that can show
 upcoming alarms. Runs started on the web do not fire alarms in v1. Plans/steps:
 
 ```bash
-npm run ios:sync   # build the web bundle + copy it into ios/
-npm run ios        # sync + open Xcode
+npm run ios:sync          # build the web bundle + copy it into ios/
+npm run ios               # sync + open Xcode
+npm run ios:push          # install and relaunch on the only paired physical device
+npm run ios:push -- NAME  # ...or pass a device name/UDID
+npm run deploy:testflight # archive and upload a timestamped build to TestFlight
 ```
 
 Prereqs: full Xcode (not just Command Line Tools) and, for device builds, an
@@ -338,6 +347,10 @@ For every interaction and data field, see [`SPEC.md`](./SPEC.md). For navigating
 | `npm run preview` | Preview the production build |
 | `npm run ios:sync` | Build web bundle + sync into the iOS project |
 | `npm run ios` | Sync + open the project in Xcode |
+| `npm run ios:push` | Build, install, and relaunch a dev build on a physical iOS device |
+| `npm run deploy:staging` | Fast-forward `staging` to HEAD or a given ref and watch the CI deploy |
+| `npm run deploy:production` | Fast-forward `production` to latest `origin/main` and watch the CI deploy |
+| `npm run deploy:testflight` | Archive and upload a timestamped iOS build to TestFlight |
 
 ## Stack
 

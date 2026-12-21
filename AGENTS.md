@@ -103,7 +103,10 @@ npm run lint     # oxlint
 npm run preview  # preview a production build
 npm run ios:sync # build web bundle + copy into ios/
 npm run ios      # sync + open in Xcode
-scripts/push-ios-device.sh [device] # sync + xcodebuild + devicectl install (device arg or TIMEBLOCK_IOS_DEVICE required)
+npm run deploy:staging -- [ref] # fast-forward origin/staging to ref (default HEAD) and watch CI
+npm run deploy:production # fast-forward origin/production to origin/main and watch CI
+npm run ios:push -- [device] # sync + xcodebuild + devicectl install/relaunch; auto-selects one paired physical device
+npm run deploy:testflight # sync + archive + upload to TestFlight with a timestamp build number
 ```
 
 **iOS build/install/device notes** live in
@@ -218,8 +221,14 @@ The SPA deploys to GitHub Pages automatically when `production` is pushed,
 which triggers `.github/workflows/deploy.yml`. Pushing `staging` triggers
 `.github/workflows/deploy-staging.yml`, which deploys the staging backend,
 Firestore/Storage rules, and Firebase Hosting after the same lint/unit/e2e
-gates. Both workflows can also be run manually with `workflow_dispatch`;
-pushing to `main` alone deploys neither environment.
+gates. Use `npm run deploy:production` or `npm run deploy:staging -- [ref]`
+rather than hand-computing the branch push: the shared script fetches refs,
+refuses non-fast-forwards, pushes the exact commit, and watches the matching
+workflow unless `--no-wait` is supplied. Both workflows can also be run
+manually with `workflow_dispatch`; pushing to `main` alone deploys neither
+environment. `scripts/staging-deploy.sh` is the lower-level backend/rules/web
+deploy implementation invoked by the staging workflow and is still useful for
+manual infrastructure iteration.
 
 See `README.md` for first-time `.env` / Google Cloud / Firebase setup.
 `server/README.md` covers the token-exchange backend deploy.
