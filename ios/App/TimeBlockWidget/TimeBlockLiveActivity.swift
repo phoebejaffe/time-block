@@ -342,7 +342,7 @@ struct PlanBar: View {
             let duration = segment.interval.upperBound
                 .timeIntervalSince(segment.interval.lowerBound)
             if duration > 0 {
-                for alarm in surface.upcomingAlarms ?? [] {
+                for (alarmIndex, alarm) in (surface.upcomingAlarms ?? []).enumerated() {
                     let t = alarm.fireAt
                     let inside = t >= segment.interval.lowerBound
                         && (t < segment.interval.upperBound
@@ -352,7 +352,8 @@ struct PlanBar: View {
                         t.timeIntervalSince(segment.interval.lowerBound) / duration)
                     positioned.append((
                         fraction: offset + width * frac,
-                        id: alarm.key,
+                        id: alarm.key
+                            ?? "\(alarmIndex)-\(alarm.fireAt.timeIntervalSinceReferenceDate)",
                         fired: t <= now))
                 }
             }

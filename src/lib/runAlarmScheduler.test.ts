@@ -355,6 +355,253 @@ describe('RunAlarmScheduler', () => {
     scheduler.destroy()
   })
 
+  it('recovers ownership when the same synced owner returns after a transient loss', async () => {
+    const scheduler = new RunAlarmScheduler(true)
+    const localOwner = owner('native-device')
+    const group = groupWithTwoFutureAlarms()
+    const inputFor = (
+      executionOwner: ExecutionOwner,
+    ): Parameters<RunAlarmScheduler['setInput']>[0] => ({
+      group,
+      executingGroupId: group.id,
+      executionOwner,
+      signedIn: true,
+      syncLoading: false,
+      ownershipReady: true,
+      defaultSoundId: 'chime',
+    })
+
+    scheduler.armRun(group.id, localOwner)
+    scheduler.setInput(inputFor(localOwner))
+    await vi.advanceTimersByTimeAsync(350)
+    await flushOperations()
+    expect(bridge.syncAlarms).toHaveBeenCalledTimes(1)
+
+    scheduler.setInput({
+      group: undefined,
+      executingGroupId: null,
+      executionOwner: null,
+      signedIn: true,
+      syncLoading: false,
+      ownershipReady: true,
+      defaultSoundId: 'chime',
+    })
+    await flushOperations()
+    expect(alarmStorage.record).toBeNull()
+    expect(bridge.cancelAlarms).toHaveBeenCalledTimes(1)
+
+    scheduler.setInput(
+      inputFor({
+        ...localOwner,
+        disabledAlarmKeys: ['group-1:task-1:alarm-1'],
+      }),
+    )
+    await vi.advanceTimersByTimeAsync(350)
+    await flushOperations()
+
+    expect(alarmStorage.record).toMatchObject({
+      groupId: group.id,
+      startedAt: localOwner.startedAt,
+      ownerDeviceId: localOwner.deviceId,
+      ownerLabel: localOwner.label,
+      disabledAlarmKeys: ['group-1:task-1:alarm-1'],
+    })
+    expect(scheduler.getSnapshot().isOwner).toBe(true)
+    expect(bridge.syncAlarms).toHaveBeenCalledTimes(2)
+    const payload = JSON.parse(
+      bridge.syncAlarms.mock.calls.at(-1)![0].alarms,
+    ) as Array<Record<string, unknown>>
+    expect(payload.map((alarm) => alarm.key)).toEqual(['group-1:task-1:alarm-2'])
+    scheduler.destroy()
+  })
+
+  it('carries the synced blanket mute into recovered ownership', async () => {
+    const scheduler = new RunAlarmScheduler(true)
+    const localOwner = {
+      ...owner('native-device'),
+      muteAllForRun: true,
+    }
+    const group = groupWithTwoFutureAlarms()
+
+    scheduler.setInput({
+      group,
+      executingGroupId: group.id,
+      executionOwner: localOwner,
+      signedIn: true,
+      syncLoading: false,
+      ownershipReady: true,
+      defaultSoundId: 'chime',
+    })
+    await flushOperations()
+
+    expect(alarmStorage.record?.muteAllForRun).toBe(true)
+    expect(scheduler.getSnapshot().isOwner).toBe(true)
+    expect(scheduler.getSnapshot().enabledUpcomingAlarms).toEqual([])
+    scheduler.destroy()
+  })
+
+  it('does not let a failed abandonment cancel retry alarms after ownership recovers', async () => {
+    const scheduler = new RunAlarmScheduler(true)
+    const localOwner = owner('native-device')
+    const group = groupWithFutureAlarm()
+    const activeInput = (
+      executionOwner: ExecutionOwner,
+    ): Parameters<RunAlarmScheduler['setInput']>[0] => ({
+      group,
+      executingGroupId: group.id,
+      executionOwner,
+      signedIn: true,
+      syncLoading: false,
+      ownershipReady: true,
+      defaultSoundId: 'chime',
+    })
+
+    scheduler.armRun(group.id, localOwner)
+    scheduler.setInput(activeInput(localOwner))
+    await vi.advanceTimersByTimeAsync(350)
+    await flushOperations()
+    expect(bridge.syncAlarms).toHaveBeenCalledTimes(1)
+
+    bridge.cancelAlarms.mockRejectedValueOnce(new Error('cancel failed'))
+    scheduler.setInput({
+      group: undefined,
+      executingGroupId: null,
+      executionOwner: null,
+      signedIn: true,
+      syncLoading: false,
+      ownershipReady: true,
+      defaultSoundId: 'chime',
+    })
+    await flushOperations()
+    expect(bridge.cancelAlarms).toHaveBeenCalledTimes(1)
+
+    scheduler.setInput(activeInput(localOwner))
+    await vi.advanceTimersByTimeAsync(350)
+    await flushOperations()
+    expect(bridge.syncAlarms).toHaveBeenCalledTimes(2)
+
+    await vi.advanceTimersByTimeAsync(5_000)
+    await flushOperations()
+    expect(bridge.cancelAlarms).toHaveBeenCalledTimes(1)
+    expect(scheduler.getSnapshot().isOwner).toBe(true)
+    scheduler.destroy()
+  })
+
+  it('does not retry a cancel that fails after ownership has recovered', async () => {
+    const scheduler = new RunAlarmScheduler(true)
+    const localOwner = owner('native-device')
+    const group = groupWithFutureAlarm()
+    const activeInput = (
+      executionOwner: ExecutionOwner,
+    ): Parameters<RunAlarmScheduler['setInput']>[0] => ({
+      group,
+      executingGroupId: group.id,
+      executionOwner,
+      signedIn: true,
+      syncLoading: false,
+      ownershipReady: true,
+      defaultSoundId: 'chime',
+    })
+
+    scheduler.armRun(group.id, localOwner)
+    scheduler.setInput(activeInput(localOwner))
+    await vi.advanceTimersByTimeAsync(350)
+    await flushOperations()
+    expect(bridge.syncAlarms).toHaveBeenCalledTimes(1)
+
+    let rejectCancel: ((reason?: unknown) => void) | undefined
+    bridge.cancelAlarms.mockImplementationOnce(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          rejectCancel = reject
+        }),
+    )
+    scheduler.setInput({
+      group: undefined,
+      executingGroupId: null,
+      executionOwner: null,
+      signedIn: true,
+      syncLoading: false,
+      ownershipReady: true,
+      defaultSoundId: 'chime',
+    })
+    await flushOperations()
+    expect(bridge.cancelAlarms).toHaveBeenCalledTimes(1)
+
+    scheduler.setInput(activeInput(localOwner))
+    expect(scheduler.getSnapshot().isOwner).toBe(true)
+    if (!rejectCancel) throw new Error('cancel operation did not start')
+    rejectCancel(new Error('cancel failed'))
+    await flushOperations()
+
+    await vi.advanceTimersByTimeAsync(350)
+    await flushOperations()
+    expect(bridge.syncAlarms).toHaveBeenCalledTimes(2)
+
+    await vi.advanceTimersByTimeAsync(5_000)
+    await flushOperations()
+    expect(bridge.cancelAlarms).toHaveBeenCalledTimes(1)
+    expect(scheduler.getSnapshot().isOwner).toBe(true)
+    scheduler.destroy()
+  })
+
+  it('re-arms alarms after a pending cancellation succeeds following ownership recovery', async () => {
+    const scheduler = new RunAlarmScheduler(true)
+    const localOwner = owner('native-device')
+    const group = groupWithFutureAlarm()
+    const activeInput = (
+      executionOwner: ExecutionOwner,
+    ): Parameters<RunAlarmScheduler['setInput']>[0] => ({
+      group,
+      executingGroupId: group.id,
+      executionOwner,
+      signedIn: true,
+      syncLoading: false,
+      ownershipReady: true,
+      defaultSoundId: 'chime',
+    })
+
+    scheduler.armRun(group.id, localOwner)
+    scheduler.setInput(activeInput(localOwner))
+    await vi.advanceTimersByTimeAsync(350)
+    await flushOperations()
+    expect(bridge.syncAlarms).toHaveBeenCalledTimes(1)
+
+    let resolveCancel: (() => void) | undefined
+    bridge.cancelAlarms.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveCancel = resolve
+        }),
+    )
+    scheduler.setInput({
+      group: undefined,
+      executingGroupId: null,
+      executionOwner: null,
+      signedIn: true,
+      syncLoading: false,
+      ownershipReady: true,
+      defaultSoundId: 'chime',
+    })
+    await flushOperations()
+    expect(bridge.cancelAlarms).toHaveBeenCalledTimes(1)
+
+    scheduler.setInput(activeInput(localOwner))
+    expect(scheduler.getSnapshot().isOwner).toBe(true)
+    await vi.advanceTimersByTimeAsync(350)
+    await flushOperations()
+    expect(bridge.syncAlarms).toHaveBeenCalledTimes(1)
+
+    if (!resolveCancel) throw new Error('cancel operation did not start')
+    resolveCancel()
+    await flushOperations()
+
+    expect(bridge.cancelAlarms).toHaveBeenCalledTimes(1)
+    expect(bridge.syncAlarms).toHaveBeenCalledTimes(2)
+    expect(scheduler.getSnapshot().isOwner).toBe(true)
+    scheduler.destroy()
+  })
+
   it('keeps the last-known delivery and retries after a transient sync error', async () => {
     bridge.syncAlarms
       .mockRejectedValueOnce(new Error('bridge hiccup'))

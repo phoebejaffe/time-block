@@ -2778,15 +2778,20 @@ normal|empty|delay, done, color?}` — absolute resolved times, so Swift never
 reimplements stack logic. `occurrences` is passive-widget rollover data keyed
 by group id: `{currentExpiresAt, futureOccurrences[]}`, with each future
 occurrence `{expiresAt, blocks[]}`.
-The optional root-level `upcomingAlarms` (`{key, taskId, fireAt,
-blockTitle}[]`, past entries included) carries the alarm-owning device's
-enabled run alarms whenever a group is executing — the same entries the
-Live Activity's optional `upcomingAlarms` state carries — so the widget's
-plan bar and ring can mark alarm fire times like the Live Activity does.
-It stays off the group, as does the keyed rollover data, so the group's
-wire shape remains identical to the one embedded in Live Activity states
-(whose `fireAt` fields the `la` backend rewrites).
-Older Swift decoders ignore these optional fields, so `version` stays 1.
+The optional root-level `upcomingAlarms` (`{fireAt}[]`, past entries
+included) carries the alarm-owning device's enabled run alarms whenever a
+group is executing — the same entries the Live Activity's optional
+`upcomingAlarms` state carries — so the widget's plan bar and ring can mark
+alarm fire times like the Live Activity does. Native renderers need only the
+instants to position and dim alarm ticks; the ring associates them with blocks
+by fire-time containment. Payloads written by older app versions may
+also carry `key`, `taskId`, and `blockTitle`; Swift decodes those legacy
+fields optionally, but current writers omit them so multi-alarm Live
+Activity states fit within ActivityKit's payload limit. `upcomingAlarms`
+stays off the group, as does the keyed rollover data, so the group's wire
+shape remains identical to the one embedded in Live Activity states (whose
+`fireAt` fields the `la` backend rewrites). Older Swift decoders ignore
+these optional fields, so `version` stays 1.
 The root-level `executionRunId`, when present, identifies the active run for
 native zombie-reaper comparisons.
 Non-executing groups bake the occurrence that inference selects at snapshot
@@ -2902,14 +2907,15 @@ two systems cannot cancel or duplicate each other (§12.7).
   that finds zero live activities (dismissed/expired) triggers a restart.
   Content state bakes the whole group, so current-block + countdown derive
   from `Date()` vs. block times. On the alarm-owning iOS device it can also
-  carry optional `upcomingAlarms` entries (`key`, owning-block `taskId`,
-  absolute `fireAt`, and block title) for the owner's enabled run alarms —
-  past entries included so
-  the UI can dim marks whose fire time already passed — letting the lock
-  screen/expanded Dynamic Island show the next one or two alarms without
-  displacing the current-block countdown/actions. The field is optional so
-  older Swift decoders remain tolerant and the widget snapshot version does
-  not change.
+  carry optional `upcomingAlarms` entries for the owner's enabled run alarms
+  — absolute `fireAt` instants only, past entries included so the UI can dim
+  marks whose fire time already passed — letting the lock screen/expanded
+  Dynamic Island show the next one or two alarms without displacing the
+  current-block countdown/actions. Legacy states may additionally carry
+  `key`, owning-block `taskId`, and block title; current writers omit those
+  render-redundant fields to keep the ActivityKit payload below its size
+  limit. The field is optional so older Swift decoders remain tolerant and
+  the widget snapshot version does not change.
 - **Seam renders via APNs** (the `la` backend — see `server/README.md`):
   iOS delivers app-side updates but doesn't draw them on continuously-
   presented surfaces; a priority-10 APNs update push forces the render.
@@ -3158,14 +3164,16 @@ mechanism. Reopening a run on any device leaves ownership untouched.
   started run is not reconciled against stale React inputs before ownership
   state reaches the scheduler. Ending a run locally cancels alarms
   immediately rather than waiting for the Firestore transaction to finish.
-- There is no silent ownership re-adoption. If the synced owner is missing,
-  names the web, or names this iPhone but the exact local owner record is
-  absent/mismatched, the device does not recreate ownership or arm alarms
-  from sync alone. The run surface explicitly says alarms are not armed and
-  tells the user to end and restart the run on this iPhone to arm them here.
-  Only a surviving exact local owner record plus matching synced ownership
-  keeps an interrupted app session armed; a contradicting owner, an exact
-  end fact, a different run, or missing ownership clears it.
+- Missing local ownership is recoverable only when sync proves that the
+  same device still owns the visible run. If the authoritative execution
+  state names this iPhone as owner and the executing group is present, the
+  device recreates an absent local record from the synced owner, including
+  mirrored run-disabled keys and blanket mute, then reschedules alarms.
+  This is recovery from local state loss, not ownership takeover: web-owned
+  and other-device-owned runs are never adopted, and a contradicting owner
+  or exact end still clears a surviving record. If ownership cannot be
+  proven, the run surface explicitly says alarms are not armed and tells the
+  user to end and restart the run on this iPhone to arm them here.
 
 #### Scheduling lifecycle
 
@@ -3181,8 +3189,11 @@ ref and is destroyed on unmount; a React StrictMode remount recreates a
 destroyed instance before inputs are republished. The first reconciliation
 for a newly armed run runs immediately once the prepared group is available;
 later content churn remains debounced, and an end/replacement invalidates
-the old run before any queued scheduling can use it. Past fire times are ignored for
-new scheduling; disabled and done blocks are suppressed (§4.10). Because
+the old run before any queued scheduling can use it. Cancellation retries
+belong to the clearing operation that created them; re-established or
+replacement ownership invalidates them so a late retry cannot cancel newly
+re-armed alarms. Past fire times are ignored for new scheduling; disabled
+and done blocks are suppressed (§4.10). Because
 delay spacers shift `resolveStack`, “I’m delayed” automatically moves later
 alarms rather than leaving stale times. When a run begins, alarms that
 resolve into the past on the prepared stack are never armed. The app does

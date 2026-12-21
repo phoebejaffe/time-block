@@ -258,12 +258,14 @@ struct PendingAction: Codable {
 /// Owner-device run alarm carried in the snapshot and in the Live
 /// Activity's `upcomingAlarms` — identical wire shape in both payloads.
 struct WidgetSnapshotAlarm: Codable, Hashable {
-    var key: String
-    /// Owning block id. Optional so states written by older app bundles
-    /// still decode; the ring falls back to fire-time containment for those.
+    /// Render identity in legacy payloads.
+    var key: String?
+    /// Owning block id in legacy payloads. Current renderers only need the
+    /// fire instant and use containment when this is absent.
     var taskId: String?
     var fireAt: Date
-    var blockTitle: String
+    /// Present only in legacy payloads; alarm ticks render without it.
+    var blockTitle: String?
 }
 
 // Hashable: ActivityAttributes.ContentState requires it.

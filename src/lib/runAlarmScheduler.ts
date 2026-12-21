@@ -185,6 +185,7 @@ export class RunAlarmScheduler {
   private syncRetryAttempts = 0
   private cancelRetryTimer: ReturnType<typeof setTimeout> | null = null
   private cancelRetryAttempts = 0
+  private cancelGeneration = 0
   private immediateReconcileRequested = false
   private clockInterval: ReturnType<typeof setInterval> | null = null
   private fireTimer: ReturnType<typeof setTimeout> | null = null
@@ -266,6 +267,7 @@ export class RunAlarmScheduler {
     // retries must not carry over.
     this.clearSyncRetryTimer()
     this.syncRetryAttempts = 0
+    this.cancelGeneration += 1
     this.clearCancelRetryTimer()
     logDiagnostic('alarm', 'run-armed', {
       groupId,
@@ -625,6 +627,8 @@ export class RunAlarmScheduler {
     this.clearSyncRetryTimer()
     this.syncRetryAttempts = 0
     this.clearCancelRetryTimer()
+    this.cancelGeneration += 1
+    const cancelGeneration = this.cancelGeneration
     this.operationGeneration += 1
     clearRunAlarmRecord()
     this.record = null
@@ -639,14 +643,54 @@ export class RunAlarmScheduler {
         logDiagnostic('alarm', 'cancel-error', {
           message: err instanceof Error ? err.message : String(err),
         })
-        this.scheduleCancelRetry()
+        if (cancelGeneration === this.cancelGeneration) {
+          this.scheduleCancelRetry(cancelGeneration)
+        }
         throw err
       }
     })
     this.emit()
   }
 
+  private recoverOwnershipRecord(): void {
+    if (this.record || !this.nativeIOS || !this.identityReady) return
+    const { group, executingGroupId, signedIn, syncLoading, ownershipReady } =
+      this.input
+    const owner = this.effectiveExecutionOwner()
+    if (
+      !ownershipReady ||
+      !signedIn ||
+      syncLoading ||
+      !group ||
+      !executingGroupId ||
+      group.id !== executingGroupId ||
+      owner?.platform !== 'ios' ||
+      !this.ownerDeviceMatches()
+    ) {
+      return
+    }
+    this.cancelGeneration += 1
+    this.clearCancelRetryTimer()
+    this.record = {
+      groupId: executingGroupId,
+      startedAt: owner.startedAt,
+      ownerDeviceId: owner.deviceId,
+      ...(owner.label ? { ownerLabel: owner.label } : {}),
+      disabledAlarmKeys: [...(owner.disabledAlarmKeys ?? [])],
+      ...(owner.muteAllForRun === true ? { muteAllForRun: true } : {}),
+    }
+    saveRunAlarmRecord(this.record)
+    logDiagnostic('alarm', 'ownership-recovered', {
+      groupId: executingGroupId,
+      startedAt: owner.startedAt,
+      ownerDeviceId: shortLogId(owner.deviceId),
+      disabledAlarmKeyCount: this.record.disabledAlarmKeys.length,
+      muteAllForRun: this.record.muteAllForRun === true,
+    })
+  }
+
   private reconcileOwnership(): void {
+    this.recoverOwnershipRecord()
     if (this.record && !this.computeIsOwner()) {
       if (this.nativeIOS && !this.identityReady) return
       if (!this.input.ownershipReady) return
@@ -738,8 +782,8 @@ export class RunAlarmScheduler {
     })
   }
 
-  private scheduleCancelRetry(): void {
-    if (this.destroyed) return
+  private scheduleCancelRetry(cancelGeneration: number): void {
+    if (this.destroyed || cancelGeneration !== this.cancelGeneration) return
     if (this.cancelRetryAttempts >= SYNC_RETRY_DELAYS_MS.length) {
       logDiagnostic('alarm', 'cancel-retry-exhausted')
       return
@@ -749,7 +793,9 @@ export class RunAlarmScheduler {
     if (this.cancelRetryTimer) clearTimeout(this.cancelRetryTimer)
     this.cancelRetryTimer = setTimeout(() => {
       this.cancelRetryTimer = null
+      if (cancelGeneration !== this.cancelGeneration) return
       this.enqueueOperation(async () => {
+        if (cancelGeneration !== this.cancelGeneration) return
         try {
           await cancelAllRunAlarms()
           this.cancelRetryAttempts = 0
@@ -758,7 +804,9 @@ export class RunAlarmScheduler {
           logDiagnostic('alarm', 'cancel-retry-fail', {
             message: err instanceof Error ? err.message : String(err),
           })
-          this.scheduleCancelRetry()
+          if (cancelGeneration === this.cancelGeneration) {
+            this.scheduleCancelRetry(cancelGeneration)
+          }
           throw err
         }
       })
