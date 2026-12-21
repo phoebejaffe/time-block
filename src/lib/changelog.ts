@@ -28,6 +28,11 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-21',
     kind: 'fix',
+    text: 'Automatic calendar sync now retries up to three times when a network connection drops, and tries again when you return to the app or reconnect instead of leaving a warning right away.',
+  },
+  {
+    date: '2026-12-21',
+    kind: 'fix',
     text: 'Report a problem no longer shows your email address after sending. Replies still go to your account email.',
   },
   {

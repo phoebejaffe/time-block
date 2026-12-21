@@ -451,6 +451,41 @@ describe('syncGroupToCalendars — multi-calendar', () => {
     }
   })
 
+  it('marks transport failures as transient network failures without marking HTTP errors', async () => {
+    mockGapiCalendar({
+      failures: {
+        'events.insert': [
+          {
+            error: new TypeError('Load failed'),
+            times: 1,
+            when: (request) => request.params.calendarId === 'cal-a',
+          },
+          {
+            error: { status: 403, message: 'Insufficient permission' },
+            times: 1,
+            when: (request) => request.params.calendarId === 'cal-b',
+          },
+        ],
+      },
+    })
+
+    const result = await syncGroupToCalendars(
+      ['cal-a', 'cal-b'],
+      'group-1',
+      tasks,
+      anchor,
+      [],
+    )
+
+    expect(result.failures).toHaveLength(2)
+    expect(result.failures[0]).toMatchObject({
+      action: 'create',
+      transientNetwork: true,
+    })
+    expect(result.failures[1]).toMatchObject({ action: 'create' })
+    expect(result.failures[1]?.transientNetwork).not.toBe(true)
+  })
+
   it('reports stepped progress for each sync attempt', async () => {
     const progress: { current: number; total: number; label: string }[] = []
     await syncGroupToCalendars(

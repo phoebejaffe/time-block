@@ -1,4 +1,4 @@
-import { formatError } from './errors'
+import { formatError, isNetworkError } from './errors'
 import { gcalCalendar } from './gcal'
 import { refreshAccessToken } from './google'
 import {
@@ -543,6 +543,23 @@ export type SyncTaskFailure = {
   title: string
   action: 'update' | 'create' | 'remove'
   message: string
+  transientNetwork?: boolean
+}
+
+function syncTaskFailure(
+  taskId: string,
+  title: string,
+  action: SyncTaskFailure['action'],
+  err: unknown,
+  message = formatError(err),
+): SyncTaskFailure {
+  return {
+    taskId,
+    title,
+    action,
+    message,
+    ...(isNetworkError(err) ? { transientNetwork: true } : {}),
+  }
 }
 
 export type SyncProgress = {
@@ -743,12 +760,13 @@ export async function syncTasksToCalendar(
       created: 0,
       removed: 0,
       failures: [
-        {
-          taskId: task?.id ?? groupId,
-          title: task?.title ?? 'Calendar reconciliation',
-          action: task ? 'update' : 'remove',
-          message: `Could not check for previously pushed events: ${formatError(err)}`,
-        },
+        syncTaskFailure(
+          task?.id ?? groupId,
+          task?.title ?? 'Calendar reconciliation',
+          task ? 'update' : 'remove',
+          err,
+          `Could not check for previously pushed events: ${formatError(err)}`,
+        ),
       ],
       pushedEvents: prunePushedEvents(tracked),
       pushSnapshot: null,
@@ -874,12 +892,7 @@ export async function syncTasksToCalendar(
             }
             return {
               kind: 'failure',
-              failure: {
-                taskId: op.taskId,
-                title: op.title,
-                action: 'remove',
-                message: formatError(err),
-              },
+              failure: syncTaskFailure(op.taskId, op.title, 'remove', err),
             }
           }
         }
@@ -928,12 +941,7 @@ export async function syncTasksToCalendar(
                 if (!isNotFoundError(err)) {
                   return {
                     kind: 'failure',
-                    failure: {
-                      taskId,
-                      title,
-                      action: 'update',
-                      message: formatError(err),
-                    },
+                    failure: syncTaskFailure(taskId, title, 'update', err),
                   }
                 }
               }
@@ -942,12 +950,7 @@ export async function syncTasksToCalendar(
           } catch (err) {
             return {
               kind: 'failure',
-              failure: {
-                taskId,
-                title,
-                action: 'update',
-                message: formatError(err),
-              },
+              failure: syncTaskFailure(taskId, title, 'update', err),
             }
           }
         }
@@ -979,12 +982,7 @@ export async function syncTasksToCalendar(
         } catch (err) {
           return {
             kind: 'failure',
-            failure: {
-              taskId,
-              title,
-              action: 'create',
-              message: formatError(err),
-            },
+            failure: syncTaskFailure(taskId, title, 'create', err),
             forget: match ?? undefined,
           }
         }
@@ -1105,22 +1103,22 @@ export async function syncTasksToCalendar(
         removed += 1
         continue
       }
-      failures.push({
-        taskId: result.event.taskId,
-        title:
-          resolved.find((task) => task.id === result.event.taskId)?.title ??
+      failures.push(syncTaskFailure(
+        result.event.taskId,
+        resolved.find((task) => task.id === result.event.taskId)?.title ??
           'Previously synced event',
-        action: 'remove',
-        message: formatError(result.error),
-      })
+        'remove',
+        result.error,
+      ))
     }
   } catch (err) {
-    failures.push({
-      taskId: groupId,
-      title: 'Calendar reconciliation',
-      action: 'update',
-      message: `Could not verify pushed events after syncing: ${formatError(err)}`,
-    })
+    failures.push(syncTaskFailure(
+      groupId,
+      'Calendar reconciliation',
+      'update',
+      err,
+      `Could not verify pushed events after syncing: ${formatError(err)}`,
+    ))
   }
 
   const pruned = prunePushedEvents(tracked)
@@ -1364,12 +1362,7 @@ export async function deleteGroupFromCalendarOnCalendar(
         return {
           ok: false as const,
           event,
-          failure: {
-            taskId: event.taskId,
-            title: 'Calendar event',
-            action: 'remove' as const,
-            message: formatError(err),
-          },
+          failure: syncTaskFailure(event.taskId, 'Calendar event', 'remove', err),
         }
       }
     },
@@ -1447,12 +1440,7 @@ export async function deleteGroupFromCalendar(
         return {
           ok: false as const,
           event,
-          failure: {
-            taskId: event.taskId,
-            title: 'Calendar event',
-            action: 'remove' as const,
-            message: formatError(err),
-          },
+          failure: syncTaskFailure(event.taskId, 'Calendar event', 'remove', err),
         }
       }
     },

@@ -12,7 +12,7 @@ import {
   type CalendarAutoSync,
   type CalendarAutoSyncStateMap,
 } from '../lib/calendarAutoSync'
-import { diagnosticErrorText, formatError } from '../lib/errors'
+import { diagnosticErrorText, formatError, isNetworkError } from '../lib/errors'
 import { hasWriteScope } from '../lib/google'
 import type { NoticeKind, NoticeOptions } from '../lib/notice'
 import {
@@ -32,6 +32,15 @@ function autoSyncDiagnostic(
   details?: Record<string, unknown>,
 ): void {
   logDiagnostic('sync', `calendar-auto-sync-${event}`, details)
+}
+
+const NETWORK_RETRY_DELAYS_MS = [5_000, 15_000, 60_000]
+
+type NetworkRetryState = {
+  groupId: string
+  dayKey: string
+  attempts: number
+  phase: 'backing-off' | 'running' | 'exhausted'
 }
 
 type ShowNotice = (
@@ -110,6 +119,9 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
     })
   }
   const calendarWrites = calendarWritesRef.current
+  const networkRetriesRef = useRef<Map<string, NetworkRetryState> | null>(null)
+  if (!networkRetriesRef.current) networkRetriesRef.current = new Map()
+  const networkRetries = networkRetriesRef.current
 
   const contextRef = useRef({
     plan,
@@ -150,6 +162,78 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
       delete next[key]
       return next
     })
+  }
+
+  function scheduleNetworkRetry(
+    key: string,
+    groupId: string,
+    dayKey: string,
+  ): boolean {
+    const current = networkRetries.get(key)
+    const attempts = current?.attempts ?? 0
+    if (attempts >= NETWORK_RETRY_DELAYS_MS.length) {
+      networkRetries.set(key, {
+        groupId,
+        dayKey,
+        attempts,
+        phase: 'exhausted',
+      })
+      autoSyncDiagnostic('write-pass-retry-exhausted', {
+        groupId: groupId.slice(0, 8),
+        dayKey,
+        attempts,
+      })
+      return false
+    }
+    const delayMs = NETWORK_RETRY_DELAYS_MS[attempts]!
+    networkRetries.set(key, {
+      groupId,
+      dayKey,
+      attempts: attempts + 1,
+      phase: 'backing-off',
+    })
+    autoSyncDiagnostic('write-pass-retry-scheduled', {
+      groupId: groupId.slice(0, 8),
+      dayKey,
+      attempt: attempts + 1,
+      delayMs,
+    })
+    calendarWrites.queue(groupId, dayKey, delayMs)
+    clearAutoSyncState(key)
+    return true
+  }
+
+  function markNetworkRetryRunning(key: string) {
+    const current = networkRetries.get(key)
+    if (current?.phase === 'backing-off') {
+      networkRetries.set(key, { ...current, phase: 'running' })
+    }
+  }
+
+  function recoverNetworkRetries(reason: string) {
+    const networkRecovered = reason === 'online' || reason === 'session-online'
+    if (!networkRecovered && document.visibilityState !== 'visible') return
+    const context = contextRef.current
+    if (!context.signedIn || context.offline || context.userDataLoading) return
+    for (const [key, retry] of networkRetries) {
+      const pending = calendarWrites.hasPendingWork(retry.groupId, retry.dayKey)
+      const running =
+        calendarWrites.hasWork(retry.groupId, retry.dayKey) && !pending
+      if (running) continue
+      const attempts = retry.phase === 'exhausted' ? 0 : retry.attempts
+      networkRetries.set(key, {
+        ...retry,
+        attempts,
+        phase: 'backing-off',
+      })
+      autoSyncDiagnostic('network-retry-recovery', {
+        groupId: retry.groupId.slice(0, 8),
+        dayKey: retry.dayKey,
+        reason,
+        attempts,
+      })
+      calendarWrites.queue(retry.groupId, retry.dayKey, 0)
+    }
   }
 
   function queueCalendarAutoSync(
@@ -200,6 +284,9 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
           reason: 'untitled-draft',
         })
         calendarWrites.cancel(instance.groupId, instance.dayKey)
+        networkRetries.delete(
+          calendarAutoSyncKey(instance.groupId, instance.dayKey),
+        )
         continue
       }
       const { anchor, dayKey } = resolveCalendarActionTarget(
@@ -249,6 +336,7 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
           dayKey: instance.dayKey,
           pace,
         })
+        networkRetries.delete(key)
         queueCalendarAutoSync(instance.groupId, instance.dayKey, pace)
       } else {
         autoSyncDiagnostic('instance-skip', {
@@ -267,7 +355,10 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
   async function performCalendarAutoSync(groupId: string, dayKey: string) {
     const key = calendarAutoSyncKey(groupId, dayKey)
     const context = contextRef.current
-    const clearState = () => clearAutoSyncState(key)
+    const clearState = () => {
+      networkRetries.delete(key)
+      clearAutoSyncState(key)
+    }
     const exitPass = (reason: string) => {
       autoSyncDiagnostic('write-pass-exit', {
         groupId: groupId.slice(0, 8),
@@ -276,13 +367,50 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
       })
       clearState()
     }
+    const finishWithError = (err: unknown, preserveNetworkRetry = false) => {
+      const message = formatError(err)
+      if (!preserveNetworkRetry) networkRetries.delete(key)
+      autoSyncDiagnostic('write-pass-error', {
+        groupId: groupId.slice(0, 8),
+        dayKey,
+        error: diagnosticErrorText(message),
+      })
+      setAutoSyncState(key, { status: 'error', message })
+      show('error', `Couldn't auto-sync calendar: ${message}`)
+    }
+    const retryNetworkFailure = () => {
+      if (
+        calendarWrites.hasPendingWork(groupId, dayKey) ||
+        calendarWrites.hasManualWork(groupId, dayKey)
+      ) {
+        networkRetries.delete(key)
+        autoSyncDiagnostic('write-pass-retry-superseded', {
+          groupId: groupId.slice(0, 8),
+          dayKey,
+        })
+        clearAutoSyncState(key)
+        return true
+      }
+      return scheduleNetworkRetry(key, groupId, dayKey)
+    }
     autoSyncDiagnostic('write-pass-start', {
       groupId: groupId.slice(0, 8),
       dayKey,
     })
+    markNetworkRetryRunning(key)
     setAutoSyncState(key, { status: 'syncing' })
     try {
       if (!context.signedIn || context.offline) {
+        const retry = networkRetries.get(key)
+        if (context.offline && retry?.phase === 'running') {
+          networkRetries.set(key, { ...retry, phase: 'backing-off' })
+          autoSyncDiagnostic('write-pass-retry-waiting-offline', {
+            groupId: groupId.slice(0, 8),
+            dayKey,
+          })
+          clearAutoSyncState(key)
+          return
+        }
         throw new Error('Reconnect to sync this plan to Google Calendar.')
       }
       if (!context.calendarAutoSyncs.some(
@@ -369,6 +497,9 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
       }
 
       if (result.failures.length > 0) {
+        const transientNetwork = result.failures.some(
+          (failure) => failure.transientNetwork === true,
+        )
         autoSyncDiagnostic('write-pass-failure', {
           groupId: groupId.slice(0, 8),
           dayKey,
@@ -377,14 +508,22 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
           removed: result.removed,
           failures: result.failures.length,
           firstAction: result.failures[0]?.action,
+          transientNetwork,
           firstError: result.failures[0]?.message == null
             ? undefined
             : diagnosticErrorText(result.failures[0].message),
         })
+        if (transientNetwork && retryNetworkFailure()) {
+          return
+        }
         const first = result.failures[0]!
-        throw new Error(
-          `Couldn't update “${first.title}” (${first.action}): ${first.message}`,
+        finishWithError(
+          new Error(
+            `Couldn't update “${first.title}” (${first.action}): ${first.message}`,
+          ),
+          transientNetwork,
         )
+        return
       }
       autoSyncDiagnostic('write-pass-complete', {
         groupId: groupId.slice(0, 8),
@@ -402,18 +541,40 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
         )
       }
     } catch (err) {
-      const message = formatError(err)
-      autoSyncDiagnostic('write-pass-error', {
-        groupId: groupId.slice(0, 8),
-        dayKey,
-        error: diagnosticErrorText(message),
-      })
-      setAutoSyncState(key, { status: 'error', message })
-      show('error', `Couldn't auto-sync calendar: ${message}`)
+      if (isNetworkError(err)) {
+        if (retryNetworkFailure()) return
+        finishWithError(err, true)
+        return
+      }
+      finishWithError(err)
     }
   }
 
   autoSyncPerformRef.current = performCalendarAutoSync
+
+  const recoverNetworkRetriesRef = useRef(recoverNetworkRetries)
+  recoverNetworkRetriesRef.current = recoverNetworkRetries
+
+  useEffect(() => {
+    const retry = (reason: string) => recoverNetworkRetriesRef.current(reason)
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') retry('visible')
+    }
+    const onFocus = () => retry('focus')
+    const onOnline = () => retry('online')
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', onFocus)
+    window.addEventListener('online', onOnline)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', onFocus)
+      window.removeEventListener('online', onOnline)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!offline) recoverNetworkRetriesRef.current('session-online')
+  }, [offline])
 
   // Only local plan mutations trigger automatic writes. Remote Firestore
   // echoes use replacePlan and therefore do not bump localEditRevision —
@@ -495,8 +656,14 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
         calendarAutoSyncKey(instance.groupId, instance.dayKey),
       ),
     )
-    for (const key of Object.keys(calendarAutoSyncStates)) {
-      if (!enabledKeys.has(key)) calendarWrites.cancelKey(key)
+    for (const key of new Set([
+      ...Object.keys(calendarAutoSyncStates),
+      ...networkRetries.keys(),
+    ])) {
+      if (!enabledKeys.has(key)) {
+        calendarWrites.cancelKey(key)
+        networkRetries.delete(key)
+      }
     }
     setCalendarAutoSyncStates((current) => {
       const entries = Object.entries(current).filter(([key]) =>
@@ -506,7 +673,7 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
         ? current
         : Object.fromEntries(entries)
     })
-  }, [calendarAutoSyncs, calendarAutoSyncStates, calendarWrites])
+  }, [calendarAutoSyncs, calendarAutoSyncStates, calendarWrites, networkRetries])
 
   useEffect(() => () => calendarWrites.dispose(), [calendarWrites])
 
@@ -516,10 +683,14 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
     getContext: () => contextRef.current,
     queueCalendarAutoSync,
     clearCalendarAutoSyncState(groupId: string, dayKey: string) {
-      clearAutoSyncState(calendarAutoSyncKey(groupId, dayKey))
+      const key = calendarAutoSyncKey(groupId, dayKey)
+      networkRetries.delete(key)
+      clearAutoSyncState(key)
     },
     setCalendarAutoSyncError(groupId: string, dayKey: string, message: string) {
-      setAutoSyncState(calendarAutoSyncKey(groupId, dayKey), {
+      const key = calendarAutoSyncKey(groupId, dayKey)
+      networkRetries.delete(key)
+      setAutoSyncState(key, {
         status: 'error',
         message,
       })

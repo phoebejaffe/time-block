@@ -2493,22 +2493,35 @@ or create that new day's events by itself.
   Update once.
 - **Diagnostics**: the persistent local diagnostics log records concise
   lifecycle evidence for automatic sync — edit evaluation and skip reasons,
-  queue/debounce firing, pointer-held starts, write start/end/failure, and
-  write-pass exit reasons. It records short plan id prefixes, day keys,
-  pacing, counts, and error strings, but not event titles, notes, locations,
-  or calendar event contents.
+  queue/debounce firing, pointer-held starts, write start/end/failure,
+  write-pass exit reasons, and network-retry scheduling, recovery,
+  waiting, superseding, and exhaustion. It records short plan id prefixes,
+  day keys, pacing, counts, and error strings, but not event titles, notes,
+  locations, or calendar event contents.
 - **Feedback**: success is quiet — no toast, stepped text, or progress bar.
   The plan's Auto-sync button shows a spinner only while a serialized write
-  is actually running — not during the edit debounce or a pointer hold — and
-  the spinner does not change the button's normal ghost treatment. It
-  returns to its idle state when no write is running. Failure shows one
-  error toast, leaves a persistent warning on the expanded plan and
-  collapsed header, and does not retry in a loop; the next local edit or
-  manual Update retries.
-  Automatic failure does not block editing.
+  is actually running — not during the edit debounce, a pointer hold, or
+  network retry backoff — and the spinner does not change the button's
+  normal ghost treatment. It returns to its idle state when no write is
+  running. A failure caused by a browser/gapi transport error that received
+  no HTTP response automatically retries the whole serialized write pass
+  after 5 seconds, 15 seconds, and 60 seconds. Each retry re-reads the
+  marker-tagged Google events before writing, so a request whose response
+  was lost does not create duplicates. Retry backoff is quiet. A newer
+  local edit supersedes the backoff with its normal write timing. If the
+  browser reports the device offline when a retry starts, that retry waits
+  for reconnection rather than consuming one of the three retry attempts.
+  Permission and Google API failures do not retry automatically. If the
+  third network retry also fails, the failure shows one error toast and
+  leaves a persistent warning on the expanded plan and collapsed header.
+  Returning to the app, refocusing its window, or reconnecting immediately
+  runs a waiting retry; after exhaustion, that recovery resets the retry
+  budget and tries again. The next local edit or manual Update also
+  retries. Automatic failure does not block editing.
 - **Close safety**: the browser close warning appears while any serialized
   calendar write is actually in progress. A still-debounced automatic write
-  is best-effort and may be lost if the tab closes first.
+  or network retry backoff is best-effort and may be lost if the tab closes
+  first.
 
 #### 8.5.3 "Delete from calendar" (per group, per day)
 
@@ -2537,6 +2550,12 @@ and it removes that group+day's automatic-sync setting.
   Object]"`. Recognizable OAuth error responses get a friendlier, more
   specific message where possible (e.g. explicitly calling out an OAuth
   client-ID mismatch between the frontend and the backend).
+- A companion `isNetworkError(unknown): boolean` helper classifies only
+  browser/gapi transport failures that received no HTTP response — WebKit's
+  "Load failed", Chromium's "Failed to fetch", Firefox's "NetworkError when
+  attempting to fetch resource.", status 0, and equivalent connection-loss
+  messages. HTTP responses, including 403 and 500 responses, are API
+  failures rather than transient network failures.
 - Sign-in / sign-out / calendar-load failures surface as the persistent
   top-of-page error banner (cleared on the next attempt).
 - Plan-mutation-adjacent failures (calendar push/delete) surface as toasts,

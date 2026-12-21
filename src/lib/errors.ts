@@ -3,6 +3,81 @@ export function diagnosticErrorText(error: unknown): string {
   return message.replace(/“[^”]*”/g, '“…”').slice(0, 500)
 }
 
+const NETWORK_ERROR_PATTERNS = [
+  'load failed',
+  'failed to fetch',
+  'networkerror when attempting to fetch resource',
+  'network request failed',
+  'network error',
+  'network connection was lost',
+  'internet connection appears to be offline',
+  'fetch is aborted',
+  'http 0',
+]
+
+function networkErrorMessageMatches(message: string): boolean {
+  const lower = message.toLowerCase()
+  return NETWORK_ERROR_PATTERNS.some((pattern) => lower.includes(pattern))
+}
+
+/** True for browser/gapi transport failures that received no HTTP response. */
+export function isNetworkError(err: unknown): boolean {
+  if (err == null) return false
+  if (typeof err === 'string') return networkErrorMessageMatches(err)
+  if (typeof err !== 'object') return false
+
+  const e = err as {
+    status?: unknown
+    statusCode?: unknown
+    message?: unknown
+    statusText?: unknown
+    body?: unknown
+    error?: unknown
+    result?: {
+      error?: {
+        code?: unknown
+        message?: unknown
+      }
+    }
+  }
+  const numericStatus = (value: unknown): number | null => {
+    if (typeof value === 'number') return value
+    if (typeof value === 'string' && /^\d+$/.test(value.trim())) {
+      return Number(value)
+    }
+    return null
+  }
+  const errorObject =
+    e.error && typeof e.error === 'object'
+      ? (e.error as { code?: unknown })
+      : null
+  const status = [
+    e.status,
+    e.statusCode,
+    errorObject?.code,
+    e.result?.error?.code,
+  ]
+    .map(numericStatus)
+    .find((value) => value != null)
+  if (status != null) return status === 0
+
+  if (err instanceof Error && networkErrorMessageMatches(err.message)) {
+    return true
+  }
+
+  const messages = [
+    e.message,
+    e.statusText,
+    typeof e.error === 'string' ? e.error : undefined,
+    e.result?.error?.message,
+    e.body,
+  ]
+  return messages.some(
+    (message) =>
+      typeof message === 'string' && networkErrorMessageMatches(message),
+  )
+}
+
 /**
  * Turn thrown values (especially Google / gapi error objects) into a short
  * human-readable string. Avoids the useless "[object Object]" fallback.
