@@ -140,8 +140,8 @@ if [[ -n "$YOUTRACK_TOKEN_PATH" ]]; then
     echo "YouTrack token file not found: $YOUTRACK_TOKEN_PATH" >&2
     exit 1
   fi
-  if ! grep -q '^perm:' "$YOUTRACK_TOKEN_PATH"; then
-    echo "$YOUTRACK_TOKEN_PATH does not look like a YouTrack permanent token (perm:…)." >&2
+  if ! grep -qE '^perm[:-]' "$YOUTRACK_TOKEN_PATH"; then
+    echo "$YOUTRACK_TOKEN_PATH does not look like a YouTrack permanent token (perm:… or perm-…)." >&2
     exit 1
   fi
   ensure_secret "youtrack-api-token"
