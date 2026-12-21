@@ -246,6 +246,8 @@ export class CalendarAutoSyncCoordinator {
   private readonly versions = new Map<string, number>()
   private readonly consumedVersions = new Map<string, number>()
   private readonly cancelVersions = new Map<string, number>()
+  private readonly manualPendingCounts = new Map<string, number>()
+  private readonly manualRunningCounts = new Map<string, number>()
   private writesInFlightCount = 0
 
   constructor(options: CalendarAutoSyncCoordinatorOptions) {
@@ -277,12 +279,9 @@ export class CalendarAutoSyncCoordinator {
     dayKey: string,
     job: () => Promise<T>,
   ): Promise<T> {
-    return this.enqueueKeyWrite(
-      calendarAutoSyncKey(groupId, dayKey),
-      job,
-      undefined,
-      'manual',
-    )
+    const key = calendarAutoSyncKey(groupId, dayKey)
+    this.cancelKey(key)
+    return this.enqueueKeyWrite(key, job, undefined, 'manual')
   }
 
   queue(groupId: string, dayKey: string, debounceMs = this.debounceMs): void {
@@ -371,6 +370,14 @@ export class CalendarAutoSyncCoordinator {
     return this.timers.has(key) || this.queuedKeys.has(key)
   }
 
+  hasManualWork(groupId: string, dayKey: string): boolean {
+    const key = calendarAutoSyncKey(groupId, dayKey)
+    return (
+      (this.manualPendingCounts.get(key) ?? 0) > 0 ||
+      (this.manualRunningCounts.get(key) ?? 0) > 0
+    )
+  }
+
   dispose(): void {
     const keys = new Set([
       ...this.versions.keys(),
@@ -386,8 +393,21 @@ export class CalendarAutoSyncCoordinator {
     holdUntilStartable?: { cancelVersion: number },
     source: CalendarWriteSource = 'manual',
   ): Promise<T> {
+    const changeCount = (
+      counts: Map<string, number>,
+      delta: 1 | -1,
+    ) => {
+      const next = (counts.get(key) ?? 0) + delta
+      if (next > 0) counts.set(key, next)
+      else counts.delete(key)
+    }
+    if (source === 'manual') changeCount(this.manualPendingCounts, 1)
     const previous = this.chains.get(key) ?? Promise.resolve()
     const result = previous.then(async () => {
+      if (source === 'manual') {
+        changeCount(this.manualPendingCounts, -1)
+        changeCount(this.manualRunningCounts, 1)
+      }
       let loggedBlockedStart = false
       if (holdUntilStartable && this.canStart) {
         while (!this.canStart()) {
@@ -421,6 +441,7 @@ export class CalendarAutoSyncCoordinator {
         })
         throw error
       } finally {
+        if (source === 'manual') changeCount(this.manualRunningCounts, -1)
         this.writesInFlightCount -= 1
         this.runningKeys.delete(key)
         this.diagnostic('write-end', key, {

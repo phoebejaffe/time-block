@@ -23,6 +23,7 @@ vi.mock('../lib/google', async (importOriginal) => {
   }
 })
 
+import type { SyncGroupCalendarsResult } from '../lib/calendarApi'
 import { calendarAutoSyncKey } from '../lib/calendarAutoSync'
 import {
   stackPushFingerprint,
@@ -147,7 +148,7 @@ function successfulSyncResult(
   events: PushedEvent[],
   group: BlockGroup,
   dayKey: string,
-) {
+): SyncGroupCalendarsResult {
   const fingerprint = stackPushFingerprint(resolveStack(group.tasks, group.anchor))
   const snapshot: PushSnapshot = {
     calendarId: 'calendar-1',
@@ -165,6 +166,27 @@ function successfulSyncResult(
     pushSnapshots: [snapshot],
     removedCalendarIds: [],
     successfulCalendarIds: ['calendar-1'],
+  }
+}
+
+function networkFailureSyncResult(
+  events: PushedEvent[],
+  group: BlockGroup,
+  dayKey: string,
+): SyncGroupCalendarsResult {
+  return {
+    ...successfulSyncResult(events, group, dayKey),
+    failures: [
+      {
+        taskId: 'task-1',
+        title: 'Write spec',
+        action: 'update' as const,
+        message: 'Load failed',
+        transientNetwork: true,
+      },
+    ],
+    pushSnapshots: [],
+    successfulCalendarIds: [],
   }
 }
 
@@ -228,6 +250,316 @@ describe('useCalendarAutoSync', () => {
     }
   })
 
+  it('retries a transient network failure before surfacing an error', async () => {
+    vi.useFakeTimers()
+    apiMocks.hasWriteScope.mockReturnValue(true)
+    const view = renderController()
+    const success = successfulSyncResult(view.events, view.group, view.dayKey)
+    apiMocks.syncGroupToCalendars
+      .mockResolvedValueOnce(
+        networkFailureSyncResult(view.events, view.group, view.dayKey),
+      )
+      .mockResolvedValueOnce(success)
+    try {
+      const key = calendarAutoSyncKey(view.group.id, view.dayKey)
+      view.rerender({ localEditRevision: 1 })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_000)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
+      expect(view.show).not.toHaveBeenCalledWith(
+        'error',
+        expect.stringContaining("Couldn't auto-sync calendar"),
+      )
+      expect(view.current.calendarAutoSyncStates[key]).toBeUndefined()
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(4_999)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(2)
+      expect(view.current.calendarAutoSyncStates[key]).toBeUndefined()
+      expect(view.show).not.toHaveBeenCalledWith(
+        'error',
+        expect.stringContaining("Couldn't auto-sync calendar"),
+      )
+    } finally {
+      view.unmount()
+    }
+  })
+
+  it('lets a newer queued edit supersede network retry backoff', async () => {
+    vi.useFakeTimers()
+    apiMocks.hasWriteScope.mockReturnValue(true)
+    const view = renderController()
+    const resolvers: Array<
+      (value: SyncGroupCalendarsResult) => void
+    > = []
+    apiMocks.syncGroupToCalendars.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolvers.push(resolve)
+        }),
+    )
+    try {
+      view.rerender({ localEditRevision: 1, localEditPace: 'instant' })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
+
+      const editedGroup = {
+        ...view.group,
+        tasks: [{ ...view.group.tasks[0]!, durationMinutes: 45 }],
+      }
+      view.rerender({
+        localEditRevision: 2,
+        localEditPace: 'instant',
+        plan: { groups: [editedGroup] },
+      })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
+
+      resolvers.shift()!(
+        networkFailureSyncResult(view.events, view.group, view.dayKey),
+      )
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(2)
+      expect(view.show).not.toHaveBeenCalledWith(
+        'error',
+        expect.stringContaining("Couldn't auto-sync calendar"),
+      )
+
+      resolvers.shift()!(successfulSyncResult(view.events, editedGroup, view.dayKey))
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(120_000)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(2)
+    } finally {
+      view.unmount()
+    }
+  })
+
+  it('lets a queued manual write supersede network retry backoff', async () => {
+    vi.useFakeTimers()
+    apiMocks.hasWriteScope.mockReturnValue(true)
+    const view = renderController()
+    const resolvers: Array<(value: SyncGroupCalendarsResult) => void> = []
+    apiMocks.syncGroupToCalendars.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolvers.push(resolve)
+        }),
+    )
+    try {
+      view.rerender({ localEditRevision: 1, localEditPace: 'instant' })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
+
+      let manualStarted = false
+      view.current.calendarWrites.cancel(view.group.id, view.dayKey)
+      const manual = view.current.calendarWrites.enqueueWrite(
+        view.group.id,
+        view.dayKey,
+        async () => {
+          manualStarted = true
+        },
+      )
+
+      resolvers.shift()!(
+        networkFailureSyncResult(view.events, view.group, view.dayKey),
+      )
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(manualStarted).toBe(true)
+      await act(async () => {
+        await manual
+      })
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(120_000)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
+      expect(view.show).not.toHaveBeenCalledWith(
+        'error',
+        expect.stringContaining("Couldn't auto-sync calendar"),
+      )
+    } finally {
+      view.unmount()
+    }
+  })
+
+  it('waits out offline time during a network retry and resumes when online', async () => {
+    vi.useFakeTimers()
+    apiMocks.hasWriteScope.mockReturnValue(true)
+    const view = renderController()
+    apiMocks.syncGroupToCalendars
+      .mockResolvedValueOnce(
+        networkFailureSyncResult(view.events, view.group, view.dayKey),
+      )
+      .mockResolvedValueOnce(
+        successfulSyncResult(view.events, view.group, view.dayKey),
+      )
+    try {
+      const key = calendarAutoSyncKey(view.group.id, view.dayKey)
+      view.rerender({ localEditRevision: 1, localEditPace: 'instant' })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
+
+      view.rerender({
+        localEditRevision: 1,
+        localEditPace: 'instant',
+        offline: true,
+      })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_000)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
+      expect(view.current.calendarAutoSyncStates[key]).toBeUndefined()
+
+      view.rerender({
+        localEditRevision: 1,
+        localEditPace: 'instant',
+        offline: false,
+      })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(2)
+      expect(view.current.calendarAutoSyncStates[key]).toBeUndefined()
+    } finally {
+      view.unmount()
+    }
+  })
+
+  it('stops after three network retries and then surfaces one persistent error', async () => {
+    vi.useFakeTimers()
+    apiMocks.hasWriteScope.mockReturnValue(true)
+    const view = renderController()
+    apiMocks.syncGroupToCalendars.mockResolvedValue(
+      networkFailureSyncResult(view.events, view.group, view.dayKey),
+    )
+    try {
+      const key = calendarAutoSyncKey(view.group.id, view.dayKey)
+      view.rerender({ localEditRevision: 1 })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_000)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_000)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(2)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(15_000)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(3)
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60_000)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(4)
+
+      expect(view.current.calendarAutoSyncStates[key]).toMatchObject({
+        status: 'error',
+        message: expect.stringContaining('Load failed'),
+      })
+      expect(
+        view.show.mock.calls.filter(([kind]) => kind === 'error'),
+      ).toHaveLength(1)
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(120_000)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(4)
+    } finally {
+      view.unmount()
+    }
+  })
+
+  it('does not retry permission and API failures automatically', async () => {
+    vi.useFakeTimers()
+    apiMocks.hasWriteScope.mockReturnValue(true)
+    const view = renderController()
+    const failure = networkFailureSyncResult(view.events, view.group, view.dayKey)
+    apiMocks.syncGroupToCalendars.mockResolvedValue({
+      ...failure,
+      failures: [
+        {
+          ...failure.failures[0]!,
+          message: 'Insufficient permission (403)',
+          transientNetwork: false,
+        },
+      ],
+    })
+    try {
+      view.rerender({ localEditRevision: 1 })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_000)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(120_000)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
+      expect(view.show).toHaveBeenCalledWith(
+        'error',
+        expect.stringContaining('Insufficient permission'),
+      )
+    } finally {
+      view.unmount()
+    }
+  })
+
+  it('uses focus recovery to retry an exhausted network failure', async () => {
+    vi.useFakeTimers()
+    apiMocks.hasWriteScope.mockReturnValue(true)
+    const view = renderController()
+    const failure = networkFailureSyncResult(view.events, view.group, view.dayKey)
+    apiMocks.syncGroupToCalendars
+      .mockResolvedValueOnce(failure)
+      .mockResolvedValueOnce(failure)
+      .mockResolvedValueOnce(failure)
+      .mockResolvedValueOnce(failure)
+      .mockResolvedValue(successfulSyncResult(view.events, view.group, view.dayKey))
+    try {
+      const key = calendarAutoSyncKey(view.group.id, view.dayKey)
+      view.rerender({ localEditRevision: 1, localEditPace: 'instant' })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(81_000)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(4)
+      expect(view.current.calendarAutoSyncStates[key]).toMatchObject({
+        status: 'error',
+      })
+
+      window.dispatchEvent(new Event('focus'))
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(5)
+      expect(view.current.calendarAutoSyncStates[key]).toBeUndefined()
+    } finally {
+      view.unmount()
+    }
+  })
+
   it('records persistent lifecycle diagnostics for an automatic write', async () => {
     vi.useFakeTimers()
     window.localStorage.removeItem('timeblock.appDiagnostics.v1')
@@ -268,7 +600,7 @@ describe('useCalendarAutoSync', () => {
     apiMocks.hasWriteScope.mockReturnValue(true)
     const view = renderController({ strictMode: true })
     const resolvers: Array<
-      (value: ReturnType<typeof successfulSyncResult>) => void
+      (value: SyncGroupCalendarsResult) => void
     > = []
     apiMocks.syncGroupToCalendars.mockImplementation(
       () =>
@@ -376,7 +708,7 @@ describe('useCalendarAutoSync', () => {
     apiMocks.hasWriteScope.mockReturnValue(true)
     const view = renderController()
     const resolvers: Array<
-      (value: ReturnType<typeof successfulSyncResult>) => void
+      (value: SyncGroupCalendarsResult) => void
     > = []
     apiMocks.syncGroupToCalendars.mockImplementation(
       () =>

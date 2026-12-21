@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { diagnosticErrorText, formatError } from './errors'
+import { diagnosticErrorText, formatError, isNetworkError } from './errors'
 
 describe('formatError', () => {
   it('reads common gapi error shapes', () => {
@@ -55,6 +55,29 @@ describe('formatError', () => {
         error_description: 'User denied access',
       }),
     ).toBe('User denied access')
+  })
+})
+
+describe('isNetworkError', () => {
+  it('detects browser network failures without matching programming or HTTP errors', () => {
+    expect(isNetworkError(new TypeError('Load failed'))).toBe(true)
+    expect(isNetworkError(new TypeError('Failed to fetch'))).toBe(true)
+    expect(
+      isNetworkError(
+        new TypeError('NetworkError when attempting to fetch resource.'),
+      ),
+    ).toBe(true)
+    expect(isNetworkError({ status: 0 })).toBe(true)
+
+    expect(isNetworkError(new TypeError('undefined is not an object'))).toBe(false)
+    expect(isNetworkError({ status: 403 })).toBe(false)
+    expect(isNetworkError({ status: 500, message: 'Network error' })).toBe(false)
+    expect(
+      isNetworkError({
+        result: { error: { code: 500, message: 'Network error' } },
+      }),
+    ).toBe(false)
+    expect(isNetworkError({ result: { error: { code: 500 } } })).toBe(false)
   })
 })
 
