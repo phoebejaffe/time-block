@@ -562,9 +562,12 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       }
 
       const planForValidation = planOverride ?? stateRef.current.plan
+      const planValidationReady =
+        planOverride != null || mainUserDocResolvedRef.current
       const visible =
         effective &&
-        planForValidation.groups.some((group) => group.id === effective.groupId)
+        (!planValidationReady ||
+          planForValidation.groups.some((group) => group.id === effective.groupId))
           ? effective
           : null
       if (effective && !visible) {
@@ -829,6 +832,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       }
       skipNextPushRef.current = true
       const appliedPlan = migrated
+      stateRef.current.plan = appliedPlan
       onRemotePlanRef.current(appliedPlan)
       const appliedBlockLibrary =
         remote.blockLibrary != null

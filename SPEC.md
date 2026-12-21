@@ -2724,15 +2724,20 @@ normal|empty|delay, done, color?}` — absolute resolved times, so Swift never
 reimplements stack logic. `occurrences` is passive-widget rollover data keyed
 by group id: `{currentExpiresAt, futureOccurrences[]}`, with each future
 occurrence `{expiresAt, blocks[]}`.
-The optional root-level `upcomingAlarms` (`{key, taskId, fireAt,
-blockTitle}[]`, past entries included) carries the alarm-owning device's
-enabled run alarms whenever a group is executing — the same entries the
-Live Activity's optional `upcomingAlarms` state carries — so the widget's
-plan bar and ring can mark alarm fire times like the Live Activity does.
-It stays off the group, as does the keyed rollover data, so the group's
-wire shape remains identical to the one embedded in Live Activity states
-(whose `fireAt` fields the `la` backend rewrites).
-Older Swift decoders ignore these optional fields, so `version` stays 1.
+The optional root-level `upcomingAlarms` (`{fireAt}[]`, past entries
+included) carries the alarm-owning device's enabled run alarms whenever a
+group is executing — the same entries the Live Activity's optional
+`upcomingAlarms` state carries — so the widget's plan bar and ring can mark
+alarm fire times like the Live Activity does. Native renderers need only the
+instants to position and dim alarm ticks; the ring associates them with blocks
+by fire-time containment. Payloads written by older app versions may
+also carry `key`, `taskId`, and `blockTitle`; Swift decodes those legacy
+fields optionally, but current writers omit them so multi-alarm Live
+Activity states fit within ActivityKit's payload limit. `upcomingAlarms`
+stays off the group, as does the keyed rollover data, so the group's wire
+shape remains identical to the one embedded in Live Activity states (whose
+`fireAt` fields the `la` backend rewrites). Older Swift decoders ignore
+these optional fields, so `version` stays 1.
 The root-level `executionRunId`, when present, identifies the active run for
 native zombie-reaper comparisons.
 Non-executing groups bake the occurrence that inference selects at snapshot
@@ -2848,14 +2853,15 @@ two systems cannot cancel or duplicate each other (§12.7).
   that finds zero live activities (dismissed/expired) triggers a restart.
   Content state bakes the whole group, so current-block + countdown derive
   from `Date()` vs. block times. On the alarm-owning iOS device it can also
-  carry optional `upcomingAlarms` entries (`key`, owning-block `taskId`,
-  absolute `fireAt`, and block title) for the owner's enabled run alarms —
-  past entries included so
-  the UI can dim marks whose fire time already passed — letting the lock
-  screen/expanded Dynamic Island show the next one or two alarms without
-  displacing the current-block countdown/actions. The field is optional so
-  older Swift decoders remain tolerant and the widget snapshot version does
-  not change.
+  carry optional `upcomingAlarms` entries for the owner's enabled run alarms
+  — absolute `fireAt` instants only, past entries included so the UI can dim
+  marks whose fire time already passed — letting the lock screen/expanded
+  Dynamic Island show the next one or two alarms without displacing the
+  current-block countdown/actions. Legacy states may additionally carry
+  `key`, owning-block `taskId`, and block title; current writers omit those
+  render-redundant fields to keep the ActivityKit payload below its size
+  limit. The field is optional so older Swift decoders remain tolerant and
+  the widget snapshot version does not change.
 - **Seam renders via APNs** (the `la` backend — see `server/README.md`):
   iOS delivers app-side updates but doesn't draw them on continuously-
   presented surfaces; a priority-10 APNs update push forces the render.

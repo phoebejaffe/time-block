@@ -170,7 +170,9 @@ describe('buildWidgetSnapshot', () => {
       },
     ]
     const snapshot = buildWidgetSnapshot([group], group.id, NOW, alarms)
-    expect(snapshot.upcomingAlarms).toEqual(alarms)
+    expect(snapshot.upcomingAlarms).toEqual([
+      { fireAt: alarms[0]!.fireAt },
+    ])
     expect(snapshot.groups[0]).not.toHaveProperty('upcomingAlarms')
     // No executing group or no alarms → the optional field stays absent.
     expect(
