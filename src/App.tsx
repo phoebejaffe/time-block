@@ -16,6 +16,7 @@ import { NoticeToast } from './components/NoticeToast'
 import { SidebarResizeHandle } from './components/SidebarResizeHandle'
 import { SettingsMenu } from './components/SettingsMenu'
 import { TaskSidebar } from './components/TaskSidebar'
+import { useAppOpenRevision } from './hooks/useAppOpenRevision'
 import { useCalendarEvents } from './hooks/useCalendarEvents'
 import { useCalendarAutoSync } from './hooks/useCalendarAutoSync'
 import { useGoogleSession } from './hooks/useGoogleSession'
@@ -1770,6 +1771,9 @@ export default function App() {
   const showLoadingGate =
     (session.signedIn && (!session.ready || userData.loading)) ||
     sessionRestoring
+  const appOpenRevision = useAppOpenRevision(
+    session.signedIn && !showLoadingGate,
+  )
 
   // A Live Activity tap can drain before Firestore's execution state lands.
   // Hold only the navigation request here; once state is ready, open the
@@ -2049,6 +2053,7 @@ export default function App() {
             onEndExecution={handleEndExecution}
             onIntendedEndChange={plan.setIntendedEndAt}
             executingGroupId={executingGroupId}
+            revealExecutingPlanRevision={appOpenRevision}
             onAddGroup={handleAddGroup}
             onSetGroupEnabled={plan.setGroupEnabled}
             onSetGroupName={plan.setGroupName}

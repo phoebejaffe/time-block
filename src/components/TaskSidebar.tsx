@@ -241,6 +241,7 @@ type TaskSidebarProps = {
   onIntendedEndChange?: (groupId: string, intendedEndAt: string) => void
   /** When set, another group is already running (hides Start on others). */
   executingGroupId?: string | null
+  revealExecutingPlanRevision?: number
   onAddGroup: () => void
   onSetGroupEnabled: (groupId: string, enabled: boolean) => void
   onSetGroupName: (groupId: string, name: string) => void
@@ -337,6 +338,7 @@ export function TaskSidebar({
   onEndExecution,
   onIntendedEndChange,
   executingGroupId = null,
+  revealExecutingPlanRevision = 0,
   onAddGroup,
   onSetGroupEnabled,
   onSetGroupName,
@@ -470,6 +472,14 @@ export function TaskSidebar({
     })
     return () => window.cancelAnimationFrame(frame)
   }, [scrollToGroup, groups])
+
+  const lastRevealRevisionRef = useRef(0)
+  useEffect(() => {
+    if (revealExecutingPlanRevision === lastRevealRevisionRef.current) return
+    lastRevealRevisionRef.current = revealExecutingPlanRevision
+    if (!executingGroupId) return
+    setScrollToGroup({ id: executingGroupId, block: 'center' })
+  }, [revealExecutingPlanRevision, executingGroupId])
 
   function handleAddFromArchive(archived: ArchivedPlan) {
     const id = onAddArchivedToHome(archived)

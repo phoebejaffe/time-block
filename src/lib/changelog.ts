@@ -26,6 +26,12 @@ export type ChangelogEntry = {
 /** Newest first. */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: '2026-12-22',
+    kind: 'feature',
+    title: 'Running plans stay in view',
+    text: 'Opening Time Block during a run now scrolls the plan list to the running plan, so its controls are ready when you return.',
+  },
+  {
     date: '2026-12-21',
     kind: 'feature',
     title: 'Easier run controls',
