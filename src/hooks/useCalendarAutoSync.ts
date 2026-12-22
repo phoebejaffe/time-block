@@ -1,46 +1,29 @@
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { syncGroupToCalendars } from '../lib/calendarApi'
 import { logDiagnostic } from '../lib/appDiagnostics'
 import {
-  CalendarAutoSyncCoordinator,
-  calendarAutoSyncDebounceMs,
   calendarAutoSyncKey,
-  calendarAutoSyncNeedsSync,
-  calendarAutoSyncTargetCalendarIds,
-  hasUntitledCalendarSyncBlock,
   type CalendarAutoSync,
+  type CalendarAutoSyncState,
   type CalendarAutoSyncStateMap,
 } from '../lib/calendarAutoSync'
-import { diagnosticErrorText, formatError, isNetworkError } from '../lib/errors'
+import { diagnosticErrorText } from '../lib/errors'
 import { hasWriteScope } from '../lib/google'
 import type { NoticeKind, NoticeOptions } from '../lib/notice'
 import {
-  stackPushFingerprint,
-  type PushSnapshot,
-  type PushedEvent,
-} from '../lib/pushedEvents'
-import {
-  resolveCalendarActionTarget,
-  resolveStack,
-  type Plan,
-  type PlanContentEditPace,
-} from '../lib/tasks'
+  PlanDayCalendarWriter,
+  type PlanCalendarWriteContext,
+  type PlanDayCalendarCommitInput,
+  type PlanDayCalendarDeleteInput,
+} from '../lib/planCalendarWrites'
+import type { PushSnapshot, PushedEvent } from '../lib/pushedEvents'
+import type { CalendarGuest, Plan, PlanContentEditPace } from '../lib/tasks'
 
 function autoSyncDiagnostic(
   event: string,
   details?: Record<string, unknown>,
 ): void {
   logDiagnostic('sync', `calendar-auto-sync-${event}`, details)
-}
-
-const NETWORK_RETRY_DELAYS_MS = [5_000, 15_000, 60_000]
-
-type NetworkRetryState = {
-  groupId: string
-  dayKey: string
-  attempts: number
-  phase: 'backing-off' | 'running' | 'exhausted'
 }
 
 type ShowNotice = (
@@ -56,6 +39,13 @@ type ApplyCalendarSync = (
   removedCalendarIds?: { calendarId: string; groupId: string; dayKey: string }[],
 ) => void
 
+type ApplyCalendarDelete = (
+  baseEvents: PushedEvent[],
+  events: PushedEvent[],
+  groupId: string,
+  dayKey: string,
+) => void
+
 export type UseCalendarAutoSyncOptions = {
   plan: Plan
   localEditRevision: number
@@ -69,14 +59,37 @@ export type UseCalendarAutoSyncOptions = {
   offline: boolean
   userDataLoading: boolean
   refreshEvents: () => Promise<void>
+  prepareManualWrite: () => Promise<void>
   applyCalendarSync: ApplyCalendarSync
+  applyCalendarDelete: ApplyCalendarDelete
+  setCalendarAutoSyncEnabled: (groupId: string, dayKey: string, enabled: boolean) => void
+  setCalendarGuests: (
+    groupId: string,
+    guestsByCalendar: Record<string, CalendarGuest[]>,
+  ) => void
   show: ShowNotice
 }
 
+function applyAutomaticState(
+  current: CalendarAutoSyncStateMap,
+  groupId: string,
+  dayKey: string,
+  state: CalendarAutoSyncState | null,
+): CalendarAutoSyncStateMap {
+  const key = calendarAutoSyncKey(groupId, dayKey)
+  if (!state) {
+    if (!(key in current)) return current
+    const next = { ...current }
+    delete next[key]
+    return next
+  }
+  return { ...current, [key]: state }
+}
+
 /**
- * Owns automatic calendar-write evaluation, feedback, serialization, and
- * close safety. App composes this controller; manual calendar operations
- * enqueue through the same coordinator so Google writes cannot interleave.
+ * Thin React binding for plan-day calendar writes. The writer owns the
+ * write protocol; this hook supplies rendered state, transactionally commits
+ * write mutations back into React, and owns browser-only drag/close signals.
  */
 export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
   const {
@@ -92,38 +105,20 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
     offline,
     userDataLoading,
     refreshEvents,
+    prepareManualWrite,
     applyCalendarSync,
+    applyCalendarDelete,
+    setCalendarAutoSyncEnabled,
+    setCalendarGuests,
     show,
   } = options
   const [calendarAutoSyncStates, setCalendarAutoSyncStates] =
     useState<CalendarAutoSyncStateMap>({})
-  const autoSyncPerformRef = useRef<(groupId: string, dayKey: string) => Promise<void>>(
-    async () => {},
-  )
   const activePointerIdsRef = useRef<Map<number, string> | null>(null)
   if (!activePointerIdsRef.current) activePointerIdsRef.current = new Map()
   const activePointerIds = activePointerIdsRef.current
-  const calendarWritesRef = useRef<CalendarAutoSyncCoordinator | null>(null)
-  if (!calendarWritesRef.current) {
-    calendarWritesRef.current = new CalendarAutoSyncCoordinator({
-      canStart: () => activePointerIds.size === 0,
-      perform: (groupId, dayKey) => autoSyncPerformRef.current(groupId, dayKey),
-      onUnhandledError: (error, groupId, dayKey) => {
-        autoSyncDiagnostic('unhandled-error', {
-          groupId: groupId.slice(0, 8),
-          dayKey,
-          error: diagnosticErrorText(error),
-        })
-      },
-      onDiagnostic: autoSyncDiagnostic,
-    })
-  }
-  const calendarWrites = calendarWritesRef.current
-  const networkRetriesRef = useRef<Map<string, NetworkRetryState> | null>(null)
-  if (!networkRetriesRef.current) networkRetriesRef.current = new Map()
-  const networkRetries = networkRetriesRef.current
 
-  const contextRef = useRef({
+  const contextRef = useRef<PlanCalendarWriteContext>({
     plan,
     pushedEvents,
     pushSnapshots,
@@ -133,7 +128,6 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
     signedIn,
     offline,
     userDataLoading,
-    refreshEvents,
   })
   contextRef.current = {
     plan,
@@ -145,418 +139,108 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
     signedIn,
     offline,
     userDataLoading,
+  }
+
+  const effectsRef = useRef({
     refreshEvents,
+    prepareManualWrite,
+    applyCalendarSync,
+    applyCalendarDelete,
+    setCalendarAutoSyncEnabled,
+    setCalendarGuests,
+    show,
+  })
+  effectsRef.current = {
+    refreshEvents,
+    prepareManualWrite,
+    applyCalendarSync,
+    applyCalendarDelete,
+    setCalendarAutoSyncEnabled,
+    setCalendarGuests,
+    show,
   }
 
-  function setAutoSyncState(
-    key: string,
-    state: { status: 'syncing' | 'error'; message?: string },
-  ) {
-    setCalendarAutoSyncStates((current) => ({ ...current, [key]: state }))
-  }
-
-  function clearAutoSyncState(key: string) {
-    setCalendarAutoSyncStates((current) => {
-      if (!(key in current)) return current
-      const next = { ...current }
-      delete next[key]
-      return next
-    })
-  }
-
-  function scheduleNetworkRetry(
-    key: string,
-    groupId: string,
-    dayKey: string,
-  ): boolean {
-    const current = networkRetries.get(key)
-    const attempts = current?.attempts ?? 0
-    if (attempts >= NETWORK_RETRY_DELAYS_MS.length) {
-      networkRetries.set(key, {
-        groupId,
-        dayKey,
-        attempts,
-        phase: 'exhausted',
-      })
-      autoSyncDiagnostic('write-pass-retry-exhausted', {
-        groupId: groupId.slice(0, 8),
-        dayKey,
-        attempts,
-      })
-      return false
-    }
-    const delayMs = NETWORK_RETRY_DELAYS_MS[attempts]!
-    networkRetries.set(key, {
-      groupId,
-      dayKey,
-      attempts: attempts + 1,
-      phase: 'backing-off',
-    })
-    autoSyncDiagnostic('write-pass-retry-scheduled', {
-      groupId: groupId.slice(0, 8),
-      dayKey,
-      attempt: attempts + 1,
-      delayMs,
-    })
-    calendarWrites.queue(groupId, dayKey, delayMs)
-    clearAutoSyncState(key)
-    return true
-  }
-
-  function markNetworkRetryRunning(key: string) {
-    const current = networkRetries.get(key)
-    if (current?.phase === 'backing-off') {
-      networkRetries.set(key, { ...current, phase: 'running' })
-    }
-  }
-
-  function recoverNetworkRetries(reason: string) {
-    const networkRecovered = reason === 'online' || reason === 'session-online'
-    if (!networkRecovered && document.visibilityState !== 'visible') return
-    const context = contextRef.current
-    if (!context.signedIn || context.offline || context.userDataLoading) return
-    for (const [key, retry] of networkRetries) {
-      const pending = calendarWrites.hasPendingWork(retry.groupId, retry.dayKey)
-      const running =
-        calendarWrites.hasWork(retry.groupId, retry.dayKey) && !pending
-      if (running) continue
-      const attempts = retry.phase === 'exhausted' ? 0 : retry.attempts
-      networkRetries.set(key, {
-        ...retry,
-        attempts,
-        phase: 'backing-off',
-      })
-      autoSyncDiagnostic('network-retry-recovery', {
-        groupId: retry.groupId.slice(0, 8),
-        dayKey: retry.dayKey,
-        reason,
-        attempts,
-      })
-      calendarWrites.queue(retry.groupId, retry.dayKey, 0)
-    }
-  }
-
-  function queueCalendarAutoSync(
-    groupId: string,
-    dayKey: string,
-    pace: PlanContentEditPace = 'instant',
-  ) {
-    const debounceMs = calendarAutoSyncDebounceMs(pace)
-    if (debounceMs == null) return
-    calendarWrites.queue(groupId, dayKey, debounceMs)
-  }
-
-  function evaluateCalendarAutoSyncs(pace: PlanContentEditPace = 'instant') {
-    const context = contextRef.current
-    if (pace === 'none') return
-    autoSyncDiagnostic('evaluate-start', {
-      pace,
-      revision: localEditRevision,
-      instances: context.calendarAutoSyncs.length,
-    })
-    if (!context.signedIn || context.offline || context.userDataLoading) {
-      autoSyncDiagnostic('evaluate-skip', {
-        pace,
-        reason: !context.signedIn
-          ? 'signed-out'
-          : context.offline
-            ? 'offline'
-            : 'user-data-loading',
-      })
-      return
-    }
-
-    let queuedAny = false
-    for (const instance of context.calendarAutoSyncs) {
-      const group = context.plan.groups.find((g) => g.id === instance.groupId)
-      if (!group) {
-        autoSyncDiagnostic('instance-skip', {
-          groupId: instance.groupId.slice(0, 8),
-          dayKey: instance.dayKey,
-          reason: 'group-missing',
-        })
-        continue
-      }
-      if (hasUntitledCalendarSyncBlock(group.tasks)) {
-        autoSyncDiagnostic('evaluate-cancel', {
-          groupId: instance.groupId.slice(0, 8),
-          dayKey: instance.dayKey,
-          reason: 'untitled-draft',
-        })
-        calendarWrites.cancel(instance.groupId, instance.dayKey)
-        networkRetries.delete(
-          calendarAutoSyncKey(instance.groupId, instance.dayKey),
-        )
-        continue
-      }
-      const { anchor, dayKey } = resolveCalendarActionTarget(
-        group,
-        new Date(),
-        context.executingGroupId,
-      )
-      // Auto-sync is deliberately scoped to the concrete day instance that
-      // was pushed. A floating template rolling into tomorrow does not carry
-      // the setting — or create tomorrow's events — by itself.
-      if (dayKey !== instance.dayKey) {
-        autoSyncDiagnostic('instance-skip', {
-          groupId: instance.groupId.slice(0, 8),
-          dayKey: instance.dayKey,
-          targetDayKey: dayKey,
-          reason: 'day-mismatch',
-        })
-        continue
-      }
-      const calendarIds = calendarAutoSyncTargetCalendarIds(
-        context.pushedEvents,
-        context.pushSnapshots,
-        instance.groupId,
-        instance.dayKey,
-      )
-      if (calendarIds.length === 0) {
-        autoSyncDiagnostic('instance-skip', {
-          groupId: instance.groupId.slice(0, 8),
-          dayKey: instance.dayKey,
-          reason: 'no-target-calendars',
-        })
-        continue
-      }
-      const fingerprint = stackPushFingerprint(resolveStack(group.tasks, anchor))
-      const key = calendarAutoSyncKey(instance.groupId, instance.dayKey)
-      const needsSync = calendarAutoSyncNeedsSync(
-        context.pushSnapshots,
-        calendarIds,
-        instance.groupId,
-        instance.dayKey,
-        fingerprint,
-      )
-      if (needsSync) {
-        queuedAny = true
-        autoSyncDiagnostic('evaluate-queue', {
-          groupId: instance.groupId.slice(0, 8),
-          dayKey: instance.dayKey,
-          pace,
-        })
-        networkRetries.delete(key)
-        queueCalendarAutoSync(instance.groupId, instance.dayKey, pace)
-      } else {
-        autoSyncDiagnostic('instance-skip', {
-          groupId: instance.groupId.slice(0, 8),
-          dayKey: instance.dayKey,
-          reason: 'no-drift',
-        })
-        if (!calendarWrites.hasWork(instance.groupId, instance.dayKey)) {
-          clearAutoSyncState(key)
-        }
-      }
-    }
-    if (!queuedAny) autoSyncDiagnostic('evaluate-no-writes', { pace })
-  }
-
-  async function performCalendarAutoSync(groupId: string, dayKey: string) {
-    const key = calendarAutoSyncKey(groupId, dayKey)
-    const context = contextRef.current
-    const clearState = () => {
-      networkRetries.delete(key)
-      clearAutoSyncState(key)
-    }
-    const exitPass = (reason: string) => {
-      autoSyncDiagnostic('write-pass-exit', {
-        groupId: groupId.slice(0, 8),
-        dayKey,
-        reason,
-      })
-      clearState()
-    }
-    const finishWithError = (err: unknown, preserveNetworkRetry = false) => {
-      const message = formatError(err)
-      if (!preserveNetworkRetry) networkRetries.delete(key)
-      autoSyncDiagnostic('write-pass-error', {
-        groupId: groupId.slice(0, 8),
-        dayKey,
-        error: diagnosticErrorText(message),
-      })
-      setAutoSyncState(key, { status: 'error', message })
-      show('error', `Couldn't auto-sync calendar: ${message}`)
-    }
-    const retryNetworkFailure = () => {
-      if (
-        calendarWrites.hasPendingWork(groupId, dayKey) ||
-        calendarWrites.hasManualWork(groupId, dayKey)
-      ) {
-        networkRetries.delete(key)
-        autoSyncDiagnostic('write-pass-retry-superseded', {
-          groupId: groupId.slice(0, 8),
-          dayKey,
-        })
-        clearAutoSyncState(key)
-        return true
-      }
-      return scheduleNetworkRetry(key, groupId, dayKey)
-    }
-    autoSyncDiagnostic('write-pass-start', {
-      groupId: groupId.slice(0, 8),
-      dayKey,
-    })
-    markNetworkRetryRunning(key)
-    setAutoSyncState(key, { status: 'syncing' })
-    try {
-      if (!context.signedIn || context.offline) {
-        const retry = networkRetries.get(key)
-        if (context.offline && retry?.phase === 'running') {
-          networkRetries.set(key, { ...retry, phase: 'backing-off' })
-          autoSyncDiagnostic('write-pass-retry-waiting-offline', {
-            groupId: groupId.slice(0, 8),
-            dayKey,
+  const writerRef = useRef<PlanDayCalendarWriter | null>(null)
+  if (!writerRef.current) {
+    writerRef.current = new PlanDayCalendarWriter({
+      store: {
+        read: () => contextRef.current,
+        applySyncMutation(mutation) {
+          // The write seam requires the mutation to be visible to the next
+          // serialized read before it returns. This React adapter satisfies
+          // that contract here; callers no longer participate in the ordering.
+          flushSync(() => {
+            if (mutation.calendarGuests) {
+              effectsRef.current.setCalendarGuests(
+                mutation.calendarGuests.groupId,
+                mutation.calendarGuests.guestsByCalendar,
+              )
+            }
+            if (mutation.automaticSync) {
+              effectsRef.current.setCalendarAutoSyncEnabled(
+                mutation.automaticSync.groupId,
+                mutation.automaticSync.dayKey,
+                mutation.automaticSync.enabled,
+              )
+            }
+            effectsRef.current.applyCalendarSync(
+              mutation.basePushedEvents,
+              mutation.pushedEvents,
+              mutation.pushSnapshots,
+              mutation.removedCalendarIds,
+            )
           })
-          clearAutoSyncState(key)
-          return
-        }
-        throw new Error('Reconnect to sync this plan to Google Calendar.')
-      }
-      if (!context.calendarAutoSyncs.some(
-        (instance) => instance.groupId === groupId && instance.dayKey === dayKey,
-      )) {
-        exitPass('setting-removed')
-        return
-      }
-      const group = context.plan.groups.find((g) => g.id === groupId)
-      if (!group) {
-        exitPass('group-missing')
-        return
-      }
-      if (hasUntitledCalendarSyncBlock(group.tasks)) {
-        exitPass('untitled-draft')
-        return
-      }
-      const { anchor, dayKey: currentDayKey } = resolveCalendarActionTarget(
-        group,
-        new Date(),
-        context.executingGroupId,
-      )
-      if (currentDayKey !== dayKey) {
-        exitPass(`day-mismatch:${currentDayKey}`)
-        return
-      }
-      const calendarIds = calendarAutoSyncTargetCalendarIds(
-        context.pushedEvents,
-        context.pushSnapshots,
-        groupId,
-        dayKey,
-      )
-      if (calendarIds.length === 0) {
-        exitPass('no-target-calendars')
-        return
-      }
-      const fingerprint = stackPushFingerprint(resolveStack(group.tasks, anchor))
-      if (!calendarAutoSyncNeedsSync(
-        context.pushSnapshots,
-        calendarIds,
-        groupId,
-        dayKey,
-        fingerprint,
-      )) {
-        exitPass('no-drift')
-        return
-      }
-      if (!hasWriteScope()) {
-        throw new Error(
-          'Google Calendar write permission is needed. Open Auto-sync and press Update once to continue.',
+        },
+        applyDeleteMutation(mutation) {
+          flushSync(() => {
+            effectsRef.current.applyCalendarDelete(
+              mutation.basePushedEvents,
+              mutation.pushedEvents,
+              mutation.groupId,
+              mutation.dayKey,
+            )
+          })
+        },
+        setAutomaticSyncEnabled(groupId, dayKey, enabled) {
+          effectsRef.current.setCalendarAutoSyncEnabled(groupId, dayKey, enabled)
+        },
+      },
+      refreshEvents: () => effectsRef.current.refreshEvents(),
+      prepareManualWrite: () => effectsRef.current.prepareManualWrite(),
+      hasWriteScope,
+      canStart: () => activePointerIds.size === 0,
+      onAutomaticStateChange(groupId, dayKey, state) {
+        setCalendarAutoSyncStates((current) =>
+          applyAutomaticState(current, groupId, dayKey, state),
         )
-      }
-
-      const basePushedEvents = context.pushedEvents
-      const result = await syncGroupToCalendars(
-        calendarIds,
-        groupId,
-        group.tasks,
-        anchor,
-        basePushedEvents,
-        context.firebaseUid,
-        undefined,
-        group.calendarGuests ?? {},
-      )
-      // Flush the tracking render before this serialized write completes so
-      // a queued manual/auto write behind it never plans from stale event ids.
-      flushSync(() => {
-        applyCalendarSync(
-          basePushedEvents,
-          result.pushedEvents,
-          result.pushSnapshots,
-          result.removedCalendarIds.map((calendarId) => ({
-            calendarId,
-            groupId,
-            dayKey,
-          })),
+      },
+      onAutomaticError(_groupId, _dayKey, message) {
+        effectsRef.current.show('error', `Couldn't auto-sync calendar: ${message}`)
+      },
+      onAutomaticRefreshError(_groupId, _dayKey, message) {
+        effectsRef.current.show(
+          'error',
+          `Calendar updated, but couldn't refresh the calendar view: ${message}`,
         )
-      })
-      let refreshError: unknown = null
-      try {
-        await context.refreshEvents()
-      } catch (err) {
-        refreshError = err
-      }
-
-      if (result.failures.length > 0) {
-        const transientNetwork = result.failures.some(
-          (failure) => failure.transientNetwork === true,
-        )
-        autoSyncDiagnostic('write-pass-failure', {
+      },
+      onUnhandledError(error, groupId, dayKey) {
+        autoSyncDiagnostic('unhandled-error', {
           groupId: groupId.slice(0, 8),
           dayKey,
-          updated: result.updated,
-          created: result.created,
-          removed: result.removed,
-          failures: result.failures.length,
-          firstAction: result.failures[0]?.action,
-          transientNetwork,
-          firstError: result.failures[0]?.message == null
-            ? undefined
-            : diagnosticErrorText(result.failures[0].message),
+          error: diagnosticErrorText(error),
         })
-        if (transientNetwork && retryNetworkFailure()) {
-          return
-        }
-        const first = result.failures[0]!
-        finishWithError(
-          new Error(
-            `Couldn't update “${first.title}” (${first.action}): ${first.message}`,
-          ),
-          transientNetwork,
-        )
-        return
-      }
-      autoSyncDiagnostic('write-pass-complete', {
-        groupId: groupId.slice(0, 8),
-        dayKey,
-        updated: result.updated,
-        created: result.created,
-        removed: result.removed,
-        refreshOk: !refreshError,
-      })
-      clearState()
-      if (refreshError) {
-        show(
-          'error',
-          `Calendar updated, but couldn't refresh the calendar view: ${formatError(refreshError)}`,
-        )
-      }
-    } catch (err) {
-      if (isNetworkError(err)) {
-        if (retryNetworkFailure()) return
-        finishWithError(err, true)
-        return
-      }
-      finishWithError(err)
-    }
+      },
+      onDiagnostic: autoSyncDiagnostic,
+    })
   }
-
-  autoSyncPerformRef.current = performCalendarAutoSync
-
-  const recoverNetworkRetriesRef = useRef(recoverNetworkRetries)
-  recoverNetworkRetriesRef.current = recoverNetworkRetries
+  const writer = writerRef.current
 
   useEffect(() => {
-    const retry = (reason: string) => recoverNetworkRetriesRef.current(reason)
+    const retry = (reason: string) => {
+      const networkRecovered = reason === 'online'
+      if (!networkRecovered && document.visibilityState !== 'visible') return
+      writer.recoverNetworkRetries(reason)
+    }
     const onVisible = () => {
       if (document.visibilityState === 'visible') retry('visible')
     }
@@ -570,23 +254,21 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
       window.removeEventListener('focus', onFocus)
       window.removeEventListener('online', onOnline)
     }
-  }, [])
+  }, [writer])
 
   useEffect(() => {
-    if (!offline) recoverNetworkRetriesRef.current('session-online')
-  }, [offline])
+    if (!offline) writer.recoverNetworkRetries('session-online')
+  }, [offline, writer])
 
   // Only local plan mutations trigger automatic writes. Remote Firestore
   // echoes use replacePlan and therefore do not bump localEditRevision —
   // otherwise every open device would race to write the same edit to Google.
-  const evaluateCalendarAutoSyncsRef = useRef(evaluateCalendarAutoSyncs)
-  evaluateCalendarAutoSyncsRef.current = evaluateCalendarAutoSyncs
   const lastAutoSyncEditRevisionRef = useRef(localEditRevision)
   useEffect(() => {
     if (lastAutoSyncEditRevisionRef.current === localEditRevision) return
     lastAutoSyncEditRevisionRef.current = localEditRevision
-    evaluateCalendarAutoSyncsRef.current(localEditPace)
-  }, [localEditRevision, localEditPace])
+    writer.evaluateAutomatic(localEditPace, localEditRevision)
+  }, [localEditRevision, localEditPace, writer])
 
   useEffect(() => {
     function handlePointerDown(event: PointerEvent) {
@@ -640,60 +322,25 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
   // the exact copy; returning a value is the legacy-required trigger.
   useEffect(() => {
     function handleBeforeUnload(event: BeforeUnloadEvent) {
-      if (calendarWrites.writesInFlight === 0) return
+      if (writer.writesInFlight === 0) return
       event.preventDefault()
       event.returnValue = ''
     }
     window.addEventListener('beforeunload', handleBeforeUnload)
     return () => window.removeEventListener('beforeunload', handleBeforeUnload)
-  }, [calendarWrites])
+  }, [writer])
 
-  // Removing the setting (or deleting the pushed instance) also removes its
-  // device-local status and any pending trailing write.
   useEffect(() => {
-    const enabledKeys = new Set(
-      calendarAutoSyncs.map((instance) =>
-        calendarAutoSyncKey(instance.groupId, instance.dayKey),
-      ),
-    )
-    for (const key of new Set([
-      ...Object.keys(calendarAutoSyncStates),
-      ...networkRetries.keys(),
-    ])) {
-      if (!enabledKeys.has(key)) {
-        calendarWrites.cancelKey(key)
-        networkRetries.delete(key)
-      }
-    }
-    setCalendarAutoSyncStates((current) => {
-      const entries = Object.entries(current).filter(([key]) =>
-        enabledKeys.has(key),
-      )
-      return entries.length === Object.keys(current).length
-        ? current
-        : Object.fromEntries(entries)
-    })
-  }, [calendarAutoSyncs, calendarAutoSyncStates, calendarWrites, networkRetries])
+    writer.reconcileAutomaticSettings()
+  }, [calendarAutoSyncs, calendarAutoSyncStates, writer])
 
-  useEffect(() => () => calendarWrites.dispose(), [calendarWrites])
+  useEffect(() => () => writer.dispose(), [writer])
 
   return {
-    calendarWrites,
     calendarAutoSyncStates,
-    getContext: () => contextRef.current,
-    queueCalendarAutoSync,
-    clearCalendarAutoSyncState(groupId: string, dayKey: string) {
-      const key = calendarAutoSyncKey(groupId, dayKey)
-      networkRetries.delete(key)
-      clearAutoSyncState(key)
-    },
-    setCalendarAutoSyncError(groupId: string, dayKey: string, message: string) {
-      const key = calendarAutoSyncKey(groupId, dayKey)
-      networkRetries.delete(key)
-      setAutoSyncState(key, {
-        status: 'error',
-        message,
-      })
-    },
+    commitPlanDay: (input: PlanDayCalendarCommitInput) => writer.commit(input),
+    deletePlanDay: (input: PlanDayCalendarDeleteInput) => writer.delete(input),
+    disableAutomaticSyncForCurrentOccurrence: (groupId: string) =>
+      writer.disableAutomaticSyncForCurrentOccurrence(groupId),
   }
 }

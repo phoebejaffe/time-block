@@ -1,4 +1,4 @@
-import { act, StrictMode } from 'react'
+import { act, StrictMode, useCallback, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -24,9 +24,17 @@ vi.mock('../lib/google', async (importOriginal) => {
 })
 
 import type { SyncGroupCalendarsResult } from '../lib/calendarApi'
-import { calendarAutoSyncKey } from '../lib/calendarAutoSync'
 import {
+  calendarAutoSyncKey,
+  removeCalendarAutoSync,
+  upsertCalendarAutoSync,
+  type CalendarAutoSync,
+} from '../lib/calendarAutoSync'
+import {
+  clearGroupDayCalendarPushSnapshot,
+  mergePushedEvents,
   stackPushFingerprint,
+  upsertPushSnapshot,
   type PushSnapshot,
   type PushedEvent,
 } from '../lib/pushedEvents'
@@ -94,7 +102,11 @@ function renderController({
       offline: false,
       userDataLoading: false,
       refreshEvents: async () => {},
+      prepareManualWrite: async () => {},
       applyCalendarSync,
+      applyCalendarDelete: vi.fn(),
+      setCalendarAutoSyncEnabled: vi.fn(),
+      setCalendarGuests: vi.fn(),
       show,
     }
   }
@@ -368,15 +380,16 @@ describe('useCalendarAutoSync', () => {
       })
       expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
 
-      let manualStarted = false
-      view.current.calendarWrites.cancel(view.group.id, view.dayKey)
-      const manual = view.current.calendarWrites.enqueueWrite(
-        view.group.id,
-        view.dayKey,
-        async () => {
-          manualStarted = true
-        },
-      )
+      let manual!: ReturnType<typeof view.current.commitPlanDay>
+      await act(async () => {
+        manual = view.current.commitPlanDay({
+          groupId: view.group.id,
+          calendarIds: ['calendar-1'],
+          autoSyncEnabled: true,
+        })
+        await Promise.resolve()
+        await Promise.resolve()
+      })
 
       resolvers.shift()!(
         networkFailureSyncResult(view.events, view.group, view.dayKey),
@@ -384,7 +397,10 @@ describe('useCalendarAutoSync', () => {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(0)
       })
-      expect(manualStarted).toBe(true)
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(2)
+      resolvers.shift()!(
+        successfulSyncResult(view.events, view.group, view.dayKey),
+      )
       await act(async () => {
         await manual
       })
@@ -392,7 +408,7 @@ describe('useCalendarAutoSync', () => {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(120_000)
       })
-      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(2)
       expect(view.show).not.toHaveBeenCalledWith(
         'error',
         expect.stringContaining("Couldn't auto-sync calendar"),
@@ -645,6 +661,118 @@ describe('useCalendarAutoSync', () => {
       dispatchPointer('pointerup', 1, 'mouse')
       dispatchPointer('pointerup', 2, 'touch')
       view.unmount()
+    }
+  })
+
+
+  it('makes React write mutations visible to the trailing automatic write', async () => {
+    vi.useFakeTimers()
+    apiMocks.hasWriteScope.mockReturnValue(true)
+    const group = testGroup()
+    const dayKey = stackDayKey(group.tasks, group.anchor)
+    const event = pushedEvent(group, dayKey)
+    const firstResult = successfulSyncResult([event], group, dayKey)
+    firstResult.pushSnapshots = [
+      { ...firstResult.pushSnapshots[0]!, fingerprint: 'stale' },
+    ]
+    apiMocks.syncGroupToCalendars
+      .mockResolvedValueOnce(firstResult)
+      .mockResolvedValueOnce(successfulSyncResult([event], group, dayKey))
+
+    const applyCalendarDelete = vi.fn()
+    const setCalendarGuests = vi.fn()
+    const show = vi.fn()
+    let current: ReturnType<typeof useCalendarAutoSync>
+    function StatefulProbe() {
+      const [events, setEvents] = useState<PushedEvent[]>([])
+      const [snapshots, setSnapshots] = useState<PushSnapshot[]>([])
+      const [syncs, setSyncs] = useState<CalendarAutoSync[]>([])
+      const applyCalendarSync = useCallback<UseCalendarAutoSyncOptions['applyCalendarSync']>(
+        (baseEvents, nextEvents, nextSnapshots, removedCalendarIds = []) => {
+          setEvents((currentEvents) =>
+            mergePushedEvents(baseEvents, nextEvents, currentEvents),
+          )
+          setSnapshots((currentSnapshots) => {
+            let next = currentSnapshots
+            for (const removed of removedCalendarIds) {
+              next = clearGroupDayCalendarPushSnapshot(
+                next,
+                removed.calendarId,
+                removed.groupId,
+                removed.dayKey,
+              )
+            }
+            for (const snapshot of nextSnapshots) {
+              next = upsertPushSnapshot(
+                next,
+                snapshot.calendarId,
+                snapshot.groupId,
+                snapshot.dayKey,
+                snapshot.fingerprint,
+              )
+            }
+            return next
+          })
+        },
+        [],
+      )
+      const setCalendarAutoSyncEnabled = useCallback(
+        (groupId: string, targetDayKey: string, enabled: boolean) => {
+          setSyncs((currentSyncs) =>
+            enabled
+              ? upsertCalendarAutoSync(currentSyncs, groupId, targetDayKey)
+              : removeCalendarAutoSync(currentSyncs, groupId, targetDayKey),
+          )
+        },
+        [],
+      )
+      current = useCalendarAutoSync({
+        plan: { groups: [group] },
+        localEditRevision: 0,
+        pushedEvents: events,
+        pushSnapshots: snapshots,
+        calendarAutoSyncs: syncs,
+        executingGroupId: null,
+        firebaseUid: 'uid-1',
+        signedIn: true,
+        offline: false,
+        userDataLoading: false,
+        refreshEvents: async () => {},
+        prepareManualWrite: async () => {},
+        applyCalendarSync,
+        applyCalendarDelete,
+        setCalendarAutoSyncEnabled,
+        setCalendarGuests,
+        show,
+      })
+      return null
+    }
+
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    try {
+      act(() => root.render(<StatefulProbe />))
+      await act(async () => {
+        const outcome = await current!.commitPlanDay({
+          groupId: group.id,
+          calendarIds: ['calendar-1'],
+          autoSyncEnabled: true,
+        })
+        expect(outcome.kind).toBe('completed')
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(2)
+      expect(apiMocks.syncGroupToCalendars.mock.calls[1]?.[4]).toEqual(
+        expect.arrayContaining([event]),
+      )
+    } finally {
+      act(() => root.unmount())
+      container.remove()
     }
   })
 
