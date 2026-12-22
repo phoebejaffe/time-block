@@ -949,7 +949,9 @@ Top to bottom:
    inset rim or soft edge fade. Panels with few blocks
    shrink to their natural content height instead of filling the lane.
    Starting a plan scrolls that panel to the center of the available plan
-   lane.
+   lane. Opening the app or returning it to the foreground during a run
+   scrolls the running plan's panel to the center of the plan list; when no
+   plan is running, opening the app leaves the list position unchanged.
    - **Collapsed** group (its `enabled` flag is off): a single compact row
      showing the group's name (or a synthesized "Unnamed
      N" label) followed by its total duration in parens if it has any
