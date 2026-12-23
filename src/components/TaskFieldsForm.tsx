@@ -53,12 +53,12 @@ const ALARM_TIMING_OPTIONS: readonly AlarmTimingOption[] = [
   { key: 'at-start', pin: 'start', relation: 'at', label: '🟢 At the start', width: 112 },
   { key: 'at-middle', pin: 'middle', relation: 'at', label: '🟡 At the middle', width: 124 },
   { key: 'at-end', pin: 'end', relation: 'at', label: '🔴 At the end', width: 107 },
-  { key: 'before-start', pin: 'start', relation: 'before', label: '⬅︎🟢 before the start', width: 150 },
-  { key: 'before-middle', pin: 'middle', relation: 'before', label: '⬅︎🟡 before the middle', width: 162 },
-  { key: 'before-end', pin: 'end', relation: 'before', label: '⬅︎🔴 before the end', width: 145 },
-  { key: 'after-start', pin: 'start', relation: 'after', label: '🟢➡︎ after the start', width: 138 },
-  { key: 'after-middle', pin: 'middle', relation: 'after', label: '🟡➡︎ after the middle', width: 150 },
-  { key: 'after-end', pin: 'end', relation: 'after', label: '🔴➡︎ after the end', width: 132 },
+  { key: 'before-start', pin: 'start', relation: 'before', label: '◀︎🟢 before the start', width: 150 },
+  { key: 'before-middle', pin: 'middle', relation: 'before', label: '◀︎🟡 before the middle', width: 162 },
+  { key: 'before-end', pin: 'end', relation: 'before', label: '◀︎🔴 before the end', width: 145 },
+  { key: 'after-start', pin: 'start', relation: 'after', label: '🟢▶︎ after the start', width: 138 },
+  { key: 'after-middle', pin: 'middle', relation: 'after', label: '🟡▶︎ after the middle', width: 150 },
+  { key: 'after-end', pin: 'end', relation: 'after', label: '🔴▶︎ after the end', width: 133 },
 ]
 
 const SCRUB_PX = 25
