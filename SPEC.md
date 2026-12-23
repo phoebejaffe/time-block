@@ -1107,14 +1107,16 @@ Top to bottom:
        compact alarm cards, rendered with a subtle yellow/orange alarm
        treatment rather than a leading alarm icon. The first line of a card
        holds a single timing dropdown — grouped as the three “at” rows
-       (At the start/middle/end), then before the start/end, then
-       after the start/end — the middle pin is only offered at zero
+       (At the start/middle/end), then before/after the start, then
+       before/after the end — the middle pin is only offered at zero
        offset in the dropdown, though midpoint offsets remain valid
        data the editor can still display — with each row prefixed by
        a positional emoji diagram: the pin is a colored dot (green
        start, yellow middle, red end), and on offset rows a solid triangle sits before or after that marker —
        left-pointing for before, right-pointing for after, matching
-       the timing direction — with a minutes input plus “m” appearing beside it only for the offset options (the
+       the timing direction. Invisible unicode spaces the width of
+       the missing triangle pad the inner edge of every offset row,
+       so the pin dots and the row labels each align in a column — with a minutes input plus “m” appearing beside it only for the offset options (the
        input selects its text on focus so typing replaces it, and clearing
        it keeps the field empty until blur, when the committed value
        returns). The

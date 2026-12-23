@@ -53,10 +53,10 @@ const ALARM_TIMING_OPTIONS: readonly AlarmTimingOption[] = [
   { key: 'at-start', pin: 'start', relation: 'at', label: '🟢 At the start', width: 112 },
   { key: 'at-middle', pin: 'middle', relation: 'at', label: '🟡 At the middle', width: 124 },
   { key: 'at-end', pin: 'end', relation: 'at', label: '🔴 At the end', width: 107 },
-  { key: 'before-start', pin: 'start', relation: 'before', label: '◀︎🟢 before the start', width: 150 },
-  { key: 'before-end', pin: 'end', relation: 'before', label: '◀︎🔴 before the end', width: 145 },
-  { key: 'after-start', pin: 'start', relation: 'after', label: '🟢▶︎ after the start', width: 138 },
-  { key: 'after-end', pin: 'end', relation: 'after', label: '🔴▶︎ after the end', width: 133 },
+  { key: 'before-start', pin: 'start', relation: 'before', label: '◀︎🟢   before the start', width: 161 },
+  { key: 'after-start', pin: 'start', relation: 'after', label: ' 🟢▶︎ after the start', width: 151 },
+  { key: 'before-end', pin: 'end', relation: 'before', label: '◀︎🔴   before the end', width: 156 },
+  { key: 'after-end', pin: 'end', relation: 'after', label: ' 🔴▶︎ after the end', width: 145 },
 ]
 
 const SCRUB_PX = 25
