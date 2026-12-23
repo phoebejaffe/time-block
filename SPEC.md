@@ -1111,8 +1111,9 @@ Top to bottom:
        then after the start/middle/end, with each row prefixed by a
        positional emoji diagram: the pin is a colored dot (green
        start, yellow middle, red end), and on
-       offset rows an alarm clock sits before or after that marker
-       to match the timing direction — with a minutes input plus “m” appearing beside it only for the offset options (the
+       offset rows a heavy arrow sits before or after that marker —
+       left-pointing for before, right-pointing for after, matching
+       the timing direction — with a minutes input plus “m” appearing beside it only for the offset options (the
        input selects its text on focus so typing replaces it, and clearing
        it keeps the field empty until blur, when the committed value
        returns). The
