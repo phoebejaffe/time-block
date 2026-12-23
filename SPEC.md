@@ -1114,9 +1114,7 @@ Top to bottom:
        a positional emoji diagram: the pin is a colored dot (green
        start, yellow middle, red end), and on offset rows a solid triangle sits before or after that marker —
        left-pointing for before, right-pointing for after, matching
-       the timing direction. Invisible unicode spaces the width of
-       the missing triangle pad the inner edge of every offset row,
-       so the pin dots and the row labels each align in a column — with a minutes input plus “m” appearing beside it only for the offset options (the
+       the timing direction — with a minutes input plus “m” appearing beside it only for the offset options (the
        input selects its text on focus so typing replaces it, and clearing
        it keeps the field empty until blur, when the committed value
        returns). The
