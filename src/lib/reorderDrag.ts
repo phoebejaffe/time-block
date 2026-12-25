@@ -40,6 +40,8 @@ type AttachReorderDragOptions = {
   onEnd: (ev: PointerEvent, didActivate: boolean) => void
   /** Return true to abort the gesture (e.g. horizontal swipe). */
   shouldAbortMove?: (dx: number, dy: number) => boolean
+  /** Return true when the movement direction may start the reorder drag. */
+  shouldActivateMove?: (dx: number, dy: number) => boolean
   /** Callback to suppress click events when dragging starts */
   onSuppressClick?: () => void
   /** Enable edge scrolling for the nearest scrollable ancestor. */
@@ -62,6 +64,7 @@ export function attachReorderDragListeners(
     onMove,
     onEnd,
     shouldAbortMove,
+    shouldActivateMove,
     onSuppressClick,
     autoScroll = false,
     onAutoScroll,
@@ -195,6 +198,7 @@ export function attachReorderDragListeners(
         cleanup()
         return
       }
+      if (shouldActivateMove && !shouldActivateMove(dx, dy)) return
       active = true
       capturePointer()
       onActivate()

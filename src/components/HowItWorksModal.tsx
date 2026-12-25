@@ -219,6 +219,7 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
             <HelpDetails title="Archived plans">
               <p>
                 Archive hides a plan from your main list without deleting it.
+                On a touch screen, swipe left on a plan and tap <strong>Archive</strong>.
                 Open <strong>Archived plans</strong> from the app menu or the
                 bottom of the plan list, then choose{' '}
                 <strong>Duplicate plan</strong> to bring a fresh copy back.

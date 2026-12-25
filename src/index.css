@@ -3744,6 +3744,56 @@ body.is-datetime-scrubbing .task-form-duration input {
   min-height: 0;
 }
 
+.plan-swipe-action {
+  display: none;
+}
+
+@media (any-pointer: coarse) {
+  .block-group {
+    touch-action: pan-y;
+    transition: transform 180ms cubic-bezier(0.2, 0.9, 0.2, 1);
+  }
+
+  .block-group.plan-swipe-is-swiping,
+  .block-group.plan-swipe-is-swiping .plan-swipe-action {
+    transition: none;
+  }
+
+  .plan-swipe-action {
+    position: absolute;
+    inset: -1px -1px -1px auto;
+    z-index: 2;
+    display: flex;
+    width: 92px;
+    transition:
+      width 180ms cubic-bezier(0.2, 0.9, 0.2, 1),
+      transform 180ms cubic-bezier(0.2, 0.9, 0.2, 1),
+      clip-path 180ms cubic-bezier(0.2, 0.9, 0.2, 1);
+    pointer-events: none;
+  }
+
+  .plan-swipe-archive-button {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0;
+    padding: 0 0.65rem;
+    border: 0;
+    border-radius: 0 4px 4px 0;
+    background: var(--accent);
+    color: var(--accent-ink);
+    font: inherit;
+    font-size: 0.84rem;
+    font-weight: 650;
+    line-height: 1.2;
+    cursor: pointer;
+    pointer-events: auto;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+}
+
 .block-group {
   display: flex;
   flex-direction: column;
@@ -5603,6 +5653,7 @@ body.is-task-reordering .settings-modal-body {
   .app-body .block-groups {
     flex: 1 1 auto;
     min-height: 0;
+    overflow-x: clip;
     overflow-y: auto;
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;

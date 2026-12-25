@@ -32,6 +32,12 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     text: 'Open Menu › Archived plans to search, organize, and duplicate archived plans without scrolling to the bottom of the plan list. On the web, Reload app now sits just above Sign out; it no longer appears in the iPhone app.',
   },
   {
+    date: '2026-12-25',
+    kind: 'feature',
+    title: 'Swipe plans to archive',
+    text: 'On touch screens, swipe left on a plan to reveal Archive. Tap it, or keep swiping to archive the plan right away; Undo can bring it back.',
+  },
+  {
     date: '2026-12-22',
     kind: 'feature',
     title: 'Running plans stay in view',

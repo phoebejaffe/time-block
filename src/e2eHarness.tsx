@@ -978,6 +978,7 @@ function SettingsHarness() {
 function PanelHarness() {
   const scenario = new URLSearchParams(window.location.search).get('e2e')
   const menuClickThrough = scenario === 'menu-click-through'
+  const swipeArchive = scenario === 'swipe-archive'
   const runningBlockListNextDay = scenario === 'running-block-list-next-day'
   const runningBlockList =
     scenario === 'running-block-list' || runningBlockListNextDay
@@ -1006,6 +1007,7 @@ function PanelHarness() {
   const [running, setRunning] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [moveDownCount, setMoveDownCount] = useState(0)
+  const [archiveCount, setArchiveCount] = useState(0)
 
   function toggleRunning() {
     const next = !running
@@ -1026,7 +1028,7 @@ function PanelHarness() {
   const panelProps: BlockGroupPanelProps = {
     group,
     collapsedLabel: 'E2E plan',
-    canDeleteGroup: false,
+    canDeleteGroup: swipeArchive,
     canMoveGroupUp: false,
     canMoveGroupDown: menuClickThrough,
     isExecutingPlan: running,
@@ -1064,7 +1066,9 @@ function PanelHarness() {
     onAnchorChange: noop,
     onDeleteGroup: noop,
     onDuplicateGroup: noop,
-    onArchiveGroup: noop,
+    onArchiveGroup: swipeArchive
+      ? () => setArchiveCount((count) => count + 1)
+      : noop,
     onMoveGroupUp: noop,
     onMoveGroupDown: () => setMoveDownCount((n) => n + 1),
     onSaveCheckpoint: noop,
@@ -1119,9 +1123,10 @@ function PanelHarness() {
         )}
       </div>
       <div className="e2e-harness-panel">
-        <BlockGroupPanel {...panelProps} />
+        {archiveCount === 0 && <BlockGroupPanel {...panelProps} />}
       </div>
       <div data-testid="move-down-count">{moveDownCount}</div>
+      <div data-testid="archive-count">{archiveCount}</div>
       {libraryOpen && (
         <BlockLibraryModal
           library={library}
