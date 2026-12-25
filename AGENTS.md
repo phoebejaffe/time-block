@@ -187,7 +187,9 @@ word when the PR fully resolves it, plain mention otherwise) and prefer
 branch names that carry the id (`fix/tb-8-double-alarm`). The Linear MCP
 server is configured for agents in the maintainer's environment: use it to
 read ticket details when a prompt names a ticket, rather than asking the
-user to paste the contents.
+user to paste the contents. Before starting implementation, state the ticket
+identifier and a one-sentence description of the work, so revisiting the
+agent chat makes the topic easy to identify.
 
 ## Pull-request worktree cleanup
 
