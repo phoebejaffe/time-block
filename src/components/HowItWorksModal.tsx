@@ -219,9 +219,11 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
             <HelpDetails title="Archived plans">
               <p>
                 Archive hides a plan from your main list without deleting it.
-                Open <strong>Archived plans</strong> from the app menu or the
-                bottom of the plan list, then choose{' '}
+                On a touch screen, swipe left on a collapsed plan and tap{' '}
+                <strong>Archive</strong>. Open <strong>Archived plans</strong>{' '}
+                from the app menu or the bottom of the plan list, then choose{' '}
                 <strong>Duplicate plan</strong> to bring a fresh copy back.
+                Swipe left on an archived plan to delete it.
               </p>
               <p className="help-example">
                 <strong>Example:</strong> Archive an exam-week plan, then

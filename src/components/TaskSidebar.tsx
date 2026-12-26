@@ -78,6 +78,7 @@ import {
   type CalendarAutoSyncStateMap,
 } from '../lib/calendarAutoSync'
 import { useFixedMenu } from '../hooks/useFixedMenu'
+import { usePlanSwipeAction } from '../hooks/usePlanSwipeAction'
 import { PLAN_COLOR_PRESETS } from '../lib/colors'
 import { isAnyMenuOpen, swallowNextClick } from '../lib/menuDismiss'
 import { FixedMenuPortal } from './FixedMenuPortal'
@@ -2013,6 +2014,7 @@ export function BlockGroupPanel({
       pointerType: e.pointerType,
       startX: e.clientX,
       startY: e.clientY,
+      shouldActivateMove: (dx, dy) => Math.abs(dy) >= Math.abs(dx),
       onActivate: () => {
         const task = tasksRef.current[index]
         if (!task) return
@@ -2163,6 +2165,30 @@ export function BlockGroupPanel({
     onEditingIdChange(task.id)
   }
 
+  const swipeArchiveEnabled =
+    !enabled && canDeleteGroup && !isExecutingPlan && !busy
+  const swipeArchive = usePlanSwipeAction({
+    enabled: swipeArchiveEnabled,
+    onCommit: onArchiveGroup,
+  })
+  const swipeContentStyle = { ...groupStyle, ...swipeArchive.contentStyle }
+  const swipeAction = (
+    <div
+      className="plan-swipe-action"
+      style={swipeArchive.actionStyle}
+      {...swipeArchive.actionProps}
+    >
+      <button
+        type="button"
+        className="plan-swipe-action-button"
+        aria-label="Archive plan"
+        {...swipeArchive.actionButtonProps}
+      >
+        Archive
+      </button>
+    </div>
+  )
+
   if (!enabled) {
     return (
       <section
@@ -2171,12 +2197,15 @@ export function BlockGroupPanel({
           'block-group-collapsed',
           'block-group-disabled',
           isExecutingPlan ? 'block-group-running' : '',
+          swipeArchive.contentClassName,
         ]
           .filter(Boolean)
           .join(' ')}
         data-group-id={group.id}
-        style={groupStyle}
+        style={swipeContentStyle}
+        {...swipeArchive.contentProps}
       >
+        {swipeArchiveEnabled && swipeAction}
         <div className="block-group-collapsed-row">
           <button
             type="button"
@@ -2249,12 +2278,15 @@ export function BlockGroupPanel({
       className={[
         'block-group',
         isExecutingPlan ? 'block-group-running' : '',
+        swipeArchive.contentClassName,
       ]
         .filter(Boolean)
         .join(' ')}
       data-group-id={group.id}
-      style={groupStyle}
+      style={swipeContentStyle}
+      {...swipeArchive.contentProps}
     >
+      {swipeArchiveEnabled && swipeAction}
       {touchDragPreview && (
         <div
           className="task-card task-touch-drag-preview"

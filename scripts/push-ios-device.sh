@@ -81,9 +81,11 @@ for device in (listing.get("result") or {}).get("devices") or []:
     udid = hardware.get("udid") or ""
     name = state.get("name") or hardware.get("marketingName") or "unnamed device"
     identifier = device.get("identifier") or ""
-    if hardware.get("fidelity") != "physical":
+    reality = hardware.get("reality") or hardware.get("fidelity")
+    platform = hardware.get("platform") or hardware.get("osPlatform")
+    if reality != "physical":
         continue
-    if hardware.get("osPlatform") != "iOS":
+    if platform != "iOS":
         continue
     if connection.get("pairingState") != "paired":
         continue
