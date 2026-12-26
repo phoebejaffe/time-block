@@ -134,3 +134,91 @@ test('the collapse consumes the archived row gap before removal', async ({
   expect(Math.abs(remainingAfter.y - followingNearEnd.y)).toBeLessThan(1.5)
   expect(remainingAfter.y).toBeLessThan(followingBefore.y)
 })
+
+test('release visibly animates the row off before removal', async ({ page }) => {
+  const { before, startX, startY } = await rowSwipeGeometry(page)
+  const result = await page.evaluate(async (swipePoints) => {
+    const row = document.querySelector('.archived-plan-row')
+    if (!(row instanceof HTMLElement)) throw new Error('missing row')
+    const fire = (
+      target: EventTarget,
+      type: 'pointerdown' | 'pointermove' | 'pointerup',
+      x: number,
+      y: number,
+    ) => {
+      target.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          pointerId: 1,
+          pointerType: 'touch',
+          button: 0,
+          buttons: type === 'pointerup' ? 0 : 1,
+          clientX: x,
+          clientY: y,
+        }),
+      )
+    }
+    const tx = () => {
+      const value = window.getComputedStyle(row).transform
+      const match = value.match(/matrix\([^,]+,[^,]+,[^,]+,[^,]+,\s*([^,]+),/)
+      return match ? Number(match[1]) : 0
+    }
+    const [first, ...rest] = swipePoints
+    fire(row, 'pointerdown', first![0], first![1])
+    for (const [x, y] of rest) {
+      await new Promise((resolve) => window.setTimeout(resolve, 16))
+      fire(document, 'pointermove', x, y)
+    }
+    const last = swipePoints[swipePoints.length - 1]!
+    await new Promise((resolve) => window.setTimeout(resolve, 16))
+    fire(document, 'pointerup', last[0], last[1])
+
+    const width = row.getBoundingClientRect().width
+    const samples: Array<{ at: number; tx: number }> = []
+    let probe = 'missing'
+    const started = performance.now()
+    const sample = () => {
+      samples.push({ at: performance.now() - started, tx: tx() })
+    }
+    const probeAction = () => {
+      const action = row.querySelector('.plan-swipe-action')
+      if (!(action instanceof HTMLElement)) return
+      const rect = action.getBoundingClientRect()
+      const hit = document.elementFromPoint(
+        rect.right - 8,
+        rect.top + rect.height / 2,
+      )
+      probe = hit?.closest('.plan-swipe-action-button')
+        ? 'action-button'
+        : hit instanceof HTMLElement
+          ? hit.className || hit.tagName
+          : 'nothing'
+    }
+    sample()
+    window.setTimeout(sample, 50)
+    window.setTimeout(() => {
+      sample()
+      probeAction()
+    }, 100)
+    await new Promise((resolve) => window.setTimeout(resolve, 130))
+    return { samples, width, probe }
+  }, [
+    [startX, startY],
+    [startX - 80, startY + 2],
+    [startX - before.width * 0.62, startY + 4],
+  ])
+
+  const initial = result.samples[0]!.tx
+  const target = -(result.width + 32)
+  const progress = (tx: number) => (tx - initial) / (target - initial)
+  const at50 = result.samples[1]!
+  const at100 = result.samples[2]!
+  expect(at50.at).toBeLessThan(90)
+  expect(progress(at50.tx)).toBeLessThan(0.6)
+  expect(at100.at).toBeLessThan(140)
+  expect(progress(at100.tx)).toBeGreaterThan(0.15)
+  expect(progress(at100.tx)).toBeLessThan(0.8)
+  expect(result.samples.length).toBe(3)
+  expect(result.probe).toBe('action-button')
+})

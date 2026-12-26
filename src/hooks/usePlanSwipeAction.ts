@@ -11,6 +11,8 @@ import {
 } from '../lib/planSwipe'
 import { isAnyMenuOpen } from '../lib/menuDismiss'
 
+const PLAN_SWIPE_EXIT_SLIDE_MS = 240
+
 const PLAN_SWIPE_IGNORE_SELECTOR = [
   'input',
   'textarea',
@@ -156,6 +158,20 @@ export function usePlanSwipeAction({
     const rect = node.getBoundingClientRect()
     const computed = window.getComputedStyle(node)
     const width = rect.width > 0 ? rect.width : 320
+    const exitOffset = width + PLAN_SWIPE_EXIT_EXTRA_PX
+    if (typeof node.animate === 'function') {
+      node.animate(
+        [
+          { transform: `translate3d(${-offsetRef.current}px, 0, 0)` },
+          { transform: `translate3d(${-exitOffset}px, 0, 0)` },
+        ],
+        {
+          duration: PLAN_SWIPE_EXIT_SLIDE_MS,
+          easing: 'linear',
+          fill: 'forwards',
+        },
+      )
+    }
     setExit({
       collapse: false,
       height: rect.height,
@@ -171,7 +187,7 @@ export function usePlanSwipeAction({
       borderTopWidth: cssPx(computed.borderTopWidth),
       borderBottomWidth: cssPx(computed.borderBottomWidth),
     })
-    setOffset(width + PLAN_SWIPE_EXIT_EXTRA_PX)
+    setOffset(exitOffset)
 
     function startCollapse() {
       if (collapseFrameRef.current != null) {

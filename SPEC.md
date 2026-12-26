@@ -602,7 +602,7 @@ type PlanArchive = { folders: ArchiveFolder[]; updatedAt: string }
   panel with the finger and reveals a trailing **Archive** action. Releasing
   a short swipe either snaps the panel back or leaves the action open for a
   tap; continuing into a full left swipe (or a fast enough left flick)
-  archives it. A committed swipe first slides the panel fully left, then
+  archives it. A committed swipe visibly slides the panel fully left and
   collapses its height, padding, margins, and following list gap before the
   plan is removed.
   Vertical scrolling still wins the gesture, the swipe does not start block

@@ -1,6 +1,6 @@
 export const PLAN_SWIPE_ACTION_WIDTH_PX = 92
 export const PLAN_SWIPE_ACTIVATE_PX = 12
-export const PLAN_SWIPE_EXIT_MS = 340
+export const PLAN_SWIPE_EXIT_MS = 380
 export const PLAN_SWIPE_EXIT_EXTRA_PX = 32
 
 export function isPlanSwipeHorizontalMove(dx: number, dy: number): boolean {

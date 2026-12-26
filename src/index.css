@@ -3760,22 +3760,29 @@ body.is-datetime-scrubbing .task-form-duration input {
   }
 
   .plan-swipe-host.plan-swipe-is-committing {
-    overflow: hidden;
+    clip-path: inset(0 -1000px);
     pointer-events: none;
     transition:
-      transform 180ms cubic-bezier(0.2, 0.9, 0.2, 1),
-      height 200ms ease 70ms,
-      min-height 200ms ease 70ms,
-      padding-top 200ms ease 70ms,
-      padding-right 200ms ease 70ms,
-      padding-bottom 200ms ease 70ms,
-      padding-left 200ms ease 70ms,
-      margin-top 200ms ease 70ms,
-      margin-right 200ms ease 70ms,
-      margin-bottom 200ms ease 70ms,
-      margin-left 200ms ease 70ms,
-      border-top-width 200ms ease 70ms,
-      border-bottom-width 200ms ease 70ms;
+      transform 240ms linear,
+      height 180ms ease 120ms,
+      min-height 180ms ease 120ms,
+      padding-top 180ms ease 120ms,
+      padding-right 180ms ease 120ms,
+      padding-bottom 180ms ease 120ms,
+      padding-left 180ms ease 120ms,
+      margin-top 180ms ease 120ms,
+      margin-right 180ms ease 120ms,
+      margin-bottom 180ms ease 120ms,
+      margin-left 180ms ease 120ms,
+      border-top-width 180ms ease 120ms,
+      border-bottom-width 180ms ease 120ms;
+  }
+
+  .plan-swipe-host.plan-swipe-is-committing .plan-swipe-action {
+    transition:
+      width 240ms linear,
+      transform 240ms linear,
+      clip-path 240ms linear;
   }
 
   .plan-swipe-action {
