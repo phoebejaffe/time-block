@@ -18,6 +18,7 @@ import type { SessionDiagnostics } from '../lib/google'
 import type { GoogleCalendar } from '../lib/calendarApi'
 import type { UserSettings } from '../lib/userSettings'
 import { hardReloadApp } from '../lib/hardReload'
+import { isIOS } from '../lib/platform'
 import { openChangelog } from '../lib/changelog'
 import { openHelp } from '../lib/helpModal'
 import { problemReportsAvailable } from '../lib/problemReports'
@@ -261,17 +262,6 @@ export function SettingsMenu({
         >
           Share app
         </button>
-        <button
-          type="button"
-          role="menuitem"
-          className="calendar-menu-item"
-          onClick={() => {
-            setOpen(false)
-            void hardReloadApp()
-          }}
-        >
-          Reload app
-        </button>
         <div className="calendar-menu-sep" role="separator" />
         <a
           role="menuitem"
@@ -293,6 +283,19 @@ export function SettingsMenu({
         >
           Terms of service
         </a>
+        {!isIOS() && (
+          <button
+            type="button"
+            role="menuitem"
+            className="calendar-menu-item"
+            onClick={() => {
+              setOpen(false)
+              void hardReloadApp()
+            }}
+          >
+            Reload app
+          </button>
+        )}
         {signedIn
           ? onSignOut && (
               <button

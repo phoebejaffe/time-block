@@ -29,7 +29,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: '2026-12-26',
     kind: 'feature',
     title: 'Archived plans in the menu',
-    text: 'Open Menu › Archived plans to search, organize, and duplicate archived plans without scrolling to the bottom of the plan list.',
+    text: 'Open Menu › Archived plans to search, organize, and duplicate archived plans without scrolling to the bottom of the plan list. On the web, Reload app now sits just above Sign out; it no longer appears in the iPhone app.',
   },
   {
     date: '2026-12-22',
