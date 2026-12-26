@@ -1,6 +1,6 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@atlaskit/pragmatic-drag-and-drop-auto-scroll/element', () => ({
   autoScrollForElements: () => () => {},
@@ -11,6 +11,7 @@ vi.mock('@atlaskit/pragmatic-drag-and-drop/element/adapter', () => ({
   monitorForElements: () => () => {},
 }))
 
+import { PLAN_SWIPE_EXIT_MS } from '../lib/planSwipe'
 import { defaultBlockLibrary, type BlockGroup } from '../lib/tasks'
 import { BlockGroupPanel } from './TaskSidebar'
 
@@ -26,7 +27,7 @@ function group(overrides: Partial<BlockGroup> = {}): BlockGroup {
 }
 
 function renderPanel({
-  groupValue = group(),
+  groupValue = group({ enabled: false }),
   canDeleteGroup = true,
   isExecutingPlan = false,
 }: {
@@ -125,6 +126,20 @@ function swipe(target: Element, points: Array<[number, number]>) {
 }
 
 describe('BlockGroupPanel swipe to archive', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  function flushSwipeExit() {
+    act(() => {
+      vi.advanceTimersByTime(PLAN_SWIPE_EXIT_MS)
+    })
+  }
+
   it('reveals Archive after a short horizontal swipe and archives when tapped', () => {
     const view = renderPanel()
     try {
@@ -136,12 +151,14 @@ describe('BlockGroupPanel swipe to archive', () => {
       expect(view.onArchiveGroup).not.toHaveBeenCalled()
 
       const action = view.container.querySelector<HTMLButtonElement>(
-        '.plan-swipe-archive-button',
+        '.plan-swipe-action-button',
       )!
       dispatchPointer(action, 'pointerdown', 300, 100)
       act(() => {
         action.click()
       })
+      expect(view.onArchiveGroup).not.toHaveBeenCalled()
+      flushSwipeExit()
       expect(view.onArchiveGroup).toHaveBeenCalledTimes(1)
     } finally {
       view.unmount()
@@ -209,12 +226,55 @@ describe('BlockGroupPanel swipe to archive', () => {
     }
   })
 
+  it('slides out and collapses before committing a full swipe', () => {
+    const view = renderPanel()
+    try {
+      const panel = view.container.querySelector<HTMLElement>('.block-group')!
+      vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue({
+        x: 0,
+        y: 0,
+        top: 0,
+        left: 0,
+        right: 320,
+        bottom: 80,
+        width: 320,
+        height: 80,
+        toJSON: () => ({}),
+      } as DOMRect)
+      panel.style.padding = '12px 14px 16px 18px'
+      swipe(panel, [[300, 100], [190, 102], [80, 103]])
+
+      expect(panel.getAttribute('style')).toContain('translate3d(-352px')
+      expect(panel.style.height).toBe('80px')
+      expect(panel.style.paddingTop).toBe('12px')
+      expect(panel.className).toContain('plan-swipe-is-committing')
+      expect(view.onArchiveGroup).not.toHaveBeenCalled()
+
+      act(() => {
+        vi.advanceTimersByTime(20)
+      })
+      expect(panel.style.height).toBe('0px')
+      expect(panel.style.paddingTop).toBe('0px')
+      expect(panel.style.paddingRight).toBe('0px')
+      expect(panel.style.paddingBottom).toBe('0px')
+      expect(panel.style.paddingLeft).toBe('0px')
+      expect(view.onArchiveGroup).not.toHaveBeenCalled()
+
+      flushSwipeExit()
+      expect(view.onArchiveGroup).toHaveBeenCalledTimes(1)
+    } finally {
+      view.unmount()
+    }
+  })
+
   it('archives directly after a full swipe', () => {
     const view = renderPanel()
     try {
       const panel = view.container.querySelector('.block-group')!
-      swipe(panel, [[300, 100], [220, 102], [145, 103]])
+      swipe(panel, [[300, 100], [190, 102], [80, 103]])
 
+      expect(view.onArchiveGroup).not.toHaveBeenCalled()
+      flushSwipeExit()
       expect(view.onArchiveGroup).toHaveBeenCalledTimes(1)
     } finally {
       view.unmount()
@@ -238,9 +298,24 @@ describe('BlockGroupPanel swipe to archive', () => {
     const view = renderPanel({ groupValue: group({ enabled: false }) })
     try {
       const row = view.container.querySelector('.block-group-header')!
-      swipe(row, [[300, 24], [220, 25], [145, 26]])
+      swipe(row, [[300, 24], [190, 25], [80, 26]])
 
+      flushSwipeExit()
       expect(view.onArchiveGroup).toHaveBeenCalledTimes(1)
+    } finally {
+      view.unmount()
+    }
+  })
+
+  it('does not swipe an expanded plan', () => {
+    const view = renderPanel({ groupValue: group({ enabled: true }) })
+    try {
+      const panel = view.container.querySelector('.block-group')!
+      expect(view.container.querySelector('.plan-swipe-action')).toBeNull()
+      swipe(panel, [[300, 100], [190, 102], [80, 103]])
+
+      expect(panel.getAttribute('style') ?? '').not.toContain('translate3d')
+      expect(view.onArchiveGroup).not.toHaveBeenCalled()
     } finally {
       view.unmount()
     }

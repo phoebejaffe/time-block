@@ -42,14 +42,14 @@ describe('plan swipe gesture math', () => {
         width,
         velocityX: -0.1,
       }),
-    ).toBe('archive')
+    ).toBe('commit')
     expect(
       resolvePlanSwipeRelease({
         offset: PLAN_SWIPE_ACTION_WIDTH_PX,
         width,
         velocityX: -0.7,
       }),
-    ).toBe('archive')
+    ).toBe('commit')
   })
 
   it('never archives from a cancelled gesture', () => {

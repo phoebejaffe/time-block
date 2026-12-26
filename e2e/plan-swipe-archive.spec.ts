@@ -58,7 +58,7 @@ test('a short left swipe reveals an Archive action in the exposed trailing edge'
       const rect = action.getBoundingClientRect()
       return document
         .elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2)
-        ?.closest('.plan-swipe-archive-button')
+        ?.closest('.plan-swipe-action-button')
         ? 'archive-button'
         : 'covered'
     })
@@ -100,9 +100,33 @@ test('a short left swipe reveals an Archive action in the exposed trailing edge'
   expect(geometry.actionWidth).toBeCloseTo(92, 0)
   expect(await hitTest()).toBe('archive-button')
 
-  await page.locator('.plan-swipe-archive-button').click()
+  await page.locator('.plan-swipe-action-button').click()
   await expect(page.getByTestId('archive-count')).toHaveText('1')
   await expect(page.locator('.block-group')).toHaveCount(0)
+})
+
+test('an expanded plan does not swipe to archive', async ({ page }) => {
+  await page.locator('.block-group-header').click()
+  await expect(page.locator('.block-group-header')).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  )
+  await expect(page.locator('.plan-swipe-action')).toHaveCount(0)
+
+  const before = await page.locator('.block-group').boundingBox()
+  expect(before).not.toBeNull()
+  if (!before) return
+  const startX = before.x + before.width - 24
+  const startY = before.y + 32
+
+  await swipe(page, [
+    [startX, startY],
+    [startX - 80, startY + 2],
+    [startX - before.width * 0.62, startY + 4],
+  ])
+
+  await expect(page.getByTestId('archive-count')).toHaveText('0')
+  await expect(page.locator('.block-group')).toHaveCount(1)
 })
 
 test('a full left swipe archives the plan without tapping the action', async ({

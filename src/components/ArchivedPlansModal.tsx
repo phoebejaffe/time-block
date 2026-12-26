@@ -33,6 +33,7 @@ import type { NoticeOptions } from '../lib/notice'
 import { undoNoticeOptions } from '../lib/notice'
 import { PLAN_COLOR_PRESETS } from '../lib/colors'
 import { useFixedMenu } from '../hooks/useFixedMenu'
+import { usePlanSwipeAction } from '../hooks/usePlanSwipeAction'
 import { FixedMenuPortal } from './FixedMenuPortal'
 import { isAnyMenuOpen } from '../lib/menuDismiss'
 import { ColorSwatchGrid } from './ColorSwatchGrid'
@@ -885,6 +886,26 @@ function ArchivedPlanRow({
     dragIndex != null &&
     dropLineIndex !== dragIndex &&
     dropLineIndex !== dragIndex + 1
+  const swipeDelete = usePlanSwipeAction({
+    enabled: true,
+    onCommit: onDelete,
+  })
+  const swipeDeleteAction = (
+    <div
+      className="plan-swipe-action"
+      style={swipeDelete.actionStyle}
+      {...swipeDelete.actionProps}
+    >
+      <button
+        type="button"
+        className="plan-swipe-action-button plan-swipe-action-button-danger"
+        aria-label="Delete archived plan"
+        {...swipeDelete.actionButtonProps}
+      >
+        Delete
+      </button>
+    </div>
+  )
 
   return (
     <li
@@ -894,11 +915,17 @@ function ArchivedPlanRow({
         expanded ? 'is-expanded' : '',
         dragIndex != null && dragIndex === index ? 'is-dragging is-dragging-original' : '',
         showLineBefore ? 'drop-line-before' : '',
+        swipeDelete.contentClassName,
       ]
         .filter(Boolean)
         .join(' ')}
-      style={{ ['--group-accent' as string]: accent }}
+      style={{
+        ['--group-accent' as string]: accent,
+        ...swipeDelete.contentStyle,
+      }}
+      {...swipeDelete.contentProps}
     >
+      {swipeDeleteAction}
       <div className="archived-plan-head">
         <button
           type="button"

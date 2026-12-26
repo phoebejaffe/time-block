@@ -78,8 +78,7 @@ import {
   type CalendarAutoSyncStateMap,
 } from '../lib/calendarAutoSync'
 import { useFixedMenu } from '../hooks/useFixedMenu'
-import { usePlanSwipeArchive } from '../hooks/usePlanSwipeArchive'
-import { isPlanSwipeHorizontalMove } from '../lib/planSwipe'
+import { usePlanSwipeAction } from '../hooks/usePlanSwipeAction'
 import { PLAN_COLOR_PRESETS } from '../lib/colors'
 import { isAnyMenuOpen, swallowNextClick } from '../lib/menuDismiss'
 import { FixedMenuPortal } from './FixedMenuPortal'
@@ -2015,7 +2014,6 @@ export function BlockGroupPanel({
       pointerType: e.pointerType,
       startX: e.clientX,
       startY: e.clientY,
-      shouldAbortMove: isPlanSwipeHorizontalMove,
       shouldActivateMove: (dx, dy) => Math.abs(dy) >= Math.abs(dx),
       onActivate: () => {
         const task = tasksRef.current[index]
@@ -2167,10 +2165,11 @@ export function BlockGroupPanel({
     onEditingIdChange(task.id)
   }
 
-  const swipeArchiveEnabled = canDeleteGroup && !isExecutingPlan && !busy
-  const swipeArchive = usePlanSwipeArchive({
+  const swipeArchiveEnabled =
+    !enabled && canDeleteGroup && !isExecutingPlan && !busy
+  const swipeArchive = usePlanSwipeAction({
     enabled: swipeArchiveEnabled,
-    onArchive: onArchiveGroup,
+    onCommit: onArchiveGroup,
   })
   const swipeContentStyle = { ...groupStyle, ...swipeArchive.contentStyle }
   const swipeAction = (
@@ -2181,7 +2180,7 @@ export function BlockGroupPanel({
     >
       <button
         type="button"
-        className="plan-swipe-archive-button"
+        className="plan-swipe-action-button"
         aria-label="Archive plan"
         {...swipeArchive.actionButtonProps}
       >

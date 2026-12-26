@@ -1,5 +1,7 @@
 export const PLAN_SWIPE_ACTION_WIDTH_PX = 92
 export const PLAN_SWIPE_ACTIVATE_PX = 12
+export const PLAN_SWIPE_EXIT_MS = 340
+export const PLAN_SWIPE_EXIT_EXTRA_PX = 32
 
 export function isPlanSwipeHorizontalMove(dx: number, dy: number): boolean {
   return (
@@ -46,13 +48,13 @@ export function resolvePlanSwipeRelease({
   width: number
   velocityX: number
   cancelled?: boolean
-}): 'archive' | 'open' | 'close' {
+}): 'commit' | 'open' | 'close' {
   if (cancelled) return 'close'
   const crossedFullSwipe =
     offset >= planSwipeCommitThreshold(width) && velocityX < 0.35
   const flickedLeft =
     velocityX <= -0.55 && offset >= PLAN_SWIPE_ACTION_WIDTH_PX * 0.9
-  if (crossedFullSwipe || flickedLeft) return 'archive'
+  if (crossedFullSwipe || flickedLeft) return 'commit'
   if (velocityX >= 0.55) return 'close'
   return offset >= PLAN_SWIPE_ACTION_WIDTH_PX * 0.45 ? 'open' : 'close'
 }

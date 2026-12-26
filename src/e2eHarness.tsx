@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ArchivedPlansModal } from './components/ArchivedPlansModal'
 import { BlockLibraryModal } from './components/BlockLibraryModal'
 import { CalendarView } from './components/CalendarView'
 import { HowItWorksModal } from './components/HowItWorksModal'
@@ -12,7 +13,11 @@ import {
   SettingsModal,
   type AccountDeletionUiState,
 } from './components/SettingsModal'
-import { defaultPlanArchive } from './lib/planArchive'
+import {
+  addArchivedPlan,
+  defaultPlanArchive,
+  type PlanArchiveUpdate,
+} from './lib/planArchive'
 import {
   setAlarmSoundOrder,
   setCustomSoundRegistry,
@@ -979,6 +984,7 @@ function PanelHarness() {
   const scenario = new URLSearchParams(window.location.search).get('e2e')
   const menuClickThrough = scenario === 'menu-click-through'
   const swipeArchive = scenario === 'swipe-archive'
+  const swipeArchiveDelete = scenario === 'swipe-archive-delete'
   const runningBlockListNextDay = scenario === 'running-block-list-next-day'
   const runningBlockList =
     scenario === 'running-block-list' || runningBlockListNextDay
@@ -987,6 +993,7 @@ function PanelHarness() {
     createBlockGroup({
       id: 'e2e-group',
       name: 'E2E plan',
+      ...(swipeArchive ? { enabled: false } : {}),
       ...(runningBlockList
         ? {
             anchor: {
@@ -1008,6 +1015,24 @@ function PanelHarness() {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [moveDownCount, setMoveDownCount] = useState(0)
   const [archiveCount, setArchiveCount] = useState(0)
+  const [planArchive, setPlanArchive] = useState(() =>
+    addArchivedPlan(defaultPlanArchive(), {
+      id: 'e2e-archived-plan',
+      name: 'Archived E2E plan',
+      tasks: [
+        { title: 'Archived task 1', durationMinutes: 30 },
+        { title: 'Archived task 2', durationMinutes: 15 },
+      ],
+      anchor: { kind: 'start', at: new Date().toISOString() },
+      archivedAt: new Date().toISOString(),
+    }),
+  )
+
+  function changePlanArchive(update: PlanArchiveUpdate) {
+    setPlanArchive((current) =>
+      typeof update === 'function' ? update(current) : update,
+    )
+  }
 
   function toggleRunning() {
     const next = !running
@@ -1073,7 +1098,8 @@ function PanelHarness() {
     onMoveGroupDown: () => setMoveDownCount((n) => n + 1),
     onSaveCheckpoint: noop,
     onRevertToCheckpoint: noop,
-    onSetGroupEnabled: noop,
+    onSetGroupEnabled: (enabled) =>
+      setGroup((current) => ({ ...current, enabled })),
     onOpenCommit: noop,
     onDeleteFromCalendar: noop,
     onTaskEditPreview: noop,
@@ -1123,10 +1149,23 @@ function PanelHarness() {
         )}
       </div>
       <div className="e2e-harness-panel">
-        {archiveCount === 0 && <BlockGroupPanel {...panelProps} />}
+        {archiveCount === 0 && !swipeArchiveDelete && (
+          <BlockGroupPanel {...panelProps} />
+        )}
       </div>
+      {swipeArchiveDelete && (
+        <ArchivedPlansModal
+          archive={planArchive}
+          onChange={changePlanArchive}
+          onAddToHome={noop}
+          onClose={noop}
+        />
+      )}
       <div data-testid="move-down-count">{moveDownCount}</div>
       <div data-testid="archive-count">{archiveCount}</div>
+      <div data-testid="archived-count">
+        {planArchive.folders.flatMap((folder) => folder.plans).length}
+      </div>
       {libraryOpen && (
         <BlockLibraryModal
           library={library}

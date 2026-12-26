@@ -598,13 +598,15 @@ type PlanArchive = { folders: ArchiveFolder[]; updatedAt: string }
   and while that group is in a run (toast: "End run first."). An Undo toast
   restores the **same** group object (same ids, so push history still
   matches) at its previous index and removes the archive snapshot.
-  On touch devices, swiping left across a Home plan slides the panel with
-  the finger and reveals a trailing **Archive** action. Releasing a short
-  swipe either snaps the panel back or leaves the action open for a tap;
-  continuing into a full left swipe (or a fast enough left flick) archives
-  immediately. Vertical scrolling still wins the gesture, the swipe does not
-  start block reordering, and the swipe affordance is unavailable in the
-  same cases as menu Archive.
+  On touch devices, swiping left across a collapsed Home plan slides the
+  panel with the finger and reveals a trailing **Archive** action. Releasing
+  a short swipe either snaps the panel back or leaves the action open for a
+  tap; continuing into a full left swipe (or a fast enough left flick)
+  archives it. A committed swipe first slides the panel fully left, then
+  collapses its height and padding to zero before the plan is removed.
+  Vertical scrolling still wins the gesture, the swipe does not start block
+  reordering, and the swipe affordance is unavailable while the plan is
+  expanded and in the same cases as menu Archive.
 - **Duplicate plan** stamps a *new* enabled group (fresh ids) onto the end of
   Home with copied tasks, name, color, checkpoint, and calendar guests. The archived original
   stays put. Anchor clock time is kept and remapped onto today (same idea as
@@ -1416,7 +1418,12 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
   the row ···
   menu stamps a new copy onto Home and **leaves the modal open**. Row ···:
   Duplicate plan / Rename / Change color / Move to folder / Delete from
-  archive (Undo toast). Name and color edits apply to the archived snapshot.
+  archive (Undo toast). On touch devices, the same row swipe gesture as a
+  collapsed Home plan reveals a trailing **Delete** action; tapping it, or
+  committing a full left swipe/fast left flick, deletes the archived plan
+  after the same slide-out-and-collapse animation. Horizontal movement is
+  reserved for that delete swipe, while vertical movement still drives the
+  drag-reorder gesture. Name and color edits apply to the archived snapshot.
   Folder ···: Move up / Move down (omitted at the ends). Named folders
   also have Rename and Delete folder (a nested picker asks which other
   folder should receive the plans; empty folders delete immediately);
@@ -1644,7 +1651,7 @@ duration, not the trailing controls) reorders it within its list:
 - A small movement threshold must be exceeded before a drag "activates"
   (so a simple click still opens the inline editor, not a reorder). On a
   Home plan row, touch activation also waits for vertical movement to
-  dominate; decisive horizontal movement is reserved for the plan swipe.
+  dominate.
 - Once active, a light haptic tick fires on supported devices, a body-level
   CSS class flags "reordering" (used to suppress other hover/interaction
   affordances during the drag), and a horizontal line indicator shows where

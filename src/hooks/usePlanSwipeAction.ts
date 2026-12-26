@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react'
 import {
   PLAN_SWIPE_ACTION_WIDTH_PX,
+  PLAN_SWIPE_EXIT_EXTRA_PX,
+  PLAN_SWIPE_EXIT_MS,
   clampPlanSwipeOffset,
   resolvePlanSwipeRelease,
   shouldCancelPlanSwipe,
@@ -23,36 +25,64 @@ type PlanSwipeGesture = {
   cleanup: () => void
 }
 
-export function usePlanSwipeArchive({
+type PlanSwipeExit = {
+  collapse: boolean
+  height: number
+  paddingTop: number
+  paddingRight: number
+  paddingBottom: number
+  paddingLeft: number
+  borderTopWidth: number
+  borderBottomWidth: number
+}
+
+function cssPx(value: string): number {
+  const parsed = Number.parseFloat(value)
+  return Number.isFinite(parsed) ? parsed : 0
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  )
+}
+
+export function usePlanSwipeAction({
   enabled,
-  onArchive,
+  onCommit,
 }: {
   enabled: boolean
-  onArchive: () => void
+  onCommit: () => void
 }) {
   const [offset, setOffsetState] = useState(0)
   const [swiping, setSwiping] = useState(false)
+  const [exit, setExitState] = useState<PlanSwipeExit | null>(null)
   const offsetRef = useRef(0)
+  const exitRef = useRef<PlanSwipeExit | null>(null)
   const enabledRef = useRef(enabled)
-  const onArchiveRef = useRef(onArchive)
+  const onCommitRef = useRef(onCommit)
   const gestureRef = useRef<PlanSwipeGesture | null>(null)
   const suppressClickRef = useRef(false)
   const contentNodeRef = useRef<HTMLElement | null>(null)
+  const collapseFrameRef = useRef<number | null>(null)
+  const commitTimerRef = useRef<number | null>(null)
 
   useEffect(() => {
     enabledRef.current = enabled
     if (!enabled) {
       gestureRef.current?.cleanup()
-      setOffset(0)
+      if (!exitRef.current) setOffset(0)
     }
   }, [enabled])
 
   useEffect(() => {
-    onArchiveRef.current = onArchive
-  }, [onArchive])
+    onCommitRef.current = onCommit
+  }, [onCommit])
 
   useEffect(() => {
     function closeOnOutsidePointerDown(event: PointerEvent) {
+      if (exitRef.current) return
       if (offsetRef.current <= 0) return
       const target = event.target
       if (!(target instanceof Node)) return
@@ -64,12 +94,23 @@ export function usePlanSwipeArchive({
     return () => {
       document.removeEventListener('pointerdown', closeOnOutsidePointerDown, true)
       gestureRef.current?.cleanup()
+      if (collapseFrameRef.current != null) {
+        window.cancelAnimationFrame(collapseFrameRef.current)
+      }
+      if (commitTimerRef.current != null) {
+        window.clearTimeout(commitTimerRef.current)
+      }
     }
   }, [])
 
   function setOffset(next: number) {
     offsetRef.current = next
     setOffsetState(next)
+  }
+
+  function setExit(next: PlanSwipeExit | null) {
+    exitRef.current = next
+    setExitState(next)
   }
 
   function suppressNextClick() {
@@ -79,9 +120,49 @@ export function usePlanSwipeArchive({
     }, 400)
   }
 
+  function beginExit() {
+    if (exitRef.current) return
+    if (!enabledRef.current) return
+    if (prefersReducedMotion()) {
+      onCommitRef.current()
+      return
+    }
+
+    const node = contentNodeRef.current
+    if (!node) {
+      onCommitRef.current()
+      return
+    }
+    const rect = node.getBoundingClientRect()
+    const computed = window.getComputedStyle(node)
+    const width = rect.width > 0 ? rect.width : 320
+    setExit({
+      collapse: false,
+      height: rect.height,
+      paddingTop: cssPx(computed.paddingTop),
+      paddingRight: cssPx(computed.paddingRight),
+      paddingBottom: cssPx(computed.paddingBottom),
+      paddingLeft: cssPx(computed.paddingLeft),
+      borderTopWidth: cssPx(computed.borderTopWidth),
+      borderBottomWidth: cssPx(computed.borderBottomWidth),
+    })
+    setOffset(width + PLAN_SWIPE_EXIT_EXTRA_PX)
+
+    collapseFrameRef.current = window.requestAnimationFrame(() => {
+      collapseFrameRef.current = null
+      const current = exitRef.current
+      if (current) setExit({ ...current, collapse: true })
+    })
+    commitTimerRef.current = window.setTimeout(() => {
+      commitTimerRef.current = null
+      onCommitRef.current()
+    }, PLAN_SWIPE_EXIT_MS)
+  }
+
   function handlePointerDown(event: ReactPointerEvent<HTMLElement>) {
     suppressClickRef.current = false
     if (!enabledRef.current || event.pointerType !== 'touch') return
+    if (exitRef.current) return
     if (isAnyMenuOpen()) return
     if (event.button !== 0 && event.button !== -1) return
     const target = event.target as HTMLElement | null
@@ -139,8 +220,8 @@ export function usePlanSwipeArchive({
       })
       suppressNextClick()
       cleanup()
-      if (outcome === 'archive' && enabledRef.current) {
-        onArchiveRef.current()
+      if (outcome === 'commit' && enabledRef.current) {
+        beginExit()
       } else {
         setOffset(
           outcome === 'open' && enabledRef.current
@@ -209,7 +290,7 @@ export function usePlanSwipeArchive({
       event.stopPropagation()
       return
     }
-    if (offsetRef.current > 0) {
+    if (!exitRef.current && offsetRef.current > 0) {
       setOffset(0)
       event.preventDefault()
       event.stopPropagation()
@@ -220,6 +301,16 @@ export function usePlanSwipeArchive({
   const hiddenActionPx = Math.max(0, PLAN_SWIPE_ACTION_WIDTH_PX - offset)
   const contentStyle: CSSProperties = {
     transform: offset > 0 ? `translate3d(${-offset}px, 0, 0)` : undefined,
+  }
+  if (exit) {
+    contentStyle.height = exit.collapse ? 0 : exit.height
+    contentStyle.minHeight = exit.collapse ? 0 : undefined
+    contentStyle.paddingTop = exit.collapse ? 0 : exit.paddingTop
+    contentStyle.paddingRight = exit.collapse ? 0 : exit.paddingRight
+    contentStyle.paddingBottom = exit.collapse ? 0 : exit.paddingBottom
+    contentStyle.paddingLeft = exit.collapse ? 0 : exit.paddingLeft
+    contentStyle.borderTopWidth = exit.collapse ? 0 : exit.borderTopWidth
+    contentStyle.borderBottomWidth = exit.collapse ? 0 : exit.borderBottomWidth
   }
   const actionStyle: CSSProperties = {
     width: Math.max(PLAN_SWIPE_ACTION_WIDTH_PX, offset),
@@ -238,14 +329,15 @@ export function usePlanSwipeArchive({
           suppressClickRef.current = false
           return
         }
-        if (!enabledRef.current) return
-        onArchiveRef.current()
+        beginExit()
       },
     },
     actionStyle,
     contentClassName: [
+      'plan-swipe-host',
       swiping ? 'plan-swipe-is-swiping' : '',
       isOpen ? 'plan-swipe-is-open' : '',
+      exit ? 'plan-swipe-is-committing' : '',
     ]
       .filter(Boolean)
       .join(' '),

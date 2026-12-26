@@ -35,7 +35,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: '2026-12-25',
     kind: 'feature',
     title: 'Swipe plans to archive',
-    text: 'On touch screens, swipe left on a plan to reveal Archive. Tap it, or keep swiping to archive the plan right away; Undo can bring it back.',
+    text: 'On touch screens, swipe left on a collapsed plan to reveal Archive. Tap it, or keep swiping to archive the plan right away; Undo can bring it back. The same swipe deletes a plan inside Archived plans.',
   },
   {
     date: '2026-12-22',
