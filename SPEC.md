@@ -1521,7 +1521,8 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
 ### 7.5 App menu (sidebar header)
 
 An icon-button dropdown (hamburger, labeled "Menu") containing, top to
-bottom: "Block library" (opens that modal), "Settings" (opens the Settings
+bottom: "Block library" (opens that modal), "Archived plans" (opens the
+archive modal, §4.9), "Settings" (opens the Settings
 modal, §7.4), and a compact Appearance control (System / Light / Dark — the
 same per-device preference as Settings → Interface, applied immediately
 without closing the menu); — separator — / "What's new" (opens the

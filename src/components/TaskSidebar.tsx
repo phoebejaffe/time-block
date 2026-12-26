@@ -615,6 +615,7 @@ export function TaskSidebar({
               onAuthTestRefresh={onAuthTestRefresh}
               blockLibrary={blockLibrary}
               onReplaceBlockLibrary={onReplaceBlockLibrary}
+              onOpenArchivedPlans={openArchivedPlans}
               plan={plan}
               onReplacePlan={onReplacePlan ?? (() => {})}
               planArchive={planArchive}

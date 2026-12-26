@@ -42,6 +42,7 @@ type SettingsMenuProps = {
   onAuthTestRefresh?: () => void
   blockLibrary: BlockLibrary
   onReplaceBlockLibrary: (library: BlockLibrary) => void
+  onOpenArchivedPlans?: () => void
   plan: Plan
   onReplacePlan: (plan: Plan) => void
   planArchive: PlanArchive
@@ -92,6 +93,7 @@ export function SettingsMenu({
   onAuthTestRefresh,
   blockLibrary,
   onReplaceBlockLibrary,
+  onOpenArchivedPlans,
   plan,
   onReplacePlan,
   planArchive,
@@ -167,6 +169,19 @@ export function SettingsMenu({
         >
           Block library
         </button>
+        {onOpenArchivedPlans && (
+          <button
+            type="button"
+            role="menuitem"
+            className="calendar-menu-item"
+            onClick={() => {
+              setOpen(false)
+              onOpenArchivedPlans()
+            }}
+          >
+            Archived plans
+          </button>
+        )}
         <button
           type="button"
           role="menuitem"
