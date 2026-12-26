@@ -242,22 +242,32 @@ describe('BlockGroupPanel swipe to archive', () => {
         toJSON: () => ({}),
       } as DOMRect)
       panel.style.padding = '12px 14px 16px 18px'
+      panel.style.margin = '3px 4px 5px 6px'
+      view.container.style.display = 'flex'
+      view.container.style.flexDirection = 'column'
+      view.container.style.rowGap = '11px'
       swipe(panel, [[300, 100], [190, 102], [80, 103]])
 
       expect(panel.getAttribute('style')).toContain('translate3d(-352px')
       expect(panel.style.height).toBe('80px')
       expect(panel.style.paddingTop).toBe('12px')
+      expect(panel.style.marginTop).toBe('3px')
+      expect(panel.style.marginBottom).toBe('5px')
       expect(panel.className).toContain('plan-swipe-is-committing')
       expect(view.onArchiveGroup).not.toHaveBeenCalled()
 
       act(() => {
-        vi.advanceTimersByTime(20)
+        vi.advanceTimersByTime(40)
       })
       expect(panel.style.height).toBe('0px')
       expect(panel.style.paddingTop).toBe('0px')
       expect(panel.style.paddingRight).toBe('0px')
       expect(panel.style.paddingBottom).toBe('0px')
       expect(panel.style.paddingLeft).toBe('0px')
+      expect(panel.style.marginTop).toBe('0px')
+      expect(panel.style.marginRight).toBe('0px')
+      expect(panel.style.marginBottom).toBe('-6px')
+      expect(panel.style.marginLeft).toBe('0px')
       expect(view.onArchiveGroup).not.toHaveBeenCalled()
 
       flushSwipeExit()

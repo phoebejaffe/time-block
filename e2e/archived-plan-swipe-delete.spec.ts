@@ -39,7 +39,7 @@ async function swipeArchivedPlan(
 }
 
 async function rowSwipeGeometry(page: import('@playwright/test').Page) {
-  const before = await page.locator('.archived-plan-row').boundingBox()
+  const before = await page.locator('.archived-plan-row').first().boundingBox()
   expect(before).not.toBeNull()
   if (!before) throw new Error('missing archived plan row bounds')
   return {
@@ -51,7 +51,7 @@ async function rowSwipeGeometry(page: import('@playwright/test').Page) {
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/?e2e=swipe-archive-delete')
-  await expect(page.locator('.archived-plan-row')).toBeVisible()
+  await expect(page.locator('.archived-plan-row').first()).toBeVisible()
 })
 
 test('a short left swipe reveals Delete in the archived plans modal', async ({
@@ -65,11 +65,11 @@ test('a short left swipe reveals Delete in the archived plans modal', async ({
     [startX - 68, startY + 3],
   ])
 
-  const action = page.locator('.plan-swipe-action-button')
+  const action = page.locator('.plan-swipe-action-button').first()
   await expect(action).toHaveText('Delete')
   await action.click()
-  await expect(page.getByTestId('archived-count')).toHaveText('0')
-  await expect(page.locator('.archived-plan-row')).toHaveCount(0)
+  await expect(page.getByTestId('archived-count')).toHaveText('1')
+  await expect(page.locator('.archived-plan-row')).toHaveCount(1)
 })
 
 test('a full left swipe deletes an archived plan without tapping Delete', async ({
@@ -83,6 +83,54 @@ test('a full left swipe deletes an archived plan without tapping Delete', async 
     [startX - before.width * 0.62, startY + 4],
   ])
 
-  await expect(page.getByTestId('archived-count')).toHaveText('0')
-  await expect(page.locator('.archived-plan-row')).toHaveCount(0)
+  await expect(page.getByTestId('archived-count')).toHaveText('1')
+  await expect(page.locator('.archived-plan-row')).toHaveCount(1)
+})
+
+test('the collapse consumes the archived row gap before removal', async ({
+  page,
+}) => {
+  const rows = page.locator('.archived-plan-row')
+  await expect(rows).toHaveCount(2)
+  const followingBefore = await rows.nth(1).boundingBox()
+  expect(followingBefore).not.toBeNull()
+  if (!followingBefore) return
+  const { startX, startY, before } = await rowSwipeGeometry(page)
+
+  await swipeArchivedPlan(page, [
+    [startX, startY],
+    [startX - 80, startY + 2],
+    [startX - before.width * 0.62, startY + 4],
+  ])
+  await page.waitForFunction(
+    () => {
+      const row = document.querySelector('.archived-plan-row')
+      return row instanceof HTMLElement && row.style.height === '0px'
+    },
+    undefined,
+    { polling: 100 },
+  )
+
+  const collapse = await rows.first().evaluate((row) => {
+    row.style.transition = 'none'
+    const style = window.getComputedStyle(row)
+    const parentStyle = row.parentElement
+      ? window.getComputedStyle(row.parentElement)
+      : null
+    return {
+      marginBottom: Number.parseFloat(style.marginBottom),
+      rowGap: Number.parseFloat(parentStyle?.rowGap ?? '0'),
+    }
+  })
+  const followingNearEnd = await rows.nth(1).boundingBox()
+  expect(followingNearEnd).not.toBeNull()
+  if (!followingNearEnd) return
+  expect(collapse.marginBottom).toBeCloseTo(-collapse.rowGap, 0)
+
+  await expect(page.getByTestId('archived-count')).toHaveText('1')
+  const remainingAfter = await page.locator('.archived-plan-row').first().boundingBox()
+  expect(remainingAfter).not.toBeNull()
+  if (!remainingAfter) return
+  expect(Math.abs(remainingAfter.y - followingNearEnd.y)).toBeLessThan(1.5)
+  expect(remainingAfter.y).toBeLessThan(followingBefore.y)
 })

@@ -603,7 +603,8 @@ type PlanArchive = { folders: ArchiveFolder[]; updatedAt: string }
   a short swipe either snaps the panel back or leaves the action open for a
   tap; continuing into a full left swipe (or a fast enough left flick)
   archives it. A committed swipe first slides the panel fully left, then
-  collapses its height and padding to zero before the plan is removed.
+  collapses its height, padding, margins, and following list gap before the
+  plan is removed.
   Vertical scrolling still wins the gesture, the swipe does not start block
   reordering, and the swipe affordance is unavailable while the plan is
   expanded and in the same cases as menu Archive.
@@ -1421,7 +1422,8 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
   archive (Undo toast). On touch devices, the same row swipe gesture as a
   collapsed Home plan reveals a trailing **Delete** action; tapping it, or
   committing a full left swipe/fast left flick, deletes the archived plan
-  after the same slide-out-and-collapse animation. Horizontal movement is
+  after the same slide-out-and-collapse animation, including margins and the
+  following list gap. Horizontal movement is
   reserved for that delete swipe, while vertical movement still drives the
   drag-reorder gesture. Name and color edits apply to the archived snapshot.
   Folder ···: Move up / Move down (omitted at the ends). Named folders

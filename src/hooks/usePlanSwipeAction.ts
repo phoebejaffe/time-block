@@ -32,6 +32,11 @@ type PlanSwipeExit = {
   paddingRight: number
   paddingBottom: number
   paddingLeft: number
+  marginTop: number
+  marginRight: number
+  marginBottom: number
+  marginLeft: number
+  parentRowGap: number
   borderTopWidth: number
   borderBottomWidth: number
 }
@@ -39,6 +44,17 @@ type PlanSwipeExit = {
 function cssPx(value: string): number {
   const parsed = Number.parseFloat(value)
   return Number.isFinite(parsed) ? parsed : 0
+}
+
+function parentRowGapPx(node: HTMLElement): number {
+  const parent = node.parentElement
+  if (!parent) return 0
+  const style = window.getComputedStyle(parent)
+  if (style.display.includes('flex') && !style.flexDirection.startsWith('column')) {
+    return 0
+  }
+  if (!/(flex|grid)/.test(style.display)) return 0
+  return cssPx(style.rowGap || style.gridRowGap)
 }
 
 function prefersReducedMotion(): boolean {
@@ -66,6 +82,7 @@ export function usePlanSwipeAction({
   const suppressClickRef = useRef(false)
   const contentNodeRef = useRef<HTMLElement | null>(null)
   const collapseFrameRef = useRef<number | null>(null)
+  const collapseFallbackTimerRef = useRef<number | null>(null)
   const commitTimerRef = useRef<number | null>(null)
 
   useEffect(() => {
@@ -96,6 +113,9 @@ export function usePlanSwipeAction({
       gestureRef.current?.cleanup()
       if (collapseFrameRef.current != null) {
         window.cancelAnimationFrame(collapseFrameRef.current)
+      }
+      if (collapseFallbackTimerRef.current != null) {
+        window.clearTimeout(collapseFallbackTimerRef.current)
       }
       if (commitTimerRef.current != null) {
         window.clearTimeout(commitTimerRef.current)
@@ -143,16 +163,30 @@ export function usePlanSwipeAction({
       paddingRight: cssPx(computed.paddingRight),
       paddingBottom: cssPx(computed.paddingBottom),
       paddingLeft: cssPx(computed.paddingLeft),
+      marginTop: cssPx(computed.marginTop),
+      marginRight: cssPx(computed.marginRight),
+      marginBottom: cssPx(computed.marginBottom),
+      marginLeft: cssPx(computed.marginLeft),
+      parentRowGap: parentRowGapPx(node),
       borderTopWidth: cssPx(computed.borderTopWidth),
       borderBottomWidth: cssPx(computed.borderBottomWidth),
     })
     setOffset(width + PLAN_SWIPE_EXIT_EXTRA_PX)
 
-    collapseFrameRef.current = window.requestAnimationFrame(() => {
-      collapseFrameRef.current = null
+    function startCollapse() {
+      if (collapseFrameRef.current != null) {
+        window.cancelAnimationFrame(collapseFrameRef.current)
+        collapseFrameRef.current = null
+      }
+      if (collapseFallbackTimerRef.current != null) {
+        window.clearTimeout(collapseFallbackTimerRef.current)
+        collapseFallbackTimerRef.current = null
+      }
       const current = exitRef.current
       if (current) setExit({ ...current, collapse: true })
-    })
+    }
+    collapseFrameRef.current = window.requestAnimationFrame(startCollapse)
+    collapseFallbackTimerRef.current = window.setTimeout(startCollapse, 32)
     commitTimerRef.current = window.setTimeout(() => {
       commitTimerRef.current = null
       onCommitRef.current()
@@ -309,6 +343,12 @@ export function usePlanSwipeAction({
     contentStyle.paddingRight = exit.collapse ? 0 : exit.paddingRight
     contentStyle.paddingBottom = exit.collapse ? 0 : exit.paddingBottom
     contentStyle.paddingLeft = exit.collapse ? 0 : exit.paddingLeft
+    contentStyle.marginTop = exit.collapse ? 0 : exit.marginTop
+    contentStyle.marginRight = exit.collapse ? 0 : exit.marginRight
+    contentStyle.marginBottom = exit.collapse
+      ? exit.marginBottom - exit.parentRowGap
+      : exit.marginBottom
+    contentStyle.marginLeft = exit.collapse ? 0 : exit.marginLeft
     contentStyle.borderTopWidth = exit.collapse ? 0 : exit.borderTopWidth
     contentStyle.borderBottomWidth = exit.collapse ? 0 : exit.borderBottomWidth
   }

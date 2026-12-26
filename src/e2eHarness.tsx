@@ -1016,16 +1016,25 @@ function PanelHarness() {
   const [moveDownCount, setMoveDownCount] = useState(0)
   const [archiveCount, setArchiveCount] = useState(0)
   const [planArchive, setPlanArchive] = useState(() =>
-    addArchivedPlan(defaultPlanArchive(), {
-      id: 'e2e-archived-plan',
-      name: 'Archived E2E plan',
-      tasks: [
-        { title: 'Archived task 1', durationMinutes: 30 },
-        { title: 'Archived task 2', durationMinutes: 15 },
-      ],
-      anchor: { kind: 'start', at: new Date().toISOString() },
-      archivedAt: new Date().toISOString(),
-    }),
+    addArchivedPlan(
+      addArchivedPlan(defaultPlanArchive(), {
+        id: 'e2e-archived-plan',
+        name: 'Archived E2E plan',
+        tasks: [
+          { title: 'Archived task 1', durationMinutes: 30 },
+          { title: 'Archived task 2', durationMinutes: 15 },
+        ],
+        anchor: { kind: 'start', at: new Date().toISOString() },
+        archivedAt: new Date().toISOString(),
+      }),
+      {
+        id: 'e2e-archived-plan-after',
+        name: 'Archived following plan',
+        tasks: [{ title: 'Following task', durationMinutes: 20 }],
+        anchor: { kind: 'start', at: new Date().toISOString() },
+        archivedAt: new Date().toISOString(),
+      },
+    ),
   )
 
   function changePlanArchive(update: PlanArchiveUpdate) {

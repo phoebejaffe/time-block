@@ -3770,6 +3770,10 @@ body.is-datetime-scrubbing .task-form-duration input {
       padding-right 200ms ease 70ms,
       padding-bottom 200ms ease 70ms,
       padding-left 200ms ease 70ms,
+      margin-top 200ms ease 70ms,
+      margin-right 200ms ease 70ms,
+      margin-bottom 200ms ease 70ms,
+      margin-left 200ms ease 70ms,
       border-top-width 200ms ease 70ms,
       border-bottom-width 200ms ease 70ms;
   }
