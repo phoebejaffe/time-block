@@ -28,6 +28,11 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-27',
     kind: 'fix',
+    text: 'The rename-plan check button is now easy to read, and the pencil sits closer to the plan name.',
+  },
+  {
+    date: '2026-12-27',
+    kind: 'fix',
     text: 'Custom colors now preview as you move through the color picker. Done keeps the color; Cancel or closing the picker restores the previous one.',
   },
   {

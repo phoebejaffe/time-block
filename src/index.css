@@ -600,7 +600,7 @@ body.is-sidebar-resizing .main-panel {
 }
 
 .stack-anchor-name-row .block-group-header {
-  flex: 1;
+  flex: 0 1 auto;
   width: auto;
 }
 
@@ -633,12 +633,26 @@ body.is-sidebar-resizing .main-panel {
   outline-offset: 1px;
 }
 
-.plan-name-edit-trigger {
+.btn-icon.plan-name-edit-trigger {
   flex: 0 0 auto;
   align-self: center;
-  width: 1.7rem;
-  height: 1.7rem;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-right: auto;
   padding: 0;
+}
+
+.stack-anchor-name-row .plan-name-edit-trigger {
+  margin-left: -0.3rem;
+}
+
+.block-group-collapsed-row .plan-name-edit-trigger {
+  margin-left: -0.15rem;
+}
+
+.plan-name-edit-trigger svg {
+  width: 12px;
+  height: 12px;
 }
 
 .plan-name-editor .plan-name-save {
@@ -647,6 +661,7 @@ body.is-sidebar-resizing .main-panel {
   height: 1.85rem;
   padding: 0;
   border-radius: 999px;
+  color: var(--accent-ink);
 }
 
 .plan-name-save svg {
@@ -4002,7 +4017,8 @@ body.is-datetime-scrubbing .task-form-duration input {
 }
 
 .block-group-collapsed-row .block-group-header {
-  flex: 1;
+  flex: 0 1 auto;
+  width: auto;
   min-width: 0;
 }
 
