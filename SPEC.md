@@ -1776,17 +1776,18 @@ much larger rather than repeating the plan sidebar's editable block list:
    or tapping the scrim.
 
    **Desktop expansion:** the expanded run sheet is the same bottom-docked
-   card grown in place (a height animation measured between the two
-   layouts — no separate overlay, no crossfade), keeping the tray's exact
-   width, bottom anchoring, and theme-following surface, while a dimming
-   scrim fades in behind it. Like the phone sheet, it sizes to its compact
-   content instead of claiming most of the viewport, capped at
-   `min(88dvh, 56rem)`; upcoming alarm rows scroll inside their bounded
-   section when needed. Compact content and expanded content
-   swap inside the card with a short fade. The plan pane runs full height
-   underneath the desktop tray — a spacer at the end of the plan list
-   (sized off the dock's measured height) lets the last card scroll clear,
-   and the desktop calendar reserves matching clearance below the time
+   card grown in place (a measured height animation plus a matching width
+   transition — no separate overlay, no crossfade), staying bottom-anchored
+   and theme-following while widening from the compact tray into a larger
+   desktop status window; a dimming scrim fades in behind it. Like the
+   phone sheet, it sizes to its compact content instead of claiming most
+   of the viewport, capped at `min(88dvh, 56rem)`; upcoming alarm rows
+   scroll inside their bounded section when needed. Compact content and
+   expanded content swap inside the card with a short fade. The plan pane
+   runs full height underneath the desktop tray — a spacer at the end of
+   the plan list (sized off the dock's measured height) lets the last card
+   scroll clear, and the desktop calendar reserves matching clearance below
+   the time
    grid so its bottom edge and latest hours stay above the floating tray
    instead of stopping behind it.
 
@@ -1803,8 +1804,10 @@ much larger rather than repeating the plan sidebar's editable block list:
    the kicker and plan name first, then the block count and run range.
 
    The hero is also shared: a larger circular block countdown beside a
-   compact agenda with one previous block above and the next two upcoming
-   blocks below, both muted and smaller. The current or up-next block
+   compact agenda of neighboring blocks — one previous block and the next
+   two upcoming blocks on phones, widened to two previous blocks and the
+   next four upcoming blocks on desktop — all muted and smaller than the
+   current block. The current or up-next block
    remains bold and leads with its start time in the same left-hand time
    column; because the ring carries the live countdown, the sheet omits the
    state eyebrow, textual time-left/end meta, and completion count. The

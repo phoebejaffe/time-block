@@ -44,8 +44,9 @@ function summaryTaskLabel(task: ResolvedTask): ReactNode {
  * it grows into the expanded run sheet, so tray and sheet are literally
  * the same element. Both form factors lead with the same compact
  * Live-Activity-style status: ring, neighboring agenda rows, and the
- * segmented whole-plan bar. Desktop scales that status up and uses its
- * width for calmer spacing rather than a second block-list editor.
+ * segmented whole-plan bar. Desktop scales that status up, widens the
+ * neighboring agenda, and uses its extra room for a larger glanceable
+ * surface rather than a second block-list editor.
  */
 export function RunSheetContent({
   group,
@@ -112,14 +113,18 @@ export function RunSheetContent({
       : ''
   }`
   const currentIndex = current ? run.active.indexOf(current) : -1
-  const previousBlock =
+  const previousCount = summary ? 1 : 2
+  const upcomingCount = summary ? 2 : 4
+  const previousBlocks =
     currentIndex > 0
-      ? run.active[currentIndex - 1]
+      ? run.active.slice(Math.max(0, currentIndex - previousCount), currentIndex)
       : run.finished
-        ? (run.active.at(-1) ?? null)
-        : null
+        ? run.active.slice(-previousCount)
+        : []
   const upcomingBlocks =
-    currentIndex >= 0 ? run.active.slice(currentIndex + 1, currentIndex + 3) : []
+    currentIndex >= 0
+      ? run.active.slice(currentIndex + 1, currentIndex + 1 + upcomingCount)
+      : []
   const enabledAlarmCount = alarms.filter(
     (alarm) => !disabledAlarmKeys.includes(alarm.key),
   ).length
@@ -271,22 +276,22 @@ export function RunSheetContent({
         </span>
         <div className="run-sheet-hero-copy">
           <div className="run-sheet-summary-agenda">
-            {previousBlock && (
-              <div className="run-sheet-summary-row is-previous">
+            {previousBlocks.map((task) => (
+              <div className="run-sheet-summary-row is-previous" key={task.id}>
                 <span className="run-sheet-summary-time">
-                  {formatClockTime(previousBlock.start, clockFmt)}
+                  {formatClockTime(task.start, clockFmt)}
                 </span>
                 <span
                   className={
-                    isTaskEmpty(previousBlock)
+                    isTaskEmpty(task)
                       ? 'run-sheet-summary-label is-empty'
                       : 'run-sheet-summary-label'
                   }
                 >
-                  {summaryTaskLabel(previousBlock)}
+                  {summaryTaskLabel(task)}
                 </span>
               </div>
-            )}
+            ))}
             <div className="run-sheet-summary-current">
               {current ? (
                 <span className="run-sheet-summary-time">
