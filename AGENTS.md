@@ -194,7 +194,11 @@ use the Linear MCP server to move the ticket to the team's first started
 status (`In Progress`) before editing files, unless it is already started,
 completed, or canceled. Do not move `In Review` tickets back to `In
 Progress` while addressing review feedback. If the status update fails,
-continue the work and report the failure in the final reply.
+continue the work and report the failure in the final reply. In user-facing
+chat replies, write ticket identifiers as clickable Markdown links —
+`[TB-8](https://linear.app/phoebee/issue/TB-8)` — so the user can open the
+ticket directly; keep plain `TB-<n>` text for commit messages, branch names,
+and other git artifacts.
 
 ## Pull-request worktree cleanup
 
