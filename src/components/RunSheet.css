@@ -549,9 +549,7 @@
 }
 
 .run-sheet-content:not(.is-summary) .run-sheet-action-primary {
-  flex: 0 1 auto;
-  width: 100%;
-  max-width: 14rem;
+  flex: 0 0 auto;
   margin-left: auto;
 }
 

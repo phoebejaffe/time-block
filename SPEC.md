@@ -1819,7 +1819,7 @@ much larger rather than repeating the plan sidebar's editable block list:
    segmented plan bar, and larger footer controls. Editing and done toggles
    remain in the running group's sidebar card, so the sheet stays a single
    glanceable status surface. On desktop the footer keeps **I'm delayed**
-   as a bounded primary action beside **End run** at the right; on phones
+   as a compact primary action beside **End run** at the right; on phones
    **I'm delayed** fills the available footer width. The
    × button, tapping the sheet's top header, Escape, or tapping the scrim
    returns to the ambient surface (the bottom tray on desktop, the top
