@@ -1860,11 +1860,7 @@ export default function App() {
         onClose={() => setRunSheetOpen(false)}
         onEnd={handleEndExecution}
         onGotDelayed={() => handleGotDelayed(executingGroup.id)}
-        onUpdateTask={(task) => handleUpdateTask(executingGroup.id, task)}
         summary={narrowViewport}
-        onEditTask={(taskId) => {
-          handleEditingIdChange(taskId)
-        }}
       />
     ) : null
 

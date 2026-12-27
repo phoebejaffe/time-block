@@ -1689,7 +1689,8 @@ run controls, while a compact ambient readout stays visible outside it —
 the bottom **run tray** on desktop or the top **run strip** on mobile.
 Tapping that ambient surface opens the expanded **run sheet** — a compact
 status sheet built around the same ring-and-agenda hero on both form
-factors; desktop uses its extra width to retain the full block list:
+factors; desktop uses its extra width to make the ring and supporting copy
+much larger rather than repeating the plan sidebar's editable block list:
 
 1. **"Start plan"** (planning sidebar, to the right of the group's title
    when expanded) appears on an enabled group when wall-clock now belongs to
@@ -1780,8 +1781,8 @@ factors; desktop uses its extra width to retain the full block list:
    width, bottom anchoring, and theme-following surface, while a dimming
    scrim fades in behind it. Like the phone sheet, it sizes to its compact
    content instead of claiming most of the viewport, capped at
-   `min(88dvh, 56rem)`; when the desktop block list is too tall for that
-   cap it scrolls inside the sheet. Compact content and expanded content
+   `min(88dvh, 56rem)`; upcoming alarm rows scroll inside their bounded
+   section when needed. Compact content and expanded content
    swap inside the card with a short fade. The plan pane runs full height
    underneath the desktop tray — a spacer at the end of the plan list
    (sized off the dock's measured height) lets the last card scroll clear,
@@ -1808,25 +1809,16 @@ factors; desktop uses its extra width to retain the full block list:
    column; because the ring carries the live countdown, the sheet omits the
    state eyebrow, textual time-left/end meta, and completion count. The
    segmented whole-plan bar spans the hero's full width below those rows.
-   On phones this compact agenda is the whole block view. Desktop keeps the
-   full ordered block list as an extra region of the same hero grid — beside
-   the ring/agenda on wide desktop windows and below them on narrower ones —
-   with its own bounded scrolling area. Desktop list rows are flat —
-   hairline-separated, no card chrome — and
-   include disabled blocks (crossed out as skipped), empty blocks, and
-   delay spacers. Each row shows its time range and duration; non-delay,
-   non-disabled blocks have the same done/pending toggle as the running
-   group's sidebar card. Rows are live: the current block is highlighted
-   with a light background tinted from its own block color and carries its
-   elapsed progress along its bottom edge, upcoming blocks carry the same
-   thicker bottom edge in light grey, past blocks are dimmed, and the
-   sheet scrolls the current or next block into view when opened. Tapping
-   a row collapses the sheet and opens that block's normal inline editor
-   in the Plan sidebar rather than duplicating the editor inside the
-   sheet. The footer keeps **I'm delayed** as the large primary action
-   beside **End run**. The × button, tapping the sheet's top header, Escape,
-   or tapping the scrim returns to the ambient surface (the bottom tray on
-   desktop, the top strip on mobile).
+   On phones this compact agenda is the whole block view. Desktop uses the
+   same compact agenda rather than repeating the plan sidebar's ordered
+   block list. Its extra width is spent on scale: the circular countdown
+   becomes the dominant object, with larger agenda copy, a thicker
+   segmented plan bar, and larger footer controls. Editing and done toggles
+   remain in the running group's sidebar card, so the sheet stays a single
+   glanceable status surface. The footer keeps **I'm delayed** as the large
+   primary action beside **End run**. The × button, tapping the sheet's
+   top header, Escape, or tapping the scrim returns to the ambient surface
+   (the bottom tray on desktop, the top strip on mobile).
 
    **"I’m delayed"** (the running sidebar card's row action and the run
    sheet's primary action) inserts an empty spacer titled "Delay" with

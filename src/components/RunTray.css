@@ -67,8 +67,8 @@
 /* Expanded mode — the SAME card grown upward into the run sheet. Width,
    bottom anchoring, and surface are inherited from the dock unchanged.
    Like the phone sheet, it sizes to its compact content instead of
-   claiming most of the viewport; the full desktop block list scrolls
-   inside that bounded height when a run is long. */
+   claiming most of the viewport; bounded sections such as upcoming
+   alarms scroll inside that height when needed. */
 .run-tray.is-expanded {
   display: flex;
   flex-direction: column;
