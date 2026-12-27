@@ -4861,18 +4861,6 @@ body.is-task-reordering .settings-modal-body {
   padding-top: 0.1rem;
 }
 
-.color-custom-preview {
-  flex: 0 0 auto;
-  width: 0.95rem;
-  height: 0.95rem;
-  border: 2px solid transparent;
-  border-radius: 999px;
-}
-
-.color-custom-cancel {
-  margin-left: auto;
-}
-
 .color-custom-actions .btn {
   padding: 0.22rem 0.48rem;
   font-size: 0.76rem;

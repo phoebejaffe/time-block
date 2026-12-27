@@ -800,6 +800,7 @@ export function TaskFieldsForm({
               customValue={color ?? colorResetColor}
               disabled={busy}
               onPick={setColor}
+              onPreview={setColor}
             />
           </div>
         )}
