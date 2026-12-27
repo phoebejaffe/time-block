@@ -28,6 +28,12 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-27',
     kind: 'feature',
+    title: 'Clearer countdown before a plan starts',
+    text: 'Before the first block begins, the expanded run view now says "Plan starting in" with the time remaining, while keeping the first block visible below.',
+  },
+  {
+    date: '2026-12-27',
+    kind: 'feature',
     title: 'Desktop runs match the phone',
     text: 'Opening a running plan on desktop now uses the phone sheet\'s layout, scaled up for the larger screen: a big countdown ring, more blocks before and after the current one, progress bar, and large run controls. The plan list no longer repeats inside the sheet.',
   },

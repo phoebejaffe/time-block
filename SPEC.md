@@ -1809,9 +1809,13 @@ much larger rather than repeating the plan sidebar's editable block list:
    next four upcoming blocks on desktop — all smaller than the current
    block and increasingly faded farther from it. The current or up-next
    block remains bold and leads with its start time in the same left-hand
-   column; because the ring carries the live countdown, the sheet omits the
-   state eyebrow, textual time-left/end meta, and completion count. The
-   segmented whole-plan bar spans the hero's full width below those rows.
+   column. Before the first block begins, that bold position instead reads
+   "Plan starting in" followed by the numeric countdown, with no
+   time-column entry, and the upcoming rows begin with the first block so
+   the block about to start stays visible. Otherwise, because the ring
+   carries the live countdown, the sheet omits the state eyebrow, textual
+   time-left/end meta, and completion count. The segmented whole-plan bar
+   spans the hero's full width below those rows.
    On phones this compact agenda is the whole block view. Desktop uses the
    same compact agenda rather than repeating the plan sidebar's ordered
    block list. Its extra width is spent on scale: the circular countdown
