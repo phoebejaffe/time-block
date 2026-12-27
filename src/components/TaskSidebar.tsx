@@ -93,6 +93,7 @@ import {
 import { CommitCalendarInvite } from './CommitCalendarInvite'
 import { BlockLibraryModal } from './BlockLibraryModal'
 import { TaskFieldsForm } from './TaskFieldsForm'
+import { TaskTitle } from './TaskTitle'
 import {
   AlarmCountBadge,
   AutoSyncIcon,
@@ -2357,7 +2358,7 @@ export function BlockGroupPanel({
           <div className="task-card-main">
             <span className="task-title">
               <span className="task-title-text">
-                {touchDragPreview.task.title}
+                <TaskTitle title={touchDragPreview.task.title} />
               </span>
               <span className="muted task-duration">
                 · {formatDurationMinutes(touchDragPreview.task.durationMinutes)}
@@ -2806,7 +2807,9 @@ export function BlockGroupPanel({
                     }}
                   >
                     <span className="task-title">
-                      <span className="task-title-text">{task.title}</span>
+                      <span className="task-title-text">
+                        <TaskTitle title={task.title} />
+                      </span>
                       <span className="muted task-duration">
                         · {formatDurationMinutes(task.durationMinutes)}
                       </span>
@@ -3063,7 +3066,7 @@ export function BlockGroupPanel({
                                         </span>
                                       )}
                                       <span className="block-library-picker-title">
-                                        {block.title}
+                                        <TaskTitle title={block.title} />
                                       </span>
                                       <span className="block-library-picker-meta">
                                         {note && (

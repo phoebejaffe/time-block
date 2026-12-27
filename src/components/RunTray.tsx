@@ -6,6 +6,8 @@ import {
   type BlockGroup,
 } from '../lib/tasks'
 import { resolveBlockAlarms } from '../lib/blockAlarms'
+import { TaskTitle } from './TaskTitle'
+import { taskTitleLabel } from '../lib/taskTitle'
 import {
   fmtLeft,
   useNowMs,
@@ -109,7 +111,7 @@ export function RunTrayRing({
         run.finished
           ? 'Plan complete'
           : live && current
-            ? `${current.title}: ${Math.round(run.progress * 100)}% elapsed`
+            ? `${taskTitleLabel(current.title)}: ${Math.round(run.progress * 100)}% elapsed`
             : current
               ? `Next block in ${fmtLeft(run.msLeft)}`
               : 'No block'
@@ -391,8 +393,12 @@ export function RunTray({
     run.finished || !current
       ? 'Your plan is complete!'
       : run.live
-        ? current.title
-        : `up next · ${current.title}`
+        ? <TaskTitle title={current.title} />
+        : (
+            <>
+              up next · <TaskTitle title={current.title} />
+            </>
+          )
 
   /* Queue rows — the LA's agenda rows in chronological order: the dimmed
      block before `current` renders ABOVE the headline row, then the next
@@ -412,9 +418,15 @@ export function RunTray({
     key: b.id,
     done: false,
     start: b.start,
-    text: isTaskDelay(b)
-      ? `${b.title} (${formatDurationMinutes(b.durationMinutes)})`
-      : `${b.title} · ${formatDurationMinutes(b.durationMinutes)}`,
+    text: isTaskDelay(b) ? (
+      <>
+        <TaskTitle title={b.title} /> ({formatDurationMinutes(b.durationMinutes)})
+      </>
+    ) : (
+      <>
+        <TaskTitle title={b.title} /> · {formatDurationMinutes(b.durationMinutes)}
+      </>
+    ),
   }))
 
   return (
@@ -447,9 +459,14 @@ export function RunTray({
                     {fmtClock(prevBlock.start)}
                   </span>
                   <span className="run-tray-queue-label">
-                    {isTaskDelay(prevBlock)
-                      ? `${prevBlock.title} (${formatDurationMinutes(prevBlock.durationMinutes)})`
-                      : prevBlock.title}
+                    {isTaskDelay(prevBlock) ? (
+                      <>
+                        <TaskTitle title={prevBlock.title} /> (
+                        {formatDurationMinutes(prevBlock.durationMinutes)})
+                      </>
+                    ) : (
+                      <TaskTitle title={prevBlock.title} />
+                    )}
                   </span>
                 </span>
               )}

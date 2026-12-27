@@ -139,6 +139,9 @@ type Task = {
 
 - Duration is always rounded to a positive integer minute count; the UI
   nudges it in 5-minute steps (arrow keys, or by "scrubbing" — see §7).
+- Wherever the web interface presents a block's title, a blank or
+  whitespace-only stored title renders as italic lowercase "untitled". The
+  stored title remains blank.
 - **`alarms`** are optional planning data for run-time cues (§4.10). A block
   can carry several alarms, each pinned to its start, exact midpoint, or end
   with a signed minute offset. They synchronize with the block everywhere the
@@ -1037,7 +1040,8 @@ Top to bottom:
        today itself carry no marker, so an overnight run's end loses its
        `+1` at midnight while its start gains a `-1`.
      - **Task list**: one row per task, each showing (in order): the task's
-       title, truncated with an ellipsis if it doesn't fit rather than
+       title (or italic lowercase "untitled" when the title is blank),
+       truncated with an ellipsis if it doesn't fit rather than
        pushing anything else out of the row; then its duration ("· N min");
        then, if the task is currently reflected on Google Calendar for the
        current pinned-or-inferred occurrence day, a small icon — a

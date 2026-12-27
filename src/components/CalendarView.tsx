@@ -67,6 +67,7 @@ import {
   CalendarToolbar,
   type CalendarViewType,
 } from './CalendarToolbar'
+import { TaskTitle } from './TaskTitle'
 
 const NARROW_BREAKPOINT = 560
 /** Touch: hold before stack drag so vertical swipes scroll the calendar. */
@@ -419,7 +420,7 @@ function TaskEventLabel({
         </div>
       ) : null}
       <div className="task-event-title" ref={titleRef} style={textStyle}>
-        {title}
+        <TaskTitle title={title} />
       </div>
     </div>
   )

@@ -1,4 +1,10 @@
-import { useEffect, useMemo, useRef, type CSSProperties } from 'react'
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  type CSSProperties,
+  type ReactNode,
+} from 'react'
 import {
   DEFAULT_GROUP_COLOR,
   formatDurationMinutes,
@@ -25,6 +31,8 @@ import {
   useRunSnapshot,
 } from '../hooks/useRunSnapshot'
 import { RunTrayRing, RunTraySegments } from './RunTray'
+import { TaskTitle } from './TaskTitle'
+import { taskTitleLabel } from '../lib/taskTitle'
 import './RunSheet.css'
 
 function stripResolved({ start: _start, end: _end, ...task }: ResolvedTask): Task {
@@ -47,10 +55,18 @@ function rowStatus({
   return 'upcoming'
 }
 
-function summaryTaskLabel(task: ResolvedTask): string {
+function summaryTaskLabel(task: ResolvedTask): ReactNode {
   const duration = formatDurationMinutes(task.durationMinutes)
-  const title = task.title || 'Untitled block'
-  return isTaskDelay(task) ? `${title} (${duration})` : `${title} · ${duration}`
+  const title = <TaskTitle title={task.title} />
+  return isTaskDelay(task) ? (
+    <>
+      {title} ({duration})
+    </>
+  ) : (
+    <>
+      {title} · {duration}
+    </>
+  )
 }
 
 /**
@@ -141,7 +157,9 @@ export function RunSheetContent({
         : 'Run'
   const heroTitle = run.finished
     ? 'All blocks complete'
-    : (current?.title ?? 'No active blocks')
+    : current
+      ? <TaskTitle title={current.title} />
+      : 'No active blocks'
   const heroMeta = run.finished
     ? lastEnd
       ? `Ended ${formatClockTime(lastEnd, clockFmt)}`
@@ -303,7 +321,7 @@ export function RunSheetContent({
                   >
                     <span className="run-sheet-row-title-line">
                       <span className="run-sheet-row-title">
-                        {task.title || 'Untitled block'}
+                        <TaskTitle title={task.title} />
                       </span>
                       <span className="run-sheet-row-duration">
                         {formatDurationMinutes(task.durationMinutes)}
@@ -359,7 +377,7 @@ export function RunSheetContent({
           <ul className="run-sheet-alarms-list">
             {alarms.map((alarm) => {
               const muted = disabledAlarmKeys.includes(alarm.key)
-              const alarmTitle = alarm.name || alarm.taskTitle || 'Untitled block'
+              const alarmTitle = alarm.name || taskTitleLabel(alarm.taskTitle)
               return (
                 <li
                   key={alarm.key}
@@ -371,12 +389,17 @@ export function RunSheetContent({
                   <span className="run-sheet-alarm-time">
                     {formatAlarmTime(alarm.fireAt, clockFmt)}
                   </span>
-                  <span className="run-sheet-alarm-title">{alarmTitle}</span>
+                  <span className="run-sheet-alarm-title">
+                    {alarm.name ? alarm.name : <TaskTitle title={alarm.taskTitle} />}
+                  </span>
                   <span className="run-sheet-alarm-meta">
                     {alarm.timingLabel.replace(/^(\d+) min/, '$1m')}
-                    {alarm.name
-                      ? ` · ${alarm.taskTitle || 'Untitled block'}`
-                      : ''}
+                    {alarm.name ? (
+                      <>
+                        {' · '}
+                        <TaskTitle title={alarm.taskTitle} />
+                      </>
+                    ) : null}
                   </span>
                   {alarmControls && (
                     <button

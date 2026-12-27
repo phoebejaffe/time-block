@@ -32,6 +32,11 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     text: 'Tap the pencil beside a plan name to edit it right where it appears. Press Return or tap the check button to save — no separate dialog.',
   },
   {
+    date: '2026-12-27',
+    kind: 'fix',
+    text: 'Blocks without a title now appear as italic "untitled" instead of leaving a blank space.',
+  },
+  {
     date: '2026-12-26',
     kind: 'feature',
     title: 'Archived plans in the menu',
