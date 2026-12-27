@@ -1115,6 +1115,7 @@ function GroupColorMenuItem({
           onChange(color)
           onPicked()
         }}
+        onPreview={onChange}
       />
     </div>
   )

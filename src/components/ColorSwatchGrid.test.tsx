@@ -1,24 +1,39 @@
-import { act } from 'react'
+import { act, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { describe, expect, it } from 'vitest'
 import { BLOCK_COLOR_PRESETS } from '../lib/colors'
 import { ColorSwatchGrid } from './ColorSwatchGrid'
 
-function renderGrid(onPick: (color: string | undefined) => void) {
+function renderGrid(
+  onPick: (color: string | undefined) => void,
+  onPreview: (color: string | undefined) => void,
+) {
   const container = document.createElement('div')
   document.body.appendChild(container)
   const root = createRoot(container)
-  act(() => {
-    root.render(
+  function Harness() {
+    const [value, setValue] = useState<string | undefined>()
+    return (
       <ColorSwatchGrid
         presets={BLOCK_COLOR_PRESETS}
-        value={undefined}
+        value={value}
         resetColor="#0f6e56"
         resetLabel="Plan color"
-        customValue="#0f6e56"
-        onPick={onPick}
-      />,
+        customValue={value ?? '#0f6e56'}
+        onPick={(color) => {
+          setValue(color)
+          onPick(color)
+        }}
+        onPreview={(color) => {
+          setValue(color)
+          onPreview(color)
+        }}
+      />
     )
+  }
+
+  act(() => {
+    root.render(<Harness />)
   })
   return {
     container,
@@ -52,9 +67,13 @@ function inputColor(input: HTMLInputElement, value: string) {
 }
 
 describe('ColorSwatchGrid custom color', () => {
-  it('stages native color-input changes until Done is pressed', () => {
+  it('previews native color-input changes before Done is pressed', () => {
     const picks: Array<string | undefined> = []
-    const { container, cleanup } = renderGrid((color) => picks.push(color))
+    const previews: Array<string | undefined> = []
+    const { container, cleanup } = renderGrid(
+      (color) => picks.push(color),
+      (color) => previews.push(color),
+    )
     try {
       const input = colorInput(container)
       expect(buttonWithText(container, 'Done')).toBeUndefined()
@@ -63,30 +82,44 @@ describe('ColorSwatchGrid custom color', () => {
         inputColor(input, '#123abc')
       })
       expect(buttonWithText(container, 'Done')).toBeDefined()
+      expect(previews).toEqual(['#123abc'])
       expect(picks).toEqual([])
+
+      act(() => {
+        inputColor(input, '#2244cc')
+      })
+      expect(previews).toEqual(['#123abc', '#2244cc'])
 
       act(() => {
         buttonWithText(container, 'Done')!.click()
       })
-      expect(picks).toEqual(['#123abc'])
+      expect(picks).toEqual(['#2244cc'])
       expect(buttonWithText(container, 'Done')).toBeUndefined()
     } finally {
       cleanup()
     }
   })
 
-  it('discards a staged custom color when Cancel is pressed', () => {
+  it('restores the original color when Cancel is pressed', () => {
     const picks: Array<string | undefined> = []
-    const { container, cleanup } = renderGrid((color) => picks.push(color))
+    const previews: Array<string | undefined> = []
+    const { container, cleanup } = renderGrid(
+      (color) => picks.push(color),
+      (color) => previews.push(color),
+    )
     try {
       const input = colorInput(container)
       act(() => {
         inputColor(input, '#123abc')
       })
+      act(() => {
+        inputColor(input, '#2244cc')
+      })
 
       act(() => {
         buttonWithText(container, 'Cancel')!.click()
       })
+      expect(previews).toEqual(['#123abc', '#2244cc', undefined])
       expect(picks).toEqual([])
       expect(buttonWithText(container, 'Done')).toBeUndefined()
     } finally {
@@ -94,9 +127,30 @@ describe('ColorSwatchGrid custom color', () => {
     }
   })
 
-  it('keeps preset swatches immediate and clears a staged custom color', () => {
+  it('restores the original color when the grid is dismissed mid-pick', () => {
     const picks: Array<string | undefined> = []
-    const { container, cleanup } = renderGrid((color) => picks.push(color))
+    const previews: Array<string | undefined> = []
+    const { container, cleanup } = renderGrid(
+      (color) => picks.push(color),
+      (color) => previews.push(color),
+    )
+    const input = colorInput(container)
+    act(() => {
+      inputColor(input, '#123abc')
+    })
+
+    cleanup()
+    expect(previews).toEqual(['#123abc', undefined])
+    expect(picks).toEqual([])
+  })
+
+  it('keeps preset swatches immediate and clears a custom color preview', () => {
+    const picks: Array<string | undefined> = []
+    const previews: Array<string | undefined> = []
+    const { container, cleanup } = renderGrid(
+      (color) => picks.push(color),
+      (color) => previews.push(color),
+    )
     try {
       const input = colorInput(container)
       act(() => {
@@ -110,6 +164,7 @@ describe('ColorSwatchGrid custom color', () => {
       act(() => {
         red!.click()
       })
+      expect(previews).toEqual(['#123abc'])
       expect(picks).toEqual([BLOCK_COLOR_PRESETS[0]])
       expect(buttonWithText(container, 'Done')).toBeUndefined()
     } finally {

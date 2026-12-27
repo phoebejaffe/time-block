@@ -1010,6 +1010,7 @@ function ArchivedPlanRow({
                       setMenuOpen(false)
                       onSetColor(color)
                     }}
+                    onPreview={onSetColor}
                   />
                 </div>
                 <button

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   contrastingTextColor,
   groupEventColors,
@@ -14,8 +14,8 @@ import { consumeReorderClickSuppression } from '../lib/reorderDrag'
  * per-block color popover, and the archive plan menu. `resetColor` renders
  * a dashed swatch first — picking it passes `undefined` ("inherit"/
  * "default"). The last swatch is a native color input disguised as a
- * gradient disc; custom colors stay staged until Done so live picker input
- * events don't apply a half-chosen color.
+ * gradient disc; custom colors preview live while picking, with Cancel or
+ * dismissal restoring the color that was active before the pick began.
  */
 export function ColorSwatchGrid({
   presets,
@@ -25,6 +25,7 @@ export function ColorSwatchGrid({
   customValue,
   disabled,
   onPick,
+  onPreview,
 }: {
   presets: readonly string[]
   value?: string
@@ -33,20 +34,57 @@ export function ColorSwatchGrid({
   customValue: string
   disabled?: boolean
   onPick: (color: string | undefined) => void
+  onPreview: (color: string | undefined) => void
 }) {
   const customSelected =
     value != null && value !== resetColor && !presets.includes(value)
-  const [customDraft, setCustomDraft] = useState<string | null>(null)
-  const customInputValue = customDraft ?? customValue
+  const [customDraft, setCustomDraft] = useState<{
+    color: string
+    base: string | undefined
+  } | null>(null)
+  const customDraftRef = useRef(customDraft)
+  const onPreviewRef = useRef(onPreview)
+  const customInputValue = customDraft?.color ?? customValue
+
+  useEffect(() => {
+    onPreviewRef.current = onPreview
+  }, [onPreview])
+
+  useEffect(() => {
+    return () => {
+      const draft = customDraftRef.current
+      if (draft) onPreviewRef.current(draft.base)
+    }
+  }, [])
+
+  function setDraft(
+    next: { color: string; base: string | undefined } | null,
+  ) {
+    customDraftRef.current = next
+    setCustomDraft(next)
+  }
+
+  function stageCustomColor(color: string) {
+    const base = customDraftRef.current ? customDraftRef.current.base : value
+    setDraft({ color, base })
+    onPreview(color)
+  }
 
   function pick(color: string | undefined) {
-    setCustomDraft(null)
+    setDraft(null)
     onPick(color)
+  }
+
+  function cancelCustomPick() {
+    const draft = customDraftRef.current
+    if (!draft) return
+    setDraft(null)
+    onPreview(draft.base)
   }
 
   function commitCustomPick() {
     if (customDraft == null) return
-    pick(customDraft)
+    pick(customDraft.color)
   }
 
   return (
@@ -114,8 +152,8 @@ export function ColorSwatchGrid({
           value={customInputValue}
           disabled={disabled}
           aria-label="Custom color"
-          onInput={(e) => setCustomDraft(e.currentTarget.value)}
-          onChange={(e) => setCustomDraft(e.target.value)}
+          onInput={(e) => stageCustomColor(e.currentTarget.value)}
+          onChange={(e) => stageCustomColor(e.target.value)}
         />
         {customSelected && (
           <span style={{ color: contrastingTextColor(customValue) }}>✓</span>
@@ -126,18 +164,18 @@ export function ColorSwatchGrid({
           <span
             className="color-custom-preview"
             style={{
-              background: customDraft,
-              borderColor: groupEventColors(customDraft).borderColor,
+              background: customDraft.color,
+              borderColor: groupEventColors(customDraft.color).borderColor,
             }}
-            title={`Custom color ${customDraft}`}
+            title={`Custom color ${customDraft.color}`}
             aria-hidden
           />
-          <span className="sr-only">Custom color {customDraft}</span>
+          <span className="sr-only">Custom color {customDraft.color}</span>
           <button
             type="button"
             className="btn btn-text btn-sm color-custom-cancel"
             disabled={disabled}
-            onClick={() => setCustomDraft(null)}
+            onClick={cancelCustomPick}
           >
             Cancel
           </button>
@@ -253,6 +291,7 @@ export function BlockColorDot({
             setMenuOpen(false)
             onPick(next)
           }}
+          onPreview={onPick}
         />
       </FixedMenuPortal>
     </div>

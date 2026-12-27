@@ -28,6 +28,11 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-27',
     kind: 'fix',
+    text: 'Custom colors now preview as you move through the color picker. Done keeps the color; Cancel or closing the picker restores the previous one.',
+  },
+  {
+    date: '2026-12-27',
+    kind: 'fix',
     text: 'Automatic calendar sync now updates only the calendar events that changed, waits a little longer while you edit, and can finish an in-progress update after you leave the iPhone app. If a sync is interrupted, it catches up after reopening.',
   },
   {
