@@ -99,6 +99,7 @@ import {
   BlockIcon,
   DelayedIcon,
   DisableBlockIcon,
+  EditIcon,
   FinishedCheckIcon,
   LibraryIcon,
   LocationIcon,
@@ -204,7 +205,7 @@ function scrollTaskIntoViewWithMargin(card: HTMLElement) {
   }
 }
 
-type ModalKind = 'commit' | 'name'
+type ModalKind = 'commit'
 
 type TaskSidebarProps = {
   groups: BlockGroup[]
@@ -389,7 +390,6 @@ export function TaskSidebar({
   onConfirmAccountDeletion,
   onRetryAccountDeletion,
 }: TaskSidebarProps) {
-  const [groupNameInput, setGroupNameInput] = useState('')
   const [modal, setModal] = useState<ModalKind | null>(null)
   const [modalGroupId, setModalGroupId] = useState<string | null>(null)
   const [archivedPlansOpen, setArchivedPlansOpen] = useState(false)
@@ -500,10 +500,6 @@ export function TaskSidebar({
 
   function openModal(kind: ModalKind, groupId: string) {
     setModalGroupId(groupId)
-    if (kind === 'name') {
-      const group = groups.find((g) => g.id === groupId)
-      setGroupNameInput(group?.name ?? '')
-    }
     if (kind === 'commit') {
       const group = groups.find((g) => g.id === groupId)
       const dayKey = group ? stackDayKey(group.tasks, group.anchor) : ''
@@ -571,13 +567,6 @@ export function TaskSidebar({
     if (ok) {
       closeModal()
     }
-  }
-
-  function handleNameGroup(e: React.FormEvent) {
-    e.preventDefault()
-    if (!modalGroupId) return
-    onSetGroupName(modalGroupId, groupNameInput)
-    closeModal()
   }
 
   const modalPushedCalendarCount = modalGroupId
@@ -702,7 +691,7 @@ export function TaskSidebar({
             onOpenCommit={() => openModal('commit', group.id)}
             onDeleteFromCalendar={() => onDeleteFromCalendar(group.id)}
             onTaskEditPreview={onTaskEditPreview}
-            onOpenName={() => openModal('name', group.id)}
+            onRenameGroup={(name) => onSetGroupName(group.id, name)}
             onSetGroupColor={(color) => onSetGroupColor(group.id, color)}
             blockLibrary={blockLibrary}
             onAddFromLibrary={(inputs, index) =>
@@ -878,34 +867,6 @@ export function TaskSidebar({
               </button>
             </div>
           </div>
-        </Modal>
-      )}
-
-      {modal === 'name' && modalGroup && (
-        <Modal title="Rename plan" onClose={closeModal}>
-          <form className="modal-form" onSubmit={handleNameGroup}>
-            <label>
-              <span>Name</span>
-              <input
-                value={groupNameInput}
-                onChange={(e) => setGroupNameInput(e.target.value)}
-                placeholder="Morning"
-                autoFocus
-              />
-            </label>
-            <div className="modal-actions">
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={closeModal}
-              >
-                Cancel
-              </button>
-              <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>
-                Save
-              </button>
-            </div>
-          </form>
         </Modal>
       )}
 
@@ -1107,7 +1068,7 @@ export type BlockGroupPanelProps = {
     empty?: boolean
     color?: string
   } | null) => void
-  onOpenName: () => void
+  onRenameGroup: (name: string) => void
   onSetGroupColor: (color: string | undefined) => void
   blockLibrary: BlockLibrary
   onAddFromLibrary: (inputs: Omit<Task, 'id'>[], index?: number) => void
@@ -1220,7 +1181,7 @@ export function BlockGroupPanel({
   onOpenCommit,
   onDeleteFromCalendar,
   onTaskEditPreview,
-  onOpenName,
+  onRenameGroup,
   onSetGroupColor,
   blockLibrary,
   onAddFromLibrary,
@@ -1272,6 +1233,9 @@ export function BlockGroupPanel({
   const libraryFilterRef = useRef<HTMLInputElement>(null)
   const [focusNoteOnEdit, setFocusNoteOnEdit] = useState(false)
   const [focusLocationOnEdit, setFocusLocationOnEdit] = useState(false)
+  const [planNameEditing, setPlanNameEditing] = useState(false)
+  const [planNameInput, setPlanNameInput] = useState('')
+  const planNameInputRef = useRef<HTMLInputElement>(null)
 
   const listRef = useRef<HTMLUListElement>(null)
   const listMenuRef = useRef<HTMLDivElement>(null)
@@ -1553,6 +1517,12 @@ export function BlockGroupPanel({
     card?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }, [editingId, tasks])
 
+  useEffect(() => {
+    if (!planNameEditing) return
+    planNameInputRef.current?.focus()
+    planNameInputRef.current?.select()
+  }, [planNameEditing])
+
   function handleColorChange(next: string | undefined) {
     onSetGroupColor(
       next == null || next === DEFAULT_GROUP_COLOR ? undefined : next,
@@ -1633,6 +1603,87 @@ export function BlockGroupPanel({
     setLibrarySelection([])
     setPendingInsertIndex(null)
     setLibraryOpen(false)
+  }
+
+  function startPlanNameEditing() {
+    setPlanNameInput(group.name ?? '')
+    setPlanNameEditing(true)
+  }
+
+  function savePlanNameEditing() {
+    if (!planNameEditing) return
+    const nextName = planNameInput.trim()
+    if (nextName !== (group.name?.trim() ?? '')) {
+      onRenameGroup(planNameInput)
+    }
+    setPlanNameEditing(false)
+  }
+
+  function handlePlanNameSubmit(e: React.FormEvent) {
+    e.preventDefault()
+    savePlanNameEditing()
+  }
+
+  function handlePlanNameBlur(e: React.FocusEvent<HTMLInputElement>) {
+    if (
+      e.relatedTarget instanceof HTMLElement &&
+      e.currentTarget.form?.contains(e.relatedTarget)
+    ) {
+      return
+    }
+    savePlanNameEditing()
+  }
+
+  function renderPlanNameEditor() {
+    return (
+      <form className="plan-name-editor" onSubmit={handlePlanNameSubmit}>
+        <input
+          ref={planNameInputRef}
+          className="plan-name-input"
+          value={planNameInput}
+          onChange={(e) => setPlanNameInput(e.target.value)}
+          onBlur={handlePlanNameBlur}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              savePlanNameEditing()
+              return
+            }
+            if (e.key !== 'Escape') return
+            e.preventDefault()
+            setPlanNameEditing(false)
+          }}
+          placeholder="Morning"
+          aria-label="Plan name"
+          disabled={busy}
+        />
+        <button
+          type="submit"
+          className="btn btn-primary btn-icon plan-name-save"
+          aria-label="Save plan name"
+          title="Save plan name"
+          disabled={busy}
+          onMouseDown={(e) => e.preventDefault()}
+        >
+          <FinishedCheckIcon />
+        </button>
+      </form>
+    )
+  }
+
+  function renderPlanNameEditTrigger() {
+    return (
+      <button
+        type="button"
+        className="btn btn-text btn-icon plan-name-edit-trigger"
+        aria-label="Rename plan"
+        title="Rename plan"
+        disabled={busy}
+        onClick={startPlanNameEditing}
+      >
+        <EditIcon />
+      </button>
+    )
   }
 
   function handlePowerChange(nextEnabled: boolean) {
@@ -1822,7 +1873,7 @@ export function BlockGroupPanel({
           disabled={busy}
           {...planMenuItemProps(() => {
             setListMenuOpen(false)
-            onOpenName()
+            startPlanNameEditing()
           })}
         >
           Rename
@@ -2207,47 +2258,54 @@ export function BlockGroupPanel({
       >
         {swipeArchiveEnabled && swipeAction}
         <div className="block-group-collapsed-row">
-          <button
-            type="button"
-            className="block-group-header"
-            onClick={() => onSetGroupEnabled(true)}
-            disabled={busy}
-            aria-expanded={false}
-            aria-label={
-              isExecutingPlan
-                ? 'Expand running plan'
-                : 'Expand plan'
-            }
-            title={
-              isExecutingPlan
-                ? 'Expand running plan'
-                : 'Expand plan'
-            }
-          >
-            <span className="block-group-collapsed-title">
-              {collapsedLabel}
-              {totalDurationMinutes > 0 && (
-                <span className="block-group-collapsed-count">
-                  {' '}
-                  ({formatDurationMinutes(totalDurationMinutes)})
-                </span>
-              )}
-              {autoSyncEnabled && (
-                <span
-                  className={`collapsed-auto-sync${autoSyncFailed ? ' is-error' : ''}`}
-                  title={commitButtonTitle}
-                >
-                  {autoSyncFailed ? (
-                    <WarningIcon />
-                  ) : autoSyncing ? (
-                    <span className="spinner" aria-hidden />
-                  ) : (
-                    <AutoSyncIcon />
+          {planNameEditing ? (
+            renderPlanNameEditor()
+          ) : (
+            <>
+              <button
+                type="button"
+                className="block-group-header"
+                onClick={() => onSetGroupEnabled(true)}
+                disabled={busy}
+                aria-expanded={false}
+                aria-label={
+                  isExecutingPlan
+                    ? 'Expand running plan'
+                    : 'Expand plan'
+                }
+                title={
+                  isExecutingPlan
+                    ? 'Expand running plan'
+                    : 'Expand plan'
+                }
+              >
+                <span className="block-group-collapsed-title">
+                  {collapsedLabel}
+                  {totalDurationMinutes > 0 && (
+                    <span className="block-group-collapsed-count">
+                      {' '}
+                      ({formatDurationMinutes(totalDurationMinutes)})
+                    </span>
+                  )}
+                  {autoSyncEnabled && (
+                    <span
+                      className={`collapsed-auto-sync${autoSyncFailed ? ' is-error' : ''}`}
+                      title={commitButtonTitle}
+                    >
+                      {autoSyncFailed ? (
+                        <WarningIcon />
+                      ) : autoSyncing ? (
+                        <span className="spinner" aria-hidden />
+                      ) : (
+                        <AutoSyncIcon />
+                      )}
+                    </span>
                   )}
                 </span>
-              )}
-            </span>
-          </button>
+              </button>
+              {renderPlanNameEditTrigger()}
+            </>
+          )}
           {((canExecutePlan && onExecutePlan) ||
             (isExecutingPlan && onEndExecution)) && (
             <button
@@ -2311,17 +2369,24 @@ export function BlockGroupPanel({
       <div className="stack-anchor">
         {(
           <div className="stack-anchor-name-row">
-            <button
-              type="button"
-              className="block-group-header"
-              onClick={() => handlePowerChange(false)}
-              disabled={busy}
-              aria-expanded={true}
-              aria-label="Collapse plan"
-              title="Collapse plan"
-            >
-              <span className="stack-anchor-name">{collapsedLabel}</span>
-            </button>
+            {planNameEditing ? (
+              renderPlanNameEditor()
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="block-group-header"
+                  onClick={() => handlePowerChange(false)}
+                  disabled={busy}
+                  aria-expanded={true}
+                  aria-label="Collapse plan"
+                  title="Collapse plan"
+                >
+                  <span className="stack-anchor-name">{collapsedLabel}</span>
+                </button>
+                {renderPlanNameEditTrigger()}
+              </>
+            )}
             {((canExecutePlan && onExecutePlan) ||
               (isExecutingPlan && onEndExecution)) && (
               <button

@@ -565,7 +565,7 @@ function PlanListView({ shell }: { shell: Shell }) {
           onOpenCommit={noop}
           onDeleteFromCalendar={noop}
           onTaskEditPreview={noop}
-          onOpenName={noop}
+          onRenameGroup={noop}
           onSetGroupColor={(color) => plan.setGroupColor(g.id, color)}
           blockLibrary={EMPTY_LIBRARY}
           onAddFromLibrary={(inputs, index) =>

@@ -965,7 +965,8 @@ Top to bottom:
    - **Collapsed** group (its `enabled` flag is off): a single compact row
      showing the group's name (or a synthesized "Unnamed
      N" label) followed by its total duration in parens if it has any
-     tasks (e.g. "Morning (1h 30m)"), and a small "···" overflow menu
+     tasks (e.g. "Morning (1h 30m)"), a small pencil edit button beside
+     the name that starts inline renaming, and a small "···" overflow menu
      (Rename / Plan color swatches / Move up / Move down / Duplicate / — separator — /
      Archive / Delete) — expand it again by tapping
      the name. Archive is disabled on the last Home group and while
@@ -979,8 +980,11 @@ Top to bottom:
      with a touch of the plan's color and a soft drop shadow:
      - **Name row**: the group's name (or its synthesized "Unnamed N"
        label), always visible above the anchor controls — tapping the name
-       collapses the group (hides it from the calendar); a **Start plan** /
-       **End plan**
+       collapses the group (hides it from the calendar). A small pencil
+       edit button beside the name and the overflow menu's **Rename** item
+       both replace the name with an inline text field; **Return** or the
+       primary check button at the field's right edge saves, Escape cancels,
+       and moving focus away saves. A **Start plan** / **End plan**
        button when eligible (§7.9); and a "···" overflow menu on the far
        right — using the shared document-body portal that flips above/below
        and clamps to the viewport (§7.5) — containing, when the group is
@@ -1286,8 +1290,6 @@ above page-level dropdowns; dropdowns opened from
 inside a dialog sit above that dialog; nested dialogs (rename-inside-
 library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
 
-- **Rename plan** (opened via the plan menu's "Rename" item) — one field
-  (plan name); Cancel / Save.
 - **Commit to calendar** ("Add to calendar" / "Update calendar" /
   "Update calendars", titled based on whether this group+day has already
   been pushed and to how many calendars) — a multi-select

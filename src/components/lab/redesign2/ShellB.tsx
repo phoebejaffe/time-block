@@ -362,7 +362,7 @@ function RealGroupPanel({
       onOpenCommit={noop}
       onDeleteFromCalendar={noop}
       onTaskEditPreview={noop}
-      onOpenName={noop}
+      onRenameGroup={noop}
       onSetGroupColor={(color) => plan.setGroupColor(group.id, color)}
       blockLibrary={{ updatedAt: '', categories: [] }}
       onAddFromLibrary={(inputs, index) =>
