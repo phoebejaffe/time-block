@@ -173,6 +173,22 @@
   line-height: 1.25;
 }
 
+.run-sheet-summary-row.is-distance-1 > * {
+  opacity: 0.86;
+}
+
+.run-sheet-summary-row.is-distance-2 > * {
+  opacity: 0.68;
+}
+
+.run-sheet-summary-row.is-distance-3 > * {
+  opacity: 0.52;
+}
+
+.run-sheet-summary-row.is-distance-4 > * {
+  opacity: 0.38;
+}
+
 .run-sheet-summary-time {
   font-variant-numeric: tabular-nums;
 }
@@ -530,6 +546,13 @@
   min-height: 3.1rem;
   padding: 0.7rem 1.2rem;
   font-size: 1rem;
+}
+
+.run-sheet-content:not(.is-summary) .run-sheet-action-primary {
+  flex: 0 1 auto;
+  width: 100%;
+  max-width: 14rem;
+  margin-left: auto;
 }
 
 /* ---- responsive ---------------------------------------------------- */

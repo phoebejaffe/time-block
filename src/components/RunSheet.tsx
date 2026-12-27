@@ -276,8 +276,13 @@ export function RunSheetContent({
         </span>
         <div className="run-sheet-hero-copy">
           <div className="run-sheet-summary-agenda">
-            {previousBlocks.map((task) => (
-              <div className="run-sheet-summary-row is-previous" key={task.id}>
+            {previousBlocks.map((task, index) => (
+              <div
+                className={`run-sheet-summary-row is-previous is-distance-${
+                  previousBlocks.length - index
+                }`}
+                key={task.id}
+              >
                 <span className="run-sheet-summary-time">
                   {formatClockTime(task.start, clockFmt)}
                 </span>
@@ -302,8 +307,11 @@ export function RunSheetContent({
               )}
               <h3 className="run-sheet-hero-title">{heroTitle}</h3>
             </div>
-            {upcomingBlocks.map((task) => (
-              <div className="run-sheet-summary-row" key={task.id}>
+            {upcomingBlocks.map((task, index) => (
+              <div
+                className={`run-sheet-summary-row is-distance-${index + 1}`}
+                key={task.id}
+              >
                 <span className="run-sheet-summary-time">
                   {formatClockTime(task.start, clockFmt)}
                 </span>

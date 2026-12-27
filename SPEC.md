@@ -1806,9 +1806,9 @@ much larger rather than repeating the plan sidebar's editable block list:
    The hero is also shared: a larger circular block countdown beside a
    compact agenda of neighboring blocks — one previous block and the next
    two upcoming blocks on phones, widened to two previous blocks and the
-   next four upcoming blocks on desktop — all muted and smaller than the
-   current block. The current or up-next block
-   remains bold and leads with its start time in the same left-hand time
+   next four upcoming blocks on desktop — all smaller than the current
+   block and increasingly faded farther from it. The current or up-next
+   block remains bold and leads with its start time in the same left-hand
    column; because the ring carries the live countdown, the sheet omits the
    state eyebrow, textual time-left/end meta, and completion count. The
    segmented whole-plan bar spans the hero's full width below those rows.
@@ -1818,10 +1818,12 @@ much larger rather than repeating the plan sidebar's editable block list:
    becomes the dominant object, with larger agenda copy, a thicker
    segmented plan bar, and larger footer controls. Editing and done toggles
    remain in the running group's sidebar card, so the sheet stays a single
-   glanceable status surface. The footer keeps **I'm delayed** as the large
-   primary action beside **End run**. The × button, tapping the sheet's
-   top header, Escape, or tapping the scrim returns to the ambient surface
-   (the bottom tray on desktop, the top strip on mobile).
+   glanceable status surface. On desktop the footer keeps **I'm delayed**
+   as a bounded primary action beside **End run** at the right; on phones
+   **I'm delayed** fills the available footer width. The
+   × button, tapping the sheet's top header, Escape, or tapping the scrim
+   returns to the ambient surface (the bottom tray on desktop, the top
+   strip on mobile).
 
    **"I’m delayed"** (the running sidebar card's row action and the run
    sheet's primary action) inserts an empty spacer titled "Delay" with
