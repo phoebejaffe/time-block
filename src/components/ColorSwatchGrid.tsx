@@ -161,19 +161,9 @@ export function ColorSwatchGrid({
       </label>
       {customDraft != null && (
         <div className="color-custom-actions">
-          <span
-            className="color-custom-preview"
-            style={{
-              background: customDraft.color,
-              borderColor: groupEventColors(customDraft.color).borderColor,
-            }}
-            title={`Custom color ${customDraft.color}`}
-            aria-hidden
-          />
-          <span className="sr-only">Custom color {customDraft.color}</span>
           <button
             type="button"
-            className="btn btn-text btn-sm color-custom-cancel"
+            className="btn btn-text btn-sm"
             disabled={disabled}
             onClick={cancelCustomPick}
           >
