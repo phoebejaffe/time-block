@@ -9,6 +9,7 @@ import { useKeyboardOpen } from '../hooks/useKeyboardOpen'
 import type { RunAlarmsController } from '../hooks/useRunAlarms'
 import type { RunAlarmView } from '../lib/iosAlarms'
 import { BellIcon, DisableBlockIcon } from './icons'
+import { TaskTitle } from './TaskTitle'
 import './RunAlarmsPeek.css'
 
 function alarmSoundLabel(soundId: string): string {
@@ -142,11 +143,17 @@ export function RunAlarmsPeek({
                     {formatAlarmTime(alarm.fireAt, clockFormat)}
                   </span>
                   <span className={disabled ? 'run-alarm-title is-disabled' : 'run-alarm-title'}>
-                    {alarm.name || alarm.taskTitle || 'Untitled block'}
+                    {alarm.name ? alarm.name : <TaskTitle title={alarm.taskTitle} />}
                   </span>
                   <span className="run-alarm-meta-inline">
                     {alarm.timingLabel.replace(/^(\d+) min/, '$1m')}
-                    {alarm.name ? ` · ${alarm.taskTitle || 'Untitled block'}` : ''} ·{' '}
+                    {alarm.name ? (
+                      <>
+                        {' · '}
+                        <TaskTitle title={alarm.taskTitle} />
+                      </>
+                    ) : null}
+                    {' · '}
                     ♪ {alarmSoundLabel(alarm.effectiveSoundId)}
                   </span>
                 </span>

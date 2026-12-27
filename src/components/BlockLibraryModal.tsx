@@ -15,6 +15,7 @@ import {
   touchBlockLibrary,
 } from '../lib/tasks'
 import { TaskFieldsForm } from './TaskFieldsForm'
+import { TaskTitle } from './TaskTitle'
 import { AlarmCountBadge, LocationIcon, NoteIcon } from './icons'
 import { BlockColorDot } from './ColorSwatchGrid'
 import { FixedMenuPortal } from './FixedMenuPortal'
@@ -1082,7 +1083,7 @@ function LibraryBlockRow({
             >
               <span className="task-title">
                 <span className="task-title-text">
-                  {block.title.trim() || 'Untitled'}
+                  <TaskTitle title={block.title} />
                 </span>
                 <span className="muted task-duration">
                   · {formatDurationMinutes(block.durationMinutes)}

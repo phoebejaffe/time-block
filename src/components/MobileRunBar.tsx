@@ -9,6 +9,8 @@ import {
   useRunSnapshot,
 } from '../hooks/useRunSnapshot'
 import { RunTraySegments } from './RunTray'
+import { TaskTitle } from './TaskTitle'
+import { taskTitleLabel } from '../lib/taskTitle'
 import './MobileRunBar.css'
 
 /**
@@ -29,12 +31,24 @@ export function MobileRunBar({
   const planLabel = group.name?.trim() || 'Untitled plan'
   const blockProgress = run.finished ? 1 : run.live ? run.progress : 0
 
+  const currentTitleLabel = current ? taskTitleLabel(current.title) : ''
+  const titleText = run.finished
+    ? 'Plan complete'
+    : run.live && current
+      ? currentTitleLabel
+      : current
+        ? `Up next: ${currentTitleLabel}`
+        : 'No active blocks'
   const title = run.finished
     ? 'Plan complete'
     : run.live && current
-      ? current.title || 'Untitled block'
+      ? <TaskTitle title={current.title} />
       : current
-        ? `Up next: ${current.title || 'Untitled block'}`
+        ? (
+            <>
+              Up next: <TaskTitle title={current.title} />
+            </>
+          )
         : 'No active blocks'
   const meta = run.finished
     ? ''
@@ -45,7 +59,7 @@ export function MobileRunBar({
         : ''
   const openLabel = [
     'Open running plan details',
-    `${planLabel}. ${title}`,
+    `${planLabel}. ${titleText}`,
     meta,
   ]
     .filter(Boolean)

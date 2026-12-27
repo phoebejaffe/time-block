@@ -3,6 +3,7 @@ import { resolveAlarmSound } from '../lib/alarmSounds'
 import { logDiagnostic } from '../lib/appDiagnostics'
 import type { ForegroundAlarmOccurrence } from '../lib/blockAlarms'
 import { stopSoundPreview } from '../lib/soundPreview'
+import { TaskTitle } from './TaskTitle'
 
 export function ForegroundAlarmAlert({
   occurrence,
@@ -54,7 +55,7 @@ export function ForegroundAlarmAlert({
         <div className="foreground-alarm-icon" aria-hidden>🔔</div>
         <p className="foreground-alarm-timing">{alarm.timingLabel}</p>
         <h2 id="foreground-alarm-title">
-          {alarm.name || alarm.taskTitle || 'Untitled block'}
+          {alarm.name ? alarm.name : <TaskTitle title={alarm.taskTitle} />}
         </h2>
         <p className="foreground-alarm-body">{alarm.alertBody}</p>
         {audioBlocked && (

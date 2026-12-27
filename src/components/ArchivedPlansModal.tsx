@@ -37,6 +37,7 @@ import { usePlanSwipeAction } from '../hooks/usePlanSwipeAction'
 import { FixedMenuPortal } from './FixedMenuPortal'
 import { isAnyMenuOpen } from '../lib/menuDismiss'
 import { ColorSwatchGrid } from './ColorSwatchGrid'
+import { TaskTitle } from './TaskTitle'
 import {
   attachReorderDragListeners,
   consumeReorderClickSuppression,
@@ -1066,7 +1067,7 @@ function ArchivedPlanRow({
                   <div className="task-card-main">
                     <span className="task-title">
                       <span className="task-title-text">
-                        {task.title.trim() || 'Untitled'}
+                        <TaskTitle title={task.title} />
                       </span>
                       <span className="muted task-duration">
                         · {formatDurationMinutes(task.durationMinutes)}
