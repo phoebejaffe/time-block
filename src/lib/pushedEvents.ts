@@ -35,11 +35,14 @@ export function pickLoveEmoji(uid: string | null | undefined): string {
   return pool[index]!
 }
 
+export const TIMEBLOCK_EVENT_DESCRIPTION_STAMP_PREFIX =
+  'Added via Time Block, with love'
+
 /** Description stamped on Google Calendar events created by Time Block. */
 export function timeblockEventDescription(
   uid: string | null | undefined,
 ): string {
-  return `Added via Time Block, with love ${pickLoveEmoji(uid)}`
+  return `${TIMEBLOCK_EVENT_DESCRIPTION_STAMP_PREFIX} ${pickLoveEmoji(uid)}`
 }
 
 /** Google Calendar description: optional block note, then the Time Block stamp. */

@@ -152,8 +152,11 @@ describe('syncTasksToCalendar — per-day isolation', () => {
       first.pushedEvents,
     )
     expect(second.created).toBe(0)
-    expect(second.updated).toBe(2)
+    expect(second.updated).toBe(0)
     expect(second.removed).toBe(0)
+    expect(second.pushedEvents.map((event) => event.eventId).sort()).toEqual(
+      first.pushedEvents.map((event) => event.eventId).sort(),
+    )
   })
 
   it('updates and deletes the same spillover occurrence', async () => {
@@ -319,6 +322,174 @@ describe('syncTasksToCalendar — per-day isolation', () => {
     expect(second.created).toBe(1)
     expect(second.pushedEvents.filter((e) => e.taskId === 't1')).toHaveLength(0)
     expect(second.pushedEvents.find((e) => e.taskId === 't2')).toBeTruthy()
+  })
+})
+
+describe('syncTasksToCalendar — delta reconciliation', () => {
+  const anchor = {
+    kind: 'start' as const,
+    at: new Date('2026-07-23T15:00:00.000Z').toISOString(),
+  }
+
+  it('skips writes and per-event reads when the remote event already matches', async () => {
+    const calendar = mockGapiCalendar()
+    const tasks: Task[] = [{ id: 't1', title: 'Focus', durationMinutes: 60 }]
+    const first = await syncTasksToCalendar(
+      'cal-1',
+      'group-1',
+      tasks,
+      anchor,
+      [],
+    )
+    expect(first.created).toBe(1)
+    const countsBefore = { ...calendar.counts }
+
+    const second = await syncTasksToCalendar(
+      'cal-1',
+      'group-1',
+      tasks,
+      anchor,
+      first.pushedEvents,
+    )
+
+    expect(second.updated).toBe(0)
+    expect(second.created).toBe(0)
+    expect(second.removed).toBe(0)
+    expect(calendar.counts.get).toBe(countsBefore.get)
+    expect(calendar.counts.insert).toBe(countsBefore.insert)
+    expect(calendar.counts.update).toBe(countsBefore.update)
+  })
+
+  it('still completes manual progress when every event is unchanged', async () => {
+    mockGapiCalendar()
+    const tasks: Task[] = [{ id: 't1', title: 'Focus', durationMinutes: 60 }]
+    const first = await syncTasksToCalendar(
+      'cal-1',
+      'group-1',
+      tasks,
+      anchor,
+      [],
+    )
+    const progress: { current: number; total: number; label: string }[] = []
+
+    await syncTasksToCalendar(
+      'cal-1',
+      'group-1',
+      tasks,
+      anchor,
+      first.pushedEvents,
+      null,
+      (step) => progress.push(step),
+    )
+
+    expect(progress[0]).toMatchObject({ current: 0, total: 1 })
+    expect(progress.at(-1)).toMatchObject({ current: 1, total: 1 })
+  })
+
+  it('updates only the events whose Google payload changed', async () => {
+    const calendar = mockGapiCalendar()
+    const tasks: Task[] = [
+      { id: 't1', title: 'Focus', durationMinutes: 60 },
+      { id: 't2', title: 'Break', durationMinutes: 15 },
+      { id: 't3', title: 'Review', durationMinutes: 30 },
+    ]
+    const first = await syncTasksToCalendar(
+      'cal-1',
+      'group-1',
+      tasks,
+      anchor,
+      [],
+    )
+    expect(first.created).toBe(3)
+    const countsBefore = { ...calendar.counts }
+
+    const renamed = tasks.map((task, index) =>
+      index === 0 ? { ...task, title: 'Deep focus' } : task,
+    )
+    const second = await syncTasksToCalendar(
+      'cal-1',
+      'group-1',
+      renamed,
+      anchor,
+      first.pushedEvents,
+    )
+
+    expect(second.updated).toBe(1)
+    expect(second.created).toBe(0)
+    expect(calendar.counts.update).toBe(countsBefore.update + 1)
+    expect(calendar.counts.get).toBe(countsBefore.get)
+  })
+
+  it('treats equivalent RFC3339 offsets and Google-added attendee metadata as unchanged', async () => {
+    const calendar = mockGapiCalendar()
+    const tasks: Task[] = [{ id: 't1', title: 'Focus', durationMinutes: 60 }]
+    const guests = [{ email: 'ada@example.com', name: 'Ada' }]
+    const first = await syncTasksToCalendar(
+      'cal-1',
+      'group-1',
+      tasks,
+      anchor,
+      [],
+      null,
+      undefined,
+      undefined,
+      guests,
+    )
+    const stored = calendar.getEvent('cal-1', first.pushedEvents[0]!.eventId)!
+    stored.start = { dateTime: '2026-07-23T10:00:00.000-05:00' }
+    stored.end = { dateTime: '2026-07-23T11:00:00.000-05:00' }
+    stored.attendees = [
+      {
+        email: 'ada@example.com',
+        displayName: 'Ada',
+        responseStatus: 'accepted',
+        organizer: true,
+      },
+    ]
+    const countsBefore = { ...calendar.counts }
+
+    const second = await syncTasksToCalendar(
+      'cal-1',
+      'group-1',
+      tasks,
+      anchor,
+      first.pushedEvents,
+      null,
+      undefined,
+      undefined,
+      guests,
+    )
+
+    expect(second.updated).toBe(0)
+    expect(calendar.counts.update).toBe(countsBefore.update)
+    expect(calendar.counts.get).toBe(countsBefore.get)
+  })
+
+  it('does not rewrite an unchanged event only because the love emoji differs', async () => {
+    const calendar = mockGapiCalendar()
+    const tasks: Task[] = [{ id: 't1', title: 'Focus', durationMinutes: 60 }]
+    const first = await syncTasksToCalendar(
+      'cal-1',
+      'group-1',
+      tasks,
+      anchor,
+      [],
+    )
+    const stored = calendar.getEvent('cal-1', first.pushedEvents[0]!.eventId)!
+    stored.description = 'Added via Time Block, with love 💚'
+    const countsBefore = { ...calendar.counts }
+
+    const second = await syncTasksToCalendar(
+      'cal-1',
+      'group-1',
+      tasks,
+      anchor,
+      first.pushedEvents,
+    )
+
+    expect(second.updated).toBe(0)
+    expect(calendar.counts.update).toBe(countsBefore.update)
+    expect(calendar.counts.get).toBe(countsBefore.get)
   })
 })
 
@@ -575,7 +746,7 @@ describe('syncTasksToCalendar — attendees', () => {
     await syncTasksToCalendar(
       'cal-a',
       'group-1',
-      [{ id: 't1', title: 'Focus', durationMinutes: 60 }],
+      [{ id: 't1', title: 'Focus renamed', durationMinutes: 60 }],
       anchor,
       first.pushedEvents,
       null,
@@ -825,7 +996,7 @@ describe('syncTasksToCalendar — event markers', () => {
     )
 
     expect(recovered.created).toBe(0)
-    expect(recovered.updated).toBe(1)
+    expect(recovered.updated).toBe(0)
     expect(recovered.pushedEvents.map((event) => event.eventId)).toEqual([
       first.pushedEvents[0]!.eventId,
     ])

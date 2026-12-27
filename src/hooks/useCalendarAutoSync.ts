@@ -70,6 +70,18 @@ export type UseCalendarAutoSyncOptions = {
   show: ShowNotice
 }
 
+function formFieldHasFocus(): boolean {
+  if (document.visibilityState !== 'visible') return false
+  const active = document.activeElement
+  if (!(active instanceof HTMLElement)) return false
+  return (
+    active instanceof HTMLInputElement ||
+    active instanceof HTMLTextAreaElement ||
+    active instanceof HTMLSelectElement ||
+    active.isContentEditable
+  )
+}
+
 function applyAutomaticState(
   current: CalendarAutoSyncStateMap,
   groupId: string,
@@ -117,6 +129,7 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
   const activePointerIdsRef = useRef<Map<number, string> | null>(null)
   if (!activePointerIdsRef.current) activePointerIdsRef.current = new Map()
   const activePointerIds = activePointerIdsRef.current
+  const backgroundFlushRef = useRef(false)
 
   const contextRef = useRef<PlanCalendarWriteContext>({
     plan,
@@ -208,7 +221,9 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
       refreshEvents: () => effectsRef.current.refreshEvents(),
       prepareManualWrite: () => effectsRef.current.prepareManualWrite(),
       hasWriteScope,
-      canStart: () => activePointerIds.size === 0,
+      canStart: () =>
+        backgroundFlushRef.current ||
+        (activePointerIds.size === 0 && !formFieldHasFocus()),
       onAutomaticStateChange(groupId, dayKey, state) {
         setCalendarAutoSyncStates((current) =>
           applyAutomaticState(current, groupId, dayKey, state),
@@ -235,11 +250,50 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
   }
   const writer = writerRef.current
 
+  const outboxRecoveryKeyRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (!signedIn || !firebaseUid) {
+      outboxRecoveryKeyRef.current = null
+      return
+    }
+    if (offline || userDataLoading) return
+    if (outboxRecoveryKeyRef.current === firebaseUid) return
+    outboxRecoveryKeyRef.current = firebaseUid
+    writer.recoverPendingAutomaticSyncs('startup')
+  }, [signedIn, firebaseUid, offline, userDataLoading, writer])
+
+  useEffect(() => {
+    const flushForBackground = () => {
+      if (document.visibilityState === 'hidden') {
+        backgroundFlushRef.current = true
+        if (!offline) writer.flushPendingAutomaticWrites()
+      } else if (document.visibilityState === 'visible') {
+        backgroundFlushRef.current = false
+      }
+    }
+    const flushForPageHide = () => {
+      backgroundFlushRef.current = true
+      if (!offline) writer.flushPendingAutomaticWrites()
+    }
+    const endBackgroundFlush = () => {
+      backgroundFlushRef.current = false
+    }
+    document.addEventListener('visibilitychange', flushForBackground)
+    window.addEventListener('pagehide', flushForPageHide)
+    window.addEventListener('pageshow', endBackgroundFlush)
+    return () => {
+      document.removeEventListener('visibilitychange', flushForBackground)
+      window.removeEventListener('pagehide', flushForPageHide)
+      window.removeEventListener('pageshow', endBackgroundFlush)
+    }
+  }, [offline, writer])
+
   useEffect(() => {
     const retry = (reason: string) => {
       const networkRecovered = reason === 'online'
       if (!networkRecovered && document.visibilityState !== 'visible') return
       writer.recoverNetworkRetries(reason)
+      writer.recoverPendingAutomaticSyncs(reason)
     }
     const onVisible = () => {
       if (document.visibilityState === 'visible') retry('visible')
@@ -256,8 +310,13 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
     }
   }, [writer])
 
+  const wasOfflineRef = useRef(offline)
   useEffect(() => {
-    if (!offline) writer.recoverNetworkRetries('session-online')
+    const cameOnline = wasOfflineRef.current && !offline
+    wasOfflineRef.current = offline
+    if (offline) return
+    writer.recoverNetworkRetries('session-online')
+    if (cameOnline) writer.recoverPendingAutomaticSyncs('session-online')
   }, [offline, writer])
 
   // Only local plan mutations trigger automatic writes. Remote Firestore

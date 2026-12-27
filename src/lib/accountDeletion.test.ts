@@ -10,6 +10,7 @@ import {
   readPendingAccountDeletion,
   savePendingAccountDeletion,
 } from './accountDeletion'
+import { CALENDAR_SYNC_OUTBOX_STORAGE_KEY } from './calendarSyncOutbox'
 
 async function loadWithEndpoint(endpoint = 'https://la.example.com') {
   vi.resetModules()
@@ -46,6 +47,7 @@ function memoryStorage(seed: Record<string, string> = {}) {
 
 describe('account deletion local state', () => {
   it('clears account data while preserving device-only and unrelated keys', () => {
+    expect(ACCOUNT_LOCAL_STORAGE_KEYS).toContain(CALENDAR_SYNC_OUTBOX_STORAGE_KEY)
     const storage = memoryStorage({
       ...Object.fromEntries(ACCOUNT_LOCAL_STORAGE_KEYS.map((key) => [key, 'account'])),
       ...Object.fromEntries(

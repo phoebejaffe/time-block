@@ -27,6 +27,11 @@ export type ChangelogEntry = {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-27',
+    kind: 'fix',
+    text: 'Automatic calendar sync now updates only the calendar events that changed, waits while you are editing a field, and catches up after reopening the app if a sync was interrupted.',
+  },
+  {
+    date: '2026-12-27',
     kind: 'feature',
     title: 'Desktop runs match the phone',
     text: 'Opening a running plan on desktop now uses the phone sheet\'s layout, scaled up for the larger screen: a big countdown ring, more blocks before and after the current one, progress bar, and large run controls. The plan list no longer repeats inside the sheet.',

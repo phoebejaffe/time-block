@@ -151,6 +151,27 @@ describe('BlockGroupPanel calendar auto-sync indicators', () => {
     }
   })
 
+  it('shows a pending indicator while Google Calendar is behind', () => {
+    const groupValue = group()
+    const key = calendarAutoSyncKey(
+      groupValue.id,
+      stackDayKey(groupValue.tasks, groupValue.anchor),
+    )
+    const view = renderPanel({
+      groupValue,
+      autoSyncs: [autoSyncFor(groupValue)],
+      states: { [key]: { status: 'pending' } },
+    })
+    try {
+      const button = view.container.querySelector('.task-new-commit')
+      expect(button?.querySelector('.auto-sync-pending-icon')).not.toBeNull()
+      expect(button?.querySelector('.auto-sync-complete-icon')).toBeNull()
+      expect(button?.getAttribute('title')).toContain('Google Calendar is behind')
+    } finally {
+      view.unmount()
+    }
+  })
+
   it('shows a persistent error note after automatic sync fails', () => {
     const groupValue = group()
     const key = calendarAutoSyncKey(

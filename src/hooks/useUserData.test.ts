@@ -501,6 +501,42 @@ describe('field-scoped writes', () => {
     expect(v.current.pushedEvents).toEqual([remote])
   })
 
+  it('flushes a pending edit on pagehide even if the visibility transition is missed', async () => {
+    vi.useFakeTimers()
+    const v = view()
+    const initial = defaultPlan()
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        plan: initial,
+      })
+    })
+    vi.mocked(saveUserState).mockClear()
+    const edited: Plan = {
+      groups: [
+        {
+          ...initial.groups[0]!,
+          tasks: [{ id: 'task-1', title: 'Edited before close', durationMinutes: 30 }],
+        },
+      ],
+    }
+
+    v.editPlan(edited)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1_000)
+    })
+    expect(saveUserState).not.toHaveBeenCalled()
+
+    window.dispatchEvent(new Event('pagehide'))
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(saveUserState).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(saveUserState).mock.calls.at(-1)?.[1]).toMatchObject({
+      plan: edited,
+    })
+  })
+
   it('flushes calendar sync tracking without waiting for the sync debounce', async () => {
     vi.useFakeTimers()
     const v = view()

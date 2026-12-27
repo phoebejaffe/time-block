@@ -6,6 +6,7 @@ import {
   prunePushedEvents,
   stackPushFingerprint,
   timeblockPushMarker,
+  TIMEBLOCK_EVENT_DESCRIPTION_STAMP_PREFIX,
   type PushSnapshot,
   type PushedEvent,
 } from './pushedEvents'
@@ -431,6 +432,81 @@ function eventResource(
   }
 }
 
+function eventTimeMs(value: gapi.client.calendar.EventDateTime | undefined): number | null {
+  const raw = value?.dateTime ?? value?.date
+  if (!raw) return null
+  const time = Date.parse(raw)
+  return Number.isFinite(time) ? time : null
+}
+
+function sameStringArray(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((value, index) => value === b[index])
+}
+
+function attendeeEmailSet(
+  attendees: gapi.client.calendar.EventAttendee[] | undefined,
+): string[] {
+  return [...new Set(
+    (attendees ?? [])
+      .map((attendee) => attendee.email?.trim().toLowerCase())
+      .filter((email): email is string => Boolean(email)),
+  )].sort()
+}
+
+function descriptionForComparison(description: string | undefined): string {
+  const text = description ?? ''
+  const stampIndex = text.lastIndexOf(TIMEBLOCK_EVENT_DESCRIPTION_STAMP_PREFIX)
+  if (stampIndex < 0) return text
+  return text.slice(0, stampIndex) + TIMEBLOCK_EVENT_DESCRIPTION_STAMP_PREFIX
+}
+
+/**
+ * True when Google's existing event already carries everything Time Block
+ * owns. Google adds per-attendee response metadata and can echo equivalent
+ * RFC3339 offsets, so comparison is semantic rather than a resource diff.
+ */
+function calendarEventMatchesDesired(
+  existing: gapi.client.calendar.Event,
+  desired: gapi.client.calendar.Event,
+): boolean {
+  if (!existing.id || existing.status === 'cancelled') return false
+  if ((existing.summary ?? '') !== (desired.summary ?? '')) return false
+  if (
+    descriptionForComparison(existing.description) !==
+    descriptionForComparison(desired.description)
+  ) {
+    return false
+  }
+  if ((existing.location ?? '') !== (desired.location ?? '')) return false
+  const existingStart = eventTimeMs(existing.start)
+  const desiredStart = eventTimeMs(desired.start)
+  const existingEnd = eventTimeMs(existing.end)
+  const desiredEnd = eventTimeMs(desired.end)
+  if (
+    existingStart == null ||
+    desiredStart == null ||
+    existingEnd == null ||
+    desiredEnd == null ||
+    existingStart !== desiredStart ||
+    existingEnd !== desiredEnd
+  ) {
+    return false
+  }
+  if (
+    !sameStringArray(
+      attendeeEmailSet(existing.attendees),
+      attendeeEmailSet(desired.attendees),
+    )
+  ) {
+    return false
+  }
+  const existingPrivate = existing.extendedProperties?.private ?? {}
+  const desiredPrivate = desired.extendedProperties?.private ?? {}
+  return Object.entries(desiredPrivate).every(
+    ([key, value]) => existingPrivate[key] === value,
+  )
+}
+
 async function listMarkedPushEvents(
   calendarId: string,
   groupId: string,
@@ -772,6 +848,12 @@ export async function syncTasksToCalendar(
       pushSnapshot: null,
     }
   }
+  const markerEventsById = new Map(
+    markerEvents
+      .filter((event) => Boolean(event.id))
+      .map((event) => [event.id!, event] as const),
+  )
+
   for (const event of markerEvents) {
     const marker = markerTrackingRow(event, calendarId, groupId, dayKey)
     if (marker && canAdjudicate(marker)) {
@@ -833,15 +915,21 @@ export async function syncTasksToCalendar(
       const idx = unusedDay.indexOf(match)
       if (idx >= 0) unusedDay.splice(idx, 1)
     }
+    const resource = eventResource(task, userId, guests, {
+      groupId,
+      taskId: task.id,
+      dayKey,
+    })
+    const existing = match ? markerEventsById.get(match.eventId) : undefined
+    if (existing && calendarEventMatchesDesired(existing, resource)) {
+      tick('Updating')
+      continue
+    }
     planned.push({
       kind: 'upsert',
       taskId: task.id,
       title: task.title,
-      resource: eventResource(task, userId, guests, {
-        groupId,
-        taskId: task.id,
-        dayKey,
-      }),
+      resource,
       match,
     })
   }
@@ -899,60 +987,60 @@ export async function syncTasksToCalendar(
 
         const { match, resource, taskId, title } = op
         if (match) {
-          try {
-            const existing = await getActiveCalendarEvent(
-              calendarId,
-              match.eventId,
-            )
-            if (existing) {
-              try {
-                // update replaces attendees; patch can leave removed guests.
-                await withAuthRetry(() =>
-                  gcalCalendar.events.update({
-                    calendarId,
-                    eventId: match.eventId,
-                    sendUpdates: 'none',
-                    resource: {
-                      ...existing,
-                      ...resource,
-                      attendees: resource.attendees ?? [],
-                      extendedProperties: {
-                        ...existing.extendedProperties,
-                        // Private props are only visible to this OAuth
-                        // client, so replacing them wholesale just
-                        // refreshes our own marker.
-                        private: resource.extendedProperties?.private ?? {},
-                      },
+          let existing = markerEventsById.get(match.eventId)
+          if (!existing) {
+            try {
+              existing = await getActiveCalendarEvent(calendarId, match.eventId) ?? undefined
+            } catch (err) {
+              return {
+                kind: 'failure',
+                failure: syncTaskFailure(taskId, title, 'update', err),
+              }
+            }
+          }
+          if (existing && existing.status !== 'cancelled') {
+            try {
+              // update replaces attendees; patch can leave removed guests.
+              await withAuthRetry(() =>
+                gcalCalendar.events.update({
+                  calendarId,
+                  eventId: match.eventId,
+                  sendUpdates: 'none',
+                  resource: {
+                    ...existing,
+                    ...resource,
+                    attendees: resource.attendees ?? [],
+                    extendedProperties: {
+                      ...existing.extendedProperties,
+                      // Private props are only visible to this OAuth
+                      // client, so replacing them wholesale just
+                      // refreshes our own marker.
+                      private: resource.extendedProperties?.private ?? {},
                     },
-                  }),
-                )
-                return {
-                  kind: 'updated',
-                  event: {
-                    calendarId,
-                    eventId: match.eventId,
-                    taskId,
-                    groupId,
-                    dayKey,
-                    pushedAt: new Date().toISOString(),
                   },
-                }
-              } catch (err) {
-                if (!isNotFoundError(err)) {
-                  return {
-                    kind: 'failure',
-                    failure: syncTaskFailure(taskId, title, 'update', err),
-                  }
+                }),
+              )
+              return {
+                kind: 'updated',
+                event: {
+                  calendarId,
+                  eventId: match.eventId,
+                  taskId,
+                  groupId,
+                  dayKey,
+                  pushedAt: new Date().toISOString(),
+                },
+              }
+            } catch (err) {
+              if (!isNotFoundError(err)) {
+                return {
+                  kind: 'failure',
+                  failure: syncTaskFailure(taskId, title, 'update', err),
                 }
               }
             }
-            // Event gone — fall through to create after forgetting the stale row.
-          } catch (err) {
-            return {
-              kind: 'failure',
-              failure: syncTaskFailure(taskId, title, 'update', err),
-            }
           }
+          // Event gone — fall through to create after forgetting the stale row.
         }
 
         try {
