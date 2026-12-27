@@ -189,7 +189,12 @@ server is configured for agents in the maintainer's environment: use it to
 read ticket details when a prompt names a ticket, rather than asking the
 user to paste the contents. Before starting implementation, state the ticket
 identifier and a one-sentence description of the work, so revisiting the
-agent chat makes the topic easy to identify.
+agent chat makes the topic easy to identify. When implementation starts,
+use the Linear MCP server to move the ticket to the team's first started
+status (`In Progress`) before editing files, unless it is already started,
+completed, or canceled. Do not move `In Review` tickets back to `In
+Progress` while addressing review feedback. If the status update fails,
+continue the work and report the failure in the final reply.
 
 ## Pull-request worktree cleanup
 
