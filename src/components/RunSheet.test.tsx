@@ -26,8 +26,6 @@ describe('RunSheetContent', () => {
             onClose={onClose}
             onEnd={() => {}}
             onGotDelayed={() => {}}
-            onUpdateTask={() => {}}
-            onEditTask={() => {}}
           />,
         )
       })
@@ -81,8 +79,6 @@ describe('RunSheetContent', () => {
             onClose={() => {}}
             onEnd={() => {}}
             onGotDelayed={() => {}}
-            onUpdateTask={() => {}}
-            onEditTask={() => {}}
           />,
         )
       })
@@ -113,6 +109,79 @@ describe('RunSheetContent', () => {
     }
   })
 
+  it('desktop uses a wider compact agenda without a block list', () => {
+    const group: BlockGroup = {
+      id: 'group',
+      name: 'Morning plan',
+      tasks: Array.from({ length: 9 }, (_, index) => ({
+        id: `task-${index + 1}`,
+        title: `Block ${index + 1}`,
+        durationMinutes: 15,
+      })),
+      anchor: {
+        kind: 'start',
+        at: new Date(Date.now() - 40 * 60_000).toISOString(),
+      },
+    }
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    try {
+      act(() => {
+        root.render(
+          <RunSheetContent
+            group={group}
+            onClose={() => {}}
+            onEnd={() => {}}
+            onGotDelayed={() => {}}
+          />,
+        )
+      })
+
+      const hero = container.querySelector('.run-sheet-hero')
+      expect(hero).not.toBeNull()
+      expect(hero?.querySelector('.run-sheet-summary-current')?.textContent).toContain(
+        'Block 3',
+      )
+      expect(hero?.querySelector('.run-sheet-eyebrow')).toBeNull()
+      expect(hero?.querySelector('.run-sheet-hero-meta')).toBeNull()
+      expect(container.textContent).not.toContain('of 9 complete')
+
+      const rowElements = Array.from(
+        hero?.querySelectorAll('.run-sheet-summary-row') ?? [],
+      )
+      const rows = rowElements.map((row) => row.textContent)
+      expect(rows).toHaveLength(6)
+      expect(rows[0]).toContain('Block 1')
+      expect(rows[1]).toContain('Block 2')
+      expect(rows[2]).toContain('Block 4')
+      expect(rows[3]).toContain('Block 5')
+      expect(rows[4]).toContain('Block 6')
+      expect(rows[5]).toContain('Block 7')
+      expect(
+        rowElements.map((row) =>
+          [1, 2, 3, 4].find((distance) =>
+            row.classList.contains(`is-distance-${distance}`),
+          ),
+        ),
+      ).toEqual([2, 1, 1, 2, 3, 4])
+      expect(container.textContent).not.toContain('Block 8')
+      expect(container.textContent).not.toContain('Block 9')
+
+      expect(container.querySelector('.run-sheet-content')?.classList.contains('is-summary')).toBe(
+        false,
+      )
+      expect(hero?.querySelector('.run-sheet-blocks')).toBeNull()
+      expect(container.querySelector('.run-sheet-list')).toBeNull()
+    } finally {
+      act(() => {
+        root.unmount()
+      })
+      container.remove()
+    }
+  })
+
   it('collapses when the top of the sheet is tapped', () => {
     const group: BlockGroup = {
       id: 'group',
@@ -133,8 +202,6 @@ describe('RunSheetContent', () => {
             onClose={onClose}
             onEnd={() => {}}
             onGotDelayed={() => {}}
-            onUpdateTask={() => {}}
-            onEditTask={() => {}}
           />,
         )
       })
@@ -194,8 +261,6 @@ describe('RunSheetContent', () => {
             onClose={() => {}}
             onEnd={() => {}}
             onGotDelayed={() => {}}
-            onUpdateTask={() => {}}
-            onEditTask={() => {}}
           />,
         )
       })

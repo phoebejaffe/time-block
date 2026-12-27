@@ -811,16 +811,7 @@ function MobileLayoutHarness({
                     applyGotDelayed(group, new Date(), true),
                   )
                 }
-                onUpdateTask={(task) =>
-                  updateGroup(executingGroup.id, (group) => ({
-                    ...group,
-                    tasks: group.tasks.map((item) =>
-                      item.id === task.id ? task : item,
-                    ),
-                  }))
-                }
                 summary
-                onEditTask={noop}
               />
             }
             onOpen={noop}

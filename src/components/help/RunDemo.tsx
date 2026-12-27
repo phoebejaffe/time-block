@@ -5,7 +5,6 @@ import {
   createTask,
   resolveStack,
   type BlockGroup,
-  type Task,
 } from '../../lib/tasks'
 import { RunSheetContent } from '../RunSheet'
 import { DemoHint, DemoResetButton } from './demoBits'
@@ -32,29 +31,20 @@ function initialGroup(): BlockGroup {
 export function RunDemo() {
   const [group, setGroup] = useState(initialGroup)
 
-  function updateTask(task: Task) {
-    setGroup((current) => ({
-      ...current,
-      tasks: current.tasks.map((item) => (item.id === task.id ? task : item)),
-    }))
-  }
-
   return (
     <div className="help-demo help-demo-run">
       <DemoResetButton onReset={() => setGroup(initialGroup())} />
       <RunSheetContent
         group={group}
-        scrollToCurrentOnMount={false}
+        summary
         onClose={() => {}}
         onEnd={() => setGroup(initialGroup())}
         onGotDelayed={() =>
           setGroup((current) => applyGotDelayed(current, new Date(), true))
         }
-        onUpdateTask={updateTask}
-        onEditTask={() => {}}
       />
       <DemoHint>
-        Check off blocks as you go or add a delay to the run
+        Add a delay when you fall behind
       </DemoHint>
     </div>
   )

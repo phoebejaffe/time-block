@@ -28,6 +28,12 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-27',
     kind: 'feature',
+    title: 'Desktop runs match the phone',
+    text: 'Opening a running plan on desktop now uses the phone sheet\'s layout, scaled up for the larger screen: a big countdown ring, more blocks before and after the current one, progress bar, and large run controls. The plan list no longer repeats inside the sheet.',
+  },
+  {
+    date: '2026-12-27',
+    kind: 'feature',
     title: 'Enter custom blocks back-to-back',
     text: 'While creating a custom block, press ⌘Return (Ctrl+Return on Windows or Linux) to save it and open the next blank block right after it.',
   },
