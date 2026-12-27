@@ -20,7 +20,7 @@ export type CalendarAutoSync = {
 }
 
 /** Device-local status for the active writer; not cross-device synced state. */
-export type CalendarAutoSyncStatus = 'syncing' | 'error'
+export type CalendarAutoSyncStatus = 'pending' | 'syncing' | 'error'
 export type CalendarAutoSyncState = {
   status: CalendarAutoSyncStatus
   message?: string
@@ -182,8 +182,8 @@ export function hasUntitledCalendarSyncBlock(
 export function calendarAutoSyncDebounceMs(
   pace: PlanContentEditPace,
 ): number | null {
-  if (pace === 'text') return 2_000
-  if (pace === 'number') return 1_000
+  if (pace === 'text') return 5_000
+  if (pace === 'number') return 2_000
   if (pace === 'instant') return 0
   return null
 }
@@ -241,6 +241,7 @@ export class CalendarAutoSyncCoordinator {
   private readonly onDiagnostic?: CalendarAutoSyncDiagnostic
   private readonly chains = new Map<string, Promise<void>>()
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>()
+  private readonly flushers = new Map<string, () => void>()
   private readonly queuedKeys = new Set<string>()
   private readonly runningKeys = new Set<string>()
   private readonly versions = new Map<string, number>()
@@ -299,6 +300,7 @@ export class CalendarAutoSyncCoordinator {
     })
     const fire = () => {
       this.timers.delete(key)
+      if (this.flushers.get(key) === fire) this.flushers.delete(key)
       if ((this.cancelVersions.get(key) ?? 0) !== cancelVersion) return
       if (this.versions.get(key) !== version) return
       // A queued/running job snapshots the latest version when it starts. If
@@ -325,8 +327,18 @@ export class CalendarAutoSyncCoordinator {
         this.onUnhandledError?.(error, groupId, dayKey)
       })
     }
+    this.flushers.set(key, fire)
     const timer = setTimeout(fire, Math.max(0, debounceMs))
     this.timers.set(key, timer)
+  }
+
+  /** Mature every debounced automatic write now, preserving normal serialization. */
+  flushPendingWrites(): void {
+    for (const key of [...this.timers.keys()]) {
+      const timer = this.timers.get(key)
+      if (timer) clearTimeout(timer)
+      this.flushers.get(key)?.()
+    }
   }
 
   /** Mark the newest requested edit as covered by a manual write starting now. */
@@ -352,6 +364,7 @@ export class CalendarAutoSyncCoordinator {
     const timer = this.timers.get(key)
     if (timer) clearTimeout(timer)
     this.timers.delete(key)
+    this.flushers.delete(key)
     this.queuedKeys.delete(key)
     if (hadWork) this.diagnostic('cancel', key)
   }

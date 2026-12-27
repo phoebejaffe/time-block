@@ -15,6 +15,11 @@ vi.mock('./calendarApi', async (importOriginal) => {
 })
 
 import {
+  calendarSyncOutboxForUid,
+  saveCalendarSyncOutbox,
+  upsertCalendarSyncOutboxEntry,
+} from './calendarSyncOutbox'
+import {
   removeCalendarAutoSync,
   upsertCalendarAutoSync,
   type CalendarAutoSync,
@@ -199,6 +204,9 @@ function memoryStore(initial: PlanCalendarWriteContext) {
   }
   return {
     store,
+    setContext(updater: (current: PlanCalendarWriteContext) => PlanCalendarWriteContext) {
+      context = updater(context)
+    },
     get context() {
       return context
     },
@@ -230,6 +238,7 @@ function createWriter(store: PlanCalendarWriteStore) {
 }
 
 afterEach(() => {
+  saveCalendarSyncOutbox([])
   vi.useRealTimers()
   vi.clearAllMocks()
 })
@@ -300,6 +309,145 @@ describe('PlanDayCalendarWriter', () => {
     expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(2)
   })
 
+
+
+  it('queues a trailing write when an edit reverts to the synced state during a write', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(NOW)
+    const group = testGroup()
+    const editedGroup = {
+      ...group,
+      tasks: [{ ...group.tasks[0]!, title: 'Edited title' }],
+    }
+    const event = pushedEvent()
+    const memory = memoryStore(baseContext({
+      plan: { groups: [group] },
+      pushedEvents: [event],
+      pushSnapshots: [pushSnapshot(group)],
+      calendarAutoSyncs: [autoSyncInstance()],
+    }))
+    let finishFirst!: (value: ReturnType<typeof syncResult>) => void
+    apiMocks.syncGroupToCalendars
+      .mockImplementationOnce(
+        () => new Promise((resolve) => {
+          finishFirst = resolve
+        }),
+      )
+      .mockResolvedValueOnce(syncResult(group, [event]))
+    const writer = createWriter(memory.store)
+
+    memory.setContext((current) => ({
+      ...current,
+      plan: { groups: [editedGroup] },
+    }))
+    writer.evaluateAutomatic('instant')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
+
+    memory.setContext((current) => ({
+      ...current,
+      plan: { groups: [group] },
+    }))
+    writer.evaluateAutomatic('instant')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
+    expect(calendarSyncOutboxForUid('uid-1')[0]?.fingerprint).toBe(
+      stackPushFingerprint(resolveStack(group.tasks, group.anchor)),
+    )
+
+    finishFirst(syncResult(editedGroup, [event]))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(calendarSyncOutboxForUid('uid-1')).toEqual([])
+  })
+
+
+  it('preserves a reconstruction entry when an unrelated edit evaluates during recovery', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(NOW)
+    const group = testGroup()
+    const editedGroup = {
+      ...group,
+      tasks: [{ ...group.tasks[0]!, title: 'Recovered title' }],
+    }
+    const recoveredFingerprint = stackPushFingerprint(
+      resolveStack(editedGroup.tasks, editedGroup.anchor),
+    )
+    upsertCalendarSyncOutboxEntry({
+      uid: 'uid-1',
+      groupId: group.id,
+      dayKey: DAY_KEY,
+      fingerprint: recoveredFingerprint,
+      calendarIds: [CALENDAR_ID],
+      snapshot: {
+        tasks: editedGroup.tasks,
+        anchor: editedGroup.anchor,
+      },
+      updatedAt: NOW.toISOString(),
+    })
+    const memory = memoryStore(baseContext({
+      plan: { groups: [group] },
+      pushedEvents: [pushedEvent()],
+      pushSnapshots: [pushSnapshot(group)],
+      calendarAutoSyncs: [autoSyncInstance()],
+    }))
+    const writer = createWriter(memory.store)
+
+    expect(writer.recoverPendingAutomaticSyncs('startup')).toBe(1)
+    writer.evaluateAutomatic('number')
+
+    expect(calendarSyncOutboxForUid('uid-1')[0]?.fingerprint).toBe(
+      recoveredFingerprint,
+    )
+    writer.dispose()
+  })
+
+
+  it('keeps a valid outbox entry dormant while an untitled draft exists', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(NOW)
+    const group = testGroup()
+    const untitledGroup = {
+      ...group,
+      tasks: [
+        ...group.tasks,
+        { id: 'draft-task', title: '', durationMinutes: 15 },
+      ],
+    }
+    const owedGroup = {
+      ...group,
+      tasks: [{ ...group.tasks[0]!, title: 'Owed title' }],
+    }
+    const fingerprint = stackPushFingerprint(
+      resolveStack(owedGroup.tasks, owedGroup.anchor),
+    )
+    upsertCalendarSyncOutboxEntry({
+      uid: 'uid-1',
+      groupId: group.id,
+      dayKey: DAY_KEY,
+      fingerprint,
+      calendarIds: [CALENDAR_ID],
+      snapshot: {
+        tasks: owedGroup.tasks,
+        anchor: owedGroup.anchor,
+      },
+      updatedAt: NOW.toISOString(),
+    })
+    const memory = memoryStore(baseContext({
+      plan: { groups: [untitledGroup] },
+      pushedEvents: [pushedEvent()],
+      pushSnapshots: [pushSnapshot(group)],
+      calendarAutoSyncs: [autoSyncInstance()],
+    }))
+    const writer = createWriter(memory.store)
+
+    writer.evaluateAutomatic('instant')
+    expect(calendarSyncOutboxForUid('uid-1')).toHaveLength(1)
+    expect(writer.recoverPendingAutomaticSyncs('startup')).toBe(0)
+    expect(calendarSyncOutboxForUid('uid-1')).toHaveLength(1)
+    writer.dispose()
+  })
 
   it('cancels queued automatic work when the setting disappears before feedback starts', async () => {
     vi.useFakeTimers()

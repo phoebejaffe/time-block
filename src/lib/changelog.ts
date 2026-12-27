@@ -27,6 +27,39 @@ export type ChangelogEntry = {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-27',
+    kind: 'fix',
+    text: 'The rename-plan check button is now easy to read, and the pencil sits closer to the plan name.',
+  },
+  {
+    date: '2026-12-27',
+    kind: 'fix',
+    text: 'Custom colors now preview as you move through the color picker. Done keeps the color; Cancel or closing the picker restores the previous one.',
+  },
+  {
+    date: '2026-12-27',
+    kind: 'fix',
+    text: 'Automatic calendar sync now updates only the calendar events that changed, waits a little longer while you edit, and can finish an in-progress update after you leave the iPhone app. If a sync is interrupted, it catches up after reopening.',
+  },
+  {
+    date: '2026-12-27',
+    kind: 'feature',
+    title: 'More run context on phones',
+    text: 'The expanded run view on phones now shows two previous blocks and four upcoming blocks, matching desktop. Rows fade more as they get farther from the current block.',
+  },
+  {
+    date: '2026-12-27',
+    kind: 'feature',
+    title: 'Clearer run start and finish states',
+    text: 'Before the first block begins, the expanded run view now says "Plan starting in" with the time remaining, while keeping the first block visible below. Finished runs use consistent completion wording on desktop and mobile.',
+  },
+  {
+    date: '2026-12-27',
+    kind: 'feature',
+    title: 'Desktop runs match the phone',
+    text: 'Opening a running plan on desktop now uses the phone sheet\'s layout, scaled up for the larger screen: a big countdown ring, more blocks before and after the current one, progress bar, and large run controls. The plan list no longer repeats inside the sheet.',
+  },
+  {
+    date: '2026-12-27',
     kind: 'feature',
     title: 'Enter custom blocks back-to-back',
     text: 'While creating a custom block, press ⌘Return (Ctrl+Return on Windows or Linux) to save it and open the next blank block right after it.',

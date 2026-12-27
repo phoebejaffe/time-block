@@ -1115,6 +1115,7 @@ function GroupColorMenuItem({
           onChange(color)
           onPicked()
         }}
+        onPreview={onChange}
       />
     </div>
   )
@@ -1777,6 +1778,7 @@ export function BlockGroupPanel({
     ? calendarAutoSyncStates[autoSyncKey]
     : undefined
   const autoSyncing = autoSyncState?.status === 'syncing'
+  const autoSyncPending = autoSyncState?.status === 'pending'
   const autoSyncFailed = autoSyncState?.status === 'error'
   const autoSyncError = autoSyncFailed ? autoSyncState?.message : undefined
   const onCalendar = hasPushedGroupOnDay(pushedEvents, group.id, dayKey)
@@ -1808,6 +1810,7 @@ export function BlockGroupPanel({
     commitButtonPrimary ? 'btn-primary' : 'btn-ghost',
     !autoSyncEnabled && pushUnchanged ? 'is-appearance-disabled' : '',
     autoSyncEnabled ? 'task-new-commit-autosync' : '',
+    autoSyncPending ? 'has-auto-sync-pending' : '',
     autoSyncFailed ? 'has-auto-sync-error' : '',
   ]
     .filter(Boolean)
@@ -1816,13 +1819,15 @@ export function BlockGroupPanel({
     ? `Automatic sync failed${autoSyncError ? `: ${autoSyncError}` : ''} — open to retry.`
     : autoSyncing
       ? 'Keeping Google Calendar up to date…'
-      : autoSyncEnabled
-        ? 'Automatic calendar sync is on — open to change calendars or turn it off'
-        : pushUnchanged
-          ? 'Already up to date — open to change calendars'
-          : isUpdate
-            ? 'Push these changes to Google Calendar'
-            : undefined
+      : autoSyncPending
+        ? 'Google Calendar is behind — sync is scheduled or paused until editing finishes'
+        : autoSyncEnabled
+          ? 'Automatic calendar sync is on — open to change calendars or turn it off'
+          : pushUnchanged
+            ? 'Already up to date — open to change calendars'
+            : isUpdate
+              ? 'Push these changes to Google Calendar'
+              : undefined
   const endStatus = isExecutingPlan ? getStackEndStatus(group) : null
   const stackEndMs = isExecutingPlan
     ? (activeResolved.at(-1) ?? resolved.at(-1))?.end.getTime() ?? null
@@ -2298,13 +2303,15 @@ export function BlockGroupPanel({
                   )}
                   {autoSyncEnabled && (
                     <span
-                      className={`collapsed-auto-sync${autoSyncFailed ? ' is-error' : ''}`}
+                      className={`collapsed-auto-sync${autoSyncFailed ? ' is-error' : ''}${autoSyncPending ? ' is-pending' : ''}`}
                       title={commitButtonTitle}
                     >
                       {autoSyncFailed ? (
                         <WarningIcon />
                       ) : autoSyncing ? (
                         <span className="spinner" aria-hidden />
+                      ) : autoSyncPending ? (
+                        <PendingIcon />
                       ) : (
                         <AutoSyncIcon />
                       )}
@@ -3173,6 +3180,10 @@ export function BlockGroupPanel({
               >
                 {autoSyncing ? (
                   <span className="spinner" aria-hidden />
+                ) : autoSyncPending ? (
+                  <span className="auto-sync-pending-icon" aria-hidden>
+                    <PendingIcon />
+                  </span>
                 ) : autoSyncEnabled && !autoSyncFailed ? (
                   <span className="auto-sync-complete-icon" aria-hidden>
                     <FinishedCheckIcon />

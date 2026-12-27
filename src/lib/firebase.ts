@@ -7,7 +7,15 @@ import {
   initializeAuth,
   type Auth,
 } from 'firebase/auth'
-import { getFirestore, type Firestore } from 'firebase/firestore'
+import {
+  clearIndexedDbPersistence,
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  terminate,
+  type Firestore,
+} from 'firebase/firestore'
 import { isIOS } from './platform'
 
 export type FirebaseConfig = {
@@ -92,7 +100,37 @@ export function getFirebaseAuth(): Auth {
   return auth
 }
 
+function createFirestore(app: FirebaseApp): Firestore {
+  return typeof indexedDB === 'undefined'
+    ? getFirestore(app)
+    : initializeFirestore(app, {
+        localCache: persistentLocalCache({
+          tabManager: persistentMultipleTabManager(),
+        }),
+      })
+}
+
 export function getFirestoreDb(): Firestore {
-  if (!db) db = getFirestore(getFirebaseApp())
+  if (!db) db = createFirestore(getFirebaseApp())
   return db
+}
+
+export async function clearFirestorePersistenceForAccountDeletion(): Promise<void> {
+  if (typeof indexedDB === 'undefined') return
+  const current = db ?? createFirestore(getFirebaseApp())
+  db = null
+  await terminate(current)
+  let timeout: ReturnType<typeof setTimeout> | null = null
+  try {
+    await Promise.race([
+      clearIndexedDbPersistence(current),
+      new Promise<never>((_, reject) => {
+        timeout = setTimeout(() => {
+          reject(new Error('Timed out clearing the Firestore offline cache'))
+        }, 5_000)
+      }),
+    ])
+  } finally {
+    if (timeout) clearTimeout(timeout)
+  }
 }

@@ -165,8 +165,8 @@ describe('calendarAutoSyncNeedsSync', () => {
 
 describe('calendar auto-sync edit pacing', () => {
   it('maps content edit kinds to their write delays', () => {
-    expect(calendarAutoSyncDebounceMs('text')).toBe(2_000)
-    expect(calendarAutoSyncDebounceMs('number')).toBe(1_000)
+    expect(calendarAutoSyncDebounceMs('text')).toBe(5_000)
+    expect(calendarAutoSyncDebounceMs('number')).toBe(2_000)
     expect(calendarAutoSyncDebounceMs('instant')).toBe(0)
     expect(calendarAutoSyncDebounceMs('none')).toBeNull()
   })

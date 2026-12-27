@@ -26,8 +26,6 @@ describe('RunSheetContent', () => {
             onClose={onClose}
             onEnd={() => {}}
             onGotDelayed={() => {}}
-            onUpdateTask={() => {}}
-            onEditTask={() => {}}
           />,
         )
       })
@@ -54,7 +52,7 @@ describe('RunSheetContent', () => {
     }
   })
 
-  it('summary mode shows one previous and two upcoming blocks without the full list', () => {
+  it('shows an explicit plan-start countdown before the first block begins', () => {
     const group: BlockGroup = {
       id: 'group',
       name: 'Morning plan',
@@ -65,7 +63,62 @@ describe('RunSheetContent', () => {
       })),
       anchor: {
         kind: 'start',
-        at: new Date(Date.now() - 25 * 60_000).toISOString(),
+        at: new Date(Date.now() + 10 * 60_000).toISOString(),
+      },
+    }
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    try {
+      act(() => {
+        root.render(
+          <RunSheetContent
+            group={group}
+            onClose={() => {}}
+            onEnd={() => {}}
+            onGotDelayed={() => {}}
+          />,
+        )
+      })
+
+      const currentRow = container.querySelector('.run-sheet-summary-current')
+      expect(
+        currentRow?.querySelector('.run-sheet-hero-title')?.textContent,
+      ).toMatch(/^Plan starting in \d{2}:\d{2}$/)
+      expect(
+        currentRow?.querySelector('.run-sheet-summary-time')?.textContent?.trim(),
+      ).toBe('')
+
+      const rows = Array.from(
+        container.querySelectorAll('.run-sheet-summary-row'),
+      ).map((row) => row.textContent)
+      expect(rows).toHaveLength(4)
+      expect(rows[0]).toContain('Block 1')
+      expect(rows[1]).toContain('Block 2')
+      expect(rows[2]).toContain('Block 3')
+      expect(rows[3]).toContain('Block 4')
+      expect(container.textContent).not.toContain('Block 5')
+    } finally {
+      act(() => {
+        root.unmount()
+      })
+      container.remove()
+    }
+  })
+
+  it('keeps the first block visible in summary mode before the plan starts', () => {
+    const group: BlockGroup = {
+      id: 'group',
+      name: 'Morning plan',
+      tasks: Array.from({ length: 5 }, (_, index) => ({
+        id: `task-${index + 1}`,
+        title: `Block ${index + 1}`,
+        durationMinutes: 15,
+      })),
+      anchor: {
+        kind: 'start',
+        at: new Date(Date.now() + 10 * 60_000).toISOString(),
       },
     }
     const container = document.createElement('div')
@@ -81,30 +134,213 @@ describe('RunSheetContent', () => {
             onClose={() => {}}
             onEnd={() => {}}
             onGotDelayed={() => {}}
-            onUpdateTask={() => {}}
-            onEditTask={() => {}}
+          />,
+        )
+      })
+
+      const currentRow = container.querySelector('.run-sheet-summary-current')
+      expect(
+        currentRow?.querySelector('.run-sheet-hero-title')?.textContent,
+      ).toMatch(/^Plan starting in \d{2}:\d{2}$/)
+
+      const rows = Array.from(
+        container.querySelectorAll('.run-sheet-summary-row'),
+      ).map((row) => row.textContent)
+      expect(rows).toHaveLength(4)
+      expect(rows[0]).toContain('Block 1')
+      expect(rows[1]).toContain('Block 2')
+      expect(rows[2]).toContain('Block 3')
+      expect(rows[3]).toContain('Block 4')
+      expect(container.textContent).not.toContain('Block 5')
+    } finally {
+      act(() => {
+        root.unmount()
+      })
+      container.remove()
+    }
+  })
+
+  it.each([
+    { summary: false, expected: 'Your plan is complete!' },
+    { summary: true, expected: 'Plan complete' },
+  ])(
+    'uses form-factor completion copy in the expanded sheet',
+    ({ summary, expected }) => {
+      const group: BlockGroup = {
+        id: 'group',
+        name: 'Morning plan',
+        tasks: Array.from({ length: 3 }, (_, index) => ({
+          id: `task-${index + 1}`,
+          title: `Block ${index + 1}`,
+          durationMinutes: 15,
+        })),
+        anchor: {
+          kind: 'start',
+          at: new Date(Date.now() - 50 * 60_000).toISOString(),
+        },
+      }
+      const container = document.createElement('div')
+      document.body.appendChild(container)
+      const root = createRoot(container)
+
+      try {
+        act(() => {
+          root.render(
+            <RunSheetContent
+              group={group}
+              summary={summary}
+              onClose={() => {}}
+              onEnd={() => {}}
+              onGotDelayed={() => {}}
+            />,
+          )
+        })
+
+        expect(
+          container.querySelector('.run-sheet-summary-current .run-sheet-hero-title')
+            ?.textContent,
+        ).toBe(expected)
+      } finally {
+        act(() => {
+          root.unmount()
+        })
+        container.remove()
+      }
+    },
+  )
+
+  it('summary mode shows two previous and four upcoming blocks without the full list', () => {
+    const group: BlockGroup = {
+      id: 'group',
+      name: 'Morning plan',
+      tasks: Array.from({ length: 7 }, (_, index) => ({
+        id: `task-${index + 1}`,
+        title: `Block ${index + 1}`,
+        durationMinutes: 15,
+      })),
+      anchor: {
+        kind: 'start',
+        at: new Date(Date.now() - 40 * 60_000).toISOString(),
+      },
+    }
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    try {
+      act(() => {
+        root.render(
+          <RunSheetContent
+            group={group}
+            summary
+            onClose={() => {}}
+            onEnd={() => {}}
+            onGotDelayed={() => {}}
           />,
         )
       })
 
       expect(container.querySelector('.run-sheet-list')).toBeNull()
-      expect(container.textContent).not.toContain('of 5 complete')
+      expect(container.textContent).not.toContain('of 7 complete')
       const currentRow = container.querySelector('.run-sheet-summary-current')
-      expect(currentRow?.textContent).toContain('Block 2')
+      expect(currentRow?.textContent).toContain('Block 3')
       expect(currentRow?.querySelector('.run-sheet-eyebrow')).toBeNull()
       expect(currentRow?.querySelector('.run-sheet-hero-meta')).toBeNull()
       expect(
         currentRow?.querySelector('.run-sheet-summary-time')?.textContent,
       ).toMatch(/\d{1,2}:\d{2}/)
 
-      const rows = Array.from(
+      const rowElements = Array.from(
         container.querySelectorAll('.run-sheet-summary-row'),
-      ).map((row) => row.textContent)
-      expect(rows).toHaveLength(3)
+      )
+      const rows = rowElements.map((row) => row.textContent)
+      expect(rows).toHaveLength(6)
       expect(rows[0]).toContain('Block 1')
-      expect(rows[1]).toContain('Block 3')
+      expect(rows[1]).toContain('Block 2')
       expect(rows[2]).toContain('Block 4')
-      expect(container.textContent).not.toContain('Block 5')
+      expect(rows[3]).toContain('Block 5')
+      expect(rows[4]).toContain('Block 6')
+      expect(rows[5]).toContain('Block 7')
+      expect(
+        rowElements.map((row) =>
+          [1, 2, 3, 4].find((distance) =>
+            row.classList.contains(`is-distance-${distance}`),
+          ),
+        ),
+      ).toEqual([2, 1, 1, 2, 3, 4])
+    } finally {
+      act(() => {
+        root.unmount()
+      })
+      container.remove()
+    }
+  })
+
+  it('desktop uses a wider compact agenda without a block list', () => {
+    const group: BlockGroup = {
+      id: 'group',
+      name: 'Morning plan',
+      tasks: Array.from({ length: 9 }, (_, index) => ({
+        id: `task-${index + 1}`,
+        title: `Block ${index + 1}`,
+        durationMinutes: 15,
+      })),
+      anchor: {
+        kind: 'start',
+        at: new Date(Date.now() - 40 * 60_000).toISOString(),
+      },
+    }
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    try {
+      act(() => {
+        root.render(
+          <RunSheetContent
+            group={group}
+            onClose={() => {}}
+            onEnd={() => {}}
+            onGotDelayed={() => {}}
+          />,
+        )
+      })
+
+      const hero = container.querySelector('.run-sheet-hero')
+      expect(hero).not.toBeNull()
+      expect(hero?.querySelector('.run-sheet-summary-current')?.textContent).toContain(
+        'Block 3',
+      )
+      expect(hero?.querySelector('.run-sheet-eyebrow')).toBeNull()
+      expect(hero?.querySelector('.run-sheet-hero-meta')).toBeNull()
+      expect(container.textContent).not.toContain('of 9 complete')
+
+      const rowElements = Array.from(
+        hero?.querySelectorAll('.run-sheet-summary-row') ?? [],
+      )
+      const rows = rowElements.map((row) => row.textContent)
+      expect(rows).toHaveLength(6)
+      expect(rows[0]).toContain('Block 1')
+      expect(rows[1]).toContain('Block 2')
+      expect(rows[2]).toContain('Block 4')
+      expect(rows[3]).toContain('Block 5')
+      expect(rows[4]).toContain('Block 6')
+      expect(rows[5]).toContain('Block 7')
+      expect(
+        rowElements.map((row) =>
+          [1, 2, 3, 4].find((distance) =>
+            row.classList.contains(`is-distance-${distance}`),
+          ),
+        ),
+      ).toEqual([2, 1, 1, 2, 3, 4])
+      expect(container.textContent).not.toContain('Block 8')
+      expect(container.textContent).not.toContain('Block 9')
+
+      expect(container.querySelector('.run-sheet-content')?.classList.contains('is-summary')).toBe(
+        false,
+      )
+      expect(hero?.querySelector('.run-sheet-blocks')).toBeNull()
+      expect(container.querySelector('.run-sheet-list')).toBeNull()
     } finally {
       act(() => {
         root.unmount()
@@ -133,8 +369,6 @@ describe('RunSheetContent', () => {
             onClose={onClose}
             onEnd={() => {}}
             onGotDelayed={() => {}}
-            onUpdateTask={() => {}}
-            onEditTask={() => {}}
           />,
         )
       })
@@ -194,8 +428,6 @@ describe('RunSheetContent', () => {
             onClose={() => {}}
             onEnd={() => {}}
             onGotDelayed={() => {}}
-            onUpdateTask={() => {}}
-            onEditTask={() => {}}
           />,
         )
       })

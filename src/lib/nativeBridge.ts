@@ -219,6 +219,12 @@ export interface TimeBlockBridgePlugin {
    * a cold webview).
    */
   syncLiveActivityTokens(): Promise<void>
+  /**
+   * Whether automatic calendar sync currently has pending or active writes.
+   * Native uses this foreground-known state to take a finite task assertion
+   * if the app backgrounds before the write has finished.
+   */
+  setCalendarSyncBackgroundWork(options: { active: boolean }): Promise<void>
   /** Hand the plugin the la backend URL so it can publish tokens natively
    * when the webview isn't running (locked-phone background launch). */
   configureLaPublish(opts: {

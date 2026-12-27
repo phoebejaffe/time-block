@@ -41,9 +41,10 @@ Tests live in `App/AppTests/` and target iOS-specific contracts that are
 stable across visual redesigns: snapshot Codable compatibility and App
 Group persistence, occurrence rollover/current-next block selection,
 AlarmKit reconciliation state/signatures and desired-set sync planning,
-Live Activity lineage, pending-end outbox mutation/give-up rules, widget
-render decisions (compact countdown, timeline materialization, Delay-5
-field selection), and custom alarm-sound synchronization/pruning. Keep them
+Live Activity lineage, pending-end outbox mutation/give-up rules, finite
+background-task assertion lifecycle, widget render decisions (compact
+countdown, timeline materialization, Delay-5 field selection), and custom
+alarm-sound synchronization/pruning. Keep them
 focused on those seams — don't add SwiftUI snapshot/layout tests or tests
 that merely assert OS framework delivery behavior. Logic that needs tests
 should usually be extracted into dependency-free types under `App/Shared/`
@@ -61,8 +62,13 @@ so `xcodebuild test` discovers `AppTests`.
 
 - `App/App/TimeBlockBridgePlugin.swift` — Capacitor plugin: App Group
   snapshot write, pending-action FIFO drain, StoreKit storefront, device
-  identity + AlarmKit sync/cancel, Live Activity start/update/end.
-  Auto-registered via `CAPBridgedPlugin`.
+  identity + AlarmKit sync/cancel, Live Activity start/update/end, and the
+  automatic-calendar-sync background-work state bridge. Auto-registered via
+  `CAPBridgedPlugin`. `App/App/BackgroundWorkController.swift` owns the
+  finite `UIApplication` task assertion lifecycle: JavaScript mirrors whether
+  automatic calendar writes are pending/running, the scene starts an
+  assertion when resigning active or backgrounding with that work active,
+  and foregrounding, completion, or expiration ends it.
 - **Live Activity seam renders come from APNs pushes** (`la` function in
   `server/`): iOS 26/27 delivers app-side `update()` calls (liveactivitiesd
   logs show clean delivery) but never *draws* them on continuously-presented

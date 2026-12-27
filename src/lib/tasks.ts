@@ -694,7 +694,7 @@ export function defaultPlan(): Plan {
   return { groups: [createBlockGroup()] }
 }
 
-function normalizeTasks(raw: unknown): Task[] {
+export function normalizeTasks(raw: unknown): Task[] {
   if (!Array.isArray(raw)) return []
   return raw
     .filter(
@@ -727,7 +727,7 @@ function normalizeTasks(raw: unknown): Task[] {
     })
 }
 
-function normalizeAnchor(raw: unknown): StackAnchor {
+export function normalizeAnchor(raw: unknown): StackAnchor {
   if (
     raw &&
     typeof raw === 'object' &&
