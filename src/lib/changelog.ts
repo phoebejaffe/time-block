@@ -28,8 +28,14 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-27',
     kind: 'feature',
-    title: 'Clearer countdown before a plan starts',
-    text: 'Before the first block begins, the expanded run view now says "Plan starting in" with the time remaining, while keeping the first block visible below.',
+    title: 'More run context on phones',
+    text: 'The expanded run view on phones now shows two previous blocks and four upcoming blocks, matching desktop. Rows fade more as they get farther from the current block.',
+  },
+  {
+    date: '2026-12-27',
+    kind: 'feature',
+    title: 'Clearer run start and finish states',
+    text: 'Before the first block begins, the expanded run view now says "Plan starting in" with the time remaining, while keeping the first block visible below. Finished runs use consistent completion wording on desktop and mobile.',
   },
   {
     date: '2026-12-27',

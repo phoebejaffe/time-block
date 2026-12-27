@@ -1733,7 +1733,7 @@ much larger rather than repeating the plan sidebar's editable block list:
    text agenda beside a right-hand column: every row leads with its
    block's **start time** on a fixed-width muted column — the block before
    the current one (dimmed) above the headline, the headline row showing
-   the current block's title (`up next · …` between blocks, `Your plan is
+   the current block's title (`Up next · …` between blocks, `Your plan is
    complete!` once the stack is past), and the next upcoming block with
    its duration below; the right column carries a circular **progress
    ring** (Live-Activity-style sweep of the current block's elapsed
@@ -1804,18 +1804,19 @@ much larger rather than repeating the plan sidebar's editable block list:
    the kicker and plan name first, then the block count and run range.
 
    The hero is also shared: a larger circular block countdown beside a
-   compact agenda of neighboring blocks — one previous block and the next
-   two upcoming blocks on phones, widened to two previous blocks and the
-   next four upcoming blocks on desktop — all smaller than the current
-   block and increasingly faded farther from it. The current or up-next
-   block remains bold and leads with its start time in the same left-hand
-   column. Before the first block begins, that bold position instead reads
-   "Plan starting in" followed by the numeric countdown, with no
-   time-column entry, and the upcoming rows begin with the first block so
-   the block about to start stays visible. Otherwise, because the ring
-   carries the live countdown, the sheet omits the state eyebrow, textual
-   time-left/end meta, and completion count. The segmented whole-plan bar
-   spans the hero's full width below those rows.
+   compact agenda of neighboring blocks — two previous blocks and the next
+   four upcoming blocks on both phones and desktop — all smaller than the
+   current block and increasingly faded farther from it. The current or
+   up-next block remains bold and leads with its start time in the same
+   left-hand column. Before the first block begins, that bold position
+   instead reads "Plan starting in" followed by the numeric countdown,
+   with no time-column entry, and the upcoming rows begin with the first
+   block so the block about to start stays visible. Once the run finishes,
+   that bold position reads "Your plan is complete!" on desktop and "Plan
+   complete" on phones. Otherwise, because the ring carries the live
+   countdown, the sheet omits the state eyebrow, textual time-left/end
+   meta, and completion count. The segmented whole-plan bar spans the
+   hero's full width below those rows.
    On phones this compact agenda is the whole block view. Desktop uses the
    same compact agenda rather than repeating the plan sidebar's ordered
    block list. Its extra width is spent on scale: the circular countdown

@@ -45,9 +45,9 @@ function summaryTaskLabel(task: ResolvedTask): ReactNode {
  * it grows into the expanded run sheet, so tray and sheet are literally
  * the same element. Both form factors lead with the same compact
  * Live-Activity-style status: ring, neighboring agenda rows, and the
- * segmented whole-plan bar. Desktop scales that status up, widens the
- * neighboring agenda, and uses its extra room for a larger glanceable
- * surface rather than a second block-list editor.
+ * segmented whole-plan bar. Desktop scales that status up and uses its
+ * extra room for a larger glanceable surface rather than a second
+ * block-list editor.
  */
 export function RunSheetContent({
   group,
@@ -109,7 +109,9 @@ export function RunSheetContent({
     current != null &&
     run.active[0]?.id === current.id
   const heroTitle = run.finished
-    ? 'All blocks complete'
+    ? summary
+      ? 'Plan complete'
+      : 'Your plan is complete!'
     : planStartPending
       ? (
           <>
@@ -128,8 +130,8 @@ export function RunSheetContent({
       : ''
   }`
   const currentIndex = current ? run.active.indexOf(current) : -1
-  const previousCount = summary ? 1 : 2
-  const upcomingCount = summary ? 2 : 4
+  const previousCount = 2
+  const upcomingCount = 4
   const previousBlocks =
     currentIndex > 0
       ? run.active.slice(Math.max(0, currentIndex - previousCount), currentIndex)
