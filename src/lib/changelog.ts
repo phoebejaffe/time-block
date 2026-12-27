@@ -26,6 +26,12 @@ export type ChangelogEntry = {
 /** Newest first. */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: '2026-12-27',
+    kind: 'feature',
+    title: 'Rename plans in place',
+    text: 'Tap the pencil beside a plan name to edit it right where it appears. Press Return or tap the check button to save — no separate dialog.',
+  },
+  {
     date: '2026-12-26',
     kind: 'feature',
     title: 'Archived plans in the menu',

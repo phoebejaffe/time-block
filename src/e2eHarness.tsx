@@ -198,7 +198,7 @@ function OvernightRunHarness() {
             onOpenCommit={noop}
             onDeleteFromCalendar={noop}
             onTaskEditPreview={noop}
-            onOpenName={noop}
+            onRenameGroup={noop}
             onSetGroupColor={noop}
             blockLibrary={{ updatedAt: '', categories: [] }}
             onAddFromLibrary={noop}
@@ -359,7 +359,7 @@ function ToggleDayHarness({ useFullSidebar = false }: { useFullSidebar?: boolean
     onOpenCommit: noop,
     onDeleteFromCalendar: noop,
     onTaskEditPreview: noop,
-    onOpenName: noop,
+    onRenameGroup: noop,
     onSetGroupColor: noop,
     blockLibrary: { updatedAt: '', categories: [] },
     onAddFromLibrary: noop,
@@ -1112,7 +1112,7 @@ function PanelHarness() {
     onOpenCommit: noop,
     onDeleteFromCalendar: noop,
     onTaskEditPreview: noop,
-    onOpenName: noop,
+    onRenameGroup: noop,
     onSetGroupColor: noop,
     blockLibrary: library,
     onAddFromLibrary: (inputs, index) => {

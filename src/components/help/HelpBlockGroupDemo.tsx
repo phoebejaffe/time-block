@@ -222,7 +222,15 @@ export function HelpBlockGroupDemo({
         onOpenCommit={kind === 'push' ? syncToCalendar : noop}
         onDeleteFromCalendar={noop}
         onTaskEditPreview={noop}
-        onOpenName={noop}
+        onRenameGroup={(name) =>
+          setGroup((current) => {
+            const next = { ...current }
+            const trimmed = name.trim()
+            if (trimmed) next.name = trimmed
+            else delete next.name
+            return next
+          })
+        }
         onSetGroupColor={(color) =>
           setGroup((current) => ({ ...current, color }))
         }

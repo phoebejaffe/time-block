@@ -576,7 +576,7 @@ function GroupPanelCard({
       onOpenCommit={noop}
       onDeleteFromCalendar={noop}
       onTaskEditPreview={noop}
-      onOpenName={noop}
+      onRenameGroup={noop}
       onSetGroupColor={(color) => plan.setGroupColor(group.id, color)}
       blockLibrary={EMPTY_LIBRARY}
       onAddFromLibrary={(inputs, index) =>
@@ -1260,7 +1260,7 @@ function RunCostumePanel({
       onOpenCommit={noop}
       onDeleteFromCalendar={noop}
       onTaskEditPreview={noop}
-      onOpenName={noop}
+      onRenameGroup={noop}
       onSetGroupColor={(color) => plan.setGroupColor(group.id, color)}
       blockLibrary={EMPTY_LIBRARY}
       onAddFromLibrary={(inputs, index) =>

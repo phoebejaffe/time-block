@@ -69,7 +69,7 @@ function renderPanel({
         onOpenCommit={noop}
         onDeleteFromCalendar={noop}
         onTaskEditPreview={noop}
-        onOpenName={noop}
+        onRenameGroup={noop}
         onSetGroupColor={noop}
         blockLibrary={defaultBlockLibrary()}
         onAddFromLibrary={noop}
