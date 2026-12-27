@@ -1234,6 +1234,7 @@ export function BlockGroupPanel({
   const libraryFilterRef = useRef<HTMLInputElement>(null)
   const [focusNoteOnEdit, setFocusNoteOnEdit] = useState(false)
   const [focusLocationOnEdit, setFocusLocationOnEdit] = useState(false)
+  const [customCreationId, setCustomCreationId] = useState<string | null>(null)
   const [planNameEditing, setPlanNameEditing] = useState(false)
   const [planNameInput, setPlanNameInput] = useState('')
   const planNameInputRef = useRef<HTMLInputElement>(null)
@@ -1287,6 +1288,12 @@ export function BlockGroupPanel({
     if (listRef.current) markListScrollEdges(listRef.current)
     fitAddRow()
   })
+
+  useEffect(() => {
+    if (customCreationId != null && editingId !== customCreationId) {
+      setCustomCreationId(null)
+    }
+  }, [customCreationId, editingId])
 
   useEffect(() => {
     const list = listRef.current
@@ -2213,6 +2220,7 @@ export function BlockGroupPanel({
       title: '',
       durationMinutes: defaultBlockMinutes,
     }
+    setCustomCreationId(task.id)
     onInsertTask(task, index)
     onEditingIdChange(task.id)
   }
@@ -2737,6 +2745,11 @@ export function BlockGroupPanel({
                     setFocusLocationOnEdit(false)
                     onEditingIdChange(null)
                   }}
+                  onSaveAndAddAnother={
+                    customCreationId === task.id && !busy
+                      ? () => startCustomAdd(index + 1)
+                      : undefined
+                  }
                   onDelete={() => onRemove(task.id)}
                   onApply={(next) => {
                     const updated: Task = {
