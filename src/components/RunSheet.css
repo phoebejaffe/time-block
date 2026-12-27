@@ -1,10 +1,10 @@
 /* ------------------------------------------------------------------ */
 /* RunSheetContent — the expanded face of the run tray, rendered inside */
 /* the tray card when it grows into the run sheet. Theme-following and */
-/* deliberately neutral: no plan-color tinting of the chrome. Desktop   */
-/* layout top→bottom: scrollable flat block list, upcoming alarms, the  */
-/* always-visible current-block hero, then the delay/end actions. The   */
-/* phone summary swaps the full list for neighboring agenda rows.       */
+/* deliberately neutral: no plan-color tinting of the chrome. Both form */
+/* factors lead with the same ring + neighboring-agenda hero. Desktop   */
+/* uses its extra width for the full editable block list beside that    */
+/* hero, stacking it underneath on narrower desktop windows.            */
 /* ------------------------------------------------------------------ */
 
 /* The content root fills the tray card (.run-tray.is-expanded), which */
@@ -24,19 +24,12 @@
   color: var(--run-sheet-ink);
 }
 
-/* ---- scrolling block list ------------------------------------------ */
-
-.run-sheet-scroll {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 0.35rem 0 0.5rem;
-}
+/* ---- sheet header --------------------------------------------------- */
 
 .run-sheet-list-head {
   position: relative;
   display: flex;
+  flex: 0 0 auto;
   align-items: baseline;
   gap: 0.55rem;
   padding: 0.7rem 1.1rem 0.55rem;
@@ -119,21 +112,16 @@
   color: var(--run-sheet-ink);
 }
 
-/* ---- phone summary variant ----------------------------------------- */
+/* ---- compact agenda hero -------------------------------------------- */
 /* The mobile sheet trades the full editable list for a compact agenda:
-   one previous block, the current hero, and the next two blocks. */
-
-.run-sheet-content.is-summary .run-sheet-scroll {
-  flex: 0 0 auto;
-  overflow: visible;
-  padding-bottom: 0;
-}
+   one previous block, the current hero, and the next two blocks. Desktop
+   uses the same hero and adds the full list as a separate grid region. */
 
 .run-sheet-summary-head {
   align-items: flex-start;
 }
 
-.run-sheet-summary-head .run-sheet-kicker {
+.run-sheet-kicker {
   display: inline-flex;
   align-items: center;
   gap: 0.28rem;
@@ -142,7 +130,7 @@
   font-weight: 700;
 }
 
-.run-sheet-summary-head .run-sheet-live-dot {
+.run-sheet-live-dot {
   width: 0.42rem;
   height: 0.42rem;
   border-radius: 999px;
@@ -173,10 +161,6 @@
   align-items: center;
   gap: 1.1rem;
   padding-top: calc(0.75rem + 2px);
-}
-
-.run-sheet-content.is-summary .run-sheet-ring-wrap {
-  --run-tray-ring-size: 5.1rem;
 }
 
 .run-sheet-summary-agenda {
@@ -564,22 +548,12 @@
 }
 
 .run-sheet-ring-wrap {
-  --run-tray-ring-size: 5rem;
+  --run-tray-ring-size: 5.1rem;
   display: inline-flex;
 }
 
 .run-sheet-hero-copy {
   min-width: 0;
-}
-
-.run-sheet-eyebrow {
-  display: block;
-  margin-bottom: 0.1rem;
-  color: var(--run-sheet-muted);
-  font-size: 0.68rem;
-  font-weight: 760;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
 }
 
 .run-sheet-hero-title {
@@ -592,22 +566,56 @@
   text-overflow: ellipsis;
 }
 
-.run-sheet-hero-meta,
-.run-sheet-hero-range {
-  margin: 0.2rem 0 0;
-  color: var(--run-sheet-muted);
-  font-size: 0.85rem;
-  line-height: 1.3;
+.run-sheet-blocks {
+  grid-column: 1 / -1;
+  align-self: stretch;
+  min-width: 0;
+  min-height: 0;
+  max-height: min(9.5rem, 28dvh);
+  display: flex;
+  margin-top: 0.15rem;
+  border-top: 1px solid var(--run-sheet-hairline);
 }
 
-.run-sheet-hero-range {
-  color: var(--run-sheet-faint);
-  font-size: 0.75rem;
+.run-sheet-blocks-scroll {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.run-sheet-blocks .run-sheet-list {
+  padding-bottom: 0.25rem;
+}
+
+.run-sheet-blocks .run-sheet-row {
+  min-height: 2.45rem;
+  padding-block: 0.28rem;
+  padding-inline: 0.75rem;
 }
 
 .run-sheet-hero-bar {
   grid-column: 1 / -1;
   padding-top: 0.1rem;
+}
+
+@media (min-width: 900px) {
+  .run-sheet-content:not(.is-summary) .run-sheet-hero {
+    grid-template-columns: auto minmax(13rem, 0.8fr) minmax(20rem, 1.2fr);
+  }
+
+  .run-sheet-content:not(.is-summary) .run-sheet-blocks {
+    grid-column: 3;
+    grid-row: 1;
+    margin-top: 0;
+    border-top: 0;
+    border-left: 1px solid var(--run-sheet-hairline);
+  }
+
+  .run-sheet-content:not(.is-summary) .run-sheet-blocks .run-sheet-row {
+    padding-inline: 0.9rem;
+  }
 }
 
 .run-sheet-hero-bar .run-tray-segbar {

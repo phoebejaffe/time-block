@@ -113,6 +113,59 @@ describe('RunSheetContent', () => {
     }
   })
 
+  it('desktop pairs the compact agenda hero with the full block list', () => {
+    const group: BlockGroup = {
+      id: 'group',
+      name: 'Morning plan',
+      tasks: Array.from({ length: 5 }, (_, index) => ({
+        id: `task-${index + 1}`,
+        title: `Block ${index + 1}`,
+        durationMinutes: 15,
+      })),
+      anchor: {
+        kind: 'start',
+        at: new Date(Date.now() - 25 * 60_000).toISOString(),
+      },
+    }
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    try {
+      act(() => {
+        root.render(
+          <RunSheetContent
+            group={group}
+            onClose={() => {}}
+            onEnd={() => {}}
+            onGotDelayed={() => {}}
+            onUpdateTask={() => {}}
+            onEditTask={() => {}}
+          />,
+        )
+      })
+
+      const hero = container.querySelector('.run-sheet-hero.is-summary')
+      expect(hero).not.toBeNull()
+      expect(hero?.querySelector('.run-sheet-summary-current')?.textContent).toContain(
+        'Block 2',
+      )
+      expect(hero?.querySelector('.run-sheet-eyebrow')).toBeNull()
+      expect(hero?.querySelector('.run-sheet-hero-meta')).toBeNull()
+      expect(container.textContent).not.toContain('of 5 complete')
+
+      const blocks = hero?.querySelector('.run-sheet-blocks')
+      expect(blocks).not.toBeNull()
+      expect(blocks?.querySelectorAll('.run-sheet-row')).toHaveLength(5)
+      expect(blocks?.textContent).toContain('Block 5')
+    } finally {
+      act(() => {
+        root.unmount()
+      })
+      container.remove()
+    }
+  })
+
   it('collapses when the top of the sheet is tapped', () => {
     const group: BlockGroup = {
       id: 'group',
