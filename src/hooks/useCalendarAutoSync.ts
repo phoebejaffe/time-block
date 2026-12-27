@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
+import { App } from '@capacitor/app'
 import { flushSync } from 'react-dom'
 import { logDiagnostic } from '../lib/appDiagnostics'
+import { TimeBlockBridge } from '../lib/nativeBridge'
+import { isIOS } from '../lib/platform'
 import {
   calendarAutoSyncKey,
   type CalendarAutoSync,
@@ -70,6 +73,18 @@ export type UseCalendarAutoSyncOptions = {
   show: ShowNotice
 }
 
+function formFieldHasFocus(): boolean {
+  if (document.visibilityState !== 'visible') return false
+  const active = document.activeElement
+  if (!(active instanceof HTMLElement)) return false
+  return (
+    active instanceof HTMLInputElement ||
+    active instanceof HTMLTextAreaElement ||
+    active instanceof HTMLSelectElement ||
+    active.isContentEditable
+  )
+}
+
 function applyAutomaticState(
   current: CalendarAutoSyncStateMap,
   groupId: string,
@@ -117,6 +132,7 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
   const activePointerIdsRef = useRef<Map<number, string> | null>(null)
   if (!activePointerIdsRef.current) activePointerIdsRef.current = new Map()
   const activePointerIds = activePointerIdsRef.current
+  const backgroundFlushRef = useRef(false)
 
   const contextRef = useRef<PlanCalendarWriteContext>({
     plan,
@@ -208,7 +224,9 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
       refreshEvents: () => effectsRef.current.refreshEvents(),
       prepareManualWrite: () => effectsRef.current.prepareManualWrite(),
       hasWriteScope,
-      canStart: () => activePointerIds.size === 0,
+      canStart: () =>
+        backgroundFlushRef.current ||
+        (activePointerIds.size === 0 && !formFieldHasFocus()),
       onAutomaticStateChange(groupId, dayKey, state) {
         setCalendarAutoSyncStates((current) =>
           applyAutomaticState(current, groupId, dayKey, state),
@@ -235,11 +253,81 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
   }
   const writer = writerRef.current
 
+  const hasActiveAutomaticWork = Object.values(calendarAutoSyncStates).some(
+    (state) =>
+      state.status === 'syncing' || (!offline && state.status === 'pending'),
+  )
+  useEffect(() => {
+    if (!isIOS()) return
+    void TimeBlockBridge.setCalendarSyncBackgroundWork({
+      active: hasActiveAutomaticWork,
+    }).catch(() => {})
+    return () => {
+      if (!hasActiveAutomaticWork) return
+      void TimeBlockBridge.setCalendarSyncBackgroundWork({ active: false }).catch(
+        () => {},
+      )
+    }
+  }, [hasActiveAutomaticWork])
+
+  const outboxRecoveryKeyRef = useRef<string | null>(null)
+  useEffect(() => {
+    if (!signedIn || !firebaseUid) {
+      outboxRecoveryKeyRef.current = null
+      return
+    }
+    if (offline || userDataLoading) return
+    if (outboxRecoveryKeyRef.current === firebaseUid) return
+    outboxRecoveryKeyRef.current = firebaseUid
+    writer.recoverPendingAutomaticSyncs('startup')
+  }, [signedIn, firebaseUid, offline, userDataLoading, writer])
+
+  useEffect(() => {
+    const flushForBackgroundTransition = () => {
+      backgroundFlushRef.current = true
+      if (!offline) writer.flushPendingAutomaticWrites()
+    }
+    const flushForBackground = () => {
+      if (document.visibilityState === 'hidden') {
+        flushForBackgroundTransition()
+      } else if (document.visibilityState === 'visible') {
+        backgroundFlushRef.current = false
+      }
+    }
+    const endBackgroundFlush = () => {
+      backgroundFlushRef.current = false
+    }
+    let appListener: { remove: () => Promise<void> } | null = null
+    let cancelled = false
+    document.addEventListener('visibilitychange', flushForBackground)
+    window.addEventListener('pagehide', flushForBackgroundTransition)
+    window.addEventListener('pageshow', endBackgroundFlush)
+    if (isIOS()) {
+      void App.addListener('appStateChange', ({ isActive }) => {
+        if (isActive) endBackgroundFlush()
+        else flushForBackgroundTransition()
+      })
+        .then((handle) => {
+          if (cancelled) void handle.remove().catch(() => {})
+          else appListener = handle
+        })
+        .catch(() => {})
+    }
+    return () => {
+      cancelled = true
+      document.removeEventListener('visibilitychange', flushForBackground)
+      window.removeEventListener('pagehide', flushForBackgroundTransition)
+      window.removeEventListener('pageshow', endBackgroundFlush)
+      if (appListener) void appListener.remove().catch(() => {})
+    }
+  }, [offline, writer])
+
   useEffect(() => {
     const retry = (reason: string) => {
       const networkRecovered = reason === 'online'
       if (!networkRecovered && document.visibilityState !== 'visible') return
       writer.recoverNetworkRetries(reason)
+      writer.recoverPendingAutomaticSyncs(reason)
     }
     const onVisible = () => {
       if (document.visibilityState === 'visible') retry('visible')
@@ -256,8 +344,13 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
     }
   }, [writer])
 
+  const wasOfflineRef = useRef(offline)
   useEffect(() => {
-    if (!offline) writer.recoverNetworkRetries('session-online')
+    const cameOnline = wasOfflineRef.current && !offline
+    wasOfflineRef.current = offline
+    if (offline) return
+    writer.recoverNetworkRetries('session-online')
+    if (cameOnline) writer.recoverPendingAutomaticSyncs('session-online')
   }, [offline, writer])
 
   // Only local plan mutations trigger automatic writes. Remote Firestore

@@ -1328,8 +1328,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
   )
 
   useEffect(() => {
-    const flushForBackground = () => {
-      if (document.visibilityState !== 'hidden') return
+    const flushPendingWrite = () => {
       if (!signedIn || !firebaseUser || loading) return
       drainExecutionOutbox('background-flush')
       if (!pushPendingRef.current) return
@@ -1337,11 +1336,19 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       pushPendingRef.current = false
       flushExecutionNow('background-flush')
     }
+    const flushForBackground = () => {
+      if (document.visibilityState !== 'hidden') return
+      flushPendingWrite()
+    }
+    // Some close/navigation paths can reach pagehide without a separate
+    // visibilitychange first; that is exactly the write-loss window this
+    // flush exists to close.
+    const flushForPageHide = () => flushPendingWrite()
     document.addEventListener('visibilitychange', flushForBackground)
-    window.addEventListener('pagehide', flushForBackground)
+    window.addEventListener('pagehide', flushForPageHide)
     return () => {
       document.removeEventListener('visibilitychange', flushForBackground)
-      window.removeEventListener('pagehide', flushForBackground)
+      window.removeEventListener('pagehide', flushForPageHide)
     }
   }, [signedIn, firebaseUser, loading, flushExecutionNow, drainExecutionOutbox])
 

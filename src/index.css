@@ -3015,6 +3015,11 @@ body.is-datetime-scrubbing .task-form-duration input {
   color: var(--success-ink);
 }
 
+.task-new-commit-autosync.btn-ghost.has-auto-sync-pending {
+  border-color: var(--warn-line);
+  color: var(--warn-ink);
+}
+
 .task-new-commit-autosync.btn-ghost.has-auto-sync-error {
   border-color: var(--danger-line);
   color: var(--danger-ink);
@@ -3030,14 +3035,16 @@ body.is-datetime-scrubbing .task-form-duration input {
   flex: 0 0 auto;
 }
 
-.task-new-commit .auto-sync-complete-icon {
+.task-new-commit .auto-sync-complete-icon,
+.task-new-commit .auto-sync-pending-icon {
   display: inline-flex;
   width: 0.75rem;
   height: 0.75rem;
   flex: 0 0 auto;
 }
 
-.task-new-commit .auto-sync-complete-icon svg {
+.task-new-commit .auto-sync-complete-icon svg,
+.task-new-commit .auto-sync-pending-icon svg {
   width: 100%;
   height: 100%;
 }
@@ -3071,6 +3078,10 @@ body.is-datetime-scrubbing .task-form-duration input {
   margin-left: 0.32rem;
   color: var(--success-ink);
   vertical-align: -0.12em;
+}
+
+.collapsed-auto-sync.is-pending {
+  color: var(--warn-ink);
 }
 
 .collapsed-auto-sync.is-error {

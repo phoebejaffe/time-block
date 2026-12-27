@@ -16,6 +16,18 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
     }
 
+    func sceneWillResignActive(_ scene: UIScene) {
+        CalendarSyncBackgroundWork.controller.enterBackground()
+    }
+
+    func sceneDidEnterBackground(_ scene: UIScene) {
+        CalendarSyncBackgroundWork.controller.enterBackground()
+    }
+
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        CalendarSyncBackgroundWork.controller.enterForeground()
+    }
+
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
         SceneDelegateProxy.shared.scene(scene, openURLContexts: URLContexts)
     }

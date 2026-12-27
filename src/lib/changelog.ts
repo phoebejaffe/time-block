@@ -27,6 +27,11 @@ export type ChangelogEntry = {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-27',
+    kind: 'fix',
+    text: 'Automatic calendar sync now updates only the calendar events that changed, waits a little longer while you edit, and can finish an in-progress update after you leave the iPhone app. If a sync is interrupted, it catches up after reopening.',
+  },
+  {
+    date: '2026-12-27',
     kind: 'feature',
     title: 'More run context on phones',
     text: 'The expanded run view on phones now shows two previous blocks and four upcoming blocks, matching desktop. Rows fade more as they get farther from the current block.',

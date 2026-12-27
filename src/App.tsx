@@ -48,7 +48,11 @@ import {
   isPendingActionStale,
   TimeBlockBridge,
 } from './lib/nativeBridge'
-import { getFirebaseAuth, isFirebaseConfigured } from './lib/firebase'
+import {
+  clearFirestorePersistenceForAccountDeletion,
+  getFirebaseAuth,
+  isFirebaseConfigured,
+} from './lib/firebase'
 import { formatError } from './lib/errors'
 import { undoNoticeOptions, UNDO_MS_LONG } from './lib/notice'
 import {
@@ -898,6 +902,11 @@ export default function App() {
     } catch {
       failures.push('browser storage')
     }
+    try {
+      await clearFirestorePersistenceForAccountDeletion()
+    } catch {
+      failures.push('offline browser cache')
+    }
 
     if (failures.length > 0) {
       let retryMarkerSaved = true
@@ -906,9 +915,11 @@ export default function App() {
       } catch {
         retryMarkerSaved = false
       }
-      const recovery = retryMarkerSaved
-        ? 'Retry cleanup on this device.'
-        : 'Keep this screen open and contact privacy@timeblock.day before closing the app.'
+      const recovery = !retryMarkerSaved
+        ? 'Keep this screen open and contact privacy@timeblock.day before closing the app.'
+        : failures.includes('offline browser cache')
+          ? 'Close other Time Block tabs, then retry cleanup on this device.'
+          : 'Retry cleanup on this device.'
       const message = `Synced account data is deleted, but local cleanup remains: ${failures.join(', ')}. ${recovery}`
       setAccountDeletion({ phase: 'localCleanup', uid, error: message })
       return

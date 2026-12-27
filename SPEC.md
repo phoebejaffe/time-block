@@ -2193,6 +2193,10 @@ whenever the calendar's visible date range changes.
   a map keyed by `custom-<uuid>` id with `{label, durationSeconds, sizeBytes,
   storagePath, downloadUrl, createdAt}` entries; capped at 25 by
   firestore.rules, audio files live in Firebase Storage — see §12.7).
+- The app flushes an already-pending debounced user-document write when the
+  page is hidden or reaches `pagehide`. This reduces the loss window but does
+  not replace the calendar-specific outbox in §8.5.2, which is recorded
+  synchronously when calendar drift is first evaluated.
 - **`executionOwner`** is informational sync metadata, not a presence or
   health guarantee:
 
@@ -2449,11 +2453,21 @@ failures; non-quota errors (including other 403s) are not retried.
      group+day+calendar to reuse — prefer one that was tracking this same
      task id; otherwise take any other not-yet-reused one from that pool
      (so if blocks were reordered/renamed, existing events get relabeled
-     rather than orphaned). If a candidate exists and it still actually
-     exists on Google, `update` it with the new title/start/end/`attendees`/
-     description/`location` (`sendUpdates: 'none'`), refresh its private
-     marker, and re-tag
-     it as tracking this task id (counts as an "update"). The attendees
+     rather than orphaned). The initial marker-list response doubles as the
+     reconciliation snapshot: if the Google event already has the desired
+     title, start/end instant, description, `location`, attendee email set,
+     and Time Block private marker, the task plans no write at all. Time
+     comparison is semantic, so equivalent RFC3339 offsets do not cause a
+     rewrite, Google-added attendee response metadata is ignored, and the
+     randomized emoji at the end of the Time Block description stamp is not
+     part of the comparison. When
+     a rewrite is needed and a candidate exists, `update` it with the new
+     title/start/end/`attendees`/description/`location`
+     (`sendUpdates: 'none'`), refresh its private marker, and re-tag it as
+     tracking this task id (counts as an "update"). The event resource from
+     the marker list is the merge base; the sync does not perform a routine
+     per-event read before writing, and only falls back to fetching that
+     event when it was absent from the marker-list response. The attendees
      list replaces the previous guests, so removing a chip uninvites that
      person (still without a Google email). If a candidate
      existed in tracking but was deleted on the Google side, forget it and
@@ -2479,8 +2493,10 @@ failures; non-quota errors (including other 403s) are not retried.
    proceeding — the operation always attempts everything and reports a
    final tally of successes plus a list of failures.
 5. If (and only if) there were zero failures, save a fresh `PushSnapshot`
-   fingerprinting exactly what was written, for the "already up to date"
-   detection described in §8.3/§4.8.
+   fingerprinting exactly the desired active-block state, for the
+   "already up to date" detection described in §8.3/§4.8. Delta-skipped
+   events count as matching that state because their Google payloads were
+   verified against the marker-list response.
 6. Prune push-tracking rows older than ~31 days as part of every push.
 
 #### 8.5.2 Automatic calendar sync (per enabled group+day)
@@ -2509,10 +2525,12 @@ or create that new day's events by itself.
   race to write the same user edit. Evaluation compares the live push
   fingerprint with every target calendar's snapshot; changes outside the
   fingerprint (plan name/color, run-only `done`, alarm rules) therefore do
-  not cause Google writes.
+  not cause Google writes. When the browser reports the device offline,
+  evaluation still records the durable pending-write intent described below
+  but does not start a network write; reconnecting drains it.
 - **Debounce/serialization**: write timing depends on the edit. Textual
-  event fields (block title, note, or location) wait for two seconds of
-  typing inactivity. Numeric event edits wait for one second: duration
+  event fields (block title, note, or location) wait for five seconds of
+  typing inactivity. Numeric event edits wait for two seconds: duration
   changes, keyboard start/end-time edits, and start/end arrow-key nudges.
   Discrete calendar-content changes — inserting library or titled custom
   blocks, deleting, reordering, empty/disable toggles, delay spacers,
@@ -2525,9 +2543,17 @@ or create that new day's events by itself.
   without a matching pointerup, so drop/dragend clear mouse/pen holds, and
   a primary mouseup clears a mouse hold. If a mouse/pen release outside the
   window is missed, the next movement whose button mask reports no primary button
-  clears that stale hold rather than suppressing writes forever. Duration
-  scrubbing still uses the
-  one-second numeric inactivity window after its final applied tick. A new
+  clears that stale hold rather than suppressing writes forever. An automatic
+  pass likewise never starts while a form field or contenteditable element has
+  focus; it starts after focus leaves every field. Hiding or closing the page
+  matures any still-debounced automatic pass immediately, subject to the same
+  serialization, rather than waiting for the remainder of its typing pause;
+  because the interaction has been interrupted, that background flush does not
+  remain blocked by a stale field focus or pointer hold. On iOS, the native
+  app-resignation signal is an additional early background-flush trigger, so
+  this does not depend solely on WKWebView visibility or pagehide delivery.
+  Duration scrubbing still uses the
+  two-second numeric inactivity window after its final applied tick. A new
   untitled Custom draft block suppresses automatic writes for its group
   until it has a non-blank title or is discarded, so the draft cannot create
   an untitled Google event. Manual Add/Update/Delete operations and
@@ -2543,16 +2569,49 @@ or create that new day's events by itself.
 - **Diagnostics**: the persistent local diagnostics log records concise
   lifecycle evidence for automatic sync — edit evaluation and skip reasons,
   queue/debounce firing, pointer-held starts, write start/end/failure,
-  write-pass exit reasons, and network-retry scheduling, recovery,
-  waiting, superseding, and exhaustion. It records short plan id prefixes,
+  write-pass exit reasons, outbox recovery, and network-retry scheduling,
+  recovery, waiting, superseding, and exhaustion. It records short plan id prefixes,
   day keys, pacing, counts, and error strings, but not event titles, notes,
   locations, or calendar event contents.
+- **Durable pending writes**: as soon as evaluation sees drift — before the
+  debounce, and even while offline — the device coalesces a localStorage
+  outbox entry for `(uid, groupId, dayKey)`. An edit that returns the plan to
+  the last synced fingerprint while an earlier write is still in flight is
+  persisted too, because that in-flight write can otherwise make the reverted
+  state owed again. The entry stores the desired
+  fingerprint, target calendar ids, and enough state to reconstruct the owed
+  events (the group's tasks, the effective concrete anchor, and stored
+  per-calendar guests). Entries are bounded to the 50 most recent and age
+  out with roughly the same ~31-day retention as push history. A successful
+  write clears the entry only when its fingerprint still matches the state
+  that write satisfied, so a newer edit made during an older write is never
+  accidentally discarded. No-drift states, missing groups, disabled
+  auto-sync, and Delete-from-calendar also clear or prune entries. An
+  untitled draft suppresses use of an entry while the draft exists but keeps
+  the last valid owed state dormant, since the draft is a transient editing
+  state rather than a syncable final state.
+  On startup after signed-in user data loads, when the app returns to
+  foreground/focus, and after an offline device reconnects, enabled instances
+  with entries are reconciled. An entry is itself evidence of uncertain
+  completion, so recovery runs one delta-reconciling verification pass even
+  when push snapshots already carry its fingerprint; this also heals a
+  partial failed write that snapshots cannot represent. If the loaded
+  plan already carries the outbox state, the normal writer uses it. If the
+  edit never reached Firestore but the loaded plan is still exactly the last
+  synced snapshot state, the writer reconstructs the events from the outbox
+  snapshot. If the loaded plan is a third divergent state, the entry is
+  discarded instead of replaying a device-local edit over another writer's
+  newer plan.
 - **Feedback**: success is quiet — no toast, stepped text, or progress bar.
-  The plan's Auto-sync button shows a spinner only while a serialized write
-  is actually running — not during the edit debounce, a pointer hold, or
-  network retry backoff — and the spinner does not change the button's
-  normal ghost treatment. It returns to its idle state when no write is
-  running. A failure caused by a browser/gapi transport error that received
+  When a write is owed but not currently running — during the edit debounce,
+  a field-focus/pointer hold, offline time, or network retry backoff — the
+  plan's Auto-sync button (and its collapsed-plan badge) shows a small
+  pending indicator and its tooltip says Google Calendar is behind. The
+  button shows a spinner only while a
+  serialized write is actually running, and the spinner does not change the
+  button's normal ghost treatment. It returns to its idle state when no
+  write is running or owed. A failure caused by a browser/gapi transport
+  error that received
   no HTTP response automatically retries the whole serialized write pass
   after 5 seconds, 15 seconds, and 60 seconds. Each retry re-reads the
   marker-tagged Google events before writing, so a request whose response
@@ -2568,9 +2627,21 @@ or create that new day's events by itself.
   budget and tries again. The next local edit or manual Update also
   retries. Automatic failure does not block editing.
 - **Close safety**: the browser close warning appears while any serialized
-  calendar write is actually in progress. A still-debounced automatic write
-  or network retry backoff is best-effort and may be lost if the tab closes
-  first.
+  calendar write is actually in progress. Hiding or closing the page also
+  matures debounced automatic writes and flushes a pending Firestore user
+  write. On iOS, pending or running automatic calendar work is mirrored to
+  the native shell while the app is foreground. When the scene resigns active
+  or enters the background, native takes one finite `UIApplication` background
+  task assertion and ends it when the work clears, the app returns to the
+  foreground, or iOS expires it. That assertion can only extend work in a
+  process that is already alive; it does not wake the app later and does not
+  guarantee completion after a force quit. A close can still interrupt
+  network I/O, so the durable outbox — neither the close warning nor the
+  finite assertion — is the correctness mechanism: after reopening or
+  reconnecting, automatic sync reconciles the owed state as described above.
+  A hard kill in the small window before an edit reaches evaluation still
+  cannot be recovered, and no frontend-only mechanism can write to Google
+  while every client remains closed.
 
 #### 8.5.3 "Delete from calendar" (per group, per day)
 
@@ -2629,6 +2700,8 @@ and it removes that group+day's automatic-sync setting.
 | Installation/device identity for execution ownership | iOS UserDefaults, with a `localStorage` web/fallback id | No |
 | Calendar push history (events + snapshots) | Firestore `users/{uid}.pushedEvents` / `.pushSnapshots` | Yes |
 | Calendar auto-sync settings | Firestore `users/{uid}.calendarAutoSyncs` | Yes |
+| Pending automatic calendar writes | `localStorage` on the browser/profile that evaluated them (coalesced reconstruction snapshots) | No |
+| Firestore offline document cache | IndexedDB on the device (multi-tab shared, cleared during account deletion) | Device-local mirror of synced data |
 | Usage meter (`{monthKey, runs}`) | Firestore `users/{uid}.usage` | Yes |
 | Supporter entitlement (`{pro?}`) | Firestore `users/{uid}.billing` | Yes |
 | Custom alarm sounds | registry: Firestore `users/{uid}.customSounds`; audio: Firebase Storage `users/{uid}/sounds/` + iOS `~/Library/Sounds` cache | Yes (registry); files re-download per device |
@@ -2723,9 +2796,13 @@ because a surviving account simply re-syncs on the next sign-in. After
 server success the client signs out, clears the in-memory plan and calendar
 state (so a subsequent sign-in to a different account cannot inherit them),
 clears account-scoped local
-storage, iOS alarms/notifications, Live Activities, App Group snapshot and
-action files, native pending-end entries, account-bearing diagnostic history,
-and cached `custom-*.wav` sounds. A sanitized native cleanup outcome remains
+storage, the Firestore offline document cache, iOS alarms/notifications,
+Live Activities, App Group snapshot and action files, native pending-end
+entries, account-bearing diagnostic history, and cached `custom-*.wav`
+sounds. Clearing the multi-tab Firestore cache is bounded rather than allowed
+to hang forever; if another open tab keeps IndexedDB busy, local cleanup
+reports the remaining offline cache and tells the user to close other Time
+Block tabs before retrying. A sanitized native cleanup outcome remains
 for troubleshooting. The installation identifier is retained because it
 identifies the installation, not the deleted account. Device-only appearance
 and layout preferences also remain because they are not account data. If
@@ -2831,8 +2908,9 @@ A refresh failure is classified, never fatal:
 - Network/timeout/other → **degraded**: `session.offline` stays signed in,
   `App.tsx` shows an "Offline" banner, `useCalendarEvents` skips Calendar API calls,
   and commit/delete-to-calendar actions show a notice instead of running.
-  The plan renders from Firestore's persistent cache (the SDK default);
-  edits queue and sync on reconnect. A successful focus/timer refresh
+  The plan renders from Firestore's persistent IndexedDB cache, which the
+  app enables with multi-tab ownership; edits queue and sync on reconnect.
+  A successful focus/timer refresh
   clears the flag and resumes normal behavior.
 
 ### 12.3 Widget snapshot contract (v1)

@@ -1,3 +1,5 @@
+import { CALENDAR_SYNC_OUTBOX_STORAGE_KEY } from './calendarSyncOutbox'
+
 const DELETE_ACCOUNT_ENDPOINT =
   import.meta.env.VITE_LA_ENDPOINT as string | undefined
 
@@ -14,6 +16,7 @@ export const ACCOUNT_LOCAL_STORAGE_KEYS = [
   'time-block:execution-outbox:v1',
   'time-block:la-end-outbox:v1',
   'time-block:la-active-run:v1',
+  CALENDAR_SYNC_OUTBOX_STORAGE_KEY,
   'time-blocking.google-session',
   'time-blocking.google-remember',
   'time-blocking.committed-days',
