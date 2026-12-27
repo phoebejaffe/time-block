@@ -113,9 +113,8 @@
 }
 
 /* ---- compact agenda hero -------------------------------------------- */
-/* Both form factors use the same compact agenda. Phones show one previous
-   block and the next two blocks; desktop widens that context to two
-   previous blocks and the next four. */
+/* Both form factors use the same compact agenda: two previous blocks and
+   the next four blocks. */
 
 .run-sheet-summary-head {
   align-items: flex-start;
@@ -403,6 +402,10 @@
   font-weight: 680;
   line-height: 1.12;
   text-overflow: ellipsis;
+}
+
+.run-sheet-start-countdown {
+  font-variant-numeric: tabular-nums;
 }
 
 .run-sheet-hero-bar {

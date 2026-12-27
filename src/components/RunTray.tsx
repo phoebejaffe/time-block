@@ -396,7 +396,7 @@ export function RunTray({
         ? <TaskTitle title={current.title} />
         : (
             <>
-              up next · <TaskTitle title={current.title} />
+              Up next · <TaskTitle title={current.title} />
             </>
           )
 

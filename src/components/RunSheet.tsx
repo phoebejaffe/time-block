@@ -17,6 +17,7 @@ import type { RunAlarmView } from '../lib/iosAlarms'
 import { isAnyMenuOpen } from '../lib/menuDismiss'
 import { BellIcon, DisableBlockIcon } from './icons'
 import {
+  fmtLeft,
   useNowMs,
   useRunSnapshot,
 } from '../hooks/useRunSnapshot'
@@ -44,9 +45,9 @@ function summaryTaskLabel(task: ResolvedTask): ReactNode {
  * it grows into the expanded run sheet, so tray and sheet are literally
  * the same element. Both form factors lead with the same compact
  * Live-Activity-style status: ring, neighboring agenda rows, and the
- * segmented whole-plan bar. Desktop scales that status up, widens the
- * neighboring agenda, and uses its extra room for a larger glanceable
- * surface rather than a second block-list editor.
+ * segmented whole-plan bar. Desktop scales that status up and uses its
+ * extra room for a larger glanceable surface rather than a second
+ * block-list editor.
  */
 export function RunSheetContent({
   group,
@@ -102,19 +103,35 @@ export function RunSheetContent({
   const firstStart = run.active[0]?.start ?? null
   const lastEnd = run.active.at(-1)?.end ?? null
 
+  const planStartPending =
+    !run.live &&
+    !run.finished &&
+    current != null &&
+    run.active[0]?.id === current.id
   const heroTitle = run.finished
-    ? 'All blocks complete'
-    : current
-      ? <TaskTitle title={current.title} />
-      : 'No active blocks'
+    ? summary
+      ? 'Plan complete'
+      : 'Your plan is complete!'
+    : planStartPending
+      ? (
+          <>
+            Plan starting in{' '}
+            <span className="run-sheet-start-countdown">
+              {fmtLeft(run.msLeft)}
+            </span>
+          </>
+        )
+      : current
+        ? <TaskTitle title={current.title} />
+        : 'No active blocks'
   const planMeta = `${resolved.length} block${resolved.length === 1 ? '' : 's'}${
     firstStart && lastEnd
       ? ` · ${formatClockTime(firstStart, clockFmt)}–${formatClockTime(lastEnd, clockFmt)}`
       : ''
   }`
   const currentIndex = current ? run.active.indexOf(current) : -1
-  const previousCount = summary ? 1 : 2
-  const upcomingCount = summary ? 2 : 4
+  const previousCount = 2
+  const upcomingCount = 4
   const previousBlocks =
     currentIndex > 0
       ? run.active.slice(Math.max(0, currentIndex - previousCount), currentIndex)
@@ -123,7 +140,9 @@ export function RunSheetContent({
         : []
   const upcomingBlocks =
     currentIndex >= 0
-      ? run.active.slice(currentIndex + 1, currentIndex + 1 + upcomingCount)
+      ? planStartPending
+        ? run.active.slice(0, upcomingCount)
+        : run.active.slice(currentIndex + 1, currentIndex + 1 + upcomingCount)
       : []
   const enabledAlarmCount = alarms.filter(
     (alarm) => !disabledAlarmKeys.includes(alarm.key),
@@ -298,7 +317,7 @@ export function RunSheetContent({
               </div>
             ))}
             <div className="run-sheet-summary-current">
-              {current ? (
+              {current && !planStartPending ? (
                 <span className="run-sheet-summary-time">
                   {formatClockTime(current.start, clockFmt)}
                 </span>

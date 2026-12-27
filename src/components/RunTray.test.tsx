@@ -20,6 +20,35 @@ function resolved(task: Task, startMinute: number): ResolvedTask {
 }
 
 describe('RunTray compact agenda', () => {
+  it('capitalizes Up next before the first block begins', () => {
+    const group: BlockGroup = {
+      id: 'group',
+      tasks: [{ id: 'task', title: 'First', durationMinutes: 30 }],
+      anchor: {
+        kind: 'start',
+        at: new Date(Date.now() + 10 * 60_000).toISOString(),
+      },
+    }
+
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    try {
+      act(() => {
+        root.render(<RunTray group={group} onOpen={() => {}} />)
+      })
+
+      expect(container.querySelector('.run-tray-title')?.textContent).toBe(
+        'Up next · First',
+      )
+    } finally {
+      act(() => {
+        root.unmount()
+      })
+      container.remove()
+    }
+  })
+
   it('shows only the next upcoming block and no delayed action', () => {
     const start = new Date(Date.now() - 10 * 60_000)
     const tasks: Task[] = ['Current', 'Next', 'Hidden one', 'Hidden two'].map(
