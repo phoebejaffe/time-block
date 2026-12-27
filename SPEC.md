@@ -2524,8 +2524,8 @@ or create that new day's events by itself.
   evaluation still records the durable pending-write intent described below
   but does not start a network write; reconnecting drains it.
 - **Debounce/serialization**: write timing depends on the edit. Textual
-  event fields (block title, note, or location) wait for two seconds of
-  typing inactivity. Numeric event edits wait for one second: duration
+  event fields (block title, note, or location) wait for five seconds of
+  typing inactivity. Numeric event edits wait for two seconds: duration
   changes, keyboard start/end-time edits, and start/end arrow-key nudges.
   Discrete calendar-content changes — inserting library or titled custom
   blocks, deleting, reordering, empty/disable toggles, delay spacers,
@@ -2544,9 +2544,11 @@ or create that new day's events by itself.
   matures any still-debounced automatic pass immediately, subject to the same
   serialization, rather than waiting for the remainder of its typing pause;
   because the interaction has been interrupted, that background flush does not
-  remain blocked by a stale field focus or pointer hold.
+  remain blocked by a stale field focus or pointer hold. On iOS, the native
+  app-resignation signal is an additional early background-flush trigger, so
+  this does not depend solely on WKWebView visibility or pagehide delivery.
   Duration scrubbing still uses the
-  one-second numeric inactivity window after its final applied tick. A new
+  two-second numeric inactivity window after its final applied tick. A new
   untitled Custom draft block suppresses automatic writes for its group
   until it has a non-blank title or is discarded, so the draft cannot create
   an untitled Google event. Manual Add/Update/Delete operations and
@@ -2622,13 +2624,19 @@ or create that new day's events by itself.
 - **Close safety**: the browser close warning appears while any serialized
   calendar write is actually in progress. Hiding or closing the page also
   matures debounced automatic writes and flushes a pending Firestore user
-  write. A close can still interrupt their network I/O, so the durable
-  outbox — not the close warning — is the
-  correctness mechanism: after reopening or reconnecting, automatic sync
-  reconciles the owed state as described above. A hard kill in the small
-  window before an edit reaches evaluation still cannot be recovered, and
-  no frontend-only mechanism can write to Google while every client remains
-  closed.
+  write. On iOS, pending or running automatic calendar work is mirrored to
+  the native shell while the app is foreground. When the scene resigns active
+  or enters the background, native takes one finite `UIApplication` background
+  task assertion and ends it when the work clears, the app returns to the
+  foreground, or iOS expires it. That assertion can only extend work in a
+  process that is already alive; it does not wake the app later and does not
+  guarantee completion after a force quit. A close can still interrupt
+  network I/O, so the durable outbox — neither the close warning nor the
+  finite assertion — is the correctness mechanism: after reopening or
+  reconnecting, automatic sync reconciles the owed state as described above.
+  A hard kill in the small window before an edit reaches evaluation still
+  cannot be recovered, and no frontend-only mechanism can write to Google
+  while every client remains closed.
 
 #### 8.5.3 "Delete from calendar" (per group, per day)
 

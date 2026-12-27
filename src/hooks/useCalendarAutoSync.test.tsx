@@ -7,6 +7,42 @@ const apiMocks = vi.hoisted(() => ({
   hasWriteScope: vi.fn(),
 }))
 
+const platformMocks = vi.hoisted(() => ({
+  isIOS: vi.fn(() => false),
+}))
+
+const bridgeMocks = vi.hoisted(() => ({
+  appendDiag: vi.fn(() => Promise.resolve()),
+  setCalendarSyncBackgroundWork: vi.fn(() => Promise.resolve()),
+}))
+
+const capacitorAppMocks = vi.hoisted(() => {
+  const listeners = new Set<(state: { isActive: boolean }) => void>()
+  return {
+    listeners,
+    addListener: vi.fn(
+      (
+        _eventName: string,
+        listener: (state: { isActive: boolean }) => void,
+      ) => {
+        listeners.add(listener)
+        return Promise.resolve({
+          remove: () => {
+            listeners.delete(listener)
+            return Promise.resolve()
+          },
+        })
+      },
+    ),
+  }
+})
+
+vi.mock('@capacitor/app', () => ({
+  App: {
+    addListener: capacitorAppMocks.addListener,
+  },
+}))
+
 vi.mock('../lib/calendarApi', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../lib/calendarApi')>()
   return {
@@ -20,6 +56,25 @@ vi.mock('../lib/google', async (importOriginal) => {
   return {
     ...actual,
     hasWriteScope: apiMocks.hasWriteScope,
+  }
+})
+
+vi.mock('../lib/platform', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/platform')>()
+  return {
+    ...actual,
+    isIOS: platformMocks.isIOS,
+  }
+})
+
+vi.mock('../lib/nativeBridge', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lib/nativeBridge')>()
+  return {
+    ...actual,
+    TimeBlockBridge: {
+      appendDiag: bridgeMocks.appendDiag,
+      setCalendarSyncBackgroundWork: bridgeMocks.setCalendarSyncBackgroundWork,
+    },
   }
 })
 
@@ -223,6 +278,10 @@ afterEach(() => {
   saveCalendarSyncOutbox([])
   vi.useRealTimers()
   vi.clearAllMocks()
+  platformMocks.isIOS.mockReturnValue(false)
+  capacitorAppMocks.listeners.clear()
+  bridgeMocks.appendDiag.mockImplementation(() => Promise.resolve())
+  bridgeMocks.setCalendarSyncBackgroundWork.mockImplementation(() => Promise.resolve())
 })
 
 function dispatchPointer(
@@ -258,7 +317,7 @@ describe('useCalendarAutoSync', () => {
       const key = calendarAutoSyncKey(view.group.id, view.dayKey)
       view.rerender({ localEditRevision: 1 })
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(999)
+        await vi.advanceTimersByTimeAsync(1_999)
       })
       expect(apiMocks.syncGroupToCalendars).not.toHaveBeenCalled()
       expect(view.current.calendarAutoSyncStates[key]).toMatchObject({
@@ -296,7 +355,7 @@ describe('useCalendarAutoSync', () => {
       const key = calendarAutoSyncKey(view.group.id, view.dayKey)
       view.rerender({ localEditRevision: 1 })
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(1_000)
+        await vi.advanceTimersByTimeAsync(2_000)
       })
       expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
       expect(view.show).not.toHaveBeenCalledWith(
@@ -500,7 +559,7 @@ describe('useCalendarAutoSync', () => {
       const key = calendarAutoSyncKey(view.group.id, view.dayKey)
       view.rerender({ localEditRevision: 1 })
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(1_000)
+        await vi.advanceTimersByTimeAsync(2_000)
       })
       expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
 
@@ -552,7 +611,7 @@ describe('useCalendarAutoSync', () => {
     try {
       view.rerender({ localEditRevision: 1 })
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(1_000)
+        await vi.advanceTimersByTimeAsync(2_000)
       })
       expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
 
@@ -657,7 +716,7 @@ describe('useCalendarAutoSync', () => {
       expect(apiMocks.syncGroupToCalendars).not.toHaveBeenCalled()
 
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(1_000)
+        await vi.advanceTimersByTimeAsync(2_000)
       })
       expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
       expect(calendarSyncOutboxForUid('uid-1')).toEqual([])
@@ -715,6 +774,140 @@ describe('useCalendarAutoSync', () => {
       expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
     } finally {
       input.remove()
+      view.unmount()
+    }
+  })
+
+  it('flushes a focused-field pending write when the iOS app resigns active', async () => {
+    vi.useFakeTimers()
+    platformMocks.isIOS.mockReturnValue(true)
+    apiMocks.hasWriteScope.mockReturnValue(true)
+    const view = renderController()
+    apiMocks.syncGroupToCalendars.mockResolvedValue(
+      successfulSyncResult(view.events, view.group, view.dayKey),
+    )
+    const input = document.createElement('input')
+    document.body.appendChild(input)
+    try {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      input.focus()
+      view.rerender({ localEditRevision: 1, localEditPace: 'text' })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(500)
+      })
+      expect(apiMocks.syncGroupToCalendars).not.toHaveBeenCalled()
+
+      for (const listener of capacitorAppMocks.listeners) {
+        listener({ isActive: false })
+      }
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
+
+      for (const listener of capacitorAppMocks.listeners) {
+        listener({ isActive: true })
+      }
+      view.rerender({ localEditRevision: 2, localEditPace: 'instant' })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_000)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
+    } finally {
+      input.remove()
+      view.unmount()
+    }
+  })
+
+  it('marks iOS background work active for a focused-field pagehide flush', async () => {
+    vi.useFakeTimers()
+    platformMocks.isIOS.mockReturnValue(true)
+    apiMocks.hasWriteScope.mockReturnValue(true)
+    const view = renderController()
+    apiMocks.syncGroupToCalendars.mockResolvedValue(
+      successfulSyncResult(view.events, view.group, view.dayKey),
+    )
+    const input = document.createElement('input')
+    document.body.appendChild(input)
+    try {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      bridgeMocks.setCalendarSyncBackgroundWork.mockClear()
+      input.focus()
+      view.rerender({ localEditRevision: 1, localEditPace: 'text' })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(500)
+      })
+      expect(apiMocks.syncGroupToCalendars).not.toHaveBeenCalled()
+      expect(bridgeMocks.setCalendarSyncBackgroundWork).toHaveBeenLastCalledWith({
+        active: true,
+      })
+
+      window.dispatchEvent(new Event('pagehide'))
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
+      expect(bridgeMocks.setCalendarSyncBackgroundWork).toHaveBeenLastCalledWith({
+        active: false,
+      })
+    } finally {
+      input.remove()
+      view.unmount()
+    }
+  })
+
+  it('keeps iOS background work active for a syncing write offline flip', async () => {
+    vi.useFakeTimers()
+    platformMocks.isIOS.mockReturnValue(true)
+    apiMocks.hasWriteScope.mockReturnValue(true)
+    const view = renderController()
+    const resolvers: Array<
+      (value: SyncGroupCalendarsResult) => void
+    > = []
+    apiMocks.syncGroupToCalendars.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolvers.push(resolve)
+        }),
+    )
+    try {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      bridgeMocks.setCalendarSyncBackgroundWork.mockClear()
+      view.rerender({ localEditRevision: 1, localEditPace: 'instant' })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
+      expect(bridgeMocks.setCalendarSyncBackgroundWork).toHaveBeenLastCalledWith({
+        active: true,
+      })
+
+      view.rerender({
+        localEditRevision: 1,
+        localEditPace: 'instant',
+        offline: true,
+      })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(bridgeMocks.setCalendarSyncBackgroundWork).toHaveBeenLastCalledWith({
+        active: true,
+      })
+
+      resolvers.shift()!(successfulSyncResult(view.events, view.group, view.dayKey))
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0)
+      })
+      expect(bridgeMocks.setCalendarSyncBackgroundWork).toHaveBeenLastCalledWith({
+        active: false,
+      })
+    } finally {
       view.unmount()
     }
   })
@@ -979,7 +1172,7 @@ describe('useCalendarAutoSync', () => {
     try {
       view.rerender({ localEditRevision: 1 })
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(1_000)
+        await vi.advanceTimersByTimeAsync(2_000)
       })
       expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
       expect(calendarSyncOutboxForUid('uid-1')).toHaveLength(1)
@@ -1331,7 +1524,7 @@ describe('useCalendarAutoSync', () => {
     try {
       view.rerender({ localEditRevision: 1 })
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(1_000)
+        await vi.advanceTimersByTimeAsync(2_000)
       })
       expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
       expect(view.current.calendarAutoSyncStates[key]).toMatchObject({
@@ -1346,6 +1539,10 @@ describe('useCalendarAutoSync', () => {
         localEditRevision: 2,
         plan: { groups: [editedGroup] },
       })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_000)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
       await act(async () => {
         await vi.advanceTimersByTimeAsync(1_000)
       })
@@ -1379,7 +1576,7 @@ describe('useCalendarAutoSync', () => {
     try {
       view.rerender({ localEditRevision: 1 })
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(1_000)
+        await vi.advanceTimersByTimeAsync(2_000)
       })
 
       expect(apiMocks.syncGroupToCalendars).not.toHaveBeenCalled()
@@ -1413,7 +1610,7 @@ describe('useCalendarAutoSync', () => {
 
       view.rerender({ localEditRevision: 2, localEditPace: 'text' })
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(1_999)
+        await vi.advanceTimersByTimeAsync(4_999)
       })
       expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
       await act(async () => {
@@ -1423,7 +1620,7 @@ describe('useCalendarAutoSync', () => {
 
       view.rerender({ localEditRevision: 3, localEditPace: 'number' })
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(999)
+        await vi.advanceTimersByTimeAsync(1_999)
       })
       expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(2)
       await act(async () => {
@@ -1478,7 +1675,7 @@ describe('useCalendarAutoSync', () => {
         plan: { groups: [titledGroup] },
       })
       await act(async () => {
-        await vi.advanceTimersByTimeAsync(1_999)
+        await vi.advanceTimersByTimeAsync(4_999)
       })
       expect(apiMocks.syncGroupToCalendars).not.toHaveBeenCalled()
       await act(async () => {

@@ -33,6 +33,7 @@ end
 
 # --- app target: plugin + shared sources -------------------------------------
 add_source(app, app_group, 'TimeBlockBridgePlugin.swift')
+add_source(app, app_group, 'BackgroundWorkController.swift')
 add_source(app, app_group, 'LiveActivityEndOutbox.swift')
 add_source(app, app_group, 'LiveActivityLineage.swift')
 add_source(app, app_group, 'LibrarySoundSync.swift')
@@ -139,6 +140,7 @@ test_group = project.main_group.find_subpath(TEST_TARGET_NAME) ||
              project.main_group.new_group(TEST_TARGET_NAME, TEST_TARGET_NAME)
 %w[
   TestFixtures.swift
+  BackgroundWorkControllerTests.swift
   WidgetSnapshotStoreTests.swift
   TimeBlockAlarmStoreTests.swift
   PlanTimelineTests.swift

@@ -182,8 +182,8 @@ export function hasUntitledCalendarSyncBlock(
 export function calendarAutoSyncDebounceMs(
   pace: PlanContentEditPace,
 ): number | null {
-  if (pace === 'text') return 2_000
-  if (pace === 'number') return 1_000
+  if (pace === 'text') return 5_000
+  if (pace === 'number') return 2_000
   if (pace === 'instant') return 0
   return null
 }

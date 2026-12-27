@@ -80,6 +80,7 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         CAPPluginMethod(name: "getPushToStartToken", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "syncLiveActivityTokens", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "configureLaPublish", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setCalendarSyncBackgroundWork", returnType: CAPPluginReturnPromise),
     ]
 
     /// APNs environment for every Live Activity token this build emits.
@@ -89,6 +90,19 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         #else
         return "production"
         #endif
+    }
+
+    @objc func setCalendarSyncBackgroundWork(_ call: CAPPluginCall) {
+        let active = call.getBool("active") ?? false
+        if Thread.isMainThread {
+            CalendarSyncBackgroundWork.controller.setWorkActive(active)
+            call.resolve()
+        } else {
+            DispatchQueue.main.async {
+                CalendarSyncBackgroundWork.controller.setWorkActive(active)
+                call.resolve()
+            }
+        }
     }
 
     private var soundPreviewPlayer: AVAudioPlayer?

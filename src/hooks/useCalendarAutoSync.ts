@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
+import { App } from '@capacitor/app'
 import { flushSync } from 'react-dom'
 import { logDiagnostic } from '../lib/appDiagnostics'
+import { TimeBlockBridge } from '../lib/nativeBridge'
+import { isIOS } from '../lib/platform'
 import {
   calendarAutoSyncKey,
   type CalendarAutoSync,
@@ -250,6 +253,23 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
   }
   const writer = writerRef.current
 
+  const hasActiveAutomaticWork = Object.values(calendarAutoSyncStates).some(
+    (state) =>
+      state.status === 'syncing' || (!offline && state.status === 'pending'),
+  )
+  useEffect(() => {
+    if (!isIOS()) return
+    void TimeBlockBridge.setCalendarSyncBackgroundWork({
+      active: hasActiveAutomaticWork,
+    }).catch(() => {})
+    return () => {
+      if (!hasActiveAutomaticWork) return
+      void TimeBlockBridge.setCalendarSyncBackgroundWork({ active: false }).catch(
+        () => {},
+      )
+    }
+  }, [hasActiveAutomaticWork])
+
   const outboxRecoveryKeyRef = useRef<string | null>(null)
   useEffect(() => {
     if (!signedIn || !firebaseUid) {
@@ -263,28 +283,42 @@ export function useCalendarAutoSync(options: UseCalendarAutoSyncOptions) {
   }, [signedIn, firebaseUid, offline, userDataLoading, writer])
 
   useEffect(() => {
+    const flushForBackgroundTransition = () => {
+      backgroundFlushRef.current = true
+      if (!offline) writer.flushPendingAutomaticWrites()
+    }
     const flushForBackground = () => {
       if (document.visibilityState === 'hidden') {
-        backgroundFlushRef.current = true
-        if (!offline) writer.flushPendingAutomaticWrites()
+        flushForBackgroundTransition()
       } else if (document.visibilityState === 'visible') {
         backgroundFlushRef.current = false
       }
     }
-    const flushForPageHide = () => {
-      backgroundFlushRef.current = true
-      if (!offline) writer.flushPendingAutomaticWrites()
-    }
     const endBackgroundFlush = () => {
       backgroundFlushRef.current = false
     }
+    let appListener: { remove: () => Promise<void> } | null = null
+    let cancelled = false
     document.addEventListener('visibilitychange', flushForBackground)
-    window.addEventListener('pagehide', flushForPageHide)
+    window.addEventListener('pagehide', flushForBackgroundTransition)
     window.addEventListener('pageshow', endBackgroundFlush)
+    if (isIOS()) {
+      void App.addListener('appStateChange', ({ isActive }) => {
+        if (isActive) endBackgroundFlush()
+        else flushForBackgroundTransition()
+      })
+        .then((handle) => {
+          if (cancelled) void handle.remove().catch(() => {})
+          else appListener = handle
+        })
+        .catch(() => {})
+    }
     return () => {
+      cancelled = true
       document.removeEventListener('visibilitychange', flushForBackground)
-      window.removeEventListener('pagehide', flushForPageHide)
+      window.removeEventListener('pagehide', flushForBackgroundTransition)
       window.removeEventListener('pageshow', endBackgroundFlush)
+      if (appListener) void appListener.remove().catch(() => {})
     }
   }, [offline, writer])
 
