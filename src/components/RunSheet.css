@@ -527,11 +527,11 @@
 .run-sheet-content:not(.is-summary)
   .run-sheet-summary-current
   .run-sheet-summary-time {
-  font-size: clamp(0.95rem, 1.4vw, 1.15rem);
+  font-size: clamp(1.1rem, 1.7vw, 1.4rem);
 }
 
 .run-sheet-content:not(.is-summary) .run-sheet-hero-title {
-  font-size: clamp(1.7rem, 2.8vw, 2.35rem);
+  font-size: clamp(2rem, 3.35vw, 2.8rem);
   line-height: 1.08;
 }
 

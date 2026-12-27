@@ -1822,14 +1822,15 @@ much larger rather than repeating the plan sidebar's editable block list:
    On phones this compact agenda is the whole block view. Desktop uses the
    same compact agenda rather than repeating the plan sidebar's ordered
    block list. Its extra width is spent on scale: the circular countdown
-   becomes the dominant object, with larger agenda copy, a thicker
-   segmented plan bar, and larger footer controls. Editing and done toggles
-   remain in the running group's sidebar card, so the sheet stays a single
-   glanceable status surface. On desktop the footer keeps **I'm delayed**
-   as a compact primary action beside **End run** at the right; on phones
-   **I'm delayed** fills the available footer width. The
-   × button, tapping the sheet's top header, Escape, or tapping the scrim
-   returns to the ambient surface (the bottom tray on desktop, the top
+   becomes the dominant object. Current and neighboring agenda copy scale
+   with viewport width so wider desktop windows use larger type. The
+   segmented plan bar is thicker and the footer controls are larger. Editing
+   and done toggles remain in the running group's sidebar card, so the
+   sheet stays a single glanceable status surface. On desktop the footer
+   keeps **I'm delayed** as a compact primary action beside **End run** at
+   the right; on phones **I'm delayed** fills the available footer width.
+   The × button, tapping the sheet's top header, Escape, or tapping the
+   scrim returns to the ambient surface (the bottom tray on desktop, the top
    strip on mobile).
 
    **"I’m delayed"** (the running sidebar card's row action and the run
