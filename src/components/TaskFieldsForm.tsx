@@ -184,6 +184,7 @@ export function TaskFieldsForm({
   alarmIssues,
   onApply,
   onClose,
+  onSaveAndAddAnother,
   onDelete,
   stepMinutes = 5,
   defaultSoundId = DEFAULT_ALARM_SOUND_ID,
@@ -240,6 +241,9 @@ export function TaskFieldsForm({
   onApply: (task: Omit<Task, 'id'>) => void
   /** Close the editor (Escape, Done, Enter on a field). */
   onClose: () => void
+  /** Save this draft and open the next blank custom block (Cmd/Ctrl-Return
+   *  during a fresh Custom session). */
+  onSaveAndAddAnother?: () => void
   /** Delete the block outright — adds a "Delete block" item to the ··· menu. */
   onDelete?: () => void
   /** Scrub / spinner grid in minutes (1, 2, 5, or 15). */
@@ -672,9 +676,20 @@ export function TaskFieldsForm({
     onClose()
   }
 
+  function handleFormKeyDownCapture(e: React.KeyboardEvent<HTMLFormElement>) {
+    if (e.key !== 'Enter' || (!e.metaKey && !e.ctrlKey)) return
+    if (!onSaveAndAddAnother) return
+    e.preventDefault()
+    e.stopPropagation()
+    if (!title.trim()) return
+    flushDraft()
+    onSaveAndAddAnother()
+  }
+
   return (
     <form
       className="task-form"
+      onKeyDownCapture={handleFormKeyDownCapture}
       onSubmit={(e) => e.preventDefault()}
       noValidate
     >

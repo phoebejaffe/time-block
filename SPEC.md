@@ -1201,7 +1201,12 @@ Top to bottom:
        blanking one or both fields restores that field's previous number
        rather than collapsing the duration toward 1 minute. **Done**,
        **Escape**, or **Enter** in a text/duration field closes the editor,
-       flushing the latest draft first; unmounting without a close path
+       flushing the latest draft first. During a fresh Custom editing
+       session, **Cmd-Return** (**Ctrl-Return** on Windows/Linux) instead
+       saves the current non-blank block and immediately opens another
+       blank Custom block directly after it, supporting rapid back-to-back
+       entry; if the current title is still blank the shortcut does nothing
+       because there is no block to save. Unmounting without a close path
        (the block was deleted on another device, the group switched)
        flushes the same draft so a just-typed duration is never lost. In
        place of the old Cancel, opening the editor snapshots the
@@ -1232,8 +1237,10 @@ Top to bottom:
        empty-state message pointing at the header menu → Block library if the
        library has no categories yet) and **"Custom"** inserts a blank-titled
        placeholder block (default duration) at the end and opens it in the
-       inline editor — live-applied edits land on it as typed, and closing
-       the editor while its title is still blank discards the block.
+       inline editor — live-applied edits land on it as typed, closing the
+       editor while its title is still blank discards the block, and
+       Cmd/Ctrl-Return after typing a title saves it and opens the next
+       blank Custom block immediately after it.
        Clicking either trigger retains
        append-at-end behavior. Pressing and dragging either trigger uses the
        same task-list insertion line as task reordering; releasing over a valid

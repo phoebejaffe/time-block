@@ -28,6 +28,12 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-27',
     kind: 'feature',
+    title: 'Enter custom blocks back-to-back',
+    text: 'While creating a custom block, press ⌘Return (Ctrl+Return on Windows or Linux) to save it and open the next blank block right after it.',
+  },
+  {
+    date: '2026-12-27',
+    kind: 'feature',
     title: 'Rename plans in place',
     text: 'Tap the pencil beside a plan name to edit it right where it appears. Press Return or tap the check button to save — no separate dialog.',
   },
