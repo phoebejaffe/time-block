@@ -28,6 +28,11 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-28',
     kind: 'fix',
+    text: 'Countdown timers now read 4:32 instead of 04:32 when less than 10 minutes remain.',
+  },
+  {
+    date: '2026-12-28',
+    kind: 'fix',
     text: 'Google sign-in now asks for the calendar access Time Block uses to show events and add or update pushed blocks in one permission screen.',
   },
   {
