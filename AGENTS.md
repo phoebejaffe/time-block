@@ -415,7 +415,7 @@ testing.
   stay on the row; each row shows its resolved start time, muted and
   right-aligned just left of the row buttons (omitted on disabled blocks);
   Edit / Add note /
-  Add to library / Delete live in a per-block ··· menu (`TaskBlockMenu` in
+  Add to block library / Delete live in a per-block ··· menu (`TaskBlockMenu` in
   `TaskSidebar.tsx`). Optional `Task.note` is pushed as the Google Calendar
   event description (above the Time Block stamp). `Task.color` is an
   optional per-block overlay color (in-app only — never pushed to Google);

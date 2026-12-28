@@ -2133,6 +2133,24 @@ export function touchBlockLibrary(
   }
 }
 
+export function insertSavedBlock(
+  categories: BlockLibraryCategory[],
+  categoryId: string,
+  block: SavedBlock,
+  index: number,
+): BlockLibraryCategory[] {
+  let found = false
+  const next = categories.map((category) => {
+    if (category.id !== categoryId) return category
+    found = true
+    const blocks = [...category.blocks]
+    const insertAt = Math.max(0, Math.min(Math.round(index), blocks.length))
+    blocks.splice(insertAt, 0, block)
+    return { ...category, blocks }
+  })
+  return found ? next : categories
+}
+
 export function moveSavedBlock(
   categories: BlockLibraryCategory[],
   blockId: string,

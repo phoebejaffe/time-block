@@ -6,6 +6,26 @@ test.describe('block library', () => {
     await page.getByRole('button', { name: 'Open block library' }).click()
   })
 
+  test('adds a plan block at the chosen library position', async ({ page }) => {
+    await page.getByRole('button', { name: 'Close' }).click()
+    await page.getByRole('button', { name: 'Task 1 options' }).click()
+    await page.getByRole('menuitem', { name: 'Add to block library' }).click()
+
+    const dialog = page.getByRole('dialog', { name: 'Add to block library' })
+    await expect(dialog).toBeVisible()
+    await dialog.getByRole('button', { name: /Morning/ }).click()
+    await dialog
+      .getByRole('button', { name: 'Insert between Library 1 and Library 2' })
+      .click()
+    await expect(dialog).toBeHidden()
+
+    await page.getByRole('button', { name: 'Open block library' }).click()
+    const rows = page.locator('.block-library-dialog [data-block-id]')
+    await expect(rows.nth(0)).toContainText('Library 1')
+    await expect(rows.nth(1)).toContainText('Task 1')
+    await expect(rows.nth(2)).toContainText('Library 2')
+  })
+
   test('saves a newly created block', async ({ page }) => {
     const rows = page.locator('[data-block-id]')
     const initialCount = await rows.count()

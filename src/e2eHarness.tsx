@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArchivedPlansModal } from './components/ArchivedPlansModal'
 import { BlockLibraryModal } from './components/BlockLibraryModal'
+import { AddToLibraryModal } from './components/AddToLibraryModal'
 import { CalendarView } from './components/CalendarView'
 import { HowItWorksModal } from './components/HowItWorksModal'
 import { MobileCalendarOpenButton } from './components/MobileCalendarOpenButton'
@@ -1169,6 +1170,7 @@ function PanelHarness() {
   )
   const [library, setLibrary] = useState(makeLibrary)
   const [libraryOpen, setLibraryOpen] = useState(false)
+  const [addToLibraryTask, setAddToLibraryTask] = useState<Task | null>(null)
   const [running, setRunning] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [moveDownCount, setMoveDownCount] = useState(0)
@@ -1280,7 +1282,7 @@ function PanelHarness() {
         return { ...current, tasks: [...current.tasks.slice(0, at), ...inserted, ...current.tasks.slice(at)] }
       })
     },
-    onAddToLibrary: noop,
+    onAddToLibrary: (task) => setAddToLibraryTask(task),
     timeStepMinutes: 5,
     defaultBlockMinutes: 30,
   }
@@ -1339,6 +1341,14 @@ function PanelHarness() {
           onChange={setLibrary}
           onClose={() => setLibraryOpen(false)}
           defaultAlarmSoundId="chime"
+        />
+      )}
+      {addToLibraryTask && (
+        <AddToLibraryModal
+          task={addToLibraryTask}
+          library={library}
+          onChange={setLibrary}
+          onClose={() => setAddToLibraryTask(null)}
         />
       )}
     </div>

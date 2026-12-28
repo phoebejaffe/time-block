@@ -28,6 +28,12 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-28',
     kind: 'feature',
+    title: 'Save blocks exactly where they belong',
+    text: 'Add a plan block to your block library at the exact spot you choose: open the block menu, pick a folder, then click a blue line between blocks. Block library is also one tap away at the bottom of the plan list.',
+  },
+  {
+    date: '2026-12-28',
+    kind: 'feature',
     title: 'Finished runs tidy themselves up',
     text: 'When a running plan ends automatically, its plan card now collapses in the plan list so finished runs stay out of your way.',
   },

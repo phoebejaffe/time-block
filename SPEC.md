@@ -430,12 +430,12 @@ The starter order follows a typical daily sequence; the categories and
 blocks have no special protection once created. Users create categories,
 add/edit/delete/reorder blocks within a category via drag, and
 rename/reorder/delete whole categories, from a dedicated "Block library"
-modal (opened from the app
+modal (opened from the sidebar footer or the app
 menu). Each saved block row is draggable as a whole: a click on its title or
 duration opens editing, while a drag reorders within a category or moves the
 block between categories, including empty categories. Short vertical touch
-swipes remain normal list scrolling. A plan-row **Add to library** menu item can also append the
-current block (title/duration/`empty`/`note`/alarm rules/`location`/`color`) into a chosen category. When adding
+swipes remain normal list scrolling. A plan-row **Add to block library** menu item can also copy the
+current block (title/duration/`empty`/`note`/alarm rules/`location`/`color`) into a chosen category at a precise position. When adding
 blocks from the library into a group, the user multi-selects blocks (in the
 picker they're numbered in selection order) and they get appended to the
 group in that order as brand-new `Task`s (fresh task ids, including any `note`,
@@ -1091,18 +1091,20 @@ Top to bottom:
        The menu has **Edit** / **Add note** (label swaps to **Edit note**
        when the block already has a note) / **Add location** (label swaps
        to **Edit location** when the block already has a location) /
-       **Add to library** (omitted on delay spacers
+       **Add to block library** (omitted on delay spacers
        and when an identical title/duration/`empty`/`note`/alarm-rule/`location`/`color` block already exists in
        the library) / — separator — / **Delete**. **Add note** / **Edit note**
        opens the inline editor with the note field shown and focused;
        **Add location** / **Edit location** does the same for the location
        field.
-       **Add to library** opens
-       a small modal to pick a target category (or name a new one if the
-       library is empty), with **Add** and **Add and open library**; saves
-       title/duration/`empty`/`note`/alarm rules/`location`/`color` into that category. **Add and open library**
-       then opens the block library modal scrolled to the new block, which
-       is highlighted in green for 4 seconds then fades over 2 seconds. The
+       **Add to block library** opens a modal that first asks for a target
+       folder (the block library's categories; a new one can be named when
+       needed), then shows that folder's blocks with blue insertion lines
+       before, between, and after them. Clicking in the list chooses the
+       spatially closest blue line and immediately copies
+       title/duration/`empty`/`note`/alarm rules/`location`/`color` into
+       that position without removing the block from the plan. Pressing and
+       holding darkens the pending line before release. The
        disable control (bell-with-X) toggles `disabled` —
        strikethrough title on a muted grey row background, omitted from
        stack layout/calendar/push (§4.1);
@@ -1302,12 +1304,13 @@ Top to bottom:
      - **Group footer** (below the task list, on the group's grey outer
        surface, right-aligned): an inline **Revert** button whenever the
        group has drifted from its saved checkpoint (§4.6).
-4. **"New plan +"** and **"Archived plans"** at the bottom of the group
-   list, side by side. New plan appends a fresh empty group (anchored to
-   "ends at" the Settings default time by default) and opens that plan's
-   inline name editor focused, using the same placeholder copy as manual
-   renaming. Archived plans opens the archive
-   modal (§7.4) so restore is one tap from Home.
+4. **"New plan +"**, **"Archived plans"**, and **"Block library"** at the
+   bottom of the group list, side by side. New plan appends a fresh empty
+   group (anchored to "ends at" the Settings default time by default) and
+   opens that plan's inline name editor focused, using the same placeholder
+   copy as manual renaming. Archived plans opens the archive modal (§7.4)
+   so restore is one tap from Home. Block library opens the reusable-block
+   library modal (§7.4).
 
 ### 7.4 Modals
 
@@ -1417,7 +1420,7 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
     the **Test alarm** buttons. Uploading that log happens only through the
     separate Report a problem flow and only after explicit consent there.
   Closed via header "×", click-outside, or Escape.
-- **Block library** (opened from the app menu, not from a group) — a
+- **Block library** (opened from the sidebar footer or the app menu, not from a group) — a
   wider dialog listing every category, each with a name heading, a small
   "···" overflow menu (Rename — opens a nested "Rename category" modal
   stacked on top of this one, one field + Cancel/Save — / — separator —
@@ -1439,8 +1442,15 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
   still blank discards the block. Deleting an already-saved block
   shows an "Undo" toast (§7.6), the same mechanism used for deleting a task
   from the plan.
-- **Archived plans** (opened from the sidebar footer next to "New plan +"
-  or from the app menu, under Block library) — a wider dialog
+- **Add to block library** (opened from a plan block's ··· menu) — first a
+  folder chooser for the block library's categories, with an inline New
+  folder form; then a placement list of that folder's blocks. Blue insertion
+  lines render before, between, and after the blocks. Clicking in the list
+  inserts a copy of the plan block at the spatially closest line, while
+  pressing and holding darkens/thickens the pending line. Closing or going
+  back before the click leaves the library unchanged.
+- **Archived plans** (opened from the sidebar footer beside "New plan +"
+  and "Block library", or from the app menu under Block library) — a wider dialog
   patterned on Block library. Search at the top matches plan names and
   block titles; results flatten across folders with the folder name as a
   quiet subtitle. Below that, named **folder** sections (flat, not nested;
