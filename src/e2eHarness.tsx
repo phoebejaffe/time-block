@@ -494,9 +494,11 @@ const MOBILE_RUN_BLOCK_COLORS = ['#d97706', '#2563eb', '#be185d']
 function MobileLayoutHarness({
   initiallyExecuting = true,
   autoSyncRunning = false,
+  runningStartMinutesAgo = 25,
 }: {
   initiallyExecuting?: boolean
   autoSyncRunning?: boolean
+  runningStartMinutesAgo?: number
 }) {
   const [groups, setGroups] = useState<BlockGroup[]>(() => {
     const running = prepareGroupForExecution(
@@ -506,7 +508,7 @@ function MobileLayoutHarness({
         color: '#0f6e56',
         anchor: {
           kind: 'start',
-          at: new Date(Date.now() - 25 * 60_000).toISOString(),
+          at: new Date(Date.now() - runningStartMinutesAgo * 60_000).toISOString(),
         },
         tasks: Array.from({ length: 14 }, (_, index) =>
           createTask({
@@ -948,6 +950,9 @@ export function E2eHarness() {
   }
   if (scenario === 'mobile-layout') {
     return <MobileLayoutHarness />
+  }
+  if (scenario === 'mobile-layout-deep-run') {
+    return <MobileLayoutHarness runningStartMinutesAgo={80} />
   }
   if (scenario === 'mobile-layout-autosync') {
     return <MobileLayoutHarness autoSyncRunning />
