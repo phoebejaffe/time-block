@@ -731,21 +731,24 @@ Cross-cutting behavior:
    "signed out" and sees the sign-in screen.
 3. **Sign in** (user-initiated only): open a GIS popup
    (`initCodeClient(...).requestCode()`) requesting the granular calendar
-   **read-only** scopes (`calendar.events.readonly` +
-   `calendar.calendarlist.readonly` — exactly what the app calls; the
-   broader `calendar.readonly` is not needed) plus `openid email profile` (needed so the token
-   endpoint also returns an `id_token`), with `include_granted_scopes:
-   true`. On success, exchange the returned code via the backend's
-   `/exchange`, store the resulting tokens, apply the access token to
-   `gapi.client`, and — if Firebase is configured — sign into Firebase
+   scopes (`calendar.events.readonly` +
+   `calendar.calendarlist.readonly` — exactly what the app calls for reads;
+   the broader `calendar.readonly` is not needed — plus `calendar.events`
+   for the app's calendar-push feature) and `openid email profile` (needed
+   so the token endpoint also returns an `id_token`), with
+   `include_granted_scopes: true`. Every interactive OAuth request uses this
+   same scope set so the consent screen exactly matches the verified Cloud
+   Console configuration. On success, exchange the returned code via the
+   backend's `/exchange`, store the resulting tokens, apply the access token
+   to `gapi.client`, and — if Firebase is configured — sign into Firebase
    Auth using `GoogleAuthProvider.credential(id_token, access_token)` so
    Firestore rules can authorize this user.
-4. **Incremental scope request**: calendar *write* access
-   (`calendar.events` scope) is requested lazily — only the first time the
-   user actually tries to push to a calendar — via another popup requesting
-   the union of read + write + openid scopes. Once granted in this
-   session, it's remembered (checked against an in-memory `grantedScopes`
-   set) so later pushes don't re-prompt.
+4. **Write-scope recovery**: because existing sessions predate the unified
+   request and Google's granular-permission screen lets a user decline
+   individual scopes, the push path still checks an in-memory
+   `grantedScopes` set before writing. If `calendar.events` is absent, it
+   reopens consent with the same full scope set before the manual push.
+   Once granted in this session, later pushes don't re-prompt.
 5. **Background refresh loop**: while the tab is open, a timer checks every
    ~60s whether the stored access token will expire within 30 minutes and,
    if so, silently refreshes it via the backend. The session hook also runs a
@@ -2409,8 +2412,8 @@ whenever the calendar's visible date range changes.
 
 Given a group id and a target calendar id (from the commit modal):
 
-1. Ensure the write scope has been granted (prompting interactively if
-   this session hasn't asked yet).
+1. Ensure the write scope has been granted (usually already granted at
+   sign-in; prompt interactively when the grant is missing).
 2. Resolve the occurrence to push: a current pinned or executing group uses
    its concrete stored anchor (§4.5); a floating group uses the same
    now-inferred occurrence as execution and the sidebar occurrence chip. The
@@ -2904,8 +2907,8 @@ platform-specific work lives behind it:
 - **Web:** GIS `initCodeClient` popup → `server/` token-exchange function →
   `localStorage` session → `/refresh` mints access tokens. Unchanged.
 - **iOS:** `src/lib/googleIos.ts` uses `@capgo/capacitor-social-login`
-  (GoogleSignIn SDK). Sign-in requests read + write + OpenID scopes up front
-  (a second native consent later would be worse UX). The SDK owns the real
+  (GoogleSignIn SDK). Like web, sign-in requests the same read + write +
+  OpenID scope set up front. The SDK owns the real
   refresh token in the Keychain; the JS side writes `refresh_token:
   'native-sdk'` as a sentinel so the shared refresh machinery works
   unchanged. `iosRefreshSession()` mints access tokens silently; a missing

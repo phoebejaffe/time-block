@@ -99,7 +99,7 @@ start with `cp .env.example .env` and fill in the values below.
 3. Configure the [OAuth consent screen](https://console.cloud.google.com/apis/credentials/consent) (External is fine for personal use). Add scopes:
    - `https://www.googleapis.com/auth/calendar.events.readonly`
    - `https://www.googleapis.com/auth/calendar.calendarlist.readonly`
-   - `https://www.googleapis.com/auth/calendar.events` (requested when you tap **Add to calendar**)
+   - `https://www.googleapis.com/auth/calendar.events` (required to push blocks with **Add to calendar**)
    - `openid`, `email`, `profile` (for Firebase Auth — usually added automatically when you sign in)
 4. Create credentials → **OAuth client ID** → Application type **Web application**.
 5. Under **Authorized JavaScript origins**, add:

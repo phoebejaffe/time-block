@@ -23,6 +23,7 @@ const READ_SCOPES =
 const WRITE_SCOPE = 'https://www.googleapis.com/auth/calendar.events'
 /** Needed so the token exchange returns an ID token for Firebase Auth. */
 const OPENID_SCOPES = 'openid email profile'
+const AUTH_SCOPES = `${READ_SCOPES} ${WRITE_SCOPE} ${OPENID_SCOPES}`
 const DISCOVERY_DOC =
   'https://www.googleapis.com/discovery/v1/apis/calendar/v3/rest'
 
@@ -853,20 +854,17 @@ export async function testRefreshNow(): Promise<boolean> {
 }
 
 /**
- * Sign in with calendar read access (user-initiated only). Also requests
- * OpenID scopes so the backend can return an ID token for Firebase Auth.
+ * Sign in with the full calendar scope set (user-initiated only). Also
+ * requests OpenID scopes so the backend can return an ID token for Firebase
+ * Auth.
  */
 export async function signIn(): Promise<void> {
   await initGoogle()
   if (isIOS()) {
-    // iOS requests the write scope up front — a second native consent
-    // prompt later would be worse UX than a slightly wider first grant.
-    const payload = await iosSignIn(
-      `${READ_SCOPES} ${WRITE_SCOPE} ${OPENID_SCOPES}`,
-    )
+    const payload = await iosSignIn(AUTH_SCOPES)
     await persistSignInPayload(payload)
   } else {
-    const code = await requestAuthCode(`${READ_SCOPES} ${OPENID_SCOPES}`)
+    const code = await requestAuthCode(AUTH_SCOPES)
     await exchangeCode(code)
   }
   restoreAttempted = true
@@ -900,11 +898,10 @@ export async function reauthenticateForAccountDeletion(): Promise<{
   const user = getFirebaseAuth().currentUser
   if (!user) throw new Error('Sign in again before deleting your account.')
   const uid = user.uid
-  const scope = `${READ_SCOPES} ${WRITE_SCOPE} ${OPENID_SCOPES}`
   const payload = isIOS()
-    ? await iosSignIn(scope, true)
+    ? await iosSignIn(AUTH_SCOPES, true)
     : await postAuth('/exchange', {
-        code: await requestAuthCode(scope, true),
+        code: await requestAuthCode(AUTH_SCOPES, true),
       })
   if (!payload.id_token || !payload.access_token) {
     throw new Error('Google sign-in did not return the credentials needed to verify your account.')
@@ -990,19 +987,15 @@ export function hasWriteScope(): boolean {
   return grantedScopes.has(WRITE_SCOPE)
 }
 
-/** Request write scope (incremental) when committing tasks to a calendar. */
+/** Request any missing write scope when committing tasks to a calendar. */
 export async function ensureWriteScope(): Promise<void> {
   await initGoogle()
   if (grantedScopes.has(WRITE_SCOPE)) return
   if (isIOS()) {
-    const payload = await iosSignIn(
-      `${READ_SCOPES} ${WRITE_SCOPE} ${OPENID_SCOPES}`,
-    )
+    const payload = await iosSignIn(AUTH_SCOPES)
     await persistSignInPayload(payload)
   } else {
-    const code = await requestAuthCode(
-      `${READ_SCOPES} ${WRITE_SCOPE} ${OPENID_SCOPES}`,
-    )
+    const code = await requestAuthCode(AUTH_SCOPES)
     await exchangeCode(code)
   }
   startTokenRefreshLoop()

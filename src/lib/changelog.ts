@@ -27,6 +27,11 @@ export type ChangelogEntry = {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-28',
+    kind: 'fix',
+    text: 'Google sign-in now asks for the calendar access Time Block uses to show events and add or update pushed blocks in one permission screen.',
+  },
+  {
+    date: '2026-12-28',
     kind: 'feature',
     title: 'Running blocks stay in view',
     text: 'While a plan runs, the current block stays centered as blocks change and when you return to Time Block or close the run details. If you scroll or edit blocks, Time Block stays out of your way for 10 seconds, but returning after leaving starts fresh.',
