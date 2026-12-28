@@ -27,15 +27,33 @@ async function dragTaskBeforeThird(page: import('@playwright/test').Page) {
   const panel = page.locator('.e2e-harness-panel')
   const first = page.locator('[data-task-id]').first().locator('.task-card-main')
   const third = page.locator('[data-task-id]').nth(2)
+  // Starting a run smooth-scrolls the current block into view inside the
+  // task list (the real scroll container — the panel itself rarely
+  // scrolls), which pushes the first tasks out of view. Pin both scrollers
+  // and wait for any in-flight scroll animation to settle before measuring
+  // positions; boxes measured before the scroll are stale and the
+  // synthetic pointerdown lands on nothing.
+  const taskList = page.locator('.block-group .task-list').first()
+  await panel.evaluate((element) => {
+    element.scrollTop = 0
+  })
+  await taskList.evaluate((element) => {
+    element.scrollTop = 0
+  })
+  await expect
+    .poll(async () => {
+      const before = await taskList.evaluate((element) => element.scrollTop)
+      await page.waitForTimeout(120)
+      const after = await taskList.evaluate((element) => element.scrollTop)
+      return before === 0 && after === 0
+    })
+    .toBe(true)
   const firstBox = await first.boundingBox()
   const thirdBox = await third.boundingBox()
   expect(firstBox).not.toBeNull()
   expect(thirdBox).not.toBeNull()
   const start = { x: firstBox!.x + 12, y: firstBox!.y + 12 }
   const target = { x: thirdBox!.x + 12, y: thirdBox!.y + 2 }
-  await panel.evaluate((element) => {
-    element.scrollTop = 0
-  })
   await pointer(page, 'down', start)
   await page.waitForTimeout(170)
   await pointer(page, 'move', target)
