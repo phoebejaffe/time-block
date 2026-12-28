@@ -2775,7 +2775,7 @@ export function BlockGroupPanel({
             ) : endStatus?.kind === 'early' ? (
               <span className="execution-ending-copy" role="status">
                 <span className="execution-early-stars" aria-hidden="true">
-                  ✨
+                  🎉
                 </span>{' '}
                 {endingVerb} early at{' '}
                 <strong>{formatClockTime(endStatus.actualEnd, clockFmt)}</strong>{' '}
