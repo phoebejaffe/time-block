@@ -2170,6 +2170,7 @@ export default function App() {
               busy={busy}
               calendarsLoading={calendars.busy}
               clockFormat={userData.settings.clockFormat}
+              scrollToNowRevision={appOpenRevision}
               focusDay={focusDay}
               executionAlarmState={calendarExecutionAlarmState}
             />

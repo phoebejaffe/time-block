@@ -2175,10 +2175,14 @@ whenever the calendar's visible date range changes.
   skipped while the user is scrubbing a time, dragging a stack, or pinching
   zoom, so it does not fight live interaction — an enable that lands
   mid-interaction still fits once the interaction ends. Not run on the main
-  calendar's first layout, which instead scrolls once to center
-  today's current-time indicator in the time grid (clamped to the
-  scrollable range; the fixed 6am `scrollTime` still applies when
-  the range excludes now); execution's calendar does fit on mount.
+  calendar's first layout. The main calendar instead scrolls once to center
+  today's current-time indicator in the time grid after the slat rows finish
+  sizing (clamped to the scrollable range). Opening the app or returning the
+  web page to the foreground recenters that current-time position in the
+  same way whenever the visible range contains now; this return scroll never
+  changes zoom and does not trigger plan fitting. The fixed 6am `scrollTime`
+  still applies when the range excludes now; execution's calendar does fit
+  on mount.
 - **View controls**: Day / 3-Day / Week view switch (Week hidden on narrow
   viewports); Previous/Next/Today navigation; a "not today or tomorrow"
   warning icon appears next to Today when the visible range is neither

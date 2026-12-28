@@ -46,6 +46,20 @@ ideas, and `AGENTS.local.md` (gitignored) for machine-local notes.
   or descriptions, or other public artifacts. Refer to people generically
   instead; when several users need distinguishing, use labels like "User 1".
 
+## T3 Code thread title load marker
+
+When running in T3 Code with thread-renaming tools available, mark expensive
+local work in the current thread's sidebar title:
+
+- As soon as one of these commands starts, prepend `🟡 ` to the thread
+  title: `npm run test:e2e` (including direct `playwright test`),
+  `npm run test`, `npm run test:ios`, or `npm run deploy:testflight`.
+- Do not duplicate the dot if it is already present, and preserve the rest
+  of the title exactly.
+- As soon as the command exits — whether it passes, fails, or is interrupted —
+  remove the dot. If overlapping marked commands are running, remove it only
+  after the last one exits.
+
 ## Status markers — end replies with these
 
 When a turn ends with shipped work, close the reply with one line per
@@ -189,7 +203,16 @@ server is configured for agents in the maintainer's environment: use it to
 read ticket details when a prompt names a ticket, rather than asking the
 user to paste the contents. Before starting implementation, state the ticket
 identifier and a one-sentence description of the work, so revisiting the
-agent chat makes the topic easy to identify.
+agent chat makes the topic easy to identify. When implementation starts,
+use the Linear MCP server to move the ticket to the team's first started
+status (`In Progress`) before editing files, unless it is already started,
+completed, or canceled. Do not move `In Review` tickets back to `In
+Progress` while addressing review feedback. If the status update fails,
+continue the work and report the failure in the final reply. In user-facing
+chat replies, write ticket identifiers as clickable Markdown links —
+`[TB-8](https://linear.app/phoebee/issue/TB-8)` — so the user can open the
+ticket directly; keep plain `TB-<n>` text for commit messages, branch names,
+and other git artifacts.
 
 ## Pull-request worktree cleanup
 
@@ -198,6 +221,12 @@ own is merged, cleanup is part of completing the PR, not an optional extra:
 
 - If you merge the PR yourself, clean up in that same turn after verifying
   the merge.
+- After the merge is verified, update the primary checkout's local `main` so
+  later work includes the remote change: first check that checkout is clean
+  (use `git worktree list` to find it from a linked worktree), then run
+  `git pull --no-rebase origin main` there. Do not discard or rebase away
+  local `main`-only commits. If the checkout is dirty or the pull conflicts,
+  stop and report it rather than forcing the update.
 - In T3 Code, when a worktree-backed PR is waiting for someone else to merge,
   leave a PR watch running with `until: "merged"` before ending the turn; a
   settled chat does not clean anything up by itself. On the merge wake, clean
