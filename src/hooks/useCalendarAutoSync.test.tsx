@@ -300,6 +300,22 @@ function dispatchPointer(
   window.dispatchEvent(event)
 }
 
+function focusFieldMarkup(markup: string) {
+  const host = document.createElement('div')
+  host.innerHTML = markup
+  document.body.appendChild(host)
+  const field = host.querySelector<HTMLElement>('input, textarea, select')
+  if (!field) throw new Error('test markup did not create a field')
+  field.focus()
+  return {
+    field,
+    cleanup() {
+      field.blur()
+      host.remove()
+    },
+  }
+}
+
 describe('useCalendarAutoSync', () => {
   it('does not write for the initially rendered plan, but syncs after a local edit revision', async () => {
     vi.useFakeTimers()
@@ -758,6 +774,7 @@ describe('useCalendarAutoSync', () => {
       successfulSyncResult(view.events, view.group, view.dayKey),
     )
     const input = document.createElement('input')
+    input.className = 'task-form-name'
     document.body.appendChild(input)
     try {
       input.focus()
@@ -787,6 +804,7 @@ describe('useCalendarAutoSync', () => {
       successfulSyncResult(view.events, view.group, view.dayKey),
     )
     const input = document.createElement('input')
+    input.className = 'task-form-name'
     document.body.appendChild(input)
     try {
       await act(async () => {
@@ -830,6 +848,7 @@ describe('useCalendarAutoSync', () => {
       successfulSyncResult(view.events, view.group, view.dayKey),
     )
     const input = document.createElement('input')
+    input.className = 'task-form-name'
     document.body.appendChild(input)
     try {
       await act(async () => {
@@ -1132,6 +1151,7 @@ describe('useCalendarAutoSync', () => {
     seed.unmount()
 
     const input = document.createElement('input')
+    input.className = 'task-form-name'
     document.body.appendChild(input)
     const view = renderController({
       initialProps: {
@@ -1312,31 +1332,77 @@ describe('useCalendarAutoSync', () => {
   })
 
 
-  it('holds automatic writes while any form field is focused', async () => {
+  it.each([
+    ['block name', '<input class="task-form-name">'],
+    ['duration hours', '<div class="task-form-duration"><input></div>'],
+    [
+      'duration minutes',
+      '<div class="task-form-duration"><input class="task-form-duration-mins"></div>',
+    ],
+    ['location', '<input class="task-form-location">'],
+    ['note', '<textarea class="task-form-note"></textarea>'],
+    [
+      'plan anchor time',
+      '<label class="plan-anchor-time"><input type="text"></label>',
+    ],
+  ])('holds automatic writes while the %s field is focused', async (_label, markup) => {
     vi.useFakeTimers()
     apiMocks.hasWriteScope.mockReturnValue(true)
     const view = renderController()
     apiMocks.syncGroupToCalendars.mockResolvedValue(
       successfulSyncResult(view.events, view.group, view.dayKey),
     )
-    const input = document.createElement('input')
-    document.body.appendChild(input)
+    const { field, cleanup } = focusFieldMarkup(markup)
     try {
-      input.focus()
-      expect(document.activeElement).toBe(input)
+      expect(document.activeElement).toBe(field)
       view.rerender({ localEditRevision: 1, localEditPace: 'instant' })
       await act(async () => {
         await vi.advanceTimersByTimeAsync(1_000)
       })
       expect(apiMocks.syncGroupToCalendars).not.toHaveBeenCalled()
 
-      input.blur()
+      field.blur()
       await act(async () => {
         await vi.advanceTimersByTimeAsync(100)
       })
       expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
     } finally {
-      input.remove()
+      cleanup()
+      view.unmount()
+    }
+  })
+
+  it.each([
+    ['alarm name', '<input class="task-form-alarm-name">'],
+    [
+      'alarm minutes',
+      '<div class="task-form-alarm-timing"><input type="number"></div>',
+    ],
+    [
+      'alarm timing',
+      '<div class="task-form-alarm-timing"><select><option>before</option></select></div>',
+    ],
+    ['plan name', '<input class="plan-name-input">'],
+    ['unrelated input', '<input>'],
+    ['unrelated textarea', '<textarea></textarea>'],
+  ])('does not hold automatic writes while the %s field is focused', async (_label, markup) => {
+    vi.useFakeTimers()
+    apiMocks.hasWriteScope.mockReturnValue(true)
+    const view = renderController()
+    apiMocks.syncGroupToCalendars.mockResolvedValue(
+      successfulSyncResult(view.events, view.group, view.dayKey),
+    )
+    const { field, cleanup } = focusFieldMarkup(markup)
+    try {
+      expect(document.activeElement).toBe(field)
+      view.rerender({ localEditRevision: 1, localEditPace: 'instant' })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
+      expect(document.activeElement).toBe(field)
+    } finally {
+      cleanup()
       view.unmount()
     }
   })

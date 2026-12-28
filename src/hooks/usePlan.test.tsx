@@ -168,6 +168,28 @@ describe('usePlan local edit pacing', () => {
     }
   })
 
+  it('marks alarm-only and plan-name edits as non-event pacing', () => {
+    const view = renderUsePlan()
+    try {
+      const groupId = view.current.plan.groups[0]!.id
+      const task = { id: 'task-1', title: 'Focus', durationMinutes: 30 }
+      act(() => view.current.insertTaskAt(groupId, task, 0))
+
+      act(() =>
+        view.current.updateTask(groupId, {
+          ...task,
+          alarms: [{ id: 'alarm-1', pin: 'start', offsetMinutes: 5 }],
+        }),
+      )
+      expect(view.current.localEditPace).toBe('none')
+
+      act(() => view.current.setGroupName(groupId, 'Morning'))
+      expect(view.current.localEditPace).toBe('none')
+    } finally {
+      view.unmount()
+    }
+  })
+
   it('uses explicit anchor pacing and one-second duration helper pacing', () => {
     const view = renderUsePlan()
     try {
