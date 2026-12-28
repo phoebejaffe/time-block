@@ -26,6 +26,11 @@ export type ChangelogEntry = {
 /** Newest first. */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: '2026-12-28',
+    kind: 'fix',
+    text: 'Returning to Time Block now brings the calendar back to the current time without changing your zoom.',
+  },
+  {
     date: '2026-12-27',
     kind: 'fix',
     text: 'The rename-plan check button is now easy to read, and the pencil sits closer to the plan name.',
