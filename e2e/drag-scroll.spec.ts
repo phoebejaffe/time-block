@@ -27,35 +27,45 @@ async function dragTaskBeforeThird(page: import('@playwright/test').Page) {
   const panel = page.locator('.e2e-harness-panel')
   const first = page.locator('[data-task-id]').first().locator('.task-card-main')
   const third = page.locator('[data-task-id]').nth(2)
-  // Starting a run smooth-scrolls the current block into view inside the
-  // task list (the real scroll container — the panel itself rarely
-  // scrolls), which pushes the first tasks out of view. Pin both scrollers
-  // and wait for any in-flight scroll animation to settle before measuring
-  // positions; boxes measured before the scroll are stale and the
-  // synthetic pointerdown lands on nothing.
-  const taskList = page.locator('.block-group .task-list').first()
+  // Starting a run smooth-scrolls the current block to the center of the
+  // task list (run follow), which pushes the first tasks out of view. The
+  // centering is a one-shot per run start, so wait until the first task's
+  // position has been stable across a window longer than the scroll can
+  // take to start animating — then scroll it back into view instantly and
+  // measure. Measuring before the animation settles uses stale positions,
+  // and the synthetic pointerdown lands on nothing.
+  await expect
+    .poll(
+      async () => {
+        const samples: Array<number | undefined> = []
+        for (let i = 0; i < 3; i++) {
+          samples.push((await first.boundingBox())?.y)
+          await page.waitForTimeout(120)
+        }
+        return (
+          samples[0] != null &&
+          samples[0] === samples[1] &&
+          samples[1] === samples[2]
+        )
+      },
+      { timeout: 10_000 },
+    )
+    .toBe(true)
   await panel.evaluate((element) => {
     element.scrollTop = 0
   })
-  await taskList.evaluate((element) => {
-    element.scrollTop = 0
-  })
-  await expect
-    .poll(async () => {
-      const before = await taskList.evaluate((element) => element.scrollTop)
-      await page.waitForTimeout(120)
-      const after = await taskList.evaluate((element) => element.scrollTop)
-      return before === 0 && after === 0
-    })
-    .toBe(true)
+  await first.scrollIntoViewIfNeeded()
   const firstBox = await first.boundingBox()
   const thirdBox = await third.boundingBox()
   expect(firstBox).not.toBeNull()
   expect(thirdBox).not.toBeNull()
   const start = { x: firstBox!.x + 12, y: firstBox!.y + 12 }
   const target = { x: thirdBox!.x + 12, y: thirdBox!.y + 2 }
+  // The hold must clear REORDER_TOUCH_HOLD_MS (150ms) before the first
+  // move arrives — a single jump move that lands early aborts the gesture
+  // for good. Leave a wide margin for slow CI timers.
   await pointer(page, 'down', start)
-  await page.waitForTimeout(170)
+  await page.waitForTimeout(300)
   await pointer(page, 'move', target)
   await pointer(page, 'up', target)
   await expect(page.locator('[data-task-id]').nth(1).locator('.task-title-text')).toHaveText('Task 1')
