@@ -2268,7 +2268,7 @@ export default function App() {
 
       {helpOpen && <HowItWorksModal onClose={closeHelp} />}
 
-      {notice && <NoticeToast notice={notice} />}
+      {notice && <NoticeToast notice={notice} onDismiss={clear} />}
 
       {accountDeletionNeedsGate && (
         <div
