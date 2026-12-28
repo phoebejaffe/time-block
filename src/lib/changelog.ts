@@ -26,6 +26,12 @@ export type ChangelogEntry = {
 /** Newest first. */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: '2026-12-28',
+    kind: 'feature',
+    title: 'Neutral dark mode',
+    text: 'Dark mode now uses neutral gray surfaces instead of brown-tinted ones, with a cooler background and matching cards, menus, borders, and calendar grid.',
+  },
+  {
     date: '2026-12-27',
     kind: 'fix',
     text: 'On desktop, running plans now resize and scroll into view above the bottom run bar instead of disappearing underneath it, and the compact run bar uses a subtler shadow.',
