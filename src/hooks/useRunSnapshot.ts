@@ -13,13 +13,13 @@ function pad2(n: number): string {
   return String(n).padStart(2, '0')
 }
 
-/** "12:34" / "1:02:10" countdown. */
+/** "4:32" / "1:02:10" countdown. */
 export function fmtLeft(ms: number): string {
   const s = Math.max(0, Math.ceil(ms / 1000))
   const h = Math.floor(s / 3600)
   const m = Math.floor((s % 3600) / 60)
   const sec = s % 60
-  return h > 0 ? `${h}:${pad2(m)}:${pad2(sec)}` : `${pad2(m)}:${pad2(sec)}`
+  return h > 0 ? `${h}:${pad2(m)}:${pad2(sec)}` : `${m}:${pad2(sec)}`
 }
 
 /** Wall clock for run surfaces — ticks once a second while mounted. */

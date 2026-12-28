@@ -1829,6 +1829,8 @@ much larger rather than repeating the plan sidebar's editable block list:
    lists them); the current/up-next hero; and the footer actions. On
    desktop the header fits on one line; on phones it wraps onto two lines —
    the kicker and plan name first, then the block count and run range.
+   Numeric run countdowns use `m:ss` below one hour without zero-padding
+   the minutes (`4:32`, `0:30`) and `h:mm:ss` at one hour or longer.
 
    The hero is also shared: a larger circular block countdown beside a
    compact agenda of neighboring blocks — two previous blocks and the next
