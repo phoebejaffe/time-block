@@ -159,7 +159,8 @@ describe('TaskSidebar block library access', () => {
 
       const dialog = document.body.querySelector<HTMLElement>('.add-library-dialog')
       expect(dialog).not.toBeNull()
-      expect(dialog!.textContent).toContain('Choose a folder')
+      expect(dialog!.textContent).toContain('Choose where')
+      expect(dialog!.textContent).toContain('Morning')
       expect(dialog!.textContent).toContain('Existing block')
     } finally {
       view.unmount()

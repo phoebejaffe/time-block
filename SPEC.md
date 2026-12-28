@@ -435,7 +435,7 @@ menu). Each saved block row is draggable as a whole: a click on its title or
 duration opens editing, while a drag reorders within a category or moves the
 block between categories, including empty categories. Short vertical touch
 swipes remain normal list scrolling. A plan-row **Add to block library** menu item can also copy the
-current block (title/duration/`empty`/`note`/alarm rules/`location`/`color`) into a chosen category at a precise position. When adding
+current block (title/duration/`empty`/`note`/alarm rules/`location`/`color`) into a category at a precise position chosen from the expandable whole-library view. When adding
 blocks from the library into a group, the user multi-selects blocks (in the
 picker they're numbered in selection order) and they get appended to the
 group in that order as brand-new `Task`s (fresh task ids, including any `note`,
@@ -1097,14 +1097,16 @@ Top to bottom:
        opens the inline editor with the note field shown and focused;
        **Add location** / **Edit location** does the same for the location
        field.
-       **Add to block library** opens a modal that first asks for a target
-       folder (the block library's categories; a new one can be named when
-       needed), then shows that folder's blocks with blue insertion lines
-       before, between, and after them. Clicking in the list chooses the
-       spatially closest blue line and immediately copies
-       title/duration/`empty`/`note`/alarm rules/`location`/`color` into
-       that position without removing the block from the plan. Pressing and
-       holding darkens the pending line before release. The
+       **Add to block library** opens a modal showing the whole block
+       library as expandable/collapsible folders (categories; a new one can
+       be named when needed). Expanded folders show their blocks with subtle
+       blue insertion lines before, between, and after them. Clicking in a
+       folder's block list chooses the spatially closest blue line and
+       immediately copies title/duration/`empty`/`note`/alarm
+       rules/`location`/`color` into that position without removing the
+       block from the plan. Hovering anywhere in the list highlights the
+       line that click would choose; pressing and holding darkens and
+       thickens the pending line before release. The
        disable control (bell-with-X) toggles `disabled` —
        strikethrough title on a muted grey row background, omitted from
        stack layout/calendar/push (§4.1);
@@ -1442,13 +1444,14 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
   still blank discards the block. Deleting an already-saved block
   shows an "Undo" toast (§7.6), the same mechanism used for deleting a task
   from the plan.
-- **Add to block library** (opened from a plan block's ··· menu) — first a
-  folder chooser for the block library's categories, with an inline New
-  folder form; then a placement list of that folder's blocks. Blue insertion
-  lines render before, between, and after the blocks. Clicking in the list
-  inserts a copy of the plan block at the spatially closest line, while
-  pressing and holding darkens/thickens the pending line. Closing or going
-  back before the click leaves the library unchanged.
+- **Add to block library** (opened from a plan block's ··· menu) — the
+  whole block library in one modal, with expandable/collapsible category
+  folders and an inline New folder form. Subtle blue insertion lines render
+  before, between, and after the blocks in expanded folders. Clicking in a
+  folder's block list inserts a copy of the plan block at the spatially
+  closest line. Hovering in the list highlights the line that click would
+  choose, while pressing and holding darkens/thickens the pending line.
+  Closing before the click leaves the library unchanged.
 - **Archived plans** (opened from the sidebar footer beside "New plan +"
   and "Block library", or from the app menu under Block library) — a wider dialog
   patterned on Block library. Search at the top matches plan names and

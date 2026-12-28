@@ -25,6 +25,19 @@ type AddToLibraryModalProps = {
   onShowNotice?: (text: string) => void
 }
 
+type InsertionPoint = {
+  categoryId: string
+  index: number
+}
+
+function sameInsertionPoint(
+  first: InsertionPoint | null,
+  second: InsertionPoint | null,
+): boolean {
+  if (!first || !second) return false
+  return first.categoryId === second.categoryId && first.index === second.index
+}
+
 export function AddToLibraryModal({
   task,
   library,
@@ -32,18 +45,18 @@ export function AddToLibraryModal({
   onClose,
   onShowNotice,
 }: AddToLibraryModalProps) {
-  const [step, setStep] = useState<'folder' | 'position'>('folder')
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(
-    null,
-  )
+  const [collapsedCategoryIds, setCollapsedCategoryIds] = useState<
+    Record<string, boolean>
+  >({})
   const [creatingCategory, setCreatingCategory] = useState(
     library.categories.length === 0,
   )
   const [categoryNameInput, setCategoryNameInput] = useState('')
-  const [activeInsertionIndex, setActiveInsertionIndex] = useState<
-    number | null
-  >(null)
-  const lineRefs = useRef<Array<HTMLButtonElement | null>>([])
+  const [hoveredInsertion, setHoveredInsertion] =
+    useState<InsertionPoint | null>(null)
+  const [activeInsertion, setActiveInsertion] = useState<InsertionPoint | null>(
+    null,
+  )
   const pressRef = useRef<{
     pointerId: number
     startX: number
@@ -51,9 +64,6 @@ export function AddToLibraryModal({
     moved: boolean
   } | null>(null)
   const suppressClickRef = useRef(false)
-  const selectedCategory = library.categories.find(
-    (category) => category.id === selectedCategoryId,
-  )
   const taskLabel = task.title.trim() || 'Untitled'
 
   useEffect(() => {
@@ -64,11 +74,21 @@ export function AddToLibraryModal({
     return () => document.removeEventListener('keydown', handleKeyDown)
   }, [onClose])
 
-  function chooseCategory(categoryId: string) {
-    setSelectedCategoryId(categoryId)
-    setActiveInsertionIndex(null)
-    pressRef.current = null
-    setStep('position')
+  function clearInsertionForCategory(categoryId: string) {
+    setHoveredInsertion((point) =>
+      point?.categoryId === categoryId ? null : point,
+    )
+    setActiveInsertion((point) =>
+      point?.categoryId === categoryId ? null : point,
+    )
+  }
+
+  function toggleCategory(categoryId: string) {
+    setCollapsedCategoryIds((current) => ({
+      ...current,
+      [categoryId]: !current[categoryId],
+    }))
+    clearInsertionForCategory(categoryId)
   }
 
   function createCategory(event: React.FormEvent) {
@@ -81,16 +101,20 @@ export function AddToLibraryModal({
     onChange(touchBlockLibrary([...library.categories, category]))
     setCategoryNameInput('')
     setCreatingCategory(false)
-    chooseCategory(category.id)
+    setCollapsedCategoryIds((current) => ({
+      ...current,
+      [category.id]: false,
+    }))
   }
 
-  function closestInsertionIndex(clientY: number, fallback = 0): number {
-    const count = selectedCategory?.blocks.length ?? 0
-    let best = Math.max(0, Math.min(fallback, count))
+  function closestInsertionIndex(list: HTMLElement, clientY: number): number {
+    const lines = [
+      ...list.querySelectorAll<HTMLElement>('[data-insertion-index]'),
+    ]
+    let best = 0
     let bestDistance = Number.POSITIVE_INFINITY
-    for (let index = 0; index <= count; index += 1) {
-      const line = lineRefs.current[index]
-      if (!line) continue
+    for (const line of lines) {
+      const index = Number(line.dataset.insertionIndex)
       const rect = line.getBoundingClientRect()
       const center = rect.top + rect.height / 2
       const distance = Math.abs(clientY - center)
@@ -103,20 +127,38 @@ export function AddToLibraryModal({
   }
 
   function insertionIndexFromTarget(
+    list: HTMLElement,
     target: EventTarget | null,
     clientY: number,
   ): number {
     if (target instanceof Element) {
       const line = target.closest<HTMLElement>('[data-insertion-index]')
-      if (line?.dataset.insertionIndex != null) {
+      if (line && list.contains(line) && line.dataset.insertionIndex != null) {
         return Number(line.dataset.insertionIndex)
       }
     }
-    return closestInsertionIndex(clientY)
+    return closestInsertionIndex(list, clientY)
+  }
+
+  function updateHoveredInsertion(
+    event: React.PointerEvent<HTMLDivElement>,
+    categoryId: string,
+  ): InsertionPoint {
+    const point = {
+      categoryId,
+      index: insertionIndexFromTarget(
+        event.currentTarget,
+        event.target,
+        event.clientY,
+      ),
+    }
+    setHoveredInsertion(point)
+    return point
   }
 
   function handlePlacementPointerDown(
     event: React.PointerEvent<HTMLDivElement>,
+    categoryId: string,
   ) {
     if (event.pointerType === 'mouse' && event.button !== 0) return
     pressRef.current = {
@@ -125,14 +167,14 @@ export function AddToLibraryModal({
       startY: event.clientY,
       moved: false,
     }
-    setActiveInsertionIndex(
-      insertionIndexFromTarget(event.target, event.clientY),
-    )
+    setActiveInsertion(updateHoveredInsertion(event, categoryId))
   }
 
   function handlePlacementPointerMove(
     event: React.PointerEvent<HTMLDivElement>,
+    categoryId: string,
   ) {
+    const point = updateHoveredInsertion(event, categoryId)
     const press = pressRef.current
     if (!press || press.pointerId !== event.pointerId) return
     if (
@@ -141,9 +183,7 @@ export function AddToLibraryModal({
     ) {
       press.moved = true
     }
-    setActiveInsertionIndex(
-      insertionIndexFromTarget(event.target, event.clientY),
-    )
+    setActiveInsertion(point)
   }
 
   function endPlacementPress(event: React.PointerEvent<HTMLDivElement>) {
@@ -156,30 +196,41 @@ export function AddToLibraryModal({
       }, 0)
     }
     pressRef.current = null
-    setActiveInsertionIndex(null)
+    setActiveInsertion(null)
   }
 
   function cancelPlacementPress(event: React.PointerEvent<HTMLDivElement>) {
-    if (
-      pressRef.current &&
-      pressRef.current.pointerId !== event.pointerId
-    ) {
+    if (pressRef.current && pressRef.current.pointerId !== event.pointerId) {
       return
     }
     pressRef.current = null
-    setActiveInsertionIndex(null)
+    setActiveInsertion(null)
+    setHoveredInsertion(null)
   }
 
-  function handlePlacementClick(event: React.MouseEvent<HTMLDivElement>) {
+  function handlePlacementClick(
+    event: React.MouseEvent<HTMLDivElement>,
+    categoryId: string,
+  ) {
     if (suppressClickRef.current) {
       suppressClickRef.current = false
       return
     }
-    insertAt(insertionIndexFromTarget(event.target, event.clientY))
+    insertAt(
+      categoryId,
+      insertionIndexFromTarget(
+        event.currentTarget,
+        event.target,
+        event.clientY,
+      ),
+    )
   }
 
-  function insertAt(index: number) {
-    if (!selectedCategory) return
+  function insertAt(categoryId: string, index: number) {
+    const category = library.categories.find(
+      (candidate) => candidate.id === categoryId,
+    )
+    if (!category) return
     const block = createSavedBlock({
       title: task.title,
       durationMinutes: task.durationMinutes,
@@ -191,7 +242,7 @@ export function AddToLibraryModal({
     })
     const categories = insertSavedBlock(
       library.categories,
-      selectedCategory.id,
+      category.id,
       block,
       index,
     )
@@ -201,37 +252,143 @@ export function AddToLibraryModal({
     onClose()
   }
 
-  function insertionLabel(index: number): string {
-    if (!selectedCategory) return 'Insert block'
-    const blocks = selectedCategory.blocks
+  function insertionLabel(
+    category: BlockLibraryCategory,
+    index: number,
+  ): string {
+    const blocks = category.blocks
+    const categoryName = category.name.trim() || 'Untitled'
     const title = (block: SavedBlock | undefined) =>
       block ? block.title.trim() || 'Untitled' : 'Untitled'
-    if (blocks.length === 0) return `Insert ${taskLabel}`
-    if (index <= 0) return `Insert before ${title(blocks[0])}`
-    if (index >= blocks.length) {
-      return `Insert after ${title(blocks[blocks.length - 1])}`
+    if (blocks.length === 0) {
+      return `Insert ${taskLabel} in ${categoryName}`
     }
-    return `Insert between ${title(blocks[index - 1])} and ${title(
+    if (index <= 0) {
+      return `Insert ${taskLabel} before ${title(blocks[0])} in ${categoryName}`
+    }
+    if (index >= blocks.length) {
+      return `Insert ${taskLabel} after ${title(
+        blocks[blocks.length - 1],
+      )} in ${categoryName}`
+    }
+    return `Insert ${taskLabel} between ${title(blocks[index - 1])} and ${title(
       blocks[index],
-    )}`
+    )} in ${categoryName}`
   }
 
-  function renderInsertionLine(index: number) {
+  function renderInsertionLine(
+    category: BlockLibraryCategory,
+    index: number,
+  ) {
+    const point = { categoryId: category.id, index }
+    const hovered = sameInsertionPoint(hoveredInsertion, point)
+    const active = sameInsertionPoint(activeInsertion, point)
     return (
       <button
         key={`insertion-${index}`}
-        ref={(element) => {
-          lineRefs.current[index] = element
-        }}
         type="button"
-        className={`add-library-insert-line${
-          activeInsertionIndex === index ? ' is-active' : ''
+        className={`add-library-insert-line${hovered ? ' is-hovered' : ''}${
+          active ? ' is-active' : ''
         }`}
         data-insertion-index={index}
-        aria-label={insertionLabel(index)}
+        data-insertion-category-id={category.id}
+        aria-label={insertionLabel(category, index)}
       >
         <span className="add-library-insert-line-visual" aria-hidden />
       </button>
+    )
+  }
+
+  function renderCategory(category: BlockLibraryCategory) {
+    const collapsed = collapsedCategoryIds[category.id] === true
+    const categoryName = category.name.trim() || 'Untitled'
+    return (
+      <section
+        key={category.id}
+        className={`add-library-category${collapsed ? ' is-collapsed' : ''}`}
+      >
+        <button
+          type="button"
+          className="add-library-category-toggle"
+          aria-expanded={!collapsed}
+          onClick={() => toggleCategory(category.id)}
+        >
+          <span className="add-library-category-chevron" aria-hidden>
+            <ChevronIcon />
+          </span>
+          <span className="add-library-category-name">{categoryName}</span>
+          <span className="muted add-library-category-count">
+            {category.blocks.length}{' '}
+            {category.blocks.length === 1 ? 'block' : 'blocks'}
+          </span>
+        </button>
+        {!collapsed && (
+          <div
+            className="add-library-placement-list"
+            data-category-id={category.id}
+            onPointerDown={(event) =>
+              handlePlacementPointerDown(event, category.id)
+            }
+            onPointerMove={(event) =>
+              handlePlacementPointerMove(event, category.id)
+            }
+            onPointerEnter={(event) =>
+              handlePlacementPointerMove(event, category.id)
+            }
+            onPointerUp={endPlacementPress}
+            onPointerCancel={cancelPlacementPress}
+            onPointerLeave={cancelPlacementPress}
+            onClick={(event) => handlePlacementClick(event, category.id)}
+          >
+            {renderInsertionLine(category, 0)}
+            {category.blocks.map((block, index) => (
+              <Fragment key={block.id}>
+                <div
+                  className={`add-library-placement-row${
+                    isTaskEmpty(block) ? ' is-empty' : ''
+                  }`}
+                >
+                  <div className="task-card-main">
+                    <span className="task-title">
+                      <span className="task-title-text">
+                        <TaskTitle title={block.title} />
+                      </span>
+                      <span className="muted task-duration">
+                        · {formatDurationMinutes(block.durationMinutes)}
+                      </span>
+                      {optionalNote(block.note) && (
+                        <span
+                          className="task-note-icon"
+                          title={optionalNote(block.note)}
+                          aria-hidden
+                        >
+                          <NoteIcon />
+                        </span>
+                      )}
+                      <AlarmCountBadge count={block.alarms?.length ?? 0} />
+                      {optionalLocation(block.location) && (
+                        <span
+                          className="task-note-icon"
+                          title={optionalLocation(block.location)}
+                          aria-hidden
+                        >
+                          <LocationIcon />
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                </div>
+                {renderInsertionLine(category, index + 1)}
+              </Fragment>
+            ))}
+            {category.blocks.length === 0 && (
+              <div className="muted add-library-placement-empty">
+                Empty folder — the blue line is the insertion spot.
+              </div>
+            )}
+          </div>
+        )}
+      </section>
     )
   }
 
@@ -261,152 +418,73 @@ export function AddToLibraryModal({
           </button>
         </div>
         <div className="modal-body add-library-modal-body">
-          {step === 'folder' ? (
-            <>
-              <p className="muted add-library-intro">
-                Choose a folder for <strong>{taskLabel}</strong>.
-              </p>
-              {library.categories.length > 0 && (
-                <div className="add-library-folder-list">
-                  {library.categories.map((category) => (
-                    <button
-                      key={category.id}
-                      type="button"
-                      className="add-library-folder-option"
-                      onClick={() => chooseCategory(category.id)}
-                    >
-                      <span className="add-library-folder-name">
-                        {category.name.trim() || 'Untitled'}
-                      </span>
-                      <span className="muted add-library-folder-count">
-                        {category.blocks.length}{' '}
-                        {category.blocks.length === 1 ? 'block' : 'blocks'}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
-              {creatingCategory ? (
-                <form
-                  className="modal-form add-library-new-folder"
-                  onSubmit={createCategory}
-                >
-                  <label>
-                    <span>Folder name</span>
-                    <input
-                      value={categoryNameInput}
-                      onChange={(event) =>
-                        setCategoryNameInput(event.target.value)
-                      }
-                      placeholder="Morning"
-                      autoFocus
-                    />
-                  </label>
-                  <div className="modal-actions">
-                    {library.categories.length > 0 && (
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-sm"
-                        onClick={() => setCreatingCategory(false)}
-                      >
-                        Cancel new folder
-                      </button>
-                    )}
-                    <button type="submit" className="btn btn-primary btn-sm">
-                      Create folder
-                    </button>
-                  </div>
-                </form>
-              ) : (
-                <button
-                  type="button"
-                  className="task-new-trigger add-library-new-folder-button"
-                  onClick={() => setCreatingCategory(true)}
-                >
-                  New folder +
+          <p className="muted add-library-intro">
+            Choose where <strong>{taskLabel}</strong> belongs. Expand a folder,
+            then click near the blue line for the exact spot.
+          </p>
+          {library.categories.length > 0 && (
+            <div className="add-library-tree">
+              {library.categories.map(renderCategory)}
+            </div>
+          )}
+          {creatingCategory ? (
+            <form
+              className="modal-form add-library-new-folder"
+              onSubmit={createCategory}
+            >
+              <label>
+                <span>Folder name</span>
+                <input
+                  value={categoryNameInput}
+                  onChange={(event) => setCategoryNameInput(event.target.value)}
+                  placeholder="Morning"
+                  autoFocus
+                />
+              </label>
+              <div className="modal-actions">
+                {library.categories.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => setCreatingCategory(false)}
+                  >
+                    Cancel new folder
+                  </button>
+                )}
+                <button type="submit" className="btn btn-primary btn-sm">
+                  Create folder
                 </button>
-              )}
-            </>
-          ) : selectedCategory ? (
-            <>
-              <div className="add-library-position-header">
-                <button
-                  type="button"
-                  className="btn btn-text btn-sm add-library-back"
-                  onClick={() => setStep('folder')}
-                >
-                  ‹ Folders
-                </button>
-                <p className="muted add-library-intro">
-                  Click the blue line in{' '}
-                  <strong>{selectedCategory.name.trim() || 'Untitled'}</strong>{' '}
-                  where <strong>{taskLabel}</strong> belongs.
-                </p>
               </div>
-              {selectedCategory.blocks.length === 0 && (
-                <p className="muted add-library-empty-folder">
-                  This folder is empty. Click the blue line to add the block.
-                </p>
-              )}
-              <div
-                className="add-library-placement-list"
-                onPointerDown={handlePlacementPointerDown}
-                onPointerMove={handlePlacementPointerMove}
-                onPointerUp={endPlacementPress}
-                onPointerCancel={cancelPlacementPress}
-                onPointerLeave={cancelPlacementPress}
-                onClick={handlePlacementClick}
-              >
-                {renderInsertionLine(0)}
-                {selectedCategory.blocks.map((block, index) => (
-                  <Fragment key={block.id}>
-                    <div
-                      className={`add-library-placement-row${
-                        isTaskEmpty(block) ? ' is-empty' : ''
-                      }`}
-                    >
-                      <div className="task-card-main">
-                        <span className="task-title">
-                          <span className="task-title-text">
-                            <TaskTitle title={block.title} />
-                          </span>
-                          <span className="muted task-duration">
-                            · {formatDurationMinutes(block.durationMinutes)}
-                          </span>
-                          {optionalNote(block.note) && (
-                            <span
-                              className="task-note-icon"
-                              title={optionalNote(block.note)}
-                              aria-hidden
-                            >
-                              <NoteIcon />
-                            </span>
-                          )}
-                          <AlarmCountBadge count={block.alarms?.length ?? 0} />
-                          {optionalLocation(block.location) && (
-                            <span
-                              className="task-note-icon"
-                              title={optionalLocation(block.location)}
-                              aria-hidden
-                            >
-                              <LocationIcon />
-                            </span>
-                          )}
-                        </span>
-                      </div>
-                    </div>
-                    {renderInsertionLine(index + 1)}
-                  </Fragment>
-                ))}
-              </div>
-            </>
+            </form>
           ) : (
-            <p className="muted add-library-intro">
-              That folder is no longer available.
-            </p>
+            <button
+              type="button"
+              className="task-new-trigger add-library-new-folder-button"
+              onClick={() => setCreatingCategory(true)}
+            >
+              New folder +
+            </button>
           )}
         </div>
       </div>
     </div>
+  )
+}
+
+function ChevronIcon() {
+  return (
+    <svg
+      width="10"
+      height="10"
+      viewBox="0 0 12 12"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+    >
+      <path d="M4 2.2 8.2 6 4 9.8" />
+    </svg>
   )
 }
