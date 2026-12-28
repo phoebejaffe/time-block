@@ -957,14 +957,27 @@ Top to bottom:
    panel is capped slightly below the visible lane height so a small strip
    of the neighboring plan (or empty lane) remains visible above or below;
    the panel's header/anchor and footer stay fixed within the card while a
-   tall block list scrolls internally. The mobile lane fills the plan pane's
-   full height and clips hidden content directly at the pane boundary — no
-   inset rim or soft edge fade. Panels with few blocks
+   tall block list scrolls internally. On desktop while a run is active,
+   the cap subtracts the measured compact bottom run tray plus a small
+   clearance, then allows 48px of that space back so the card can use more
+   of the lane. Scroll-into-view centering still uses the reduced lane above
+   the tray so the revealed card lands above the floating tray. The mobile lane
+   fills the plan pane's full height and clips hidden content directly at
+   the pane boundary — no inset rim or soft edge fade. Panels with few blocks
    shrink to their natural content height instead of filling the lane.
    Starting a plan scrolls that panel to the center of the available plan
    lane. Opening the app or returning it to the foreground during a run
-   scrolls the running plan's panel to the center of the plan list; when no
-   plan is running, opening the app leaves the list position unchanged.
+   scrolls the running plan's panel to the center of the plan list; closing
+   the expanded run sheet does the same. When no plan is running, opening
+   the app leaves the list position unchanged. On those same running-plan
+   reveal moments, the current block — or the next upcoming block before it
+   starts — centers inside the running panel's block list. The block list
+   also re-centers when the run crosses into another block. This block
+   following pauses for 10 seconds after the user edits any block locally
+   or scrolls in the plan lane, treating that activity as editing or
+   inspection rather than passive following. Leaving and returning to the
+   app starts a new inspection session, so edits or scrolling from before
+   the return do not delay the immediate running-plan reveal.
    - **Collapsed** group (its `enabled` flag is off): a single compact row
      showing the group's name (or a synthesized "Unnamed
      N" label) followed by its total duration in parens if it has any
@@ -1722,7 +1735,9 @@ much larger rather than repeating the plan sidebar's editable block list:
    the compact top **run strip** on mobile. On mobile the started plan also
    scrolls to the center of the upper plan lane. The running group's own
    card in the Plan sidebar still carries the detailed run controls below;
-   the ambient surface is the compact way back into them.
+   the ambient surface is the compact way back into them. While the run is
+   active, the sidebar follows the current/upcoming block as described in
+   §7.1, including when the expanded run sheet closes.
 3. **Run surfaces while a run is active** — the detailed run sheet is
    shared, but the compact ambient surface docks differently by form
    factor.
@@ -1731,7 +1746,9 @@ much larger rather than repeating the plan sidebar's editable block list:
    run is active — the ambient "something is running" surface, styled
    after the iOS Live Activity, themed with the rest of the app — a light
    card in light mode, dark in dark mode — with neutral chrome: accent
-   colors survive only in the ring sweep and segment fills. The card is a
+   colors survive only in the ring sweep and segment fills. The compact
+   desktop card uses a restrained upward shadow, smaller than the expanded
+   sheet's floating shadow. The card is a
    text agenda beside a right-hand column: every row leads with its
    block's **start time** on a fixed-width muted column — the block before
    the current one (dimmed) above the headline, the headline row showing
@@ -1786,11 +1803,13 @@ much larger rather than repeating the plan sidebar's editable block list:
    of the viewport, capped at `min(88dvh, 56rem)`; upcoming alarm rows
    scroll inside their bounded section when needed. Compact content and
    expanded content swap inside the card with a short fade. The plan pane
-   runs full height underneath the desktop tray — a spacer at the end of
-   the plan list (sized off the dock's measured height) lets the last card
-   scroll clear, and the desktop calendar reserves matching clearance below
-   the time
-   grid so its bottom edge and latest hours stay above the floating tray
+   runs full height underneath the desktop tray, but expanded panels cap
+   their height against the lane above the compact tray with a 48px
+   allowance back, while scroll centering uses the reduced lane. A spacer at
+   the end of the plan list (sized off the dock's measured height) lets the
+   last card scroll clear, and the desktop calendar reserves matching
+   clearance below the time grid so its bottom edge and latest hours stay
+   above the floating tray
    instead of stopping behind it.
 
    **Shared expanded sheet:** chrome is deliberately neutral (no

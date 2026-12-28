@@ -32,6 +32,7 @@ import { useAppOpenRevision } from './hooks/useAppOpenRevision'
 import { useMobileCalendarEntryAnimation } from './hooks/useMobileCalendarEntryAnimation'
 import { useMobileSplit } from './hooks/useMobileSplit'
 import { usePlan } from './hooks/usePlan'
+import { useRunDockMetrics } from './hooks/useRunDockMetrics'
 import {
   applyGotDelayed,
   createBlockGroup,
@@ -494,9 +495,11 @@ const MOBILE_RUN_BLOCK_COLORS = ['#d97706', '#2563eb', '#be185d']
 function MobileLayoutHarness({
   initiallyExecuting = true,
   autoSyncRunning = false,
+  runningStartMinutesAgo = 25,
 }: {
   initiallyExecuting?: boolean
   autoSyncRunning?: boolean
+  runningStartMinutesAgo?: number
 }) {
   const [groups, setGroups] = useState<BlockGroup[]>(() => {
     const running = prepareGroupForExecution(
@@ -506,7 +509,7 @@ function MobileLayoutHarness({
         color: '#0f6e56',
         anchor: {
           kind: 'start',
-          at: new Date(Date.now() - 25 * 60_000).toISOString(),
+          at: new Date(Date.now() - runningStartMinutesAgo * 60_000).toISOString(),
         },
         tasks: Array.from({ length: 14 }, (_, index) =>
           createTask({
@@ -865,6 +868,118 @@ function AppOpenNowHarness() {
   )
 }
 
+function DesktopRunLayoutHarness() {
+  const [groups] = useState<BlockGroup[]>(() => {
+    const before = Array.from({ length: 2 }, (_, index) =>
+      createBlockGroup({
+        id: `e2e-desktop-before-${index + 1}`,
+        name: `Earlier plan ${index + 1}`,
+        tasks: [
+          createTask({ title: 'Setup', durationMinutes: 15 }),
+          createTask({ title: 'Review', durationMinutes: 15 }),
+        ],
+      }),
+    )
+    const running = prepareGroupForExecution(
+      createBlockGroup({
+        id: 'e2e-desktop-running',
+        name: 'Desktop running plan',
+        color: '#0f6e56',
+        anchor: {
+          kind: 'start',
+          at: new Date(Date.now() - 20 * 60_000).toISOString(),
+        },
+        tasks: Array.from({ length: 18 }, (_, index) =>
+          createTask({
+            title: `Desktop block ${index + 1}`,
+            durationMinutes: 20,
+          }),
+        ),
+      }),
+      new Date(),
+    )
+    const after = createBlockGroup({
+      id: 'e2e-desktop-after',
+      name: 'Later plan',
+      tasks: [createTask({ title: 'Wrap up', durationMinutes: 20 })],
+    })
+    return [...before, running, after]
+  })
+  const executingGroup = groups.find(
+    (group) => group.id === 'e2e-desktop-running',
+  )!
+  const occurrenceGroups = useMemo(
+    () => projectGroupsForCurrentOccurrence(groups, new Date(), executingGroup.id),
+    [groups, executingGroup.id],
+  )
+  const runTrayDockRef = useRunDockMetrics()
+
+  const settings = useMemo(() => defaultUserSettings(), [])
+  const emptyLibrary: BlockLibrary = { updatedAt: '', categories: [] }
+
+  return (
+    <div className="app app-executing">
+      <div className="app-body">
+        <TaskSidebar
+          groups={occurrenceGroups}
+          canDeleteGroup={false}
+          writableCalendars={[OVERNIGHT_CALENDAR]}
+          onInsertTask={noop}
+          onAddBlocks={noop}
+          onUpdate={noop}
+          onRemove={noop}
+          onReorder={noop}
+          onAnchorChange={noop}
+          onDeleteGroup={noop}
+          onDuplicateGroup={noop}
+          onArchiveGroup={noop}
+          onMoveGroup={noop}
+          onSaveCheckpoint={noop}
+          onRevertToCheckpoint={noop}
+          executingGroupId={executingGroup.id}
+          revealExecutingPlanRevision={1}
+          onAddGroup={noop}
+          onSetGroupEnabled={noop}
+          onSetGroupName={noop}
+          onSetGroupColor={noop}
+          onCommit={async () => true}
+          onDeleteFromCalendar={async () => {}}
+          onTaskEditPreview={noop}
+          editingId={null}
+          onEditingIdChange={noop}
+          targetCalendarId={OVERNIGHT_CALENDAR.id}
+          onTargetCalendarChange={noop}
+          pushedEvents={[]}
+          pushSnapshots={[]}
+          calendarAutoSyncs={[]}
+          blockLibrary={emptyLibrary}
+          onReplaceBlockLibrary={noop}
+          planArchive={defaultPlanArchive()}
+          onReplacePlanArchive={noop}
+          onAddArchivedToHome={() => 'e2e-archived-plan'}
+          savedCalendarUsers={[]}
+          onReplaceSavedCalendarUsers={noop}
+          settings={settings}
+          allCalendars={[OVERNIGHT_CALENDAR]}
+          plan={{ groups }}
+          accountDeletion={{ phase: 'idle' }}
+          accountDeletionLocked={false}
+          onPreflightAccountDeletion={noop}
+          onConfirmAccountDeletion={noop}
+          onRetryAccountDeletion={noop}
+        />
+        <div className="sidebar-resize" aria-hidden="true">
+          <div className="sidebar-resize-grip" />
+        </div>
+        <main className="main-panel" />
+      </div>
+      <div className="run-tray-dock" ref={runTrayDockRef}>
+        <RunTray group={executingGroup} onOpen={noop} />
+      </div>
+    </div>
+  )
+}
+
 export function E2eHarness() {
   const scenario = new URLSearchParams(window.location.search).get('e2e')
   if (scenario === 'overnight-run') {
@@ -873,8 +988,14 @@ export function E2eHarness() {
   if (scenario === 'run-tray-progress') {
     return <RunTrayProgressHarness />
   }
+  if (scenario === 'desktop-run-layout') {
+    return <DesktopRunLayoutHarness />
+  }
   if (scenario === 'mobile-layout') {
     return <MobileLayoutHarness />
+  }
+  if (scenario === 'mobile-layout-deep-run') {
+    return <MobileLayoutHarness runningStartMinutesAgo={80} />
   }
   if (scenario === 'mobile-layout-autosync') {
     return <MobileLayoutHarness autoSyncRunning />

@@ -28,6 +28,7 @@ import { usePlan } from './hooks/usePlan'
 import { useSidebarWidth } from './hooks/useSidebarWidth'
 import { useUserData } from './hooks/useUserData'
 import { useRunAlarms } from './hooks/useRunAlarms'
+import { useRunDockMetrics } from './hooks/useRunDockMetrics'
 import { calendarNamesForPushedGroupDay, type SyncProgress } from './lib/calendarApi'
 import {
   getDeviceIdentity,
@@ -381,28 +382,8 @@ export default function App() {
     enabled: narrowViewport,
     visible: calVisible,
   })
-  const runDockObs = useRef<ResizeObserver | null>(null)
-  /** Publishes --run-dock-top on :root — px from the viewport bottom to
-      the dock's top edge, including the alarms peek — so the plan-list
-      scroll spacer and floating chrome clear the tray by an exact gap. */
-  const runTrayDockRef = useCallback((el: HTMLDivElement | null) => {
-    runDockObs.current?.disconnect()
-    runDockObs.current = null
-    if (!el) {
-      document.documentElement.style.removeProperty('--run-dock-top')
-      return
-    }
-    const publish = () => {
-      const px = window.innerHeight - el.getBoundingClientRect().top
-      document.documentElement.style.setProperty(
-        '--run-dock-top',
-        `${px.toFixed(1)}px`,
-      )
-    }
-    publish()
-    runDockObs.current = new ResizeObserver(publish)
-    runDockObs.current.observe(el)
-  }, [])
+  const runTrayDockRef = useRunDockMetrics()
+
   const { setSplitPercent, splitPercent, splitStyle } = useMobileSplit()
   const { setSidebarWidth, sidebarStyle } = useSidebarWidth()
   const bodyStyle = { ...splitStyle, ...sidebarStyle }
@@ -1785,6 +1766,24 @@ export default function App() {
   const appOpenRevision = useAppOpenRevision(
     session.signedIn && !showLoadingGate,
   )
+  const [runPlanRevealRevision, setRunPlanRevealRevision] = useState(0)
+  const [runInteractionResetAt, setRunInteractionResetAt] = useState(0)
+  const lastAppOpenRevisionRef = useRef(appOpenRevision)
+  useEffect(() => {
+    if (appOpenRevision === lastAppOpenRevisionRef.current) return
+    lastAppOpenRevisionRef.current = appOpenRevision
+    setRunInteractionResetAt(Date.now())
+    setRunPlanRevealRevision((revision) => revision + 1)
+  }, [appOpenRevision])
+
+  const wasRunSheetOpenRef = useRef(runSheetOpen)
+  useEffect(() => {
+    const wasOpen = wasRunSheetOpenRef.current
+    wasRunSheetOpenRef.current = runSheetOpen
+    if (wasOpen && !runSheetOpen && executingGroupId) {
+      setRunPlanRevealRevision((revision) => revision + 1)
+    }
+  }, [runSheetOpen, executingGroupId])
 
   // A Live Activity tap can drain before Firestore's execution state lands.
   // Hold only the navigation request here; once state is ready, open the
@@ -2060,7 +2059,9 @@ export default function App() {
             onEndExecution={handleEndExecution}
             onIntendedEndChange={plan.setIntendedEndAt}
             executingGroupId={executingGroupId}
-            revealExecutingPlanRevision={appOpenRevision}
+            revealExecutingPlanRevision={runPlanRevealRevision}
+            lastBlockEditAt={plan.lastBlockEditAt}
+            interactionResetAt={runInteractionResetAt}
             onAddGroup={handleAddGroup}
             onSetGroupEnabled={plan.setGroupEnabled}
             onSetGroupName={plan.setGroupName}
