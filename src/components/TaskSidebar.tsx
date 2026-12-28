@@ -273,7 +273,7 @@ type TaskSidebarProps = {
   lastBlockEditAt?: number | null
   /** Start of the current app-open session; older interaction does not pause following. */
   interactionResetAt?: number
-  onAddGroup: () => void
+  onAddGroup: () => string | void
   onSetGroupEnabled: (groupId: string, enabled: boolean) => void
   onSetGroupName: (groupId: string, name: string) => void
   onSetGroupColor: (groupId: string, color: string | undefined) => void
@@ -445,6 +445,9 @@ export function TaskSidebar({
     id: string
     block: 'nearest' | 'center'
   } | null>(null)
+  const [newPlanNameEditingGroupId, setNewPlanNameEditingGroupId] = useState<
+    string | null
+  >(null)
   const blockGroupsRef = useRef<HTMLDivElement>(null)
   const lastBlockEditAtRef = useRef(lastBlockEditAt)
   lastBlockEditAtRef.current = lastBlockEditAt
@@ -577,6 +580,17 @@ export function TaskSidebar({
     lastRevealRevisionRef.current = revealExecutingPlanRevision
     setScrollToGroup({ id: executingGroupId, block: 'center' })
   }, [revealExecutingPlanRevision, executingGroupId])
+
+  useEffect(() => {
+    if (!newPlanNameEditingGroupId) return
+    if (!groups.some((group) => group.id === newPlanNameEditingGroupId)) return
+    setNewPlanNameEditingGroupId(null)
+  }, [groups, newPlanNameEditingGroupId])
+
+  function handleNewPlan() {
+    const id = onAddGroup()
+    if (typeof id === 'string' && id) setNewPlanNameEditingGroupId(id)
+  }
 
   function handleAddFromArchive(archived: ArchivedPlan) {
     const id = onAddArchivedToHome(archived)
@@ -797,6 +811,7 @@ export function TaskSidebar({
             onOpenCommit={() => openModal('commit', group.id)}
             onDeleteFromCalendar={() => onDeleteFromCalendar(group.id)}
             onTaskEditPreview={onTaskEditPreview}
+            initialPlanNameEditing={newPlanNameEditingGroupId === group.id}
             onRenameGroup={(name) => onSetGroupName(group.id, name)}
             onSetGroupColor={(color) => onSetGroupColor(group.id, color)}
             blockLibrary={blockLibrary}
@@ -826,7 +841,7 @@ export function TaskSidebar({
             <button
               type="button"
               className="task-new-group"
-              onClick={onAddGroup}
+              onClick={handleNewPlan}
               disabled={busy}
             >
               New plan +
@@ -1176,6 +1191,7 @@ export type BlockGroupPanelProps = {
     empty?: boolean
     color?: string
   } | null) => void
+  initialPlanNameEditing?: boolean
   onRenameGroup: (name: string) => void
   onSetGroupColor: (color: string | undefined) => void
   blockLibrary: BlockLibrary
@@ -1292,6 +1308,7 @@ export function BlockGroupPanel({
   onOpenCommit,
   onDeleteFromCalendar,
   onTaskEditPreview,
+  initialPlanNameEditing = false,
   onRenameGroup,
   onSetGroupColor,
   blockLibrary,
@@ -1345,8 +1362,10 @@ export function BlockGroupPanel({
   const [focusNoteOnEdit, setFocusNoteOnEdit] = useState(false)
   const [focusLocationOnEdit, setFocusLocationOnEdit] = useState(false)
   const [customCreationId, setCustomCreationId] = useState<string | null>(null)
-  const [planNameEditing, setPlanNameEditing] = useState(false)
-  const [planNameInput, setPlanNameInput] = useState('')
+  const [planNameEditing, setPlanNameEditing] = useState(initialPlanNameEditing)
+  const [planNameInput, setPlanNameInput] = useState(() =>
+    initialPlanNameEditing ? (group.name ?? '') : '',
+  )
   const planNameInputRef = useRef<HTMLInputElement>(null)
 
   const listRef = useRef<HTMLUListElement>(null)
@@ -1771,7 +1790,7 @@ export function BlockGroupPanel({
             e.preventDefault()
             setPlanNameEditing(false)
           }}
-          placeholder="Morning"
+          placeholder='ex. "Workday Morning"'
           aria-label="Plan name"
           disabled={busy}
         />

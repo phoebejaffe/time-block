@@ -1001,7 +1001,8 @@ Top to bottom:
        label), always visible above the anchor controls — tapping the name
        collapses the group (hides it from the calendar). A small pencil
        edit button beside the name and the overflow menu's **Rename** item
-       both replace the name with an inline text field; **Return** or the
+       both replace the name with an inline text field whose empty-value
+       placeholder is `ex. "Workday Morning"`; **Return** or the
        primary check button at the field's right edge saves, Escape cancels,
        and moving focus away saves. A **Start plan** / **End plan**
        button when eligible (§7.9); and a "···" overflow menu on the far
@@ -1303,7 +1304,9 @@ Top to bottom:
        group has drifted from its saved checkpoint (§4.6).
 4. **"New plan +"** and **"Archived plans"** at the bottom of the group
    list, side by side. New plan appends a fresh empty group (anchored to
-   "ends at" the Settings default time by default). Archived plans opens the archive
+   "ends at" the Settings default time by default) and opens that plan's
+   inline name editor focused, using the same placeholder copy as manual
+   renaming. Archived plans opens the archive
    modal (§7.4) so restore is one tap from Home.
 
 ### 7.4 Modals

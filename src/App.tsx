@@ -1434,8 +1434,9 @@ export default function App() {
   }
 
   function handleAddGroup() {
-    plan.addGroup()
+    const id = plan.addGroup()
     clear()
+    return id
   }
 
   function handleDuplicateGroup(groupId: string) {
