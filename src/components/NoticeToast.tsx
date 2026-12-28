@@ -1,6 +1,12 @@
 import type { Notice } from '../lib/notice'
 
-export function NoticeToast({ notice }: { notice: Notice }) {
+export function NoticeToast({
+  notice,
+  onDismiss,
+}: {
+  notice: Notice
+  onDismiss: () => void
+}) {
   const hasProgress = notice.progress != null
   const progressPct =
     notice.progress != null
@@ -33,6 +39,15 @@ export function NoticeToast({ notice }: { notice: Notice }) {
             {notice.actionLabel}
           </button>
         )}
+        <button
+          type="button"
+          className="notice-toast-dismiss"
+          aria-label="Dismiss notification"
+          title="Dismiss"
+          onClick={onDismiss}
+        >
+          ×
+        </button>
       </div>
       {hasProgress && notice.progress && (
         <div

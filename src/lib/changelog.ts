@@ -28,6 +28,11 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-28',
     kind: 'fix',
+    text: 'Toast messages now include a small × so you can dismiss them immediately instead of waiting for them to clear.',
+  },
+  {
+    date: '2026-12-28',
+    kind: 'fix',
     text: 'Google sign-in now asks for the calendar access Time Block uses to show events and add or update pushed blocks in one permission screen.',
   },
   {

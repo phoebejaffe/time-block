@@ -1619,11 +1619,12 @@ Escape peels the topmost layer first.
 A single-slot (only one at a time) toast anchored to the bottom of the
 screen (above nested dialogs), styled per kind (`success` | `error` | `info`), optionally with an
 action button (used for "Undo" after deleting a task) and/or a shrinking
-progress bar indicating time-to-auto-dismiss. Success and info notices
+progress bar indicating time-to-auto-dismiss. Every toast has a small ×
+button that dismisses it immediately. Success and info notices
 auto-dismiss after a default delay (~5s, or a custom delay if specified —
 Quick undo / Major undo seconds from Settings; `0s` disables undo);
-error notices persist until the user causes
-another notice or the current action completes/clears it, since they must
+error notices persist until the user dismisses them, another notice
+replaces them, or the current action completes/clears them, since they must
 not be missed. On app startup, the current build timestamp is compared with
 the last timestamp stored in local storage; when it changes, a success toast
 says "App updated" with a "What's new" action button that opens the
