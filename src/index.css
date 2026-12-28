@@ -265,8 +265,9 @@ body.is-calendar-dragging {
 
 /* Run tray dock — bottom-center floating container while a plan runs
    (a flush full-width sheet on mobile). --run-dock-top (px from
-   viewport bottom to the dock's top edge) is measured in App.tsx; the
-   fallback in each consumer covers the first painted frame. */
+   viewport bottom to the dock's top edge) is measured by useRunDockMetrics;
+   --run-dock-compact-top is the same measurement frozen while the sheet is
+   expanded. Fallbacks cover the first painted frame. */
 /* Scrim behind the expanded run tray — the tray card itself lives in
    the dock (z-index 60) and stays above it. Outside the dock because
    the dock's translateX transform would trap a fixed-position child. */
@@ -326,6 +327,20 @@ body.is-calendar-dragging {
   display: block;
   flex: 0 0 auto;
   height: calc(var(--run-dock-top, 8.5rem) + 0.4rem);
+}
+
+@media (min-width: 720px) {
+  .app-executing .app-body {
+    --run-dock-plan-clearance: calc(var(--run-dock-compact-top, 8.5rem) + 8px);
+  }
+
+  .app-executing .app-body .task-sidebar {
+    scroll-padding-bottom: var(--run-dock-plan-clearance);
+  }
+
+  .app-executing .app-body .block-group {
+    max-height: calc(100% - var(--run-dock-plan-clearance) + 48px);
+  }
 }
 
 .sidebar-resize {

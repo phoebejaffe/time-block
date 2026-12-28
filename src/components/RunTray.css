@@ -83,6 +83,21 @@
   flex-direction: column;
 }
 
+/* Desktop compact tray — keep the floating edge readable without the
+   expanded sheet's larger upward shadow. Mobile and expanded mode keep the
+   base/dark shadows. */
+@media (min-width: 720px) {
+  .run-tray:not(.is-expanded) {
+    box-shadow: 0 -2px 18px rgba(0, 0, 0, 0.3);
+  }
+
+  :root[data-theme='dark'] .run-tray:not(.is-expanded) {
+    box-shadow:
+      0 -2px 18px rgba(244, 241, 234, 0.065),
+      0 -1px 5px rgba(244, 241, 234, 0.04);
+  }
+}
+
 /* Whole-card open target. The visible content stays pointer-transparent so
    clicks land here. This avoids button-inside-button markup. */
 .run-tray-open-hit {
