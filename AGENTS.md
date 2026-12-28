@@ -46,6 +46,20 @@ ideas, and `AGENTS.local.md` (gitignored) for machine-local notes.
   or descriptions, or other public artifacts. Refer to people generically
   instead; when several users need distinguishing, use labels like "User 1".
 
+## T3 Code thread title load marker
+
+When running in T3 Code with thread-renaming tools available, mark expensive
+local work in the current thread's sidebar title:
+
+- As soon as one of these commands starts, prepend `🟡 ` to the thread
+  title: `npm run test:e2e` (including direct `playwright test`),
+  `npm run test`, `npm run test:ios`, or `npm run deploy:testflight`.
+- Do not duplicate the dot if it is already present, and preserve the rest
+  of the title exactly.
+- As soon as the command exits — whether it passes, fails, or is interrupted —
+  remove the dot. If overlapping marked commands are running, remove it only
+  after the last one exits.
+
 ## Status markers — end replies with these
 
 When a turn ends with shipped work, close the reply with one line per
