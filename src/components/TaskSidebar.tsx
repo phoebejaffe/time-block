@@ -2641,6 +2641,7 @@ export function BlockGroupPanel({
                 iso={anchor.at}
                 clockFormat={clockFmt}
                 stepMinutes={timeStepMinutes}
+                className="plan-anchor-time"
                 label={anchor.kind === 'start' ? 'List starts at' : 'List ends at'}
                 onIsoChange={(nextIso, source) =>
                   onAnchorChange(

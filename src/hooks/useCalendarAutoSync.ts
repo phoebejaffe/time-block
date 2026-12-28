@@ -73,15 +73,20 @@ export type UseCalendarAutoSyncOptions = {
   show: ShowNotice
 }
 
+const AUTO_SYNC_FOCUS_HOLD_SELECTOR = [
+  '.task-form-name',
+  '.task-form-note',
+  '.task-form-location',
+  '.task-form-duration input',
+  '.plan-anchor-time input',
+].join(',')
+
 function formFieldHasFocus(): boolean {
   if (document.visibilityState !== 'visible') return false
   const active = document.activeElement
-  if (!(active instanceof HTMLElement)) return false
   return (
-    active instanceof HTMLInputElement ||
-    active instanceof HTMLTextAreaElement ||
-    active instanceof HTMLSelectElement ||
-    active.isContentEditable
+    active instanceof HTMLElement &&
+    active.matches(AUTO_SYNC_FOCUS_HOLD_SELECTOR)
   )
 }
 

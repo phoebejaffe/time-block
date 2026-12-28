@@ -2573,8 +2573,12 @@ or create that new day's events by itself.
   a primary mouseup clears a mouse hold. If a mouse/pen release outside the
   window is missed, the next movement whose button mask reports no primary button
   clears that stale hold rather than suppressing writes forever. An automatic
-  pass likewise never starts while a form field or contenteditable element has
-  focus; it starts after focus leaves every field. Hiding or closing the page
+  pass likewise never starts while a calendar-content edit field has focus:
+  the block name, duration hours/minutes, location, note, or plan anchor
+  (start/end) time fields are the holding fields. Other inputs — including
+  alarm controls, the plan-name editor, settings fields, and contenteditable
+  elements — do not hold automatic writes. When a holding field has focus,
+  the pass starts after focus leaves it. Hiding or closing the page
   matures any still-debounced automatic pass immediately, subject to the same
   serialization, rather than waiting for the remainder of its typing pause;
   because the interaction has been interrupted, that background flush does not
