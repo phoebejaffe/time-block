@@ -143,7 +143,12 @@ describe('AddToLibraryModal', () => {
     const view = renderModal()
     try {
       expect(view.container.textContent).toContain('Choose where')
-      expect(view.container.textContent).toContain('Plan block')
+      expect(view.container.textContent).toContain(
+        'Click the blue line to place the block in the list.',
+      )
+      expect(
+        view.container.querySelector('.add-library-task-label')?.textContent,
+      ).toBe('Plan block')
       expect(view.container.textContent).toContain('Morning')
       expect(view.container.textContent).toContain('Work')
       expect(categoryLines(view.container, 'morning')).toHaveLength(3)

@@ -29,7 +29,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: '2026-12-28',
     kind: 'feature',
     title: 'Save blocks exactly where they belong',
-    text: 'Add a plan block to your block library at the exact spot you choose: open the block menu, expand a folder, and click near the blue line between blocks. Block library is also one tap away at the bottom of the plan list.',
+    text: 'Add a plan block to your block library at the exact spot you choose: open the block menu, expand a folder, and click the blue line to place it in the list. Block library is also one tap away at the bottom of the plan list.',
   },
   {
     date: '2026-12-28',

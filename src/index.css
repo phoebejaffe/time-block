@@ -3538,6 +3538,17 @@ body.is-datetime-scrubbing .task-form-duration input {
   line-height: 1.45;
 }
 
+.add-library-task-label {
+  display: inline-block;
+  padding: 0.06rem 0.32rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
 .add-library-tree {
   display: grid;
   gap: 0.55rem;

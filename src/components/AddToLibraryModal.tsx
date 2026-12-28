@@ -419,8 +419,9 @@ export function AddToLibraryModal({
         </div>
         <div className="modal-body add-library-modal-body">
           <p className="muted add-library-intro">
-            Choose where <strong>{taskLabel}</strong> belongs. Expand a folder,
-            then click near the blue line for the exact spot.
+            Choose where{' '}
+            <strong className="add-library-task-label">{taskLabel}</strong>{' '}
+            belongs. Click the blue line to place the block in the list.
           </p>
           {library.categories.length > 0 && (
             <div className="add-library-tree">
