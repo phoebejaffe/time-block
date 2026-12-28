@@ -221,6 +221,12 @@ own is merged, cleanup is part of completing the PR, not an optional extra:
 
 - If you merge the PR yourself, clean up in that same turn after verifying
   the merge.
+- After the merge is verified, update the primary checkout's local `main` so
+  later work includes the remote change: first check that checkout is clean
+  (use `git worktree list` to find it from a linked worktree), then run
+  `git pull --no-rebase origin main` there. Do not discard or rebase away
+  local `main`-only commits. If the checkout is dirty or the pull conflicts,
+  stop and report it rather than forcing the update.
 - In T3 Code, when a worktree-backed PR is waiting for someone else to merge,
   leave a PR watch running with `until: "merged"` before ending the turn; a
   settled chat does not clean anything up by itself. On the merge wake, clean
