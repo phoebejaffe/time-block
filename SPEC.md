@@ -957,8 +957,12 @@ Top to bottom:
    panel is capped slightly below the visible lane height so a small strip
    of the neighboring plan (or empty lane) remains visible above or below;
    the panel's header/anchor and footer stay fixed within the card while a
-   tall block list scrolls internally. The mobile lane fills the plan pane's
-   full height and clips hidden content directly at the pane boundary — no
+   tall block list scrolls internally. On desktop while a run is active,
+   the visible lane height used for that cap excludes the measured compact
+   bottom run tray plus a small clearance, and scroll-into-view centering
+   uses the same reduced lane so the revealed card lands above the floating
+   tray. The mobile lane fills the plan pane's full height and clips hidden
+   content directly at the pane boundary — no
    inset rim or soft edge fade. Panels with few blocks
    shrink to their natural content height instead of filling the lane.
    Starting a plan scrolls that panel to the center of the available plan
@@ -1786,10 +1790,11 @@ much larger rather than repeating the plan sidebar's editable block list:
    of the viewport, capped at `min(88dvh, 56rem)`; upcoming alarm rows
    scroll inside their bounded section when needed. Compact content and
    expanded content swap inside the card with a short fade. The plan pane
-   runs full height underneath the desktop tray — a spacer at the end of
-   the plan list (sized off the dock's measured height) lets the last card
-   scroll clear, and the desktop calendar reserves matching clearance below
-   the time
+   runs full height underneath the desktop tray, but expanded panels cap
+   their height against the visible lane above the compact tray and scroll
+   centering uses that same reduced lane. A spacer at the end of the
+   plan list (sized off the dock's measured height) lets the last card scroll
+   clear, and the desktop calendar reserves matching clearance below the time
    grid so its bottom edge and latest hours stay above the floating tray
    instead of stopping behind it.
 
