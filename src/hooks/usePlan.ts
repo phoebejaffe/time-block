@@ -69,6 +69,7 @@ export function usePlan(options?: { getDefaultAnchor?: () => StackAnchor }) {
     revision: number
     pace: PlanContentEditPace
   }>({ revision: 0, pace: 'none' })
+  const [lastBlockEditAt, setLastBlockEditAt] = useState<number | null>(null)
   const planRef = useRef(plan)
   planRef.current = plan
   const getDefaultAnchorRef = useRef(options?.getDefaultAnchor ?? defaultAnchor)
@@ -79,6 +80,7 @@ export function usePlan(options?: { getDefaultAnchor?: () => StackAnchor }) {
       updater: (prev: Plan) => Plan,
       options?: {
         countsAsContentEdit?: boolean
+        countsAsBlockEdit?: boolean
         editPace?: PlanContentEditPace
       },
     ) => {
@@ -88,6 +90,9 @@ export function usePlan(options?: { getDefaultAnchor?: () => StackAnchor }) {
           revision: current.revision + 1,
           pace: options?.editPace ?? 'none',
         }))
+      }
+      if (options?.countsAsBlockEdit === true) {
+        setLastBlockEditAt(Date.now())
       }
     },
     [],
@@ -193,7 +198,7 @@ export function usePlan(options?: { getDefaultAnchor?: () => StackAnchor }) {
           ...g,
           tasks: insertTasksInList(g.tasks, inputs, index),
         })),
-      }), { editPace: 'instant' })
+      }), { editPace: 'instant', countsAsBlockEdit: true })
     },
     [updatePlan],
   )
@@ -236,7 +241,7 @@ export function usePlan(options?: { getDefaultAnchor?: () => StackAnchor }) {
             }
           }),
         }),
-        { editPace },
+        { editPace, countsAsBlockEdit: true },
       )
     },
     [updatePlan],
@@ -249,7 +254,7 @@ export function usePlan(options?: { getDefaultAnchor?: () => StackAnchor }) {
           ...g,
           tasks: g.tasks.filter((t) => t.id !== taskId),
         })),
-      }), { editPace: 'instant' })
+      }), { editPace: 'instant', countsAsBlockEdit: true })
     },
     [updatePlan],
   )
@@ -264,7 +269,7 @@ export function usePlan(options?: { getDefaultAnchor?: () => StackAnchor }) {
           tasks.splice(at, 0, task)
           return { ...g, tasks }
         }),
-      }), { editPace: 'instant' })
+      }), { editPace: 'instant', countsAsBlockEdit: true })
     },
     [updatePlan],
   )
@@ -282,7 +287,7 @@ export function usePlan(options?: { getDefaultAnchor?: () => StackAnchor }) {
         groups: mapGroup(prev.groups, groupId, (g) =>
           applyGotDelayed(g, now, concreteOccurrence),
         ),
-      }), { editPace: 'instant' })
+      }), { editPace: 'instant', countsAsBlockEdit: true })
       return true
     },
     [plan.groups, updatePlan],
@@ -307,7 +312,7 @@ export function usePlan(options?: { getDefaultAnchor?: () => StackAnchor }) {
           tasks.splice(toIndex, 0, moved)
           return { ...g, tasks }
         }),
-      }), { editPace: 'instant' })
+      }), { editPace: 'instant', countsAsBlockEdit: true })
     },
     [updatePlan],
   )
@@ -328,7 +333,7 @@ export function usePlan(options?: { getDefaultAnchor?: () => StackAnchor }) {
     (groupId: string, tasks: Task[]) => {
       updatePlan((prev) => ({
         groups: mapGroup(prev.groups, groupId, (g) => ({ ...g, tasks })),
-      }), { editPace: 'instant' })
+      }), { editPace: 'instant', countsAsBlockEdit: true })
     },
     [updatePlan],
   )
@@ -358,7 +363,7 @@ export function usePlan(options?: { getDefaultAnchor?: () => StackAnchor }) {
             ),
           })),
         }),
-        { editPace: 'number' },
+        { editPace: 'number', countsAsBlockEdit: true },
       )
     },
     [updatePlan],
@@ -371,7 +376,7 @@ export function usePlan(options?: { getDefaultAnchor?: () => StackAnchor }) {
           ...g,
           tasks: [],
         })),
-      }), { editPace: 'instant' })
+      }), { editPace: 'instant', countsAsBlockEdit: true })
     },
     [updatePlan],
   )
@@ -445,7 +450,7 @@ export function usePlan(options?: { getDefaultAnchor?: () => StackAnchor }) {
             }
           }),
         }),
-        { editPace: 'none' },
+        { editPace: 'none', countsAsBlockEdit: true },
       )
     },
     [updatePlan],
@@ -556,6 +561,7 @@ export function usePlan(options?: { getDefaultAnchor?: () => StackAnchor }) {
   /** Reset to a blank plan (e.g. on sign-out, before the next account's data loads). */
   const clear = useCallback(() => {
     setPlan(defaultPlan())
+    setLastBlockEditAt(null)
   }, [])
 
   /** Apply a plan pulled from cross-device sync (already normalized). */
@@ -573,6 +579,7 @@ export function usePlan(options?: { getDefaultAnchor?: () => StackAnchor }) {
     plan,
     localEditRevision: localEdit.revision,
     localEditPace: localEdit.pace,
+    lastBlockEditAt,
     addGroup,
     removeGroup,
     duplicateGroup,

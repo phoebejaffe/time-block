@@ -963,8 +963,15 @@ Top to bottom:
    shrink to their natural content height instead of filling the lane.
    Starting a plan scrolls that panel to the center of the available plan
    lane. Opening the app or returning it to the foreground during a run
-   scrolls the running plan's panel to the center of the plan list; when no
-   plan is running, opening the app leaves the list position unchanged.
+   scrolls the running plan's panel to the center of the plan list; closing
+   the expanded run sheet does the same. When no plan is running, opening
+   the app leaves the list position unchanged. On those same running-plan
+   reveal moments, the current block — or the next upcoming block before it
+   starts — centers inside the running panel's block list. The block list
+   also re-centers when the run crosses into another block. This block
+   following pauses for 10 seconds after the user edits any block locally
+   or scrolls in the plan lane, treating that activity as editing or
+   inspection rather than passive following.
    - **Collapsed** group (its `enabled` flag is off): a single compact row
      showing the group's name (or a synthesized "Unnamed
      N" label) followed by its total duration in parens if it has any
@@ -1722,7 +1729,9 @@ much larger rather than repeating the plan sidebar's editable block list:
    the compact top **run strip** on mobile. On mobile the started plan also
    scrolls to the center of the upper plan lane. The running group's own
    card in the Plan sidebar still carries the detailed run controls below;
-   the ambient surface is the compact way back into them.
+   the ambient surface is the compact way back into them. While the run is
+   active, the sidebar follows the current/upcoming block as described in
+   §7.1, including when the expanded run sheet closes.
 3. **Run surfaces while a run is active** — the detailed run sheet is
    shared, but the compact ambient surface docks differently by form
    factor.

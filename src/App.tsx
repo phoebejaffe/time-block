@@ -1785,6 +1785,22 @@ export default function App() {
   const appOpenRevision = useAppOpenRevision(
     session.signedIn && !showLoadingGate,
   )
+  const [runPlanRevealRevision, setRunPlanRevealRevision] = useState(0)
+  const lastAppOpenRevisionRef = useRef(appOpenRevision)
+  useEffect(() => {
+    if (appOpenRevision === lastAppOpenRevisionRef.current) return
+    lastAppOpenRevisionRef.current = appOpenRevision
+    setRunPlanRevealRevision((revision) => revision + 1)
+  }, [appOpenRevision])
+
+  const wasRunSheetOpenRef = useRef(runSheetOpen)
+  useEffect(() => {
+    const wasOpen = wasRunSheetOpenRef.current
+    wasRunSheetOpenRef.current = runSheetOpen
+    if (wasOpen && !runSheetOpen && executingGroupId) {
+      setRunPlanRevealRevision((revision) => revision + 1)
+    }
+  }, [runSheetOpen, executingGroupId])
 
   // A Live Activity tap can drain before Firestore's execution state lands.
   // Hold only the navigation request here; once state is ready, open the
@@ -2060,7 +2076,8 @@ export default function App() {
             onEndExecution={handleEndExecution}
             onIntendedEndChange={plan.setIntendedEndAt}
             executingGroupId={executingGroupId}
-            revealExecutingPlanRevision={appOpenRevision}
+            revealExecutingPlanRevision={runPlanRevealRevision}
+            lastBlockEditAt={plan.lastBlockEditAt}
             onAddGroup={handleAddGroup}
             onSetGroupEnabled={plan.setGroupEnabled}
             onSetGroupName={plan.setGroupName}
