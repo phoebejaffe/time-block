@@ -81,11 +81,13 @@ function sidebarElement({
   executingGroupId = 'group-2',
   revealRevision = 0,
   lastBlockEditAt = null,
+  interactionResetAt = 0,
 }: {
   groupsValue: BlockGroup[]
   executingGroupId?: string | null
   revealRevision?: number
   lastBlockEditAt?: number | null
+  interactionResetAt?: number
 }) {
   const noop = () => {}
   return (
@@ -117,6 +119,7 @@ function sidebarElement({
       executingGroupId={executingGroupId}
       revealExecutingPlanRevision={revealRevision}
       lastBlockEditAt={lastBlockEditAt}
+      interactionResetAt={interactionResetAt}
       targetCalendarId=""
       onTargetCalendarChange={noop}
       pushedEvents={[]}
@@ -145,11 +148,13 @@ function renderSidebar({
   executingGroupId = 'group-2',
   revealRevision = 0,
   lastBlockEditAt = null,
+  interactionResetAt = 0,
 }: {
   groupsValue?: BlockGroup[]
   executingGroupId?: string | null
   revealRevision?: number
   lastBlockEditAt?: number | null
+  interactionResetAt?: number
 } = {}) {
   const container = document.createElement('div')
   document.body.appendChild(container)
@@ -157,6 +162,7 @@ function renderSidebar({
   const render = (
     revealRevisionNext: number,
     nextGroupsValue: BlockGroup[] = groupsValue,
+    interactionResetAtNext: number = interactionResetAt,
   ) => {
     act(() => {
       root.render(
@@ -165,6 +171,7 @@ function renderSidebar({
           executingGroupId,
           revealRevision: revealRevisionNext,
           lastBlockEditAt,
+          interactionResetAt: interactionResetAtNext,
         }),
       )
     })
@@ -383,6 +390,46 @@ describe('TaskSidebar running-plan reveal', () => {
     try {
       flushAnimationFrames()
       expect(scrollToCalls).toHaveLength(0)
+    } finally {
+      view.unmount()
+    }
+  })
+
+  it('ignores a pre-leaving block edit when the app return revision advances', () => {
+    const view = renderSidebar({
+      groupsValue: [runningGroup('group-2')],
+      revealRevision: 0,
+      lastBlockEditAt: Date.now() - 1_000,
+      interactionResetAt: Date.now(),
+    })
+    try {
+      flushAnimationFrames()
+      expect(scrollToCalls).toHaveLength(1)
+    } finally {
+      view.unmount()
+    }
+  })
+
+  it('ignores pre-leaving scrolling when the app return revision advances', () => {
+    const initial = runningGroup('group-2')
+    const view = renderSidebar({
+      groupsValue: [initial],
+      revealRevision: 0,
+    })
+    try {
+      flushAnimationFrames()
+      expect(scrollToCalls).toHaveLength(1)
+      scrollToCalls.length = 0
+
+      const list = view.container.querySelector('.task-list')
+      expect(list).not.toBeNull()
+      act(() => {
+        list!.dispatchEvent(new WheelEvent('wheel', { bubbles: true }))
+        list!.dispatchEvent(new Event('scroll'))
+      })
+      view.render(1, [initial], Date.now())
+      flushAnimationFrames()
+      expect(scrollToCalls).toHaveLength(1)
     } finally {
       view.unmount()
     }

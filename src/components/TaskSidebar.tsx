@@ -271,6 +271,8 @@ type TaskSidebarProps = {
   revealExecutingPlanRevision?: number
   /** Last local mutation to any block; recent edits pause auto-centering. */
   lastBlockEditAt?: number | null
+  /** Start of the current app-open session; older interaction does not pause following. */
+  interactionResetAt?: number
   onAddGroup: () => void
   onSetGroupEnabled: (groupId: string, enabled: boolean) => void
   onSetGroupName: (groupId: string, name: string) => void
@@ -369,6 +371,7 @@ export function TaskSidebar({
   executingGroupId = null,
   revealExecutingPlanRevision = 0,
   lastBlockEditAt = null,
+  interactionResetAt = 0,
   onAddGroup,
   onSetGroupEnabled,
   onSetGroupName,
@@ -447,16 +450,21 @@ export function TaskSidebar({
   lastBlockEditAtRef.current = lastBlockEditAt
   const scrollInputAtRef = useRef<number | null>(null)
   const userScrollAtRef = useRef<number | null>(null)
+  const interactionResetAtRef = useRef(interactionResetAt)
+  interactionResetAtRef.current = interactionResetAt
   const runBlockFollow = useMemo<RunBlockFollowControls>(() => {
     return {
       isSuppressed: () => {
         const now = Date.now()
         const editAt = lastBlockEditAtRef.current
         const scrollAt = userScrollAtRef.current
+        const resetAt = interactionResetAtRef.current
         return (
           (editAt != null &&
+            editAt > resetAt &&
             now - editAt < RUN_BLOCK_FOLLOW_SUPPRESS_MS) ||
           (scrollAt != null &&
+            scrollAt > resetAt &&
             now - scrollAt < RUN_BLOCK_FOLLOW_SUPPRESS_MS)
         )
       },

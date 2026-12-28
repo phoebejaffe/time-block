@@ -975,7 +975,9 @@ Top to bottom:
    also re-centers when the run crosses into another block. This block
    following pauses for 10 seconds after the user edits any block locally
    or scrolls in the plan lane, treating that activity as editing or
-   inspection rather than passive following.
+   inspection rather than passive following. Leaving and returning to the
+   app starts a new inspection session, so edits or scrolling from before
+   the return do not delay the immediate running-plan reveal.
    - **Collapsed** group (its `enabled` flag is off): a single compact row
      showing the group's name (or a synthesized "Unnamed
      N" label) followed by its total duration in parens if it has any

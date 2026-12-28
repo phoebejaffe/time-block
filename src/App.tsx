@@ -1767,10 +1767,12 @@ export default function App() {
     session.signedIn && !showLoadingGate,
   )
   const [runPlanRevealRevision, setRunPlanRevealRevision] = useState(0)
+  const [runInteractionResetAt, setRunInteractionResetAt] = useState(0)
   const lastAppOpenRevisionRef = useRef(appOpenRevision)
   useEffect(() => {
     if (appOpenRevision === lastAppOpenRevisionRef.current) return
     lastAppOpenRevisionRef.current = appOpenRevision
+    setRunInteractionResetAt(Date.now())
     setRunPlanRevealRevision((revision) => revision + 1)
   }, [appOpenRevision])
 
@@ -2059,6 +2061,7 @@ export default function App() {
             executingGroupId={executingGroupId}
             revealExecutingPlanRevision={runPlanRevealRevision}
             lastBlockEditAt={plan.lastBlockEditAt}
+            interactionResetAt={runInteractionResetAt}
             onAddGroup={handleAddGroup}
             onSetGroupEnabled={plan.setGroupEnabled}
             onSetGroupName={plan.setGroupName}
