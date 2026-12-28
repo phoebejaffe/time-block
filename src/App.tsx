@@ -1283,7 +1283,9 @@ export default function App() {
     return true
   }
 
-  function finishExecution(options: { confirmAlarms?: boolean } = {}) {
+  function finishExecution(
+    options: { confirmAlarms?: boolean; collapseGroup?: boolean } = {},
+  ) {
     const alarmNotice =
       options.confirmAlarms === false
         ? null
@@ -1313,6 +1315,7 @@ export default function App() {
     const endingRunId = userData.executionRunId
     if (executingGroupId) {
       plan.clearIntendedEndAt(executingGroupId)
+      if (options.collapseGroup) plan.setGroupEnabled(executingGroupId, false)
     }
     if (endingRunId) nativeBridge.endLiveActivityForRun(endingRunId)
     clearExecution()
@@ -1363,7 +1366,7 @@ export default function App() {
     const afterMs = executionAutoEndAfterMs(userData.settings)
     const endIfStale = () => {
       if (shouldAutoEndExecution(executingGroup, new Date(), afterMs))
-        finishExecutionRef.current({ confirmAlarms: false })
+        finishExecutionRef.current({ confirmAlarms: false, collapseGroup: true })
     }
 
     endIfStale()

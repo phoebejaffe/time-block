@@ -1953,7 +1953,9 @@ much larger rather than repeating the plan sidebar's editable block list:
 9. **Auto-end**: a run ends on its own (same as **End run**) once wall-clock
    now is N hours or more after the last non-disabled block in the executing
    group (N from Settings, default 2), using the stored anchor times (not
-   remapped onto today). Only the device that owns the run auto-ends it —
+   remapped onto today). Auto-ending also collapses the group in the plan
+   list; ending a run manually leaves its expanded/collapsed state unchanged.
+   Only the device that owns the run auto-ends it —
    a second device or stale tab may watch the run but never ends it;
    runs with no synced owner (legacy docs) may auto-end anywhere so an
    orphaned run still dies. If the

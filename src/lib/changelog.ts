@@ -27,6 +27,12 @@ export type ChangelogEntry = {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-28',
+    kind: 'feature',
+    title: 'Finished runs tidy themselves up',
+    text: 'When a running plan ends automatically, its plan card now collapses in the plan list so finished runs stay out of your way.',
+  },
+  {
+    date: '2026-12-28',
     kind: 'fix',
     text: 'Google sign-in now asks for the calendar access Time Block uses to show events and add or update pushed blocks in one permission screen.',
   },
