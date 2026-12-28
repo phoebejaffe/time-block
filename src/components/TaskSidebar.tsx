@@ -135,6 +135,13 @@ import {
 import { ArchivedPlansModal } from './ArchivedPlansModal'
 
 const TASK_FOCUS_SCROLL_MARGIN = 40
+const RUN_BLOCK_FOLLOW_SUPPRESS_MS = 10_000
+const SCROLL_INPUT_WINDOW_MS = 1_500
+const SCROLL_MOMENTUM_WINDOW_MS = 1_000
+
+type RunBlockFollowControls = {
+  isSuppressed: () => boolean
+}
 const ADD_ROW_FIT_CLASSES = [
   'task-new-row-fit-library-label',
   'task-new-row-fit-hide-icons',
@@ -206,6 +213,23 @@ function scrollTaskIntoViewWithMargin(card: HTMLElement) {
   }
 }
 
+function centerTaskInList(list: HTMLUListElement, taskId: string) {
+  const card = list.querySelector<HTMLElement>(
+    `[data-task-id="${CSS.escape(taskId)}"]`,
+  )
+  if (!card) return false
+  const listRect = list.getBoundingClientRect()
+  const cardRect = card.getBoundingClientRect()
+  const delta =
+    cardRect.top +
+    cardRect.height / 2 -
+    (listRect.top + listRect.height / 2)
+  const maxScrollTop = Math.max(0, list.scrollHeight - list.clientHeight)
+  const top = Math.max(0, Math.min(maxScrollTop, list.scrollTop + delta))
+  list.scrollTo({ top, behavior: 'smooth' })
+  return true
+}
+
 type ModalKind = 'commit'
 
 type TaskSidebarProps = {
@@ -245,6 +269,10 @@ type TaskSidebarProps = {
   /** When set, another group is already running (hides Start on others). */
   executingGroupId?: string | null
   revealExecutingPlanRevision?: number
+  /** Last local mutation to any block; recent edits pause auto-centering. */
+  lastBlockEditAt?: number | null
+  /** Start of the current app-open session; older interaction does not pause following. */
+  interactionResetAt?: number
   onAddGroup: () => void
   onSetGroupEnabled: (groupId: string, enabled: boolean) => void
   onSetGroupName: (groupId: string, name: string) => void
@@ -342,6 +370,8 @@ export function TaskSidebar({
   onIntendedEndChange,
   executingGroupId = null,
   revealExecutingPlanRevision = 0,
+  lastBlockEditAt = null,
+  interactionResetAt = 0,
   onAddGroup,
   onSetGroupEnabled,
   onSetGroupName,
@@ -416,6 +446,71 @@ export function TaskSidebar({
     block: 'nearest' | 'center'
   } | null>(null)
   const blockGroupsRef = useRef<HTMLDivElement>(null)
+  const lastBlockEditAtRef = useRef(lastBlockEditAt)
+  lastBlockEditAtRef.current = lastBlockEditAt
+  const scrollInputAtRef = useRef<number | null>(null)
+  const userScrollAtRef = useRef<number | null>(null)
+  const interactionResetAtRef = useRef(interactionResetAt)
+  interactionResetAtRef.current = interactionResetAt
+  const runBlockFollow = useMemo<RunBlockFollowControls>(() => {
+    return {
+      isSuppressed: () => {
+        const now = Date.now()
+        const editAt = lastBlockEditAtRef.current
+        const scrollAt = userScrollAtRef.current
+        const resetAt = interactionResetAtRef.current
+        return (
+          (editAt != null &&
+            editAt > resetAt &&
+            now - editAt < RUN_BLOCK_FOLLOW_SUPPRESS_MS) ||
+          (scrollAt != null &&
+            scrollAt > resetAt &&
+            now - scrollAt < RUN_BLOCK_FOLLOW_SUPPRESS_MS)
+        )
+      },
+    }
+  }, [])
+
+  function noteScrollInput() {
+    scrollInputAtRef.current = Date.now()
+  }
+
+  function noteSidebarScroll() {
+    const now = Date.now()
+    const inputAt = scrollInputAtRef.current
+    const userAt = userScrollAtRef.current
+    if (
+      (inputAt != null && now - inputAt <= SCROLL_INPUT_WINDOW_MS) ||
+      (userAt != null && now - userAt <= SCROLL_MOMENTUM_WINDOW_MS)
+    ) {
+      userScrollAtRef.current = now
+    }
+  }
+
+  function notePointerScrollInput(event: React.PointerEvent<HTMLDivElement>) {
+    const target = event.target
+    if (!(target instanceof HTMLElement)) return
+    if (
+      target.classList.contains('block-groups') ||
+      target.classList.contains('task-list')
+    ) {
+      noteScrollInput()
+    }
+  }
+
+  function noteKeyScrollInput(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (
+      event.key === ' ' ||
+      event.key === 'ArrowDown' ||
+      event.key === 'ArrowUp' ||
+      event.key === 'PageDown' ||
+      event.key === 'PageUp' ||
+      event.key === 'Home' ||
+      event.key === 'End'
+    ) {
+      noteScrollInput()
+    }
+  }
   const [selectedCommitIds, setSelectedCommitIds] = useState<string[]>([])
   /** Snapshot of calendar order when the commit modal opens (selected first). */
   const [commitCalendarOrder, setCommitCalendarOrder] = useState<string[]>([])
@@ -477,9 +572,9 @@ export function TaskSidebar({
 
   const lastRevealRevisionRef = useRef(0)
   useEffect(() => {
+    if (!executingGroupId) return
     if (revealExecutingPlanRevision === lastRevealRevisionRef.current) return
     lastRevealRevisionRef.current = revealExecutingPlanRevision
-    if (!executingGroupId) return
     setScrollToGroup({ id: executingGroupId, block: 'center' })
   }, [revealExecutingPlanRevision, executingGroupId])
 
@@ -635,7 +730,15 @@ export function TaskSidebar({
 
       <HelpNudge />
 
-      <div className="block-groups" ref={blockGroupsRef}>
+      <div
+        className="block-groups"
+        ref={blockGroupsRef}
+        onScrollCapture={noteSidebarScroll}
+        onWheelCapture={noteScrollInput}
+        onTouchMoveCapture={noteScrollInput}
+        onPointerDownCapture={notePointerScrollInput}
+        onKeyDownCapture={noteKeyScrollInput}
+      >
         {groups.map((group, index) => (
           <BlockGroupPanel
             key={group.id}
@@ -683,6 +786,8 @@ export function TaskSidebar({
               )
             }
             isExecutingPlan={executingGroupId === group.id}
+            runBlockFollow={runBlockFollow}
+            runBlockFollowRevision={revealExecutingPlanRevision}
             onIntendedEndChange={
               onIntendedEndChange
                 ? (iso) => onIntendedEndChange(group.id, iso)
@@ -1057,6 +1162,8 @@ export type BlockGroupPanelProps = {
   onEndExecution?: () => void
   canExecutePlan?: boolean
   isExecutingPlan?: boolean
+  runBlockFollow?: RunBlockFollowControls
+  runBlockFollowRevision?: number
   onIntendedEndChange?: (intendedEndAt: string) => void
   onSetGroupEnabled: (enabled: boolean) => void
   onOpenCommit: () => void
@@ -1178,6 +1285,8 @@ export function BlockGroupPanel({
   onEndExecution,
   canExecutePlan = false,
   isExecutingPlan = false,
+  runBlockFollow,
+  runBlockFollowRevision = 0,
   onIntendedEndChange,
   onSetGroupEnabled,
   onOpenCommit,
@@ -1710,19 +1819,80 @@ export function BlockGroupPanel({
       )
     : 0
   const alarmIssueTasks = useMemo(() => taskAlarmIssueKinds(group), [group])
-  const currentTaskId =
-    isExecutingPlan
-      ? (resolved.find(
-          (task) =>
-            !isTaskDisabled(task) &&
-            task.start.getTime() <= nowMs &&
-            nowMs < task.end.getTime(),
-        )?.id ?? null)
-      : null
   const activeResolved = useMemo(
     () => resolved.filter((task) => !isTaskDisabled(task)),
     [resolved],
   )
+  const currentTaskId =
+    isExecutingPlan
+      ? (activeResolved.find(
+          (task) =>
+            task.start.getTime() <= nowMs && nowMs < task.end.getTime(),
+        )?.id ?? null)
+      : null
+  const followTaskId =
+    isExecutingPlan
+      ? (currentTaskId ??
+        activeResolved.find((task) => task.start.getTime() > nowMs)?.id ??
+        null)
+      : null
+  const followTaskKey = followTaskId
+    ? `${followTaskId}:${currentTaskId === followTaskId ? 'live' : 'upcoming'}`
+    : null
+  const runBlockFollowStateRef = useRef({
+    executing: false,
+    previousTaskKey: null as string | null,
+    revision: runBlockFollowRevision,
+    pending: false,
+    frame: null as number | null,
+  })
+
+  useLayoutEffect(() => {
+    const state = runBlockFollowStateRef.current
+    if (!isExecutingPlan) {
+      state.executing = false
+      state.previousTaskKey = null
+      state.pending = false
+      return
+    }
+
+    const becameExecuting = !state.executing
+    state.executing = true
+    const revisionChanged = state.revision !== runBlockFollowRevision
+    if (revisionChanged) state.revision = runBlockFollowRevision
+    const taskChanged = state.previousTaskKey !== followTaskKey
+    state.previousTaskKey = followTaskKey
+    if (becameExecuting || revisionChanged || taskChanged) {
+      state.pending = true
+    }
+    if (!state.pending || !enabled) return
+    if (!followTaskId || runBlockFollow?.isSuppressed()) {
+      state.pending = false
+      return
+    }
+
+    if (state.frame != null) window.cancelAnimationFrame(state.frame)
+    state.frame = window.requestAnimationFrame(() => {
+      state.frame = null
+      state.pending = false
+      const list = listRef.current
+      if (list) centerTaskInList(list, followTaskId)
+    })
+  }, [
+    enabled,
+    isExecutingPlan,
+    followTaskId,
+    followTaskKey,
+    runBlockFollow,
+    runBlockFollowRevision,
+  ])
+
+  useEffect(() => {
+    const state = runBlockFollowStateRef.current
+    return () => {
+      if (state.frame != null) window.cancelAnimationFrame(state.frame)
+    }
+  }, [])
   const stackBoundaryOffsets = stackBoundaryDayOffsets(
     { tasks, anchor: occurrenceDisplayAnchor },
     occurrenceNow,

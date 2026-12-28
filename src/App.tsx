@@ -1766,6 +1766,24 @@ export default function App() {
   const appOpenRevision = useAppOpenRevision(
     session.signedIn && !showLoadingGate,
   )
+  const [runPlanRevealRevision, setRunPlanRevealRevision] = useState(0)
+  const [runInteractionResetAt, setRunInteractionResetAt] = useState(0)
+  const lastAppOpenRevisionRef = useRef(appOpenRevision)
+  useEffect(() => {
+    if (appOpenRevision === lastAppOpenRevisionRef.current) return
+    lastAppOpenRevisionRef.current = appOpenRevision
+    setRunInteractionResetAt(Date.now())
+    setRunPlanRevealRevision((revision) => revision + 1)
+  }, [appOpenRevision])
+
+  const wasRunSheetOpenRef = useRef(runSheetOpen)
+  useEffect(() => {
+    const wasOpen = wasRunSheetOpenRef.current
+    wasRunSheetOpenRef.current = runSheetOpen
+    if (wasOpen && !runSheetOpen && executingGroupId) {
+      setRunPlanRevealRevision((revision) => revision + 1)
+    }
+  }, [runSheetOpen, executingGroupId])
 
   // A Live Activity tap can drain before Firestore's execution state lands.
   // Hold only the navigation request here; once state is ready, open the
@@ -2041,7 +2059,9 @@ export default function App() {
             onEndExecution={handleEndExecution}
             onIntendedEndChange={plan.setIntendedEndAt}
             executingGroupId={executingGroupId}
-            revealExecutingPlanRevision={appOpenRevision}
+            revealExecutingPlanRevision={runPlanRevealRevision}
+            lastBlockEditAt={plan.lastBlockEditAt}
+            interactionResetAt={runInteractionResetAt}
             onAddGroup={handleAddGroup}
             onSetGroupEnabled={plan.setGroupEnabled}
             onSetGroupName={plan.setGroupName}
@@ -2150,6 +2170,7 @@ export default function App() {
               busy={busy}
               calendarsLoading={calendars.busy}
               clockFormat={userData.settings.clockFormat}
+              scrollToNowRevision={appOpenRevision}
               focusDay={focusDay}
               executionAlarmState={calendarExecutionAlarmState}
             />

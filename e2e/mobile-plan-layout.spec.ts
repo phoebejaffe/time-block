@@ -52,6 +52,31 @@ test('mobile layout stacks the run strip, plan pane, splitter, and calendar', as
   expect(metrics.laneScrollHeight).toBeGreaterThan(metrics.laneClientHeight)
 })
 
+test('running block list centers the current block', async ({ page }) => {
+  await page.goto('/?e2e=mobile-layout-deep-run')
+  await expect(page.locator('.mobile-run-bar')).toBeVisible()
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const list = document.querySelector(
+          '[data-group-id="e2e-mobile-running"] .task-list',
+        )
+        const current = document.querySelector(
+          '[data-group-id="e2e-mobile-running"] .task-card-current',
+        )
+        if (!list || !current) return Number.POSITIVE_INFINITY
+        const listRect = list.getBoundingClientRect()
+        const currentRect = current.getBoundingClientRect()
+        return Math.abs(
+          currentRect.top +
+            currentRect.height / 2 -
+            (listRect.top + listRect.height / 2),
+        )
+      }),
+    )
+    .toBeLessThan(16)
+})
+
 test('very short running plans clip timing rows inside the plan card', async ({
   page,
 }) => {

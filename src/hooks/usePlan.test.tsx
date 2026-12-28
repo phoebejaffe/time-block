@@ -42,6 +42,37 @@ describe('usePlan', () => {
   })
 })
 
+describe('usePlan lastBlockEditAt', () => {
+  it('tracks local block mutations without treating sync as an edit', () => {
+    const view = renderUsePlan()
+    try {
+      expect(view.current.lastBlockEditAt).toBeNull()
+      const groupId = view.current.plan.groups[0]!.id
+
+      act(() =>
+        view.current.insertTaskAt(
+          groupId,
+          { id: 'task-1', title: 'Focus', durationMinutes: 30 },
+          0,
+        ),
+      )
+      const editedAt = view.current.lastBlockEditAt
+      expect(typeof editedAt).toBe('number')
+
+      act(() => view.current.setGroupName(groupId, 'Morning'))
+      expect(view.current.lastBlockEditAt).toBe(editedAt)
+
+      act(() => view.current.replacePlan(defaultPlan()))
+      expect(view.current.lastBlockEditAt).toBe(editedAt)
+
+      act(() => view.current.clear())
+      expect(view.current.lastBlockEditAt).toBeNull()
+    } finally {
+      view.unmount()
+    }
+  })
+})
+
 describe('usePlan localEditRevision', () => {
   it('bumps for local mutations but not remote replacement', () => {
     const view = renderUsePlan()

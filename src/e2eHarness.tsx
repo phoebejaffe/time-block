@@ -28,6 +28,7 @@ import {
 } from './lib/userSettings'
 import type { CalendarEvent, GoogleCalendar } from './lib/calendarApi'
 import type { PushedEvent } from './lib/pushedEvents'
+import { useAppOpenRevision } from './hooks/useAppOpenRevision'
 import { useMobileCalendarEntryAnimation } from './hooks/useMobileCalendarEntryAnimation'
 import { useMobileSplit } from './hooks/useMobileSplit'
 import { usePlan } from './hooks/usePlan'
@@ -494,9 +495,11 @@ const MOBILE_RUN_BLOCK_COLORS = ['#d97706', '#2563eb', '#be185d']
 function MobileLayoutHarness({
   initiallyExecuting = true,
   autoSyncRunning = false,
+  runningStartMinutesAgo = 25,
 }: {
   initiallyExecuting?: boolean
   autoSyncRunning?: boolean
+  runningStartMinutesAgo?: number
 }) {
   const [groups, setGroups] = useState<BlockGroup[]>(() => {
     const running = prepareGroupForExecution(
@@ -506,7 +509,7 @@ function MobileLayoutHarness({
         color: '#0f6e56',
         anchor: {
           kind: 'start',
-          at: new Date(Date.now() - 25 * 60_000).toISOString(),
+          at: new Date(Date.now() - runningStartMinutesAgo * 60_000).toISOString(),
         },
         tasks: Array.from({ length: 14 }, (_, index) =>
           createTask({
@@ -823,6 +826,48 @@ function MobileLayoutHarness({
   )
 }
 
+function AppOpenNowHarness() {
+  const appOpenRevision = useAppOpenRevision(true)
+  const [viewDate, setViewDate] = useState(() => startOfLocalDay())
+
+  function handleDatesSet(start: Date, end: Date) {
+    const next = pickViewDate(start, end, new Date(), null)
+    setViewDate((current) =>
+      current.getTime() === next.getTime() ? current : next,
+    )
+  }
+
+  return (
+    <div
+      className="e2e-harness"
+      style={{
+        width: '100%',
+        height: '100vh',
+        display: 'flex',
+        flexDirection: 'column',
+      }}
+    >
+      <output data-testid="app-open-revision" style={{ display: 'none' }}>
+        {appOpenRevision}
+      </output>
+      <main className="main-panel" style={{ flex: 1 }}>
+        <CalendarView
+          googleEvents={[]}
+          calendars={[OVERNIGHT_CALENDAR]}
+          visibleCalendarIds={new Set([OVERNIGHT_CALENDAR.id])}
+          onToggleCalendar={noop}
+          groups={[]}
+          viewDate={viewDate}
+          onDatesSet={handleDatesSet}
+          onAnchorCommit={noop}
+          onTaskClick={noop}
+          scrollToNowRevision={appOpenRevision}
+        />
+      </main>
+    </div>
+  )
+}
+
 function DesktopRunLayoutHarness() {
   const [groups] = useState<BlockGroup[]>(() => {
     const before = Array.from({ length: 2 }, (_, index) =>
@@ -949,11 +994,17 @@ export function E2eHarness() {
   if (scenario === 'mobile-layout') {
     return <MobileLayoutHarness />
   }
+  if (scenario === 'mobile-layout-deep-run') {
+    return <MobileLayoutHarness runningStartMinutesAgo={80} />
+  }
   if (scenario === 'mobile-layout-autosync') {
     return <MobileLayoutHarness autoSyncRunning />
   }
   if (scenario === 'mobile-centering') {
     return <MobileLayoutHarness initiallyExecuting={false} />
+  }
+  if (scenario === 'app-open-now') {
+    return <AppOpenNowHarness />
   }
   if (scenario === 'toggle-day') {
     return <ToggleDayHarness />

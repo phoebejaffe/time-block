@@ -46,8 +46,6 @@ import { useFitEnabledPlans } from '../hooks/useFitEnabledPlans'
 import {
   CALENDAR_SLOT_MINUTES,
   calendarSlotBounds,
-  clockMinutes,
-  contentYForMinutes,
   enabledPlansTimeRange,
   measuredContentYForMinutes,
   scrollTopForSlotMinChange,
@@ -134,6 +132,8 @@ type CalendarViewProps = {
   fitTimeRange?: { startMinutes: number; endMinutes: number } | null
   /** Synced clock render style; falls back to the device locale. */
   clockFormat?: ClockFormat
+  /** Increment when the app/page returns to the foreground; recenters now without zooming. */
+  scrollToNowRevision?: number
   /**
    * Move the grid to this local day (e.g. a Starts/Ends toggle that lands the
    * anchor on another day). New object identity re-triggers the navigation.
@@ -366,6 +366,50 @@ function taskEventTextStyle(groupBackgroundColor: string): {
   }
 }
 
+function measuredNowPosition({
+  body,
+  zoom,
+  viewDay,
+  slotMinMinutes,
+  slotMaxMinutes,
+}: {
+  body: HTMLElement
+  zoom: number
+  viewDay: Date
+  slotMinMinutes: number
+  slotMaxMinutes: number
+}): { scroller: HTMLElement; nowY: number } | null {
+  const scroller = findTimegridScroller(body)
+  const rows = Array.from(
+    scroller?.querySelectorAll<HTMLElement>('.tb-slat-lane') ?? [],
+  )
+  if (!scroller || rows.length === 0) return null
+  const first = rows[0]!.getBoundingClientRect()
+  const last = rows[rows.length - 1]!.getBoundingClientRect()
+  // v7 mounts slat lanes with placeholder heights and assigns their real
+  // heights in a follow-up commit once the scroller size is known —
+  // measuring then would read collapsed rows.
+  const expectedSpan = rows.length * SLOT_BASE_PX * zoom * 0.9
+  if (last.bottom - first.top < expectedSpan) return null
+
+  const originTop = first.top
+  const nowY = measuredContentYForMinutes(
+    wallClockMinutesFromDay(new Date(), viewDay),
+    slotMinMinutes,
+    slotMaxMinutes,
+    CALENDAR_SLOT_MINUTES,
+    rows.length,
+    (index) => {
+      const row = rows[index]
+      if (!row) return null
+      const rect = row.getBoundingClientRect()
+      return { top: rect.top - originTop, height: rect.height }
+    },
+  )
+  if (nowY == null) return null
+  return { scroller, nowY }
+}
+
 /**
  * Task event label: time floats left so the title starts beside it on the
  * first line, wraps to subsequent full-width lines, then ellipsizes once it
@@ -442,6 +486,7 @@ export function CalendarView({
   fitOnMount = false,
   fitTimeRange = null,
   clockFormat,
+  scrollToNowRevision,
   focusDay = null,
   executionAlarmState,
 }: CalendarViewProps) {
@@ -460,6 +505,7 @@ export function CalendarView({
   } | null>(null)
   /** Latched once first layout centers the now-indicator. */
   const centeredNowRef = useRef(false)
+  const lastNowScrollRevisionRef = useRef<number | null>(null)
   /** Pixel height — `height="100%"` breaks after the OAuth gate; numeric height sticks across re-renders. */
   const [calendarHeight, setCalendarHeight] = useState(0)
   const [viewType, setViewType] = useState<CalendarViewType>('timeGridDay')
@@ -950,39 +996,19 @@ export function CalendarView({
     let raf = 0
     function syncNowTop() {
       const body = calendarBodyRef.current
-      const rows = Array.from(
-        body?.querySelectorAll<HTMLElement>('.tb-slat-lane') ?? [],
-      )
-      if (!body || rows.length === 0) return
-      // v7 mounts slat lanes with placeholder heights and assigns their real
-      // heights in a follow-up commit once the scroller size is known —
-      // measuring at layout-effect time would read collapsed (~1px) rows.
-      const first = rows[0]!.getBoundingClientRect()
-      const last = rows[rows.length - 1]!.getBoundingClientRect()
-      const expectedSpan = rows.length * SLOT_BASE_PX * zoom * 0.9
-      if (last.bottom - first.top < expectedSpan) {
+      if (!body) return
+      const measured = measuredNowPosition({
+        body,
+        zoom,
+        viewDay: logicalViewDay(),
+        slotMinMinutes: slotRange.minMinutes,
+        slotMaxMinutes: slotRange.maxMinutes,
+      })
+      if (!measured) {
         raf = requestAnimationFrame(syncNowTop)
         return
       }
-      const originTop = rows[0]!.getBoundingClientRect().top
-      const nowMinutes = wallClockMinutesFromDay(
-        new Date(),
-        logicalViewDay(),
-      )
-      const y = measuredContentYForMinutes(
-        nowMinutes,
-        slotRange.minMinutes,
-        slotRange.maxMinutes,
-        CALENDAR_SLOT_MINUTES,
-        rows.length,
-        (index) => {
-          const row = rows[index]
-          if (!row) return null
-          const rect = row.getBoundingClientRect()
-          return { top: rect.top - originTop, height: rect.height }
-        },
-      )
-      if (y != null) body.style.setProperty('--now-top-px', `${y}px`)
+      body.style.setProperty('--now-top-px', `${measured.nowY}px`)
     }
     syncNowTop()
     const id = window.setInterval(syncNowTop, 30_000)
@@ -999,47 +1025,101 @@ export function CalendarView({
     logicalViewDay,
   ])
 
-  // First layout: center the now-indicator instead of keeping the fixed
-  // scrollTime. Execution's mount-fit owns its own initial scroll.
+  /**
+   * Center now once the slat rows have their real heights. FullCalendar v7
+   * first mounts placeholder-height rows and applies the fixed 6am scrollTime
+   * afterward, so consuming the initial-open scroll before the rows settle
+   * loses the race and leaves the calendar parked at 6am. The same measured
+   * path serves foreground returns; it only writes scrollTop and never zoom.
+   */
   useLayoutEffect(() => {
-    if (centeredNowRef.current) return
+    const revisionDue =
+      scrollToNowRevision != null &&
+      scrollToNowRevision !== lastNowScrollRevisionRef.current
+    const initialDue = !centeredNowRef.current
+    if (!initialDue && !revisionDue) return
     if (calendarHeight < 2) return
-    const range = viewRangeRef.current
-    const now = new Date()
-    if (range && !(now >= range.start && now < range.end)) {
-      // The now-indicator isn't rendered on a range that excludes today.
-      centeredNowRef.current = true
-      return
-    }
-    const body = calendarBodyRef.current
-    if (!body) return
-    const scroller = findTimegridScroller(body)
-    const slot = scroller?.querySelector<HTMLElement>('.tb-slat-lane')
-    if (!scroller || !slot) return
-    const slotHeight = slot.getBoundingClientRect().height
-    if (slotHeight <= 0) return
 
-    const nowY = contentYForMinutes(
-      clockMinutes(now),
-      slotRange.minMinutes,
-      slotRange.maxMinutes,
-      CALENDAR_SLOT_MINUTES,
-      slotHeight,
-    )
-    const contentHeight =
-      ((slotRange.maxMinutes - slotRange.minMinutes) /
-        CALENDAR_SLOT_MINUTES) *
-      slotHeight
-    const maxScroll = Math.max(0, contentHeight - scroller.clientHeight)
-    scroller.scrollTop = Math.max(
-      0,
-      Math.min(maxScroll, nowY - scroller.clientHeight / 2),
-    )
-    centeredNowRef.current = true
+    let retryFrame = 0
+    let confirmFrame = 0
+    let attempts = 0
+
+    function measuredNowScroll(): {
+      scroller: HTMLElement
+      target: number
+    } | null {
+      const body = calendarBodyRef.current
+      if (!body) return null
+      const measured = measuredNowPosition({
+        body,
+        zoom,
+        viewDay,
+        slotMinMinutes: slotRange.minMinutes,
+        slotMaxMinutes: slotRange.maxMinutes,
+      })
+      if (!measured || measured.scroller.clientHeight < 2) return null
+      const { scroller, nowY } = measured
+      const maxScroll = Math.max(
+        0,
+        scroller.scrollHeight - scroller.clientHeight,
+      )
+      return {
+        scroller,
+        target: Math.max(
+          0,
+          Math.min(maxScroll, nowY - scroller.clientHeight / 2),
+        ),
+      }
+    }
+
+    function applyNowScroll(): boolean {
+      const measured = measuredNowScroll()
+      if (!measured) return false
+      measured.scroller.scrollTop = measured.target
+      // One post-commit correction covers any late FullCalendar scroll-time
+      // restoration without touching zoom or starting a fit animation.
+      confirmFrame = requestAnimationFrame(() => {
+        const next = measuredNowScroll()
+        if (next) next.scroller.scrollTop = next.target
+      })
+      return true
+    }
+
+    function consume() {
+      centeredNowRef.current = true
+      if (scrollToNowRevision != null) {
+        lastNowScrollRevisionRef.current = scrollToNowRevision
+      }
+    }
+
+    function attempt() {
+      const range = viewRangeRef.current
+      const now = new Date()
+      if (range && !(now >= range.start && now < range.end)) {
+        // The now-indicator isn't rendered on a range that excludes today.
+        consume()
+        return
+      }
+      if (applyNowScroll()) {
+        consume()
+        return
+      }
+      attempts += 1
+      if (attempts < 40) retryFrame = requestAnimationFrame(attempt)
+    }
+
+    attempt()
+    return () => {
+      cancelAnimationFrame(retryFrame)
+      cancelAnimationFrame(confirmFrame)
+    }
   }, [
     calendarHeight,
+    scrollToNowRevision,
     slotRange.minMinutes,
     slotRange.maxMinutes,
+    viewDay,
+    zoom,
   ])
 
   useLayoutEffect(() => {
