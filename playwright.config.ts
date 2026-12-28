@@ -21,7 +21,7 @@ export default defineConfig({
   projects: [
     {
       name: 'desktop-chromium',
-      testMatch: /time-entry\.spec\.ts/,
+      testMatch: /(time-entry|desktop-run-layout)\.spec\.ts/,
       use: {
         ...devices['Desktop Chrome'],
         locale: 'en-US',
@@ -29,7 +29,7 @@ export default defineConfig({
     },
     {
       name: 'desktop-webkit',
-      testMatch: /time-entry\.spec\.ts/,
+      testMatch: /(time-entry|desktop-run-layout)\.spec\.ts/,
       use: {
         ...devices['Desktop Safari'],
         locale: 'en-US',
@@ -37,7 +37,7 @@ export default defineConfig({
     },
     {
       name: 'mobile-chromium',
-      testIgnore: /time-entry\.spec\.ts/,
+      testIgnore: /(time-entry|desktop-run-layout)\.spec\.ts/,
       use: {
         ...devices['Pixel 5'],
         hasTouch: true,
@@ -45,7 +45,7 @@ export default defineConfig({
     },
     {
       name: 'mobile-webkit',
-      testIgnore: /time-entry\.spec\.ts/,
+      testIgnore: /(time-entry|desktop-run-layout)\.spec\.ts/,
       use: {
         ...devices['iPhone 13'],
         hasTouch: true,
