@@ -1844,7 +1844,7 @@ body.is-datetime-scrubbing .task-form-duration input {
 }
 
 .settings-icon-stage-dark {
-  background: #1a1f1c;
+  background: #15181c;
   padding: 0.55rem;
 }
 
@@ -6954,25 +6954,25 @@ body.is-task-reordering .settings-modal-body {
 /* Dark appearance (Settings → Interface → Appearance → Dark, or System). */
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --ink: #ede8db;
-  --ink-muted: #b3a897;
-  --paper: #1b1812;
-  --paper-2: #2c2820;
-  --panel: rgba(41, 37, 30, 0.92);
-  --group: #241f18;
-  --group-ink-wash: rgba(46, 42, 33, 0.85);
-  --line: rgba(237, 232, 219, 0.14);
+  --ink: #e8eaed;
+  --ink-muted: #a4aab2;
+  --paper: #15181c;
+  --paper-2: #23272d;
+  --panel: rgba(35, 39, 45, 0.92);
+  --group: #1e2228;
+  --group-ink-wash: rgba(37, 42, 49, 0.85);
+  --line: rgba(232, 234, 237, 0.14);
   --accent: #2ea87f;
   --accent-ink: #071f16;
   --warn: #d9a544;
   --danger: #e0685f;
   --task: #2ea87f;
   --shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
-  --menu-bg: #292520;
-  --card: #38332a;
-  --surface: #292520;
-  --surface-2: #221f19;
-  --surface-3: #221f19;
+  --menu-bg: #24282e;
+  --card: #32373f;
+  --surface: #24282e;
+  --surface-2: #1c2026;
+  --surface-3: #1c2026;
   --scrim: rgba(0, 0, 0, 0.55);
   --shadow-ink: #000000;
   --danger-wash: rgba(224, 104, 95, 0.15);
@@ -6989,22 +6989,22 @@ body.is-task-reordering .settings-modal-body {
   --auto-sync-wash: rgba(103, 201, 166, 0.16);
   --success-line: rgba(103, 201, 166, 0.32);
   --success-ink: #74cba9;
-  --halo: #171410;
-  --toast-warm: #57493a;
+  --halo: #12151a;
+  --toast-warm: #3b414a;
   --card-inset: rgba(255, 255, 255, 0.07);
-  --nav-bg: #211d16;
+  --nav-bg: #1c2026;
   --fc-classic-background: transparent;
-  --fc-classic-border: rgba(237, 232, 219, 0.14);
+  --fc-classic-border: rgba(232, 234, 237, 0.14);
   --fc-classic-muted: rgba(255, 255, 255, 0.06);
-  --fc-classic-today: rgba(217, 165, 68, 0.09);
+  --fc-classic-today: rgba(232, 234, 237, 0.065);
   --fc-classic-highlight: rgba(46, 168, 127, 0.22);
   --fc-classic-foreground: var(--ink);
   --fc-classic-muted-foreground: var(--ink-muted);
   --fc-classic-faint-foreground: var(--ink-muted);
   background:
-    radial-gradient(1200px 600px at 10% -10%, #16241c 0%, transparent 55%),
-    radial-gradient(900px 500px at 100% 0%, #2a2214 0%, transparent 50%),
-    linear-gradient(160deg, #17140f 0%, #100d09 100%);
+    radial-gradient(1200px 600px at 10% -10%, #1b2025 0%, transparent 55%),
+    radial-gradient(900px 500px at 100% 0%, #202329 0%, transparent 50%),
+    linear-gradient(160deg, #14171a 0%, #0f1113 100%);
 }
 
 :root[data-theme='dark'] .sidebar-resize {
@@ -7024,8 +7024,8 @@ body.is-task-reordering .settings-modal-body {
    for a faint light glow so the card still reads as floating. */
 :root[data-theme='dark'] .run-tray {
   box-shadow:
-    0 -3px 28px rgba(244, 241, 234, 0.08),
-    0 -1px 8px rgba(244, 241, 234, 0.05);
+    0 -3px 28px rgba(232, 234, 237, 0.08),
+    0 -1px 8px rgba(232, 234, 237, 0.05);
 }
 
 /* The search-field clear glyph is a black-stroke SVG — flip it in dark. */
@@ -7043,7 +7043,7 @@ body.is-task-reordering .settings-modal-body {
 :root[data-theme='dark'] .task-form .task-form-alarm-row select,
 :root[data-theme='dark'] .modal-form select,
 :root[data-theme='dark'] .settings-field select {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b3a897' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a4aab2' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
 }
 
 .report-problem-dialog {

@@ -27,6 +27,12 @@ export type ChangelogEntry = {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-28',
+    kind: 'feature',
+    title: 'Neutral dark mode',
+    text: 'Dark mode now uses neutral gray surfaces instead of brown-tinted ones, with a cooler background and matching cards, menus, borders, and calendar grid.',
+  },
+  {
+    date: '2026-12-28',
     kind: 'fix',
     text: 'Returning to Time Block now brings the calendar back to the current time without changing your zoom.',
   },
