@@ -28,7 +28,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-27',
     kind: 'fix',
-    text: 'On desktop, running plans now resize and scroll into view above the bottom run bar instead of disappearing underneath it.',
+    text: 'On desktop, running plans now resize and scroll into view above the bottom run bar instead of disappearing underneath it, and the compact run bar uses a subtler shadow.',
   },
   {
     date: '2026-12-27',

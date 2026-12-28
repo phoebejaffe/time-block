@@ -339,7 +339,7 @@ body.is-calendar-dragging {
   }
 
   .app-executing .app-body .block-group {
-    max-height: calc(100% - var(--run-dock-plan-clearance));
+    max-height: calc(100% - var(--run-dock-plan-clearance) + 48px);
   }
 }
 
