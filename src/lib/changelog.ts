@@ -197,7 +197,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: '2026-12-21',
     kind: 'feature',
     title: 'Report problems with screenshots or videos',
-    text: 'Menu › Report a problem now lets you describe what happened, attach screenshots or a screen recording, and send without leaving the app. Reports are private and delete automatically after seven days. You can include diagnostics to help reproduce the problem, or turn them off before sending.',
+    text: 'Menu › Report a problem now lets you describe what happened, attach screenshots or a screen recording, and send without leaving the app. Logs, diagnostics, and attachments delete automatically after seven days; the summary and description from your report may be kept for longer. You can include diagnostics to help reproduce the problem, or turn them off before sending.',
   },
   {
     date: '2026-12-21',
