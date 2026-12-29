@@ -172,6 +172,9 @@ function makeService(db, overrides = {}) {
       db.events.push(`apns:${data.uid}`)
       return overrides.endPush?.(data) ?? true
     },
+    ...(overrides.deleteLinearTickets
+      ? { deleteLinearTickets: overrides.deleteLinearTickets }
+      : {}),
     now: () => NOW,
   })
   return { service, auth, bucket, tasksClient, deletedUsers, deletedFiles, deletedTasks, endPushes }
@@ -649,4 +652,57 @@ test('readiness-blocked preflight is definitively not started, but internal erro
   }).handlePreflight({ body: { idToken: 'token' } }, crashed)
   assert.equal(crashed.statusCode, 503)
   assert.equal(Object.hasOwn(crashed.body, 'pending'), false)
+})
+
+test('linear ticket erasure receives the uid and surviving report ticketIds', async () => {
+  const db = new FakeDb()
+  ownedDoc(db, 'problemReports', 'report-A', 'user-A', { ticketId: 'TB-11' })
+  ownedDoc(db, 'problemReports', 'report-B', 'user-A')
+  ownedDoc(db, 'problemReports', 'report-C', 'user-B', { ticketId: 'TB-12' })
+  const calls = []
+  const { service, deletedUsers } = makeService(db, {
+    deleteLinearTickets: async (args) => {
+      calls.push(args)
+    },
+  })
+
+  const result = await service('user-A')
+  assert.deepEqual(result, { ok: true, remaining: [] })
+  assert.deepEqual(deletedUsers, ['user-A'])
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].uid, 'user-A')
+  assert.deepEqual(calls[0].ticketIds, ['TB-11'])
+})
+
+test('linear erasure failure blocks completion and retries converge', async () => {
+  const db = new FakeDb()
+  ownedDoc(db, 'problemReports', 'report-A', 'user-A', { ticketId: 'TB-11' })
+  let fail = true
+  const calls = []
+  const first = makeService(db, {
+    deleteLinearTickets: async (args) => {
+      calls.push(args)
+      if (fail) throw new Error('linear unavailable')
+    },
+  })
+
+  const result = await first.service('user-A')
+  assert.equal(result.ok, false)
+  assert.ok(result.remaining.includes('linear-tickets'))
+  assert.ok(result.remaining.includes('firebase-auth'))
+
+  // Report docs are independent of Linear cleanup: they are already gone,
+  // so the retry leans on the eraser's uid search rather than ticketIds.
+  assert.equal(db.docs.has('problemReports/report-A'), false)
+
+  fail = false
+  const retry = makeService(db, {
+    deleteLinearTickets: async (args) => {
+      calls.push(args)
+    },
+  })
+  const second = await retry.service('user-A')
+  assert.deepEqual(second, { ok: true, remaining: [] })
+  assert.equal(calls.length, 2)
+  assert.deepEqual(calls[1].ticketIds, [])
 })

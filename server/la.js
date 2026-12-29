@@ -62,6 +62,7 @@ import {
 import { upsertInstallationTokenUnlessDeleting } from './laStartOwnership.js'
 import { resolveLaOrigins } from './laOrigins.js'
 import { createProblemReportHandler } from './problemReports.js'
+import { deleteLinearTicketsForUid } from './linear.js'
 
 const REF_EPOCH_S = 978307200 // 2001-01-01 → unix; APNs content-state Dates are offsets from this
 const DISMISS_AFTER_S = 600 // plan-complete cards linger 10min, then self-dismiss via event:end
@@ -1181,6 +1182,7 @@ const deleteAccountData = createAccountDeletionService({
   tasksClient,
   queue: process.env.TASKS_QUEUE,
   sendEndPush: sendAccountDeletionEndPush,
+  deleteLinearTickets: deleteLinearTicketsForUid,
   deleteFieldValue: admin.firestore.FieldValue.delete(),
 })
 
