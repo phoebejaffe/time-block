@@ -986,7 +986,9 @@ Top to bottom:
      N" label) followed by its total duration in parens if it has any
      tasks (e.g. "Morning (1h 30m)"), a small pencil edit button beside
      the name that starts inline renaming, and a small "···" overflow menu
-     (Rename / Plan color swatches / Move up / Move down / Duplicate / — separator — /
+     (**Start plan** at the top when the plan can be started ahead of its
+     future occurrence (§7.9), followed by a separator / Rename / Plan color
+     swatches / Move up / Move down / Duplicate / — separator — /
      Archive / Delete) — expand it again by tapping
      the name. Archive is disabled on the last Home group and while
      that group is in a run. If this group is currently executing (§7.9),
@@ -1007,7 +1009,9 @@ Top to bottom:
        and moving focus away saves. A **Start plan** / **End plan**
        button when eligible (§7.9); and a "···" overflow menu on the far
        right — using the shared document-body portal that flips above/below
-       and clamps to the viewport (§7.5) — containing, when the group is
+       and clamps to the viewport (§7.5) — containing **Start plan** at the
+       top when the plan can be started ahead of its future occurrence
+       (§7.9), followed by a separator; then, when the group is
        enabled: "Update default" (only shown while there's
        no checkpoint yet — labeled **"Save as default"** — or the blocks
        have drifted from an existing checkpoint — labeled **"Update
@@ -1741,6 +1745,17 @@ much larger rather than repeating the plan sidebar's editable block list:
    starts this one. The replacement is fully prepared (device identity,
    alarm resolution) before the old run is torn down, so a failure
    mid-start leaves the running plan alive instead of dropping to no run.
+
+   When the occurrence execution would use still starts in the future, the
+   group's overflow menu — expanded or
+   collapsed — starts with **Start plan**. Choosing it uses the same
+   entering-execution path, so the run pins that upcoming occurrence and the
+   blocks stay at their planned times (for example, a morning plan can be
+   started the night before). The menu item is omitted once the occurrence
+   has started, while that group is already running, when the plan has no
+   active blocks, and for anchors pinned to a past occurrence — including an
+   expired or deliberately back-dated past pin — so a past pin is not
+   silently floated onto a future day.
 2. Entering execution: persist a durable run-scoped start transition with a
    fresh immutable `runId`, owner metadata, and — when replacing another run —
    the exact end of the replaced run in the same transition (§8.4); infer the occurrence

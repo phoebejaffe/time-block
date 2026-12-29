@@ -26,6 +26,12 @@ export type ChangelogEntry = {
 /** Newest first. */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: '2026-12-29',
+    kind: 'feature',
+    title: 'Start upcoming plans early',
+    text: 'Open a future plan\'s ··· menu and choose Start plan. You can start tomorrow morning\'s plan tonight, and the blocks stay at their planned times.',
+  },
+  {
     date: '2026-12-28',
     kind: 'feature',
     title: 'Save blocks exactly where they belong',
