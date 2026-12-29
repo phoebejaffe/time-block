@@ -56,6 +56,16 @@ export type ChangelogEntry = {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-29',
+    kind: 'fix',
+    text: 'Deleting your account now also permanently removes the support tickets filed from your problem reports.',
+  },
+  {
+    date: '2026-12-29',
+    kind: 'fix',
+    text: 'Live Activity updates now arm more reliably if you leave the iPhone app right after starting a run.',
+  },
+  {
+    date: '2026-12-29',
     kind: 'feature',
     title: 'Start upcoming plans early',
     text: 'Open a future plan\'s ··· menu and choose Start plan. You can start tomorrow morning\'s plan tonight, and the blocks stay at their planned times.',
@@ -197,7 +207,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: '2026-12-21',
     kind: 'feature',
     title: 'Report problems with screenshots or videos',
-    text: 'Menu › Report a problem now lets you describe what happened, attach screenshots or a screen recording, and send without leaving the app. Reports are private and delete automatically after seven days. You can include diagnostics to help reproduce the problem, or turn them off before sending.',
+    text: 'Menu › Report a problem now lets you describe what happened, attach screenshots or a screen recording, and send without leaving the app. Logs, diagnostics, and attachments delete automatically after seven days; the summary and description from your report may be kept for longer. You can include diagnostics to help reproduce the problem, or turn them off before sending.',
   },
   {
     date: '2026-12-21',

@@ -1519,8 +1519,9 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
   on `expiresAt` deletes each report document after seven days, a bucket
   lifecycle rule deletes objects under `problemReports/` seven days after
   upload (which also kills the signed links), and account deletion wipes
-  both the documents and the whole `problemReports/{uid}/` object prefix
-  including orphaned uploads. Failure UX is stage-aware: attachment/report
+  the documents, the whole `problemReports/{uid}/` object prefix
+  including orphaned uploads, and the filed Linear tickets themselves
+  (permanent deletion). Failure UX is stage-aware: attachment/report
   upload failures retry the whole submission; a ticket-filing failure after
   the report is durably stored offers a ticket-only retry that cannot
   duplicate the report. Progress shows per-file upload state. On success
@@ -2851,6 +2852,15 @@ Cleanup is ordered and retryable:
    `users/{uid}/sounds/`; delete report attachments under
    `problemReports/{uid}/` and remaining owned `problemReports` documents
    (the two deletions are independent so one outage strands neither);
+   permanently delete the user's Linear problem-report tickets — candidates
+   come both from the `ticketId` on any surviving report documents and from
+   a full-text Linear search for the uid embedded in every ticket body (so
+   tickets whose report documents already TTL-expired are still erased, and
+   retries stay self-healing after the documents are gone), and a candidate
+   is deleted only when its description verifiably contains the exact uid;
+   Linear erasure is independent of the Storage/Firestore cleanup, runs
+   before the report documents are deleted, and no-ops when no LINEAR_TOKEN
+   is configured;
    recursively delete `users/{uid}` and every fragment document; then
    physically delete the now-disabled `laStart` records.
 5. Delete Firebase Auth last, treating `auth/user-not-found` as success;
@@ -3174,8 +3184,16 @@ two systems cannot cancel or duplicate each other (§12.7).
   debounce, but run start/end edges, push-token events, and app resume
   bypass it, so the backend is armed within a couple of seconds of
   pressing Start; a failed publish retries on a 10s timer while the app is
-  alive. The serialized activity state and publish registration carry the
-  execution's immutable `executionRunId`; rotation successors inherit it, so
+  alive. On iOS, pending or in-flight registration/publish work is mirrored
+  to the native shell; when the scene resigns active or enters the
+  background, native takes one finite `UIApplication` background-task
+  assertion and ends it when that work clears, the app foregrounds, or iOS
+  expires it. This only gives already-running web/native work a bounded
+  chance to finish — it does not wake the app later, does not permit a new
+  `Activity.request` while backgrounded, and is not the correctness
+  mechanism (token re-emits, native publishing, and the retry/recovery
+  paths remain that). The serialized activity state and publish registration
+  carry the execution's immutable `executionRunId`; rotation successors inherit it, so
   the backend treats all activities in the chain as one run lineage rather
   than independent cards. Resume asks the plugin to re-emit current tokens instead of
   forcing a republish — a token rotated while suspended comes back
