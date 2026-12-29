@@ -30,6 +30,7 @@ import {
   markCommittedDay,
   migratePlan,
   moveGroupInList,
+  insertSavedBlock,
   moveSavedBlock,
   normalizeBlockAlarms,
   normalizeBlockLibrary,
@@ -995,6 +996,28 @@ describe('block library', () => {
   it('normalizes invalid library payloads to empty categories', () => {
     expect(normalizeBlockLibrary(null).categories).toEqual([])
     expect(normalizeBlockLibrary({ categories: 'nope' }).categories).toEqual([])
+  })
+
+  it('inserts a saved block at an exact library position without mutating the input', () => {
+    const categories = [
+      {
+        id: 'morning',
+        name: 'Morning',
+        blocks: [
+          { id: 'a', title: 'A', durationMinutes: 5 },
+          { id: 'c', title: 'C', durationMinutes: 15 },
+        ],
+      },
+    ]
+    const inserted = insertSavedBlock(
+      categories,
+      'morning',
+      { id: 'b', title: 'B', durationMinutes: 10 },
+      1,
+    )
+    expect(inserted[0]!.blocks.map((block) => block.id)).toEqual(['a', 'b', 'c'])
+    expect(categories[0]!.blocks.map((block) => block.id)).toEqual(['a', 'c'])
+    expect(insertSavedBlock(categories, 'missing', { id: 'x', title: 'X', durationMinutes: 1 }, 0)).toBe(categories)
   })
 
   it('reorders blocks within a category without changing their ids', () => {

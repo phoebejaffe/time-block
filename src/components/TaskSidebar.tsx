@@ -29,7 +29,6 @@ import {
 import {
   blockLibraryKey,
   DEFAULT_GROUP_COLOR,
-  createSavedBlock,
   formatDurationMinutes,
   getStackEndStatus,
   calendarEventColors,
@@ -57,7 +56,6 @@ import {
   stackDayKey,
   stackDurationMinutes,
   toggleAnchorPreservingStack,
-  touchBlockLibrary,
   unpinAnchor,
 } from '../lib/tasks'
 import {
@@ -92,6 +90,7 @@ import {
 } from './SettingsMenu'
 import { CommitCalendarInvite } from './CommitCalendarInvite'
 import { BlockLibraryModal } from './BlockLibraryModal'
+import { AddToLibraryModal } from './AddToLibraryModal'
 import { TaskFieldsForm } from './TaskFieldsForm'
 import { TaskTitle } from './TaskTitle'
 import {
@@ -435,12 +434,7 @@ export function TaskSidebar({
     })
   }
   const [blockLibraryOpen, setBlockLibraryOpen] = useState(false)
-  const [libraryFocusBlockId, setLibraryFocusBlockId] = useState<string | null>(
-    null,
-  )
   const [addToLibraryTask, setAddToLibraryTask] = useState<Task | null>(null)
-  const [addToLibraryCategoryId, setAddToLibraryCategoryId] = useState('')
-  const [addToLibraryCategoryName, setAddToLibraryCategoryName] = useState('')
   const [scrollToGroup, setScrollToGroup] = useState<{
     id: string
     block: 'nearest' | 'center'
@@ -818,11 +812,7 @@ export function TaskSidebar({
             onAddFromLibrary={(inputs, index) =>
               onAddBlocks(group.id, inputs, index)
             }
-            onAddToLibrary={(task) => {
-              setAddToLibraryTask(task)
-              setAddToLibraryCategoryId(blockLibrary.categories[0]?.id ?? '')
-              setAddToLibraryCategoryName('')
-            }}
+            onAddToLibrary={(task) => setAddToLibraryTask(task)}
             onOpenBlockLibrary={() => setBlockLibraryOpen(true)}
             timeStepMinutes={settings.timeStepMinutes}
             defaultBlockMinutes={settings.defaultBlockMinutes}
@@ -853,6 +843,14 @@ export function TaskSidebar({
               disabled={busy}
             >
               Archived plans
+            </button>
+            <button
+              type="button"
+              className="task-new-group"
+              onClick={() => setBlockLibraryOpen(true)}
+              disabled={busy}
+            >
+              Block library
             </button>
           </div>
         )}
@@ -1008,13 +1006,9 @@ export function TaskSidebar({
         <BlockLibraryModal
           library={blockLibrary}
           onChange={onReplaceBlockLibrary}
-          onClose={() => {
-            setBlockLibraryOpen(false)
-            setLibraryFocusBlockId(null)
-          }}
+          onClose={() => setBlockLibraryOpen(false)}
           onShowNotice={onShowNotice}
           onClearNotice={onClearNotice}
-          focusBlockId={libraryFocusBlockId ?? undefined}
           quickUndoSeconds={settings.quickUndoSeconds}
           majorUndoSeconds={settings.majorUndoSeconds}
           defaultAlarmSoundId={settings.defaultAlarmSoundId}
@@ -1022,127 +1016,17 @@ export function TaskSidebar({
       )}
 
       {addToLibraryTask && (
-        <Modal
-          title="Add to block library"
+        <AddToLibraryModal
+          task={addToLibraryTask}
+          library={blockLibrary}
+          onChange={onReplaceBlockLibrary}
           onClose={() => setAddToLibraryTask(null)}
-        >
-          <form
-            className="modal-form"
-            onSubmit={(e) => {
-              e.preventDefault()
-              if (blockLibrary.categories.length > 0) return
-              const category = {
-                id: crypto.randomUUID(),
-                name: addToLibraryCategoryName.trim() || 'Untitled',
-                blocks: [],
-              }
-              onReplaceBlockLibrary(
-                touchBlockLibrary([...blockLibrary.categories, category]),
-              )
-              setAddToLibraryCategoryId(category.id)
-              setAddToLibraryCategoryName('')
-            }}
-          >
-            {blockLibrary.categories.length === 0 ? (
-              <label>
-                <span>Category name</span>
-                <input
-                  value={addToLibraryCategoryName}
-                  onChange={(e) => setAddToLibraryCategoryName(e.target.value)}
-                  placeholder="Morning"
-                  autoFocus
-                />
-              </label>
-            ) : (
-              <label>
-                <span>Category</span>
-                <select
-                  value={addToLibraryCategoryId}
-                  onChange={(e) => setAddToLibraryCategoryId(e.target.value)}
-                  autoFocus
-                >
-                  {blockLibrary.categories.map((category) => (
-                    <option key={category.id} value={category.id}>
-                      {category.name.trim() || 'Untitled'}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            <div className="modal-actions">
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => setAddToLibraryTask(null)}
-              >
-                Cancel
-              </button>
-              {blockLibrary.categories.length === 0 ? (
-                <button type="submit" className="btn btn-primary btn-sm">
-                  Create category
-                </button>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-sm"
-                    disabled={!addToLibraryCategoryId}
-                    onClick={() => {
-                      saveTaskToLibrary(addToLibraryTask, addToLibraryCategoryId, false)
-                    }}
-                  >
-                    Add
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-sm"
-                    disabled={!addToLibraryCategoryId}
-                    onClick={() => {
-                      saveTaskToLibrary(addToLibraryTask, addToLibraryCategoryId, true)
-                    }}
-                  >
-                    Add and open library
-                  </button>
-                </>
-              )}
-            </div>
-          </form>
-        </Modal>
+          onShowNotice={onShowNotice}
+        />
       )}
 
     </aside>
   )
-
-  function saveTaskToLibrary(
-    task: Task,
-    categoryId: string,
-    openLibrary: boolean,
-  ) {
-    const block = createSavedBlock({
-      title: task.title,
-      durationMinutes: task.durationMinutes,
-      empty: isTaskEmpty(task) || undefined,
-      note: optionalNote(task.note),
-      alarms: task.alarms,
-      location: optionalLocation(task.location),
-      color: task.color,
-    })
-    onReplaceBlockLibrary(
-      touchBlockLibrary(
-        blockLibrary.categories.map((category) =>
-          category.id === categoryId
-            ? { ...category, blocks: [...category.blocks, block] }
-            : category,
-        ),
-      ),
-    )
-    setAddToLibraryTask(null)
-    onShowNotice?.('Added to block library.')
-    if (openLibrary) {
-      setLibraryFocusBlockId(block.id)
-      setBlockLibraryOpen(true)
-    }
-  }
 }
 
 export type BlockGroupPanelProps = {
@@ -3575,7 +3459,7 @@ function TaskBlockMenu({
               onAddToLibrary()
             }}
           >
-            Add to library
+            Add to block library
           </button>
         )}
         <div className="calendar-menu-sep" role="separator" />

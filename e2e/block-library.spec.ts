@@ -6,6 +6,77 @@ test.describe('block library', () => {
     await page.getByRole('button', { name: 'Open block library' }).click()
   })
 
+  test('adds a plan block at the chosen library position', async ({ page }) => {
+    await page.getByRole('button', { name: 'Close' }).click()
+    await page.getByRole('button', { name: 'Task 1 options' }).click()
+    await page.getByRole('menuitem', { name: 'Add to block library' }).click()
+
+    const dialog = page.getByRole('dialog', { name: 'Add to block library' })
+    await expect(dialog).toBeVisible()
+    await dialog
+      .getByRole('button', { name: /between Library 1 and Library 2/ })
+      .click()
+    await expect(dialog).toBeHidden()
+
+    await page.getByRole('button', { name: 'Open block library' }).click()
+    const rows = page.locator('.block-library-dialog [data-block-id]')
+    await expect(rows.nth(0)).toContainText('Library 1')
+    await expect(rows.nth(1)).toContainText('Task 1')
+    await expect(rows.nth(2)).toContainText('Library 2')
+  })
+
+  test('highlights insertion lines from the block list and collapses folders', async ({ page }) => {
+    await page.getByRole('button', { name: 'Close' }).click()
+    await page.getByRole('button', { name: 'Task 1 options' }).click()
+    await page.getByRole('menuitem', { name: 'Add to block library' }).click()
+
+    const dialog = page.getByRole('dialog', { name: 'Add to block library' })
+    const list = dialog.locator('[data-category-id="morning"]')
+    const line = list.locator('[data-insertion-index="1"]')
+    const visual = line.locator('.add-library-insert-line-visual')
+    await expect(line).not.toHaveClass(/is-hovered/)
+    expect(
+      Number(
+        await visual.evaluate((element) => getComputedStyle(element).opacity),
+      ),
+    ).toBeLessThan(0.5)
+
+    const firstRow = list.locator('.add-library-placement-row').first()
+    const rowBox = await firstRow.boundingBox()
+    if (!rowBox) throw new Error('Missing library row')
+    await page.mouse.move(
+      rowBox.x + rowBox.width / 2,
+      rowBox.y + rowBox.height - 1,
+    )
+    await expect(line).toHaveClass(/is-hovered/)
+    await expect
+      .poll(async () =>
+        Number(
+          await visual.evaluate((element) => getComputedStyle(element).opacity),
+        ),
+      )
+      .toBeGreaterThan(0.8)
+
+    await page.mouse.down()
+    await expect(line).toHaveClass(/is-active/)
+    await page.mouse.move(
+      rowBox.x + rowBox.width / 2,
+      rowBox.y + rowBox.height + 30,
+    )
+    await page.mouse.up()
+    await expect(dialog).toBeVisible()
+
+    const folderToggle = dialog.locator('.add-library-category-toggle', {
+      hasText: 'Morning',
+    })
+    await folderToggle.click()
+    await expect(folderToggle).toHaveAttribute('aria-expanded', 'false')
+    await expect(list).toHaveCount(0)
+    await folderToggle.click()
+    await expect(folderToggle).toHaveAttribute('aria-expanded', 'true')
+    await expect(list).toBeVisible()
+  })
+
   test('saves a newly created block', async ({ page }) => {
     const rows = page.locator('[data-block-id]')
     const initialCount = await rows.count()
