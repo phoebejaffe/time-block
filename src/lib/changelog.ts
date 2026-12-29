@@ -57,7 +57,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-28',
     kind: 'feature',
-    title: 'Save blocks exactly where they belong',
+    title: 'Save blocks from plans to the block library',
     text: 'Save a plan block to the exact spot you choose in your library. Open its menu, expand a folder, then click the blue line in the list. The library is also one tap away at the bottom of the plan list.',
   },
   {
