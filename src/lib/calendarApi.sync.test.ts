@@ -194,6 +194,16 @@ describe('syncTasksToCalendar — per-day isolation', () => {
     )
     expect(deleted.removed).toBe(1)
     expect(deleted.pushedEvents).toEqual([])
+    expect(deleted.calendarResults).toEqual([
+      {
+        calendarId: 'cal-1',
+        operation: 'delete',
+        updated: 0,
+        created: 0,
+        removed: 1,
+        failures: 0,
+      },
+    ])
     expect(calendar.hasEvent('cal-1', eventId)).toBe(false)
   })
 
@@ -520,6 +530,24 @@ describe('syncGroupToCalendars — multi-calendar', () => {
     expect(
       new Set(result.pushedEvents.map((event) => event.calendarId)),
     ).toEqual(new Set(['cal-a', 'cal-b']))
+    expect(result.calendarResults).toEqual([
+      {
+        calendarId: 'cal-a',
+        operation: 'sync',
+        updated: 0,
+        created: 1,
+        removed: 0,
+        failures: 0,
+      },
+      {
+        calendarId: 'cal-b',
+        operation: 'sync',
+        updated: 0,
+        created: 1,
+        removed: 0,
+        failures: 0,
+      },
+    ])
   })
 
   it('deletes from calendars removed from the selection', async () => {
@@ -543,6 +571,24 @@ describe('syncGroupToCalendars — multi-calendar', () => {
     expect(second.pushedEvents.every((event) => event.calendarId === 'cal-a')).toBe(
       true,
     )
+    expect(second.calendarResults).toEqual([
+      {
+        calendarId: 'cal-b',
+        operation: 'delete',
+        updated: 0,
+        created: 0,
+        removed: 1,
+        failures: 0,
+      },
+      {
+        calendarId: 'cal-a',
+        operation: 'sync',
+        updated: 0,
+        created: 0,
+        removed: 0,
+        failures: 0,
+      },
+    ])
   })
 
   it('deletes from every calendar when the selection is empty', async () => {
@@ -617,6 +663,24 @@ describe('syncGroupToCalendars — multi-calendar', () => {
       expect(result.created).toBe(1)
       expect(result.failures).toHaveLength(1)
       expect(result.failures[0]?.action).toBe('create')
+      expect(result.calendarResults).toEqual([
+        {
+          calendarId: 'cal-a',
+          operation: 'sync',
+          updated: 0,
+          created: 1,
+          removed: 0,
+          failures: 0,
+        },
+        {
+          calendarId: 'cal-b',
+          operation: 'sync',
+          updated: 0,
+          created: 0,
+          removed: 0,
+          failures: 1,
+        },
+      ])
     } finally {
       rateLimitBackoff.sleep = realSleep
     }

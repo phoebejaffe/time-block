@@ -1,6 +1,7 @@
 import {
   deleteGroupFromCalendar,
   syncGroupToCalendars,
+  type CalendarWriteResultSummary,
   type DeleteFromCalendarResult,
   type SyncGroupCalendarsResult,
   type SyncProgressCallback,
@@ -227,6 +228,42 @@ function automaticKeyParts(key: string): [string, string] | null {
     return null
   }
   return null
+}
+
+function diagnosticCalendarKey(calendarId: string): string {
+  let hash = 0x811c9dc5
+  for (let index = 0; index < calendarId.length; index += 1) {
+    hash ^= calendarId.charCodeAt(index)
+    hash = Math.imul(hash, 0x01000193) >>> 0
+  }
+  return hash.toString(16).padStart(8, '0')
+}
+
+function diagnosticCalendarResults(
+  results: CalendarWriteResultSummary[] | undefined,
+): Record<string, unknown>[] | undefined {
+  return results?.map((result) => ({
+    calendarKey: diagnosticCalendarKey(result.calendarId),
+    operation: result.operation,
+    updated: result.updated,
+    created: result.created,
+    removed: result.removed,
+    failures: result.failures,
+  }))
+}
+
+function diagnosticFailureFields(
+  failures: SyncGroupCalendarsResult['failures'],
+): Record<string, unknown> {
+  return {
+    failures: failures.length,
+    firstAction: failures[0]?.action,
+    transientNetwork: failures.some((failure) => failure.transientNetwork === true),
+    firstError:
+      failures[0]?.message == null
+        ? undefined
+        : diagnosticErrorText(failures[0].message),
+  }
 }
 
 function manualFailureMessage(
@@ -664,51 +701,77 @@ export class PlanDayCalendarWriter {
 
     try {
       await this.prepareManualWrite?.()
-      return await this.coordinator.enqueueWrite(input.groupId, dayKey, async () => {
-        this.coordinator.consume(input.groupId, dayKey)
-        const outcome = await this.executeSyncWrite({
-          groupId: input.groupId,
-          dayKey,
-          fallbackAnchor: anchor,
-          calendarIds: input.calendarIds,
-          guestsByCalendar: input.guestsByCalendar ?? {},
-          autoSyncEnabled: input.autoSyncEnabled ?? false,
-          persistGuests: true,
-          onProgress: input.onProgress,
-        })
-        if (!outcome) return { kind: 'rejected' as const, reason: 'missing-group' as const, dayKey }
-
-        const failureMessage =
-          outcome.result.failures.length > 0
-            ? manualFailureMessage(outcome.result, outcome.refreshError)
-            : null
-        if (failureMessage) {
-          if (hasCalendarAutoSync(outcome.context.calendarAutoSyncs, input.groupId, dayKey)) {
-            this.setAutomaticState(input.groupId, dayKey, {
-              status: 'error',
-              message: failureMessage,
+      return await this.coordinator.enqueueWrite(
+        input.groupId,
+        dayKey,
+        async () => {
+          this.coordinator.consume(input.groupId, dayKey)
+          const outcome = await this.executeSyncWrite({
+            groupId: input.groupId,
+            dayKey,
+            fallbackAnchor: anchor,
+            calendarIds: input.calendarIds,
+            guestsByCalendar: input.guestsByCalendar ?? {},
+            autoSyncEnabled: input.autoSyncEnabled ?? false,
+            persistGuests: true,
+            onProgress: input.onProgress,
+          })
+          if (!outcome) {
+            this.diagnostic('manual-commit-exit', {
+              groupId: input.groupId.slice(0, 8),
+              dayKey,
+              reason: 'missing-group',
             })
+            return { kind: 'rejected' as const, reason: 'missing-group' as const, dayKey }
           }
-        } else {
-          this.clearAutomaticState(input.groupId, dayKey)
-          if (
-            (input.autoSyncEnabled ?? false) &&
-            !autoSyncWasEnabled &&
-            outcome.result.successfulCalendarIds.length > 0
-          ) {
-            this.queueAutomatic(input.groupId, dayKey, 'instant')
-          }
-        }
 
-        return {
-          kind: 'completed' as const,
-          groupId: input.groupId,
-          dayKey,
-          result: outcome.result,
-          refreshError: outcome.refreshError,
-          failureMessage,
-        }
-      })
+          const failureMessage =
+            outcome.result.failures.length > 0
+              ? manualFailureMessage(outcome.result, outcome.refreshError)
+              : null
+          this.diagnostic('manual-commit-result', {
+            groupId: input.groupId.slice(0, 8),
+            dayKey,
+            operation: initialIsUpdate ? 'update' : 'add',
+            outcome: failureMessage ? 'partial' : 'success',
+            targetCalendarCount: input.calendarIds.length,
+            successfulCalendarCount: outcome.result.successfulCalendarIds.length,
+            updated: outcome.result.updated,
+            created: outcome.result.created,
+            removed: outcome.result.removed,
+            refreshOk: !outcome.refreshError,
+            calendars: diagnosticCalendarResults(outcome.result.calendarResults),
+            ...diagnosticFailureFields(outcome.result.failures),
+          })
+          if (failureMessage) {
+            if (hasCalendarAutoSync(outcome.context.calendarAutoSyncs, input.groupId, dayKey)) {
+              this.setAutomaticState(input.groupId, dayKey, {
+                status: 'error',
+                message: failureMessage,
+              })
+            }
+          } else {
+            this.clearAutomaticState(input.groupId, dayKey)
+            if (
+              (input.autoSyncEnabled ?? false) &&
+              !autoSyncWasEnabled &&
+              outcome.result.successfulCalendarIds.length > 0
+            ) {
+              this.queueAutomatic(input.groupId, dayKey, 'instant')
+            }
+          }
+
+          return {
+            kind: 'completed' as const,
+            groupId: input.groupId,
+            dayKey,
+            result: outcome.result,
+            refreshError: outcome.refreshError,
+            failureMessage,
+          }
+        },
+        'commit',
+      )
     } catch (error) {
       const context = this.store.read()
       if (hasCalendarAutoSync(context.calendarAutoSyncs, input.groupId, dayKey)) {
@@ -746,32 +809,46 @@ export class PlanDayCalendarWriter {
     this.coordinator.cancel(input.groupId, dayKey)
     input.onAccepted?.()
     await this.prepareManualWrite?.()
-    return this.coordinator.enqueueWrite(input.groupId, dayKey, async () => {
-      this.coordinator.consume(input.groupId, dayKey)
-      const context = this.store.read()
-      const result = await deleteGroupFromCalendar(
-        input.groupId,
-        dayKey,
-        context.pushedEvents,
-        input.onProgress,
-      )
-      this.store.applyDeleteMutation({
-        basePushedEvents: context.pushedEvents,
-        pushedEvents: result.pushedEvents,
-        groupId: input.groupId,
-        dayKey,
-      })
-      this.removeAutomaticOutbox(context, input.groupId, dayKey)
-      this.clearAutomaticState(input.groupId, dayKey)
-      const refreshError = await this.refreshAfterWrite()
-      return {
-        kind: 'completed' as const,
-        groupId: input.groupId,
-        dayKey,
-        result,
-        refreshError,
-      }
-    })
+    return this.coordinator.enqueueWrite(
+      input.groupId,
+      dayKey,
+      async () => {
+        this.coordinator.consume(input.groupId, dayKey)
+        const context = this.store.read()
+        const result = await deleteGroupFromCalendar(
+          input.groupId,
+          dayKey,
+          context.pushedEvents,
+          input.onProgress,
+        )
+        this.store.applyDeleteMutation({
+          basePushedEvents: context.pushedEvents,
+          pushedEvents: result.pushedEvents,
+          groupId: input.groupId,
+          dayKey,
+        })
+        this.removeAutomaticOutbox(context, input.groupId, dayKey)
+        this.clearAutomaticState(input.groupId, dayKey)
+        const refreshError = await this.refreshAfterWrite()
+        this.diagnostic('manual-delete-result', {
+          groupId: input.groupId.slice(0, 8),
+          dayKey,
+          outcome: result.failures.length > 0 ? 'partial' : 'success',
+          removed: result.removed,
+          refreshOk: !refreshError,
+          calendars: diagnosticCalendarResults(result.calendarResults),
+          ...diagnosticFailureFields(result.failures),
+        })
+        return {
+          kind: 'completed' as const,
+          groupId: input.groupId,
+          dayKey,
+          result,
+          refreshError,
+        }
+      },
+      'delete',
+    )
   }
 
   /** Requeue interrupted network retries after connectivity or attention returns. */
@@ -1096,6 +1173,7 @@ export class PlanDayCalendarWriter {
           created: result.created,
           removed: result.removed,
           failures: result.failures.length,
+          calendars: diagnosticCalendarResults(result.calendarResults),
           firstAction: result.failures[0]?.action,
           transientNetwork,
           firstError:
@@ -1124,6 +1202,7 @@ export class PlanDayCalendarWriter {
         created: result.created,
         removed: result.removed,
         refreshOk: !refreshError,
+        calendars: diagnosticCalendarResults(result.calendarResults),
       })
       this.networkRetries.delete(key)
       this.automaticOverrides.delete(key)
