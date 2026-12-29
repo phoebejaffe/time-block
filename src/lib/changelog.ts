@@ -96,7 +96,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: '2026-12-28',
     kind: 'feature',
     title: 'Running blocks stay in view',
-    text: 'During a run, the current block stays centered as your plan changes and when you return to Time Block. If you scroll or edit, Time Block waits 10 seconds before following the run again. If you leave and return, the run centers right away.',
+    text: 'During a run, the current block stays centered while still giving you room to scroll or edit.',
   },
   {
     date: '2026-12-27',
@@ -134,7 +134,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: '2026-12-27',
     kind: 'feature',
     title: 'Desktop runs match the phone',
-    text: 'Opening a running plan on desktop now uses the phone layout, scaled for the larger screen: a big countdown ring, nearby blocks, progress, and large controls. The plan list no longer repeats inside the sheet.',
+    text: 'Opening a running plan on desktop now uses the phone layout, scaled for the larger screen: a big countdown ring, nearby blocks, progress, and large controls.',
   },
   {
     date: '2026-12-27',
