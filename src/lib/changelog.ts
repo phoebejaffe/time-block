@@ -2,13 +2,42 @@
  * The user-facing changelog behind "What's new".
  *
  * Writing entries: `feature` is a user-facing change — a short bold
- * `title` plus a line or two of `text`. `fix` is a single untitled line
- * under a small "Fixed" heading. Follow the user-facing copy rules in
- * `AGENTS.md`: lead with the benefit, use plain visible terms, and keep the
- * tone direct and reassuring. When several commits
- * land on the same feature or fix, fold them into one entry instead of
- * listing every iteration — including bundling a handful of small
- * usability tweaks into one "polish" feature.
+ * `title` plus explanatory `text`. `fix` is a single untitled line under a
+ * small "Fixed" heading. Follow the user-facing copy rules in `AGENTS.md`,
+ * with this voice for What's new:
+ *
+ * - Sound like a polished consumer product: confident, warm, and concise.
+ *   Never cute or salesy.
+ * - Titles name the outcome in a few scannable words. Text leads with what
+ *   someone can do or see, then adds only the detail needed to understand
+ *   or try it. Simple changes need one sentence; complex changes can use
+ *   two short sentences, rarely three. Keep one idea per sentence.
+ * - Describe user-visible behavior, not implementation machinery. Name
+ *   visible controls and user concepts. Leave out retry counts, internal
+ *   sync state, ownership details, and other mechanics unless the person
+ *   can act on them.
+ * - Fixes say what now works in one line. Prefer the visible result over
+ *   the root cause.
+ * - Once an entry ships, its title is part of the unread fingerprint.
+ *   Body-copy edits do not re-light the unread dot; title edits do. Keep
+ *   the title when polishing an old entry unless re-notifying is deliberate.
+ *
+ * Good feature copy:
+ *   title: 'Faster, more reliable calendar sync'
+ *   text: 'Automatic sync updates only what changed, waits while you edit, and resumes after interruptions.'
+ *
+ * Good fix copy:
+ *   text: 'Run alarms now restore more reliably after reopening the app.'
+ *
+ * Dense copy to avoid:
+ *   'Automatic calendar sync now updates only the calendar events that changed, waits a little longer while you edit, and can finish an in-progress update after you leave the iPhone app.'
+ * That packs several facts into one sentence and exposes mechanics. Split
+ * useful outcomes into short sentences, and drop details that do not change
+ * what someone understands or does.
+ *
+ * When several commits land on the same feature or fix, fold them into one
+ * entry instead of listing every iteration — including bundling a handful
+ * of small usability tweaks into one "polish" feature.
  */
 export type ChangelogEntry = {
   /** Local calendar date the change shipped (`YYYY-MM-DD`). */
@@ -34,35 +63,35 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-28',
     kind: 'feature',
-    title: 'Save blocks exactly where they belong',
-    text: 'Add a plan block to your block library at the exact spot you choose: open the block menu, expand a folder, and click the blue line to place it in the list. Block library is also one tap away at the bottom of the plan list.',
+    title: 'Save blocks from plans to the block library',
+    text: 'Save a plan block to the exact spot you choose in your library. Open its menu, expand a folder, then click the blue line in the list. The library is also one tap away at the bottom of the plan list.',
   },
   {
     date: '2026-12-28',
     kind: 'feature',
     title: 'Finished runs tidy themselves up',
-    text: 'When a running plan ends automatically, its plan card now collapses in the plan list so finished runs stay out of your way.',
+    text: 'When a running plan ends automatically, its card collapses so finished runs stay out of the way.',
   },
   {
     date: '2026-12-28',
     kind: 'fix',
-    text: 'Countdown timers now read 4:32 instead of 04:32 when less than 10 minutes remain.',
+    text: 'Countdown timers now read 4:32 instead of 04:32 when under 10 minutes remain.',
   },
   {
     date: '2026-12-28',
     kind: 'fix',
-    text: 'Toast messages now include a small × so you can dismiss them immediately instead of waiting for them to clear.',
+    text: 'Toast messages now include a small ×, so you can dismiss them right away.',
   },
   {
     date: '2026-12-28',
     kind: 'fix',
-    text: 'Google sign-in now asks for the calendar access Time Block uses to show events and add or update pushed blocks in one permission screen.',
+    text: 'Google sign-in now uses one permission screen for the calendar access Time Block needs to show events and add or update plans.',
   },
   {
     date: '2026-12-28',
     kind: 'feature',
     title: 'Neutral dark mode',
-    text: 'Dark mode now uses neutral gray surfaces instead of brown-tinted ones, with a cooler background and matching cards, menus, borders, and calendar grid.',
+    text: 'Dark mode now uses neutral gray surfaces and a cooler background across cards, menus, borders, and the calendar grid.',
   },
   {
     date: '2026-12-28',
@@ -73,91 +102,91 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: '2026-12-28',
     kind: 'feature',
     title: 'Running blocks stay in view',
-    text: 'While a plan runs, the current block stays centered as blocks change and when you return to Time Block or close the run details. If you scroll or edit blocks, Time Block stays out of your way for 10 seconds, but returning after leaving starts fresh.',
+    text: 'During a run, the current block stays centered while still giving you room to scroll or edit.',
   },
   {
     date: '2026-12-27',
     kind: 'fix',
-    text: 'On desktop, running plans now resize and scroll into view above the bottom run bar instead of disappearing underneath it, and the compact run bar uses a subtler shadow.',
+    text: 'On desktop, running plans now stay visible above the bottom run bar, and the compact bar has a subtler shadow.',
   },
   {
     date: '2026-12-27',
     kind: 'fix',
-    text: 'The rename-plan check button is now easy to read, and the pencil sits closer to the plan name.',
+    text: 'The rename-plan check button is easier to read, and the pencil sits closer to the plan name.',
   },
   {
     date: '2026-12-27',
     kind: 'fix',
-    text: 'Custom colors now preview as you move through the color picker. Done keeps the color; Cancel or closing the picker restores the previous one.',
+    text: 'Colors now preview as you move through the picker. Done keeps the color; Cancel restores the previous one.',
   },
   {
     date: '2026-12-27',
     kind: 'fix',
-    text: 'Automatic calendar sync now updates only the calendar events that changed, waits a little longer while you edit, and can finish an in-progress update after you leave the iPhone app. If a sync is interrupted, it catches up after reopening.',
+    text: 'Automatic sync now updates only what changed, waits while you finish editing, and resumes automatically after interruptions.',
   },
   {
     date: '2026-12-27',
     kind: 'feature',
     title: 'More run context on phones',
-    text: 'The expanded run view on phones now shows two previous blocks and four upcoming blocks, matching desktop. Rows fade more as they get farther from the current block.',
+    text: 'The expanded run view on phones now shows two previous blocks and four upcoming blocks, matching desktop. Rows fade as they move farther from the current block.',
   },
   {
     date: '2026-12-27',
     kind: 'feature',
     title: 'Clearer run start and finish states',
-    text: 'Before the first block begins, the expanded run view now says "Plan starting in" with the time remaining, while keeping the first block visible below. Finished runs use consistent completion wording on desktop and mobile.',
+    text: 'Before the first block begins, the expanded run view shows “Plan starting in” with the time remaining. Finished runs now use consistent completion wording on desktop and mobile.',
   },
   {
     date: '2026-12-27',
     kind: 'feature',
     title: 'Desktop runs match the phone',
-    text: 'Opening a running plan on desktop now uses the phone sheet\'s layout, scaled up for the larger screen: a big countdown ring, more blocks before and after the current one, progress bar, and large run controls. Current and neighboring block text grows with wider desktop windows. The plan list no longer repeats inside the sheet.',
+    text: 'Opening a running plan on desktop now uses the phone layout, scaled for the larger screen: a big countdown ring, nearby blocks, progress, and large controls.',
   },
   {
     date: '2026-12-27',
     kind: 'feature',
     title: 'Enter custom blocks back-to-back',
-    text: 'While creating a custom block, press ⌘Return (Ctrl+Return on Windows or Linux) to save it and open the next blank block right after it.',
+    text: 'While creating a custom block, press ⌘Return (Ctrl+Return on Windows or Linux) to save it and open the next blank block.',
   },
   {
     date: '2026-12-27',
     kind: 'feature',
     title: 'Rename plans in place',
-    text: 'Tap the pencil beside a plan name to edit it right where it appears. Press Return or tap the check button to save — no separate dialog.',
+    text: 'Tap the pencil beside a plan name to edit it in place. Press Return or tap the check button to save.',
   },
   {
     date: '2026-12-27',
     kind: 'fix',
-    text: 'Blocks without a title now appear as italic "untitled" instead of leaving a blank space.',
+    text: 'Blocks without a title now appear as italic “untitled” instead of leaving a blank space.',
   },
   {
     date: '2026-12-26',
     kind: 'feature',
     title: 'Archived plans in the menu',
-    text: 'Open Menu › Archived plans to search, organize, and duplicate archived plans without scrolling to the bottom of the plan list. On the web, Reload app now sits just above Sign out; it no longer appears in the iPhone app.',
+    text: 'Open Menu › Archived plans to search, organize, and duplicate archived plans without scrolling to the bottom of the plan list. On the web, Reload app now sits above Sign out.',
   },
   {
     date: '2026-12-25',
     kind: 'feature',
     title: 'Swipe plans to archive',
-    text: 'On touch screens, swipe left on a collapsed plan to reveal Archive. Tap it, or keep swiping to archive the plan right away; Undo can bring it back. The same swipe deletes a plan inside Archived plans.',
+    text: 'On touch screens, swipe left on a collapsed plan to reveal Archive. Tap Archive or keep swiping; Undo can bring it back. The same swipe deletes a plan inside Archived plans.',
   },
   {
     date: '2026-12-22',
     kind: 'feature',
     title: 'Running plans stay in view',
-    text: 'Opening Time Block during a run now scrolls the plan list to the running plan, so its controls are ready when you return.',
+    text: 'Open Time Block during a run and the plan list scrolls to it, so its controls are ready when you return.',
   },
   {
     date: '2026-12-21',
     kind: 'feature',
     title: 'Easier run controls',
-    text: 'Tap the top of the expanded run view to collapse it. The iPhone that manages a run can now mute one alarm or all alarms without leaving that view. On phones, the compact run bar uses one gray surface from top to bottom.',
+    text: 'Tap the top of the expanded run view to collapse it. On iPhone, mute one alarm or all alarms without leaving the view. The compact phone run bar now uses a cleaner gray background.',
   },
   {
     date: '2026-12-21',
     kind: 'fix',
-    text: 'Automatic calendar sync now retries up to three times when a network connection drops, and tries again when you return to the app or reconnect instead of leaving a warning right away.',
+    text: 'Automatic sync now recovers after a connection drop, retrying when you return or reconnect instead of showing a warning right away.',
   },
   {
     date: '2026-12-21',
@@ -168,17 +197,17 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: '2026-12-21',
     kind: 'feature',
     title: 'Report problems with screenshots or videos',
-    text: 'Menu › Report a problem now reports bugs right inside the app: describe what happened, attach screenshots or a screen recording, and send. Everything you send is private and deletes automatically after seven days. Time Block can include a diagnostics snapshot to help reproduce the problem — you can turn it off before sending.',
+    text: 'Menu › Report a problem now lets you describe what happened, attach screenshots or a screen recording, and send without leaving the app. Reports are private and delete automatically after seven days. You can include diagnostics to help reproduce the problem, or turn them off before sending.',
   },
   {
     date: '2026-12-21',
     kind: 'fix',
-    text: 'If reopening the app briefly loses track of a running plan, iPhone alarms can re-arm when the run reappears, and run-specific alarm mutes are preserved.',
+    text: 'If a run takes a moment to reappear after reopening, its alarms and mute settings now catch up with it.',
   },
   {
     date: '2026-12-21',
     kind: 'fix',
-    text: 'Reopening Time Block during a run now keeps the plan running, and the Live Activity starts more reliably when a plan has several alarms.',
+    text: 'Reopening Time Block during a run now keeps the plan running. Live Activity also starts more reliably when a plan has several alarms.',
   },
   {
     date: '2026-12-21',
@@ -189,39 +218,39 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: '2026-12-20',
     kind: 'feature',
     title: 'Clearer days past midnight',
-    text: 'When a plan continues past midnight, the calendar gutter now uses stronger orange or blue shading and repeats the adjacent weekday sideways in muted type, shortening it when space is tight. The old direction arrows are gone.',
+    text: 'When a plan continues past midnight, stronger orange or blue shading now marks the extra hours. The adjacent weekday appears sideways instead of the old direction arrows.',
   },
   {
     date: '2026-12-19',
     kind: 'fix',
-    text: 'Typing a plan time in a browser is now easier: clicking the time selects the whole value, so typing a replacement like 12:15 updates it directly.',
+    text: 'Clicking a plan time in a browser now selects the whole value, so typing a replacement like 12:15 updates it directly.',
   },
   {
     date: '2026-12-19',
     kind: 'feature',
     title: 'Clearer alarm warnings',
-    text: 'The block editor now warns when an alarm would fire after its plan ends. Collapsed alarm summaries stay green when everything looks right, and turn orange with a warning triangle when an alarm needs attention. The Add alarm button also drops its bell once a block has an alarm.',
+    text: 'The block editor now warns when an alarm would fire after its plan ends. Alarm summaries turn orange when an alarm needs attention.',
   },
   {
     date: '2026-12-19',
     kind: 'feature',
     title: 'A ready-made block library',
-    text: 'A new library now starts with Morning, Work, and Evening categories filled with reusable everyday blocks in a typical order. Edit, reorder, or delete any of them to make it yours.',
+    text: 'The library now starts with Morning, Work, and Evening categories filled with reusable everyday blocks. Edit, reorder, or delete them to make it yours.',
   },
   {
     date: '2026-12-19',
     kind: 'fix',
-    text: 'Automatic calendar sync no longer stays paused after dragging or reordering blocks.',
+    text: 'Automatic calendar sync now resumes after dragging or reordering blocks.',
   },
   {
     date: '2026-12-19',
     kind: 'fix',
-    text: 'Duration changes in the block editor now apply as you type or use the arrow keys, so automatic calendar sync can follow them after a one-second pause.',
+    text: 'Duration changes in the block editor now apply as you type or use the arrow keys. Automatic calendar sync updates after a short pause.',
   },
   {
     date: '2026-12-18',
     kind: 'fix',
-    text: 'Edits made on your other devices now reliably show up, even when a device clock is slightly off.',
+    text: 'Edits from your other devices now show up more reliably.',
   },
   {
     date: '2026-12-18',
@@ -232,90 +261,90 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: '2026-12-18',
     kind: 'feature',
     title: 'Calendar can follow plan edits automatically',
-    text: 'When adding or updating a plan on Google Calendar, turn on “Keep calendar up to date with this plan” and later block edits update the same calendar events automatically. Settings › Calendars can turn this on by default for newly added plans, and you can reopen the plan’s calendar button any time to retry a sync or turn it off.',
+    text: 'Turn on “Keep calendar up to date with this plan” when adding or updating a plan, and later block edits update the same calendar events automatically. You can make this the default in Settings › Calendars, or reopen the plan’s calendar button to retry a sync or turn it off.',
   },
   {
     date: '2026-12-18',
     kind: 'feature',
     title: 'A clearer first look at Time Block',
-    text: 'The homepage now explains more clearly how Time Block helps you back plan, run the plan, and adjust when things take longer — with a live demo you can drag and edit.',
+    text: 'The homepage now explains how to plan backward, run the plan, and adjust when things take longer. A live demo lets you drag and edit as you read.',
   },
   {
     date: '2026-12-18',
     kind: 'fix',
-    text: 'A calendar change is no longer reported as failed just because the in-app calendar view could not refresh afterward.',
+    text: 'Time Block no longer says a calendar change failed when the change actually succeeded.',
   },
   {
     date: '2026-12-18',
     kind: 'fix',
-    text: 'If synced plan data cannot be read, Time Block keeps the current plan instead of replacing it with a default.',
+    text: 'If your synced plans can’t be loaded, Time Block keeps the current plan instead of replacing it with a default.',
   },
   {
     date: '2026-12-18',
     kind: 'fix',
-    text: 'Calendar updates can recover Time Block events when local sync history is missing and remove duplicates left by overlapping updates.',
+    text: 'Calendar updates now recognize existing Time Block events more reliably and remove duplicates left by overlapping updates.',
   },
   {
     date: '2026-12-18',
     kind: 'feature',
     title: 'Pin a plan to a past day',
-    text: 'You can now pin a plan to a day that already passed — useful for updating an earlier plan on Google Calendar. The day picker warns before pinning a past day, and the plan stays pinned until you unpin it.',
+    text: 'Choose a past day when you need to update an earlier plan on Google Calendar. The day picker warns first, and the plan stays pinned until you unpin it.',
   },
   {
     date: '2026-12-17',
     kind: 'fix',
-    text: 'A calendar push that finishes just before the app closes or the connection drops no longer loses track of the events it wrote, so a later update won’t add duplicates or bring back removed events.',
+    text: 'Calendar updates no longer create duplicates or restore removed events if the app closes or the connection drops mid-update.',
   },
   {
     date: '2026-12-17',
     kind: 'fix',
-    text: 'A calendar push or delete finishing on one device no longer loses tracking for events saved from another device, so later updates can reuse them instead of adding duplicates.',
+    text: 'Calendar updates now recognize events saved from your other devices, avoiding duplicates.',
   },
   {
     date: '2026-12-17',
     kind: 'fix',
-    text: 'The calendar now shows an unpinned plan only on the day shown beside it in the plan list, instead of repeating it on other days you browse.',
+    text: 'The calendar now shows an unpinned plan only on the day shown beside it in the plan list.',
   },
   {
     date: '2026-12-17',
     kind: 'feature',
     title: 'Delete your account from Settings',
-    text: 'You can permanently delete your Time Block account and synced data from Settings after confirming and verifying your Google sign-in. If cleanup is interrupted, sync stays paused while you retry. Google Calendar events remain in your Google account.',
+    text: 'Permanently delete your Time Block account and synced data from Settings after confirming your Google sign-in. If cleanup is interrupted, you can safely retry. Google Calendar events remain in your Google account.',
   },
   {
     date: '2026-12-17',
     kind: 'fix',
-    text: 'The mobile run strip now has a gray progress band, a soft white shadow, and a clear orange live light.',
+    text: 'The mobile run strip now shows progress and live status more clearly.',
   },
   {
     date: '2026-12-17',
     kind: 'fix',
-    text: 'Running schedule controls now align more cleanly; the Goal shows only a small day offset when it falls on another day, and the pinned-day icon is quieter.',
+    text: 'Running schedule controls now align more cleanly. Goal shows only a small day offset when it falls on another day, and the pinned-day icon is quieter.',
   },
   {
     date: '2026-12-17',
     kind: 'fix',
-    text: 'Late running-plan status now uses clear red text without a surrounding panel.',
+    text: 'Late running-plan status now uses clear red text without a surrounding box.',
   },
   {
     date: '2026-12-17',
     kind: 'fix',
-    text: 'Plan timing controls now use consistent underlined text, compact rounded actions, and clearer spacing.',
+    text: 'Plan timing controls now use consistent text styling, compact actions, and clearer spacing.',
   },
   {
     date: '2026-12-17',
     kind: 'fix',
-    text: 'Block rows use one pixel less padding above and below, leaving a little more room in the plan list.',
+    text: 'Block rows are slightly more compact, leaving more room in the plan list.',
   },
   {
     date: '2026-12-17',
     kind: 'fix',
-    text: 'Running plan timing controls use tighter spacing, three-letter day labels, and a right-aligned Goal. “I’m delayed” is more compact, on-time status omits the finish time, and block rows no longer cover status in short plans.',
+    text: 'Running plan controls are more compact and easier to scan. On-time status is shorter, and block rows no longer cover status in short plans.',
   },
   {
     date: '2026-12-17',
     kind: 'fix',
-    text: 'Long plans now use more of the available pane height before their block lists scroll.',
+    text: 'Long plans now use more of the available height before their block lists scroll.',
   },
   {
     date: '2026-12-17',
@@ -325,18 +354,18 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-17',
     kind: 'fix',
-    text: 'Live Activities from runs that already ended no longer get stuck in Notification Center with out-of-date text — Time Block now cleans up leftover activities itself, and long runs hand off to a fresh activity on schedule instead of minutes after starting.',
+    text: 'Finished runs no longer leave outdated Live Activities in Notification Center. Long runs also hand off to a fresh activity on schedule.',
   },
   {
     date: '2026-12-17',
     kind: 'fix',
-    text: 'The iPhone Live Activity now keeps its text readable when its background changes appearance, including on the Always-On display.',
+    text: 'The iPhone Live Activity now keeps text readable across appearance changes, including on the Always-On display.',
   },
   {
     date: '2026-12-17',
     kind: 'feature',
     title: 'Plans and calendar share the phone screen',
-    text: 'On phones, drag the divider farther to resize plans and calendar, or pull it to the bottom with a magnetic snap to hide the calendar; a floating Calendar button brings it back. Running plans show color-coded progress in a slim strip with a neutral light-gray surface and subtle shadow, plus a compact nearby-block view. The calendar date controls fit in a shorter bar, with borderless Previous/Next arrows. Tall plans use more of their lane and scroll their own blocks right up to the pane edges, and starting one centers it. The Add/Update calendar button sits beside Library block and Custom, and the “New to Time Block?” card no longer takes space in the plan list.',
+    text: 'On phones, drag the divider to resize plans and calendar, or pull it down to hide the calendar. A floating Calendar button brings it back. Running plans show color-coded progress in a slim strip, and tall plans use more of the screen before scrolling. The Add/Update calendar button now sits beside Library block and Custom.',
   },
   {
     date: '2026-12-17',
@@ -347,82 +376,82 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-16',
     kind: 'fix',
-    text: 'The iPhone widget now keeps unpinned plans rolling onto their next inferred day after the current one ends, even when Time Block stays closed.',
+    text: 'The iPhone widget now advances unpinned plans to their next day after the current one ends, even when Time Block stays closed.',
   },
   {
     date: '2026-12-16',
     kind: 'fix',
-    text: 'Ending a run now keeps turning off its iPhone alarms and Live Activity even if the app closes or the network drops before sync finishes. If ownership can’t be verified, Time Block now says alarms aren’t armed instead of silently re-arming them.',
+    text: 'Ending a run now turns off its iPhone alarms and Live Activity even if the app closes or the network drops. If Time Block cannot tell whether alarms are still active, it says they aren’t armed instead of turning them back on silently.',
   },
   {
     date: '2026-12-16',
     kind: 'fix',
-    text: 'Browsing the calendar no longer changes which day an unpinned plan adds, updates, or deletes on Google Calendar. Those actions now use the date shown beside the plan.',
+    text: 'Browsing the calendar no longer changes which day an unpinned plan updates on Google Calendar. Add, update, and delete actions use the date shown beside the plan.',
   },
   {
     date: '2026-12-16',
     kind: 'fix',
-    text: 'The Text size slider in Settings now labels every stop with its percentage instead of showing the current value in the middle.',
+    text: 'The Text size slider in Settings now labels every stop with its percentage.',
   },
   {
     date: '2026-12-16',
     kind: 'fix',
-    text: 'Regular calendar time labels no longer show next-day or previous-day arrows; those markers only appear on the extra overflow hours.',
+    text: 'Regular calendar time labels no longer show day arrows. Those markers now appear only in the extra overnight hours.',
   },
   {
     date: '2026-12-16',
     kind: 'feature',
     title: 'Overnight plans stay on both days',
-    text: 'In Day view, an enabled overnight plan now continues through midnight. Scroll past the end or beginning of the day to follow it, and timed Google Calendar events appear inside the extra hours the plan opens. Previous-day overflow is tinted orange and next-day overflow blue.',
+    text: 'In Day view, an enabled overnight plan now continues through midnight. Scroll past either end of the day to follow it, with previous-day hours tinted orange and next-day hours blue. Timed Google Calendar events appear in those extra hours.',
   },
   {
     date: '2026-12-16',
     kind: 'fix',
-    text: 'Alarm ticks now appear on the Live Activity’s circular block progress, including alarms set for the exact end of a block.',
+    text: 'Alarm ticks now appear on the Live Activity progress ring, including alarms set for the exact end of a block.',
   },
   {
     date: '2026-12-16',
     kind: 'fix',
-    text: 'Starting a run no longer shows a counted summary of alarms that will play normally; you only see a warning if alarms won’t run on this device.',
+    text: 'Starting a run now warns only if alarms won’t run on this device.',
   },
   {
     date: '2026-12-16',
     kind: 'feature',
     title: 'Open a run from the Live Activity',
-    text: 'Tap your Live Activity on the Lock Screen or Dynamic Island to open Time Block directly to the running plan’s full live view.',
+    text: 'Tap your Live Activity on the Lock Screen or Dynamic Island to open the running plan’s live view in Time Block.',
   },
   {
     date: '2026-12-16',
     kind: 'fix',
-    text: 'Custom colors no longer apply halfway through picking. Choose a color in the picker, then use Done in the swatch row; Cancel keeps the previous color.',
+    text: 'Custom colors no longer apply before you finish picking. Done keeps the new color; Cancel keeps the previous one.',
   },
   {
     date: '2026-12-15',
     kind: 'feature',
     title: 'A slimmer run bar',
-    text: 'The compact run bar now shows only the next upcoming block, leaving more room for the calendar. I’m delayed sits beside the running plan’s Intended End controls as a quiet grey chip, and remains available in the full run view. On-time runs now show a green check in the end status.',
+    text: 'The compact run bar now shows only the next upcoming block, leaving more room for the calendar. “I’m delayed” sits beside Intended End as a compact chip, and on-time runs show a green check.',
   },
   {
     date: '2026-12-15',
     kind: 'feature',
     title: 'A hands-on guide to Time Block',
-    text: 'Follow a library-first plan from the calendar to a live run, with interactive examples for pinned days, empty blocks, saved defaults, and library categories. The guide also explains iPhone block alarms and previews the Lock Screen Live Activity.',
+    text: 'Follow a library-first plan from the calendar to a live run. Interactive examples cover pinned days, empty blocks, saved defaults, library categories, iPhone alarms, and the Lock Screen Live Activity.',
   },
   {
     date: '2026-12-14',
     kind: 'feature',
     title: 'Pin a plan to a day',
-    text: 'Tap the small day beside a plan’s start or end time to pin it to a specific date. When it isn’t pinned, the chip shows the day Time Block infers for the next occurrence. Starting a run pins its day automatically, and unpinning returns the plan to its usual floating schedule.',
+    text: 'Tap the small day beside a plan’s start or end time to pin it to a specific date. Without a pin, the chip shows the next day Time Block will use. Starting a run pins its day automatically; unpinning returns the plan to its floating schedule.',
   },
   {
     date: '2026-12-14',
     kind: 'fix',
-    text: 'Overnight runs now keep their original day when stopped and restarted after midnight, so updating Google Calendar does not create a duplicate set of events for the next day.',
+    text: 'Overnight runs now keep their original day when stopped and restarted after midnight, so Google Calendar updates don’t create duplicates.',
   },
   {
     date: '2026-12-14',
     kind: 'fix',
-    text: 'The Intended End time now appears during runs so it can be adjusted.',
+    text: 'The Intended End time now appears during runs, so you can adjust it.',
   },
   {
     date: '2026-12-14',
@@ -433,19 +462,19 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: '2026-12-14',
     kind: 'feature',
     title: 'Change appearance from the app menu',
-    text: 'Choose System, Light, or Dark directly under Settings in the app menu. Your choice applies immediately on that device, and the full appearance setting remains in Settings › Interface.',
+    text: 'Choose System, Light, or Dark directly under Settings in the app menu. The choice applies immediately on that device; the full setting remains in Settings › Interface.',
   },
   {
     date: '2026-12-14',
     kind: 'feature',
     title: 'More room in the calendar',
-    text: 'The calendar now fills its pane without the rounded card frame, keeping just a subtle bottom edge. On desktop, you can scroll late-night hours clear of the run bar, and the sidebar divider is subtler in dark mode.',
+    text: 'The calendar now fills its space without the rounded card frame. On desktop, late-night hours can scroll clear of the run bar, and the sidebar divider is subtler in dark mode.',
   },
   {
     date: '2026-12-14',
     kind: 'feature',
     title: 'Open the full run from the run bar',
-    text: 'Tap the run bar to see a larger live view of your run with every block, progress, done toggles, and quick actions. Tap a block to edit it in your plan, or use the X beside the plan’s time range to return to the compact bar. Progress fills smoothly as time passes and jumps straight into place when you edit the plan.',
+    text: 'Tap the run bar to open a larger live view with every block, progress, done toggles, and quick actions. Tap a block to edit it, or use the X beside the time range to return to the compact bar.',
   },
   {
     date: '2026-12-14',
@@ -455,17 +484,17 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-14',
     kind: 'fix',
-    text: 'In a running plan, the current block is easier to spot with a readable color-matched title and the only progress strip, which fills smoothly with time and jumps into place when the plan changes. Checked-off blocks recede so the list is easier to scan.',
+    text: 'The current block is easier to spot in a running plan, with a readable title in the block’s color and the only progress strip. Checked-off blocks recede so the list is easier to scan.',
   },
   {
     date: '2026-12-14',
     kind: 'fix',
-    text: 'On phones, the run bar now sits flush edge-to-edge without rounded corners, with the plan progress strip placed for each shell: near the bottom inset in the iPhone app and with extra breathing room on mobile web.',
+    text: 'On phones, the run bar now reaches edge to edge without rounded corners.',
   },
   {
     date: '2026-12-14',
     kind: 'fix',
-    text: 'The run progress bar now matches the iPhone Live Activity more closely: alarms appear as vertical lines across the bar, blocks sit closer together, and upcoming blocks keep clearer color.',
+    text: 'Run progress now matches the iPhone Live Activity more closely, with alarm markers and clearer upcoming blocks.',
   },
   {
     date: '2026-12-14',
@@ -491,23 +520,23 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-14',
     kind: 'fix',
-    text: 'The calendar’s red “right now” line is back and stays pinned to the current time at every zoom level, and the time labels on the left edge now keep a steady size while zooming.',
+    text: 'The calendar’s red current-time line is back and stays at the current time at every zoom level. Time labels now keep a steady size while zooming.',
   },
   {
     date: '2026-12-11',
     kind: 'feature',
     title: 'Your run stays on the Lock Screen',
-    text: 'Keep your run visible on the Lock Screen, even during long or overnight plans. The card now updates more reliably and shows when it’s syncing or when its information is out of date.',
+    text: 'Keep your run visible on the Lock Screen, even during long or overnight plans. The card updates more reliably and shows when it is syncing or out of date.',
   },
   {
     date: '2026-12-11',
     kind: 'fix',
-    text: 'Before you delete a custom alarm sound, you’ll see whether it’s the default and how many alarms use it. If it’s the default, Time Block switches to its standard alarm sound.',
+    text: 'Before deleting a custom alarm sound, you can see whether it’s the default and how many alarms use it. If it is the default, Time Block switches to the standard alarm sound.',
   },
   {
     date: '2026-12-11',
     kind: 'fix',
-    text: 'The block editor now closes the dialog you’re viewing when you press Escape, keeps your edits when you close it, and correctly clears a custom alarm time.',
+    text: 'The block editor now closes the current dialog with Escape, keeps edits when closed, and clears custom alarm times correctly.',
   },
   {
     date: '2026-12-11',
@@ -527,31 +556,31 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-11',
     kind: 'fix',
-    text: 'The device that starts a run now manages its alarms and auto-end. Switching plans mid-run also keeps alarms active.',
+    text: 'The device that starts a run now manages its alarms and auto-end. Switching plans mid-run keeps alarms active.',
   },
   {
     date: '2026-12-11',
     kind: 'feature',
     title: 'Know when to update your calendar',
-    text: 'After you edit a block in a plan that’s on your calendar, its Update calendar button highlights until you sync the changes.',
+    text: 'After you edit a block in a plan that’s on your calendar, the Update calendar button highlights until you sync the change.',
   },
   {
     date: '2026-12-10',
     kind: 'feature',
     title: 'Return straight to your running plan',
-    text: 'Open Time Block during a run and it takes you straight to the run view. To switch to another plan, confirm the change first.',
+    text: 'Open Time Block during a run to go straight to the run view. Switching to another plan asks for confirmation first.',
   },
   {
     date: '2026-12-10',
     kind: 'feature',
     title: 'Edit blocks as you go',
-    text: 'Changes in the block editor now apply as you make them, with an Undo option when you close after editing. Add, rename, or delete blocks in the editor, and replace durations more quickly.',
+    text: 'Block edits now apply as you make them, with Undo available when you close the editor. You can add, rename, delete, and adjust durations without leaving it.',
   },
   {
     date: '2026-12-10',
     kind: 'feature',
     title: 'Choose how times appear',
-    text: 'Choose 12-hour, 24-hour, or compact time in Settings › Interface. Your choice applies to blocks, the calendar, and alarm lists, syncs across devices, and follows your device until you choose a format.',
+    text: 'Pick 12-hour, 24-hour, or compact time in Settings › Interface. The format applies across the app and syncs across your devices.',
   },
   {
     date: '2026-12-10',
@@ -585,13 +614,13 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: '2026-12-09',
     kind: 'feature',
     title: 'Custom alarm sounds',
-    text: 'Personalize your alarms with your own sounds in Settings › Running Plans. Rename, reorder, or trim long clips with a fade-out; alarms play on iPhone.',
+    text: 'Add your own alarm sounds in Settings › Running Plans. Rename, reorder, or trim long clips with a fade-out. Alarms play on iPhone.',
   },
   {
     date: '2026-12-09',
     kind: 'feature',
     title: 'Per-block colors',
-    text: "Choose a color for any block from the editor's swatches. Blocks without their own color use the plan's color.",
+    text: 'Choose a color for any block from the editor’s swatches. Blocks without their own color use the plan’s color.',
   },
   {
     date: '2026-12-09',
@@ -613,12 +642,12 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-09',
     kind: 'fix',
-    text: "The plan's lock-screen progress bar now stays steady as its layout changes.",
+    text: 'The Lock Screen progress bar no longer jumps as its layout changes.',
   },
   {
     date: '2026-12-09',
     kind: 'fix',
-    text: "A block's color dot no longer overlaps its start time.",
+    text: 'A block’s color dot no longer overlaps its start time.',
   },
   {
     date: '2026-12-08',
@@ -630,7 +659,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: '2026-12-08',
     kind: 'feature',
     title: 'Preview or mute run alarms',
-    text: 'Check upcoming alarm times when a plan starts, or turn off all alarms for that run with one switch.',
+    text: 'See upcoming alarm times when a plan starts, or turn off all alarms for that run with one switch.',
   },
   {
     date: '2026-12-08',
@@ -654,7 +683,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: '2026-12-07',
     kind: 'feature',
     title: 'Spot the plan you’re running',
-    text: 'The plan you’re running is highlighted with its color, so it’s easier to spot.',
+    text: 'The running plan is highlighted in its color, making it easier to spot.',
   },
   {
     date: '2026-12-07',
@@ -665,18 +694,18 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: '2026-12-05',
     kind: 'feature',
     title: 'Time Block for iPhone',
-    text: 'Take your plans with you: Time Block is now available as an iPhone app and syncs with your Google account.',
+    text: 'Time Block is now available on iPhone and syncs with your Google account.',
   },
   {
     date: '2026-12-05',
     kind: 'feature',
     title: 'Live Activity and a widget',
-    text: 'Follow your plan from the Lock Screen, Dynamic Island, or home screen, with the current block, a countdown, and what’s next.',
+    text: 'Follow your plan from the Lock Screen, Dynamic Island, or Home Screen, with the current block, a countdown, and what’s next.',
   },
   {
     date: '2026-12-05',
     kind: 'fix',
-    text: 'Saving a new block to your library now keeps it in the list, and menus no longer trigger actions on blocks behind them.',
+    text: 'Saving a new block to your library now keeps it in the list, and menus no longer tap through to blocks behind them.',
   },
   {
     date: '2026-12-04',

@@ -485,9 +485,16 @@ the "App updated" toast's action button). Follow the user-facing copy rules
 above. Conventions:
 
 - `kind: 'feature'` is a user-facing change — a short bold `title` plus
-  a line or two of `text`.
+  explanatory `text`.
 - `kind: 'fix'` entries are a single untitled line, rendered much
   smaller under a **Fixed** heading within the same section.
+- Use a polished consumer-product voice: confident, warm, and concise,
+  never cute or salesy. Titles name the outcome in a few scannable words.
+  Simple changes need one sentence; complex changes can use two short
+  sentences, rarely three. Describe only user-visible behavior, name
+  visible controls, and leave out implementation mechanics unless the
+  person can act on them. Fixes say what now works in one line. The comment
+  at the top of `src/lib/changelog.ts` has examples.
 - Fold repeat tweaks to the same feature or fix into a single entry —
   don't list every iteration of the same work. Several small usability
   improvements landing together can become one `feature` entry ("…polish").
