@@ -191,8 +191,9 @@ export function ReportProblemModal({
             <>
               <p>
                 Describe the problem and attach screenshots or a screen
-                recording. Everything you send is private and deletes
-                automatically after 7 days.
+                recording. Logs, diagnostics, and attachments delete
+                automatically after 7 days; the summary and description from
+                your report may be kept for longer.
               </p>
               <form
                 className="modal-form report-problem-form"
