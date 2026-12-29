@@ -225,6 +225,11 @@ export interface TimeBlockBridgePlugin {
    * if the app backgrounds before the write has finished.
    */
   setCalendarSyncBackgroundWork(options: { active: boolean }): Promise<void>
+  /**
+   * Mirrors pending/in-flight Live Activity backend registration work so the
+   * native shell can briefly extend it across a background transition.
+   */
+  setLiveActivityPublishBackgroundWork(options: { active: boolean }): Promise<void>
   /** Hand the plugin the la backend URL so it can publish tokens natively
    * when the webview isn't running (locked-phone background launch). */
   configureLaPublish(opts: {

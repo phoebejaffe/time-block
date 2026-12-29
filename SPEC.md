@@ -3179,8 +3179,16 @@ two systems cannot cancel or duplicate each other (§12.7).
   debounce, but run start/end edges, push-token events, and app resume
   bypass it, so the backend is armed within a couple of seconds of
   pressing Start; a failed publish retries on a 10s timer while the app is
-  alive. The serialized activity state and publish registration carry the
-  execution's immutable `executionRunId`; rotation successors inherit it, so
+  alive. On iOS, pending or in-flight registration/publish work is mirrored
+  to the native shell; when the scene resigns active or enters the
+  background, native takes one finite `UIApplication` background-task
+  assertion and ends it when that work clears, the app foregrounds, or iOS
+  expires it. This only gives already-running web/native work a bounded
+  chance to finish — it does not wake the app later, does not permit a new
+  `Activity.request` while backgrounded, and is not the correctness
+  mechanism (token re-emits, native publishing, and the retry/recovery
+  paths remain that). The serialized activity state and publish registration
+  carry the execution's immutable `executionRunId`; rotation successors inherit it, so
   the backend treats all activities in the chain as one run lineage rather
   than independent cards. Resume asks the plugin to re-emit current tokens instead of
   forcing a republish — a token rotated while suspended comes back
