@@ -3117,9 +3117,16 @@ two systems cannot cancel or duplicate each other (§12.7).
   run sheet through the `openRun` pending action (§12.4).
   The synced **Show Live Activity while a plan
   runs** setting is on by default to preserve behavior; turning it off
-  prevents starts/updates and retires any existing activity. Failed starts retry up to 4× (end→request is
-  serialized so stale activities can't hit the system limit); an update
-  that finds zero live activities (dismissed/expired) triggers a restart.
+  prevents starts/updates and retires any existing activity. Start requests
+  are serialized so stale activities can't hit the system limit. Only a
+  genuine ActivityKit concurrency-cap failure retires existing activities
+  and retries immediately; deterministic request failures (for example an
+  oversized payload or denied authorization) leave the healthy existing
+  activity alone. Repeated failures of the same rendered content back off
+  exponentially from 4 seconds to a 5-minute ceiling instead of retrying
+  forever on the 15-second heartbeat, while a content/run change retries
+  promptly. An update that finds zero live activities (dismissed/expired)
+  triggers a restart.
   Content state bakes the whole group, so current-block + countdown derive
   from `Date()` vs. block times. On the alarm-owning iOS device it can also
   carry optional `upcomingAlarms` entries for the owner's enabled run alarms
@@ -3167,7 +3174,13 @@ two systems cannot cancel or duplicate each other (§12.7).
   alive. The serialized activity state and publish registration carry the
   execution's immutable `executionRunId`; rotation successors inherit it, so
   the backend treats all activities in the chain as one run lineage rather
-  than independent cards. Resume asks the plugin to re-emit current tokens instead of
+  than independent cards. When a registration first introduces a new
+  activity generation, the backend end-pushes and retires earlier
+  registrations for the same `(uid, installationId, runId)` lineage;
+  refreshes of an already-known registration do not displace newer
+  generations merely by republishing. The installation scoping is
+  deliberate — two devices may legitimately render the same synced run.
+  Resume asks the plugin to re-emit current tokens instead of
   forcing a republish — a token rotated while suspended comes back
   different and republishes via `laPushToken`, while an unchanged token
   dedupes, so an ordinary resume posts nothing and never spins. Stray
@@ -3181,7 +3194,13 @@ two systems cannot cancel or duplicate each other (§12.7).
   execution chrome (top banner and modal toolbar) shows a spinner. The final boundary — or any publish where no seams
   remain — sends `event: end` with a 10-minute `dismissal-date`, so the
   card renders the plan start/end summary and removes itself. Signed-out
-  or unconfigured → legacy replace-on-visible-change fallback. Renders
+  or unconfigured → legacy replace-on-visible-change fallback. Production
+  bundles resolve the public production `la` endpoint even when
+  `VITE_LA_ENDPOINT` was not compiled in; the env var remains the override
+  for development and staging. If no endpoint or Firebase configuration is
+  available, publish/end calls fail instead of returning a success-shaped
+  no-op, so end-outbox entries remain durable and retry rather than
+  silently dropping zombie cleanup. Renders
   lock-screen and Dynamic Island compact/expanded UIs — a read-only
   mini-agenda, no buttons. The lock-screen UI lists the previous block when
   one exists, the current block, and the next two upcoming blocks. Block

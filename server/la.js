@@ -60,6 +60,7 @@ import {
   shouldArmRotateTask,
 } from './laRotation.js'
 import { upsertInstallationTokenUnlessDeleting } from './laStartOwnership.js'
+import { isSameDeviceRunLineage } from './laLineage.js'
 import { resolveLaOrigins } from './laOrigins.js'
 import { createProblemReportHandler } from './problemReports.js'
 
@@ -491,6 +492,85 @@ async function scheduleEndCheck(activityId, checkAt) {
   }
 }
 
+// End-push one stored activity and retire its registration. A dead token or
+// unparseable state is retirable immediately; transient APNs failures keep
+// the doc ended-marked so a later explicit end/dedupe pass can retry the push.
+async function endPushAndRetireLaDoc(id, snap, nowS, logPrefix = 'end push') {
+  const d = snap.data()
+  let wire = null
+  try {
+    wire = toWireState(d.state)
+  } catch { /* unparseable stored state — skip the push */ }
+  let retirable = true
+  if (wire) {
+    try {
+      const r = await sendLaPush(
+        d,
+        {
+          timestamp: nowS,
+          event: 'end',
+          'dismissal-date': nowS,
+          'content-state': wire,
+        },
+        { collapseId: `la-${id}`, expireAt: nowS + 300 },
+      )
+      console.log(`${logPrefix} ${id} → ${r.status} ${r.resp}`)
+      retirable =
+        r.status === 200 ||
+        r.status === 410 ||
+        (r.status === 400 && r.resp.includes('BadDeviceToken'))
+      if (!retirable) {
+        console.warn(`${logPrefix} ${id} transiently failed (${r.status}) — marking doc ended for retry`)
+      }
+    } catch (e) {
+      retirable = false
+      console.warn(`${logPrefix} ${id} threw — marking doc ended for retry:`, e.message ?? e)
+    }
+  }
+  if (retirable) {
+    await snap.ref.delete()
+  } else {
+    await snap.ref.set({ ended: true }, { merge: true })
+  }
+  return retirable
+}
+
+// A newly registered generation supersedes earlier registrations for the
+// same execution lineage on the same installation. End-push those
+// predecessors rather than merely dropping their docs: without the push
+// their cards can remain visible as zombies while the backend keeps no
+// channel through which to clear them.
+async function retireSupersededLineageDocs({
+  uid,
+  installationId,
+  runId,
+  keepActivityId,
+  nowS,
+}) {
+  const q = await db.collection('laPush').where('uid', '==', uid).get()
+  let retired = 0
+  let retryPending = false
+  for (const doc of q.docs) {
+    if (doc.id === keepActivityId) continue
+    const data = doc.data()
+    if (!isSameDeviceRunLineage(data, installationId, runId)) continue
+    const retirable = await endPushAndRetireLaDoc(
+      doc.id,
+      doc,
+      nowS,
+      'lineage end push',
+    )
+    retired++
+    if (!retirable) retryPending = true
+  }
+  if (retired > 0) {
+    console.log(
+      `lineage dedupe keep=${keepActivityId} run=${runId} uid8=${uid.slice(0, 8)} retired=${retired} retryPending=${retryPending}`,
+    )
+  }
+  return { retired, retryPending }
+}
+
 async function verifyTasksOidc(req) {
   const m = /^Bearer (.+)$/.exec(req.get('authorization') || '')
   if (!m) return false
@@ -659,51 +739,12 @@ async function handleSchedule(req, res) {
 
     let matched = 0
     for (const [id, snap] of toEnd) {
-      const d = snap.data()
       // End-push clears the card immediately — ended activities' frames
-      // otherwise linger on surfaces as zombies. Pending seam tasks see
-      // the doc gone (or ended-marked) and no-op. Best-effort: APNs
-      // failures are logged, never fatal — the marker already ended the
-      // run durably.
-      let wire = null
-      try {
-        wire = toWireState(d.state)
-      } catch { /* unparseable stored state — skip the push */ }
-      let retirable = true // dead tokens and missing states have nothing left to retry
-      if (wire) {
-        try {
-          const r = await sendLaPush(
-            d,
-            {
-              timestamp: nowS,
-              event: 'end',
-              'dismissal-date': nowS,
-              'content-state': wire,
-            },
-            { collapseId: `la-${id}`, expireAt: nowS + 300 },
-          )
-          console.log(`end push ${id} → ${r.status} ${r.resp}`)
-          retirable =
-            r.status === 200 ||
-            r.status === 410 ||
-            (r.status === 400 && r.resp.includes('BadDeviceToken'))
-          if (!retirable) {
-            endPushRetryPending = true
-            console.warn(`end push ${id} transiently failed (${r.status}) — marking doc ended for retry`)
-          }
-        } catch (e) {
-          retirable = false
-          endPushRetryPending = true
-          console.warn(`end push ${id} threw — marking doc ended for retry:`, e.message ?? e)
-        }
-      }
-      if (retirable) {
-        await snap.ref.delete()
-      } else {
-        // Terminal mark: tasks no-op on d.ended, but the doc survives so a
-        // retried end request can re-attempt the push.
-        await snap.ref.set({ ended: true }, { merge: true })
-      }
+      // otherwise linger on surfaces as zombies. Best-effort: the terminal
+      // marker has already ended the run durably, so APNs failures only
+      // control whether this exact dismissal needs another attempt.
+      const retirable = await endPushAndRetireLaDoc(id, snap, nowS)
+      if (!retirable) endPushRetryPending = true
       matched++
     }
     console.log(
@@ -810,7 +851,8 @@ async function handleSchedule(req, res) {
   // clear it. What recreation must not do is fire an immediate update push
   // (that would resurrect the completed card early) — the deferred
   // end-check below makes the real decision one delay later.
-  const boundaryFreeRecreation = !existing.exists && seams.length === 0
+  const firstRegistration = !existing.exists
+  const boundaryFreeRecreation = firstRegistration && seams.length === 0
   let bornAtS = Math.floor(Date.now() / 1000)
   if (existing.exists) {
     bornAtS = existing.data().bornAt ?? bornAtS
@@ -896,6 +938,22 @@ async function handleSchedule(req, res) {
   // successor generations is exactly the number of walls the run crosses.
   if (shouldArmRotateTask(bornAtS, seams, nowSec)) {
     await scheduleRotateTask(activityId, bornAtS, rotationDeadline(bornAtS))
+  }
+  // Only a first publish introduces a generation. Refreshes of an existing
+  // doc must not win the lineage race merely because a stale activity kept
+  // republishing its token.
+  if (firstRegistration && runId && cleanInstallationId) {
+    try {
+      await retireSupersededLineageDocs({
+        uid,
+        installationId: cleanInstallationId,
+        runId,
+        keepActivityId: activityId,
+        nowS: nowSec,
+      })
+    } catch (e) {
+      console.warn(`lineage dedupe ${activityId} run=${runId} failed:`, e.message ?? e)
+    }
   }
   // Log only a uid prefix: enough to correlate one user's lines when
   // debugging, without turning log excerpts into complete account keys

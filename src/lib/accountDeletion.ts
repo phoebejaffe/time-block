@@ -1,7 +1,5 @@
 import { CALENDAR_SYNC_OUTBOX_STORAGE_KEY } from './calendarSyncOutbox'
-
-const DELETE_ACCOUNT_ENDPOINT =
-  import.meta.env.VITE_LA_ENDPOINT as string | undefined
+import { laEndpoint } from './laEndpoint'
 
 export const ACCOUNT_DELETION_PENDING_KEY =
   'time-block:account-deletion-pending:v1'
@@ -76,7 +74,7 @@ const REMAINING_LABELS: Record<string, string> = {
 }
 
 function endpointUrl(path: string): string {
-  const base = DELETE_ACCOUNT_ENDPOINT?.replace(/\/+$/, '')
+  const base = laEndpoint()
   if (!base) {
     throw new AccountDeletionError(
       'deletion_unavailable',

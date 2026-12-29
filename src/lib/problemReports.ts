@@ -16,6 +16,9 @@ import {
   isFirebaseConfigured,
 } from './firebase'
 import { getDeviceIdentity, type DeviceIdentity } from './deviceIdentity'
+import { laEndpoint } from './laEndpoint'
+
+export { laEndpoint } from './laEndpoint'
 
 export const PROBLEM_REPORT_COLLECTION = 'problemReports'
 export const PROBLEM_REPORT_TTL_MS = 7 * 24 * 60 * 60 * 1000
@@ -25,10 +28,6 @@ export const PROBLEM_REPORT_MAX_DESCRIPTION_CHARS = 4_000
 export const PROBLEM_REPORT_MAX_ATTACHMENTS = 4
 /** storage.rules enforces the same per-object cap. */
 export const PROBLEM_REPORT_MAX_ATTACHMENT_BYTES = 64 * 1024 * 1024
-
-/** Production `la` backend — public, non-secret, mirrors PRODUCTION_FIREBASE. */
-const PRODUCTION_LA_ENDPOINT =
-  'https://us-west1-time-blocker-502417.cloudfunctions.net/la'
 
 export type ProblemReportAttachmentMeta = {
   name: string
@@ -64,14 +63,6 @@ export class ProblemReportError extends Error {
     this.code = code
     this.stage = stage
   }
-}
-
-/** Backend base URL for the la function: env override, else production in prod builds. */
-export function laEndpoint(): string | null {
-  const raw = (import.meta.env.VITE_LA_ENDPOINT as string | undefined)?.trim()
-  if (raw) return raw.replace(/\/+$/, '')
-  if (import.meta.env.PROD) return PRODUCTION_LA_ENDPOINT
-  return null
 }
 
 /** True when the client can theoretically submit a report (endpoint + Firebase). */

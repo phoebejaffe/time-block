@@ -126,15 +126,20 @@ describe('publishLiveActivityPush', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('no-ops as a non-dead publish when the endpoint is not configured', async () => {
+  it('rejects without fetching when the endpoint is not configured', async () => {
     const { publishLiveActivityPush } = await loadWithEndpoint('')
     stubFetch(async () => jsonResponse({}))
 
-    const result = await publishLiveActivityPush(
+    const error = await publishLiveActivityPush(
       { activityId: 'activity-1', token: 'push-token-1', env: 'production' },
       'state',
+    ).catch((caught: unknown) => caught)
+    expect((error as Error).message).toBe(
+      'la backend unavailable: missing endpoint',
     )
-    expect(result).toEqual({ deadToken: false })
+    expect((error as Error & { code?: string }).code).toBe(
+      'la-endpoint-missing',
+    )
     expect(fetchMock).not.toHaveBeenCalled()
   })
 })
@@ -165,6 +170,19 @@ describe('endLiveActivityPush', () => {
       ended: true,
       idToken: 'test-id-token',
     })
+  })
+
+  it('rejects a missing endpoint so end outbox entries are retained', async () => {
+    const { endLiveActivityPush } = await loadWithEndpoint('')
+    stubFetch(async () => jsonResponse({ endedAccepted: true }))
+
+    const error = await endLiveActivityPush('activity-1').catch(
+      (caught: unknown) => caught,
+    )
+    expect((error as Error & { code?: string }).code).toBe(
+      'la-endpoint-missing',
+    )
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('swallows a 410 because deletion already retired the activity', async () => {

@@ -27,6 +27,11 @@ export type ChangelogEntry = {
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-29',
+    kind: 'fix',
+    text: 'Running-plan Live Activities now clean up stale duplicates more reliably and retry startup failures gradually instead of in a rapid loop.',
+  },
+  {
+    date: '2026-12-29',
     kind: 'feature',
     title: 'Start upcoming plans early',
     text: 'Open a future plan\'s ··· menu and choose Start plan. You can start tomorrow morning\'s plan tonight, and the blocks stay at their planned times.',

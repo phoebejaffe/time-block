@@ -116,7 +116,9 @@ so `xcodebuild test` discovers `AppTests`.
   durable non-acceptances (6 strikes, then drop) — without that, ends for
   already-gone docs retried forever at every wake.
 - **Update mode is the default while the backend is configured** (signed-in
-  + `VITE_LA_ENDPOINT`): one activity per run keeps a stable push token.
+  + a resolved LA endpoint — production builds fall back to the public
+  production backend, while `VITE_LA_ENDPOINT` overrides it): one activity
+  per run keeps a stable push token.
   Otherwise the fallback is replace-on-visible-change (`useNativeBridge`
   signs each push with the group payload + resolved current/next block ids —
   a seam changes the render without changing the payload; `startLiveActivity`

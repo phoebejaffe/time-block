@@ -36,6 +36,7 @@ add_source(app, app_group, 'TimeBlockBridgePlugin.swift')
 add_source(app, app_group, 'BackgroundWorkController.swift')
 add_source(app, app_group, 'LiveActivityEndOutbox.swift')
 add_source(app, app_group, 'LiveActivityLineage.swift')
+add_source(app, app_group, 'LiveActivityStartRecovery.swift')
 add_source(app, app_group, 'LibrarySoundSync.swift')
 add_source(app, app_group, 'AlarmSyncPlan.swift')
 shared = project.main_group.find_subpath('Shared') ||
@@ -146,6 +147,7 @@ test_group = project.main_group.find_subpath(TEST_TARGET_NAME) ||
   PlanTimelineTests.swift
   LiveActivityLineageTests.swift
   LiveActivityEndOutboxTests.swift
+  LiveActivityStartRecoveryTests.swift
   LibrarySoundSyncTests.swift
   AlarmSyncPlanTests.swift
   WidgetRenderPlanTests.swift

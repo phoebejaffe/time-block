@@ -122,7 +122,9 @@ An installation id remains owned by its first uid; `/schedule` rejects a
 Firebase-authenticated publish that tries to replace another uid's token.
 The device path exists so the plugin can publish natively when iOS
 launched the app for a push-started activity but the webview never ran
-(locked-phone wake). App-side, set `VITE_LA_ENDPOINT` to the function URL.
+(locked-phone wake). Production app bundles fall back to the public
+production function URL; set `VITE_LA_ENDPOINT` when targeting a local or
+staging function instead.
 
 `/schedule` with `ended: true` ends by `runId` and/or legacy `activityId`
 (at least one required). A run end first writes a terminal
@@ -158,6 +160,15 @@ immediate update push (that would resurrect a completed card early); the
 deferred end-check re-reads the doc one delay later and makes the real
 decision. Its `expiresAt` also covers the end-check window so the TTL
 sweep can't reap the doc before its own check runs.
+
+A publish that first registers its activity id introduces a new generation.
+After that registration is durably written, `/schedule` end-pushes and
+retires earlier `laPush` docs for the same `(uid, installationId, runId)`
+lineage. This is deliberately installation-scoped — two devices may
+legitimately render the same synced run — and applies only to first
+registrations, so a refresh of an already-known doc cannot displace a newer
+generation merely by republishing. Predecessors are end-pushed rather than
+only deleted because their visible cards otherwise strand as zombies.
 
 iOS ends a Live Activity ~8h after creation and its update push token dies
 with it. The app also publishes its device-level push-to-start token

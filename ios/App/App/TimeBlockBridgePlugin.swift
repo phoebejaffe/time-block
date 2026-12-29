@@ -238,6 +238,12 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
     @objc func configureLaPublish(_ call: CAPPluginCall) {
         if let endpoint = call.getString("endpoint"), !endpoint.isEmpty {
             UserDefaults.standard.set(endpoint, forKey: "timeblock.laEndpoint")
+        } else {
+            // The endpoint is build configuration, not a last-write-wins
+            // setting: an unconfigured bundle must not keep publishing
+            // natively through a value persisted by an older bundle while
+            // its own JS path is disabled.
+            UserDefaults.standard.removeObject(forKey: "timeblock.laEndpoint")
         }
         // Account stamp for the pending-end queue. Ends written while this
         // account was active must not replay after an account switch — the
@@ -1718,12 +1724,24 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
                     WidgetSnapshotStore.diag(
                         "request failed state=\(UIApplication.shared.applicationState.rawValue): \(error.localizedDescription)")
                     if UIApplication.shared.applicationState == .active {
-                        // A real failure — stale copies can briefly still
-                        // count toward the system limit. Retire them and
-                        // try once more before giving up.
-                        await endAllNow()
-                        fresh = try? requestActivity(state)
-                        requestedState = fresh == nil ? nil : state
+                        // Only concurrency-cap failures can be cured by
+                        // retiring existing activities. Payload/authorization
+                        // failures are deterministic for the same request —
+                        // ending the healthy visible activity would turn a
+                        // failed replacement into a disappeared Live Activity.
+                        if LiveActivityStartRecovery.shouldEndAllAfterRequestFailure(error) {
+                            WidgetSnapshotStore.diag(
+                                "request concurrency-cap failure — retiring existing activities")
+                            await endAllNow()
+                            do {
+                                fresh = try requestActivity(state)
+                                requestedState = state
+                            } catch {
+                                lastError = error
+                                WidgetSnapshotStore.diag(
+                                    "request retry failed state=\(UIApplication.shared.applicationState.rawValue): \(error.localizedDescription)")
+                            }
+                        }
                         break
                     }
                     await waitForActive()

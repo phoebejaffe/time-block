@@ -22,9 +22,9 @@ import { logDiagnostic } from '../lib/appDiagnostics'
 import {
   publishLiveActivityPush,
   endLiveActivityPush,
-  LA_ENDPOINT,
   type LaPushRegistration,
 } from '../lib/laPush'
+import { laEndpoint } from '../lib/laEndpoint'
 import {
   addPendingLiveActivityEnd,
   clearActiveLiveActivityRun,
@@ -92,7 +92,13 @@ export function useNativeBridge({
   const liveActivityGroupId = useRef<string | null>(null)
   const laSignature = useRef<string | null>(null)
   const laAttributes = useRef<string | null>(null)
-  const laRetries = useRef(0)
+  const laStartFailure = useRef<{
+    signature: string
+    error: string
+    count: number
+    nextRetryAt: number
+  } | null>(null)
+  const laStartRetryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const laPushRegistration = useRef<LaPushRegistration | null>(null)
   const pushToStartToken = useRef<string | null>(null)
   const installationId = useRef<string | null>(null)
@@ -457,7 +463,6 @@ export function useNativeBridge({
         // Re-run the push effect on every activate: an LA start deferred
         // natively may have been lost with a suspended process, and this
         // re-issues it when the app comes forward again.
-        laRetries.current = 0
         // Ask the plugin to re-emit current tokens rather than forcing a
         // republish: a token rotated while suspended comes back different
         // and republishes via laPushToken (pushTokenUpdates is unreliable
@@ -482,6 +487,7 @@ export function useNativeBridge({
     cleanups.push(() => clearInterval(repushPoll))
     cleanups.push(() => {
       if (publishRetryTimer.current) clearTimeout(publishRetryTimer.current)
+      if (laStartRetryTimer.current) clearTimeout(laStartRetryTimer.current)
     })
 
     return () => {
@@ -493,7 +499,7 @@ export function useNativeBridge({
   useEffect(() => {
     if (!isIOS() || !signedIn || accountDeleting) return
     void TimeBlockBridge.configureLaPublish({
-      endpoint: LA_ENDPOINT ?? null,
+      endpoint: laEndpoint(),
       uid: getFirebaseAuth().currentUser?.uid ?? null,
     })
       .then(() => TimeBlockBridge.syncLiveActivityTokens())
@@ -541,7 +547,7 @@ export function useNativeBridge({
     const publishable = Boolean(
       signedIn &&
         executing &&
-        import.meta.env.VITE_LA_ENDPOINT &&
+        laEndpoint() &&
         executionLiveActivityEnabled &&
         localStorage.getItem('tbSeamPush') !== '0',
     )
@@ -562,6 +568,34 @@ export function useNativeBridge({
     const timer = setTimeout(
       () => {
       const now = new Date()
+      // Failed starts back off exponentially while the same rendered content
+      // keeps failing; content/run changes retry immediately.
+      const resetLaStartCircuit = () => {
+        laStartFailure.current = null
+        if (laStartRetryTimer.current) clearTimeout(laStartRetryTimer.current)
+        laStartRetryTimer.current = null
+      }
+      const noteLaStartFailure = (signature: string, error: unknown) => {
+        const errorText = error instanceof Error ? error.message : String(error)
+        const previous = laStartFailure.current
+        const count =
+          previous?.signature === signature && previous.error === errorText
+            ? previous.count + 1
+            : 1
+        const delay = Math.min(300_000, 4_000 * 2 ** Math.min(count - 1, 7))
+        laStartFailure.current = {
+          signature,
+          error: errorText,
+          count,
+          nextRetryAt: Date.now() + delay,
+        }
+        if (laStartRetryTimer.current) clearTimeout(laStartRetryTimer.current)
+        laStartRetryTimer.current = setTimeout(() => {
+          laStartRetryTimer.current = null
+          setLaRetryTick((t) => t + 1)
+        }, delay)
+        logDiagnostic('la', 'start-circuit', { count, delayMs: delay })
+      }
       const retireIfIdle = () => {
         if (executingRef.current) return
         if (
@@ -575,6 +609,7 @@ export function useNativeBridge({
         liveActivityGroupId.current = null
         laSignature.current = null
         laAttributes.current = null
+        resetLaStartCircuit()
         logDiagnostic('la', 'retire-idle', {
           hadRegistration: Boolean(laLastActivityId.current),
           signedIn,
@@ -597,9 +632,6 @@ export function useNativeBridge({
       console.log(
         `[TimeBlock] push: groups=${snapshot.groups.length} executing=${executing?.id ?? '-'} la=${liveActivityGroupId.current ?? '-'}`,
       )
-      // The ref is set only after start resolves — a failed start retries on
-      // the next push (and via a short retry loop), otherwise the activity
-      // would be silently skipped for the whole session.
       const startLiveActivity = (
         activity: string,
         groupId: string,
@@ -607,20 +639,25 @@ export function useNativeBridge({
         attrSig: string,
         onStarted?: () => void,
       ) => {
+        const failure = laStartFailure.current
+        if (
+          failure?.signature === signature &&
+          Date.now() < failure.nextRetryAt
+        ) {
+          return
+        }
         void TimeBlockBridge.startLiveActivity({ activity })
           .then(() => {
             console.log(`[TimeBlock] live activity started for ${groupId}`)
             liveActivityGroupId.current = groupId
             laSignature.current = signature
             laAttributes.current = attrSig
-            laRetries.current = 0
+            resetLaStartCircuit()
             onStarted?.()
           })
           .catch((e) => {
             warn('startLiveActivity')(e)
-            if (laRetries.current++ < 4) {
-              setTimeout(() => setLaRetryTick((t) => t + 1), 4_000)
-            }
+            noteLaStartFailure(signature, e)
           })
       }
       if (executionLiveActivityEnabled) laEndedForDisabledSetting.current = false
@@ -631,6 +668,7 @@ export function useNativeBridge({
         laSignature.current = null
         laAttributes.current = null
         noExecutionReconciled.current = !executing
+        resetLaStartCircuit()
         if (!laEndedForDisabledSetting.current) {
           laEndedForDisabledSetting.current = true
           void TimeBlockBridge.endLiveActivity({ activityOnly: true }).catch(warn('endLiveActivity'))
@@ -673,7 +711,7 @@ export function useNativeBridge({
         // localStorage.tbSeamPush='0' reverts to replace-on-change.
         const seamPush =
           signedIn &&
-          Boolean(import.meta.env.VITE_LA_ENDPOINT) &&
+          Boolean(laEndpoint()) &&
           laPushRegistration.current != null &&
           localStorage.getItem('tbSeamPush') !== '0'
         // groupName/groupColor are immutable Activity attributes — a push
