@@ -59,7 +59,7 @@ service cloud.firestore {
             && request.resource.data.reporterEmail.size() <= 320))
         && (!request.resource.data.keys().hasAny(['log'])
           || (request.resource.data.log is string
-            && request.resource.data.log.size() <= 65536))
+            && request.resource.data.log.size() <= 262144))
         && (!request.resource.data.keys().hasAny(['deviceId'])
           || (request.resource.data.deviceId is string
             && request.resource.data.deviceId.size() <= 128))

@@ -540,4 +540,120 @@ describe('PlanDayCalendarWriter', () => {
     expect(prepareManualWrite).not.toHaveBeenCalled()
     expect(apiMocks.syncGroupToCalendars).not.toHaveBeenCalled()
   })
+  it('logs manual commit results with pseudonymous per-calendar counts', async () => {
+    const group = testGroup()
+    const event = pushedEvent()
+    const memory = memoryStore(baseContext({
+      plan: { groups: [group] },
+      pushedEvents: [event],
+    }))
+    const result = {
+      ...syncResult(group, [event]),
+      updated: 2,
+      created: 1,
+      removed: 1,
+      calendarResults: [
+        {
+          calendarId: CALENDAR_ID,
+          operation: 'sync' as const,
+          updated: 2,
+          created: 1,
+          removed: 1,
+          failures: 0,
+        },
+      ],
+    }
+    apiMocks.syncGroupToCalendars.mockResolvedValue(result)
+    const diagnostics: { event: string; details?: Record<string, unknown> }[] = []
+    const writer = new PlanDayCalendarWriter({
+      store: memory.store,
+      refreshEvents: vi.fn(async () => {}),
+      hasWriteScope: () => true,
+      now: () => NOW,
+      onDiagnostic: (event, details) => diagnostics.push({ event, details }),
+    })
+
+    const outcome = await writer.commit({
+      groupId: group.id,
+      calendarIds: [CALENDAR_ID],
+    })
+
+    expect(outcome.kind).toBe('completed')
+    expect(
+      diagnostics.find((entry) => entry.event === 'write-start')?.details,
+    ).toMatchObject({ source: 'manual', writeKind: 'commit' })
+    const diagnostic = diagnostics.find((entry) => entry.event === 'manual-commit-result')
+    expect(diagnostic?.details).toMatchObject({
+      dayKey: DAY_KEY,
+      operation: 'update',
+      outcome: 'success',
+      targetCalendarCount: 1,
+      successfulCalendarCount: 1,
+      updated: 2,
+      created: 1,
+      removed: 1,
+      failures: 0,
+      refreshOk: true,
+    })
+    const calendars = diagnostic?.details?.calendars as Record<string, unknown>[]
+    expect(calendars).toHaveLength(1)
+    expect(calendars[0]).toMatchObject({
+      operation: 'sync',
+      updated: 2,
+      created: 1,
+      removed: 1,
+      failures: 0,
+    })
+    expect(calendars[0]?.calendarKey).toMatch(/^[0-9a-f]{8}$/)
+    expect(JSON.stringify(diagnostic?.details)).not.toContain(CALENDAR_ID)
+  })
+
+  it('logs manual delete results separately from commits', async () => {
+    const group = testGroup()
+    const event = pushedEvent()
+    const memory = memoryStore(baseContext({
+      plan: { groups: [group] },
+      pushedEvents: [event],
+    }))
+    apiMocks.deleteGroupFromCalendar.mockResolvedValue({
+      removed: 1,
+      failures: [],
+      pushedEvents: [],
+      calendarResults: [
+        {
+          calendarId: CALENDAR_ID,
+          operation: 'delete' as const,
+          updated: 0,
+          created: 0,
+          removed: 1,
+          failures: 0,
+        },
+      ],
+    })
+    const diagnostics: { event: string; details?: Record<string, unknown> }[] = []
+    const writer = new PlanDayCalendarWriter({
+      store: memory.store,
+      refreshEvents: vi.fn(async () => {}),
+      hasWriteScope: () => true,
+      now: () => NOW,
+      onDiagnostic: (event, details) => diagnostics.push({ event, details }),
+    })
+
+    const outcome = await writer.delete({ groupId: group.id })
+
+    expect(outcome.kind).toBe('completed')
+    expect(
+      diagnostics.find((entry) => entry.event === 'write-start')?.details,
+    ).toMatchObject({ source: 'manual', writeKind: 'delete' })
+    const diagnostic = diagnostics.find((entry) => entry.event === 'manual-delete-result')
+    expect(diagnostic?.details).toMatchObject({
+      dayKey: DAY_KEY,
+      outcome: 'success',
+      removed: 1,
+      failures: 0,
+      refreshOk: true,
+    })
+    expect(diagnostics.some((entry) => entry.event === 'manual-commit-result')).toBe(false)
+  })
+
 })
