@@ -1443,6 +1443,42 @@ export function isGroupExecutableNow(
   )
 }
 
+/**
+ * True when execution would pin an occurrence whose first active block is
+ * still ahead. An expired past pin stays excluded rather than silently
+ * floating the plan onto a future day.
+ */
+export function isGroupStartableInFuture(
+  group: Pick<BlockGroup, 'tasks' | 'anchor'> & {
+    intendedEndAt?: string
+  },
+  now: Date = new Date(),
+): boolean {
+  if (group.tasks.length === 0) return false
+  if (group.anchor.pinned === true) {
+    const pinnedBounds = activeStackBounds(group.tasks, group.anchor)
+    if (
+      !pinnedBounds ||
+      pinnedBounds.endMs + OCCURRENCE_WINDOW_GRACE_MS < now.getTime()
+    ) {
+      return false
+    }
+  }
+  const resolved = resolveStack(
+    group.tasks,
+    occurrenceAnchorForNow(
+      group.tasks,
+      group.anchor,
+      now,
+      group.intendedEndAt,
+    ),
+  ).filter(
+    (task) => !isTaskDisabled(task),
+  )
+  if (resolved.length === 0) return false
+  return resolved[0]!.start.getTime() > now.getTime()
+}
+
 /** How long after the last active block a forgotten run is ended (default). */
 export const EXECUTION_AUTO_END_AFTER_MS = 2 * 60 * 60 * 1000
 

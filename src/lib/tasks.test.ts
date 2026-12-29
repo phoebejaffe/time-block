@@ -50,6 +50,7 @@ import {
   isAnchorPinCurrent,
   isBackDatedPinDay,
   isGroupExecutableNow,
+  isGroupStartableInFuture,
   occurrenceAnchorForNow,
   pinAnchorOnDay,
   unpinAnchor,
@@ -1477,6 +1478,63 @@ describe('execution helpers', () => {
         new Date('2026-07-18T09:15:00.000Z'),
       ),
     ).toBe(false)
+  })
+
+  it('isGroupStartableInFuture is true for a floating future occurrence', () => {
+    const now = new Date(2026, 6, 18, 21, 30, 0)
+    const group = {
+      tasks: [{ id: 'a', title: 'A', durationMinutes: 60 }],
+      anchor: {
+        kind: 'start' as const,
+        at: new Date(2026, 6, 18, 7, 0, 0).toISOString(),
+      },
+    }
+    expect(isGroupExecutableNow(group, now)).toBe(false)
+    expect(isGroupStartableInFuture(group, now)).toBe(true)
+    const occurrence = occurrenceAnchorForNow(group.tasks, group.anchor, now)
+    expect(new Date(occurrence.at).getDate()).toBe(19)
+  })
+
+  it('isGroupStartableInFuture is false once the occurrence has started', () => {
+    const now = new Date(2026, 6, 18, 7, 30, 0)
+    const group = {
+      tasks: [{ id: 'a', title: 'A', durationMinutes: 60 }],
+      anchor: {
+        kind: 'start' as const,
+        at: new Date(2026, 6, 18, 7, 0, 0).toISOString(),
+      },
+    }
+    expect(isGroupExecutableNow(group, now)).toBe(true)
+    expect(isGroupStartableInFuture(group, now)).toBe(false)
+  })
+
+  it('isGroupStartableInFuture is false for a past-pinned anchor', () => {
+    const now = new Date(2026, 6, 19, 21, 30, 0)
+    const group = {
+      tasks: [{ id: 'a', title: 'A', durationMinutes: 60 }],
+      anchor: {
+        kind: 'start' as const,
+        at: new Date(2026, 6, 18, 7, 0, 0).toISOString(),
+        pinned: true,
+        pinnedAt: new Date(2026, 6, 18, 7, 30, 0).toISOString(),
+      },
+    }
+    expect(occurrenceAnchorForNow(group.tasks, group.anchor, now).pinned).toBeUndefined()
+    expect(isGroupStartableInFuture(group, now)).toBe(false)
+  })
+
+  it('isGroupStartableInFuture is true for a future-pinned anchor', () => {
+    const now = new Date(2026, 6, 19, 21, 30, 0)
+    const group = {
+      tasks: [{ id: 'a', title: 'A', durationMinutes: 60 }],
+      anchor: {
+        kind: 'start' as const,
+        at: new Date(2026, 6, 22, 7, 0, 0).toISOString(),
+        pinned: true,
+        pinnedAt: now.toISOString(),
+      },
+    }
+    expect(isGroupStartableInFuture(group, now)).toBe(true)
   })
 
   it('keeps a concrete start occurrence executable after midnight', () => {

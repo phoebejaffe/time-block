@@ -38,6 +38,7 @@ import {
   isBackDatedPinDay,
   isGroupEnabled,
   isGroupExecutableNow,
+  isGroupStartableInFuture,
   isTaskDelay,
   isTaskDisabled,
   isTaskEmpty,
@@ -793,6 +794,10 @@ export function TaskSidebar({
                   group,
               )
             }
+            canStartFuturePlan={isGroupStartableInFuture(
+              plan?.groups.find((candidate) => candidate.id === group.id) ??
+                group,
+            )}
             isExecutingPlan={executingGroupId === group.id}
             runBlockFollow={runBlockFollow}
             runBlockFollowRevision={revealExecutingPlanRevision}
@@ -1060,6 +1065,7 @@ export type BlockGroupPanelProps = {
   /** When provided while executing, the start button becomes "End plan". */
   onEndExecution?: () => void
   canExecutePlan?: boolean
+  canStartFuturePlan?: boolean
   isExecutingPlan?: boolean
   runBlockFollow?: RunBlockFollowControls
   runBlockFollowRevision?: number
@@ -1184,6 +1190,7 @@ export function BlockGroupPanel({
   onExecutePlan,
   onEndExecution,
   canExecutePlan = false,
+  canStartFuturePlan = false,
   isExecutingPlan = false,
   runBlockFollow,
   runBlockFollowRevision = 0,
@@ -1935,6 +1942,23 @@ export function BlockGroupPanel({
         style={listMenu.style}
         className={`task-new-menu-dropdown${menuOverModal ? ' is-over-modal' : ''}`}
       >
+        {canStartFuturePlan && !isExecutingPlan && onExecutePlan && (
+          <>
+            <button
+              type="button"
+              role="menuitem"
+              className="calendar-menu-item"
+              disabled={busy}
+              {...planMenuItemProps(() => {
+                setListMenuOpen(false)
+                onExecutePlan()
+              })}
+            >
+              Start plan
+            </button>
+            <div className="calendar-menu-sep" role="separator" />
+          </>
+        )}
         {enabled && showSaveCheckpoint && (
           <>
             <button
