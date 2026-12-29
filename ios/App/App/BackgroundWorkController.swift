@@ -7,6 +7,7 @@ import UIKit
 final class BackgroundWorkController {
     private let beginTask: (@escaping () -> Void) -> UIBackgroundTaskIdentifier
     private let endTask: (UIBackgroundTaskIdentifier) -> Void
+    private let diagnosticName: String
     private let onDiagnostic: ((String) -> Void)?
 
     private var workActive = false
@@ -17,10 +18,12 @@ final class BackgroundWorkController {
     init(
         beginTask: @escaping (@escaping () -> Void) -> UIBackgroundTaskIdentifier,
         endTask: @escaping (UIBackgroundTaskIdentifier) -> Void,
+        diagnosticName: String,
         onDiagnostic: ((String) -> Void)? = nil
     ) {
         self.beginTask = beginTask
         self.endTask = endTask
+        self.diagnosticName = diagnosticName
         self.onDiagnostic = onDiagnostic
     }
 
@@ -57,7 +60,7 @@ final class BackgroundWorkController {
             self?.backgroundTaskExpired(epoch: epoch)
         }
         if taskIdentifier != .invalid {
-            onDiagnostic?("calendar sync background task began")
+            onDiagnostic?("\(diagnosticName) background task began")
         }
     }
 
@@ -70,7 +73,7 @@ final class BackgroundWorkController {
         guard taskIdentifier != .invalid else { return }
         let identifier = taskIdentifier
         taskIdentifier = .invalid
-        onDiagnostic?("calendar sync background task ended:\(reason)")
+        onDiagnostic?("\(diagnosticName) background task ended:\(reason)")
         endTask(identifier)
     }
 }
@@ -83,6 +86,21 @@ enum CalendarSyncBackgroundWork {
         endTask: { identifier in
             UIApplication.shared.endBackgroundTask(identifier)
         },
+        diagnosticName: "calendar sync",
+        onDiagnostic: { line in
+            WidgetSnapshotStore.diag(line)
+        })
+}
+
+enum LiveActivityPublishBackgroundWork {
+    static let controller = BackgroundWorkController(
+        beginTask: { expiration in
+            UIApplication.shared.beginBackgroundTask(expirationHandler: expiration)
+        },
+        endTask: { identifier in
+            UIApplication.shared.endBackgroundTask(identifier)
+        },
+        diagnosticName: "Live Activity publish",
         onDiagnostic: { line in
             WidgetSnapshotStore.diag(line)
         })

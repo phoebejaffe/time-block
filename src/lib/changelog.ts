@@ -61,6 +61,11 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   },
   {
     date: '2026-12-29',
+    kind: 'fix',
+    text: 'Live Activity updates now arm more reliably if you leave the iPhone app right after starting a run.',
+  },
+  {
+    date: '2026-12-29',
     kind: 'feature',
     title: 'Start upcoming plans early',
     text: 'Open a future plan\'s ··· menu and choose Start plan. You can start tomorrow morning\'s plan tonight, and the blocks stay at their planned times.',

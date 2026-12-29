@@ -15,7 +15,8 @@ final class BackgroundWorkControllerTests: XCTestCase {
             },
             endTask: { [weak self] identifier in
                 self?.endedIdentifiers.append(identifier.rawValue)
-            })
+            },
+            diagnosticName: "test work")
 
         func expireLastTask() {
             expirationHandlers.last?()
