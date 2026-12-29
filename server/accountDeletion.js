@@ -162,6 +162,7 @@ export function createAccountDeletionService({
   tasksClient,
   queue,
   sendEndPush,
+  deleteLinearTickets,
   deleteFieldValue,
   now = () => Date.now(),
 }) {
@@ -328,6 +329,27 @@ export function createAccountDeletionService({
       await bucket.deleteFiles({ prefix: `users/${uid}/sounds/` })
     } catch {
       remaining.push('storage-sounds')
+    }
+
+    // Linear tickets outlive their report docs (the docs TTL-expire after
+    // seven days, the tickets do not), so they need explicit erasure. The
+    // injected eraser also full-text-searches Linear for the uid embedded
+    // in every ticket body, which keeps retries self-healing even after
+    // the report docs below are gone. Run it BEFORE deleting those docs so
+    // a first pass can feed freshly-filed tickets the search index may not
+    // know yet. Independent of the Storage/Firestore cleanup: a Linear
+    // outage must not strand local data, nor the reverse.
+    if (deleteLinearTickets) {
+      try {
+        await deleteLinearTickets({
+          uid,
+          ticketIds: problemReports
+            .map((doc) => doc.data()?.ticketId)
+            .filter((id) => typeof id === 'string' && id),
+        })
+      } catch {
+        remaining.push('linear-tickets')
+      }
     }
 
     // Report attachments are create-only and never listed by clients;

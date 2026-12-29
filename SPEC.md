@@ -1519,8 +1519,9 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
   on `expiresAt` deletes each report document after seven days, a bucket
   lifecycle rule deletes objects under `problemReports/` seven days after
   upload (which also kills the signed links), and account deletion wipes
-  both the documents and the whole `problemReports/{uid}/` object prefix
-  including orphaned uploads. Failure UX is stage-aware: attachment/report
+  the documents, the whole `problemReports/{uid}/` object prefix
+  including orphaned uploads, and the filed Linear tickets themselves
+  (permanent deletion). Failure UX is stage-aware: attachment/report
   upload failures retry the whole submission; a ticket-filing failure after
   the report is durably stored offers a ticket-only retry that cannot
   duplicate the report. Progress shows per-file upload state. On success
@@ -2846,6 +2847,15 @@ Cleanup is ordered and retryable:
    `users/{uid}/sounds/`; delete report attachments under
    `problemReports/{uid}/` and remaining owned `problemReports` documents
    (the two deletions are independent so one outage strands neither);
+   permanently delete the user's Linear problem-report tickets — candidates
+   come both from the `ticketId` on any surviving report documents and from
+   a full-text Linear search for the uid embedded in every ticket body (so
+   tickets whose report documents already TTL-expired are still erased, and
+   retries stay self-healing after the documents are gone), and a candidate
+   is deleted only when its description verifiably contains the exact uid;
+   Linear erasure is independent of the Storage/Firestore cleanup, runs
+   before the report documents are deleted, and no-ops when no LINEAR_TOKEN
+   is configured;
    recursively delete `users/{uid}` and every fragment document; then
    physically delete the now-disabled `laStart` records.
 5. Delete Firebase Auth last, treating `auth/user-not-found` as success;

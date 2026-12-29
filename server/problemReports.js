@@ -18,35 +18,14 @@
 //   LINEAR_TOKEN   personal API key (Authorization: <key>, no Bearer prefix)
 //   LINEAR_TEAM    team key, e.g. TB
 
+import { linearConfigured, linearGraphql } from './linear.js'
+
 const REPORT_ID_RE = /^[A-Za-z0-9-]{1,128}$/
 const CLAIM_LEASE_MS = 2 * 60 * 1000
 const SIGNED_URL_MAX_MS = 6.9 * 24 * 3600 * 1000 // V4 signed-url ceiling is 7d
-const LINEAR_TIMEOUT_MS = 12_000
 const LINEAR_TITLE_MAX = 255 // defensive cap; Linear titles are effectively unbounded
 
 let cachedTeamId = null
-
-function linearConfigured() {
-  return Boolean(process.env.LINEAR_TOKEN && process.env.LINEAR_TEAM)
-}
-
-// Linear personal API keys go in the Authorization header verbatim —
-// unlike most APIs there is no Bearer prefix. GraphQL returns 200 even for
-// partial failures, so callers must check the errors array.
-async function linearGraphql(query, variables) {
-  const response = await fetch('https://api.linear.app/graphql', {
-    method: 'POST',
-    headers: {
-      Authorization: process.env.LINEAR_TOKEN,
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-    },
-    body: JSON.stringify({ query, variables }),
-    signal: AbortSignal.timeout(LINEAR_TIMEOUT_MS),
-  })
-  const body = await response.json().catch(() => ({}))
-  return { ok: response.ok, status: response.status, body }
-}
 
 async function resolveTeamId() {
   if (cachedTeamId) return cachedTeamId
