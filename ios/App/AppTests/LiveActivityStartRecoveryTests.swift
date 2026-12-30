@@ -16,5 +16,23 @@ final class LiveActivityStartRecoveryTests: XCTestCase {
         XCTAssertFalse(
             LiveActivityStartRecovery.shouldEndAllAfterRequestFailure(
                 NSError(domain: NSCocoaErrorDomain, code: NSFileReadUnknownError)))
+        XCTAssertFalse(
+            LiveActivityStartRecovery.shouldEndAllAfterRequestFailure(
+                ActivityAuthorizationError.attributesTooLarge))
+    }
+
+    func testErrorClassesAreStableAndMachineReadable() {
+        XCTAssertEqual(
+            LiveActivityStartRecovery.errorClass(
+                ActivityAuthorizationError.attributesTooLarge),
+            "attributesTooLarge")
+        XCTAssertEqual(
+            LiveActivityStartRecovery.errorClass(
+                ActivityAuthorizationError.targetMaximumExceeded),
+            "targetMaximumExceeded")
+        XCTAssertEqual(
+            LiveActivityStartRecovery.errorClass(
+                NSError(domain: NSCocoaErrorDomain, code: NSFileReadUnknownError)),
+            "otherError")
     }
 }

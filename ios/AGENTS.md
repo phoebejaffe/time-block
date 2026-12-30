@@ -155,7 +155,10 @@ so `xcodebuild test` discovers `AppTests`.
   The widget extension's `Activity.activities` sees only extension-owned
   activities (never app-created ones) — extension→LA sync was removed.
 - `App/Shared/` — `WidgetSnapshotStore.swift` (App Group files + Codable
-  mirror of the v1 snapshot plus bounded persistent diagnostics),
+  mirror of the v1 snapshot plus bounded persistent diagnostics — repeated
+lines flush compact count summaries, native/webview fallback logs are merged,
+and rare Live Activity lifecycle evidence has a small reserve inside the LA
+area budget),
   `TimeBlockActivityAttributes.swift`, `PlanTimeline.swift` (dependency-free
   occurrence rollover/current-next/done-block resolution), and the shared
   alarm store/intents;

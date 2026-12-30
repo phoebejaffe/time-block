@@ -10,6 +10,9 @@ export const DIAGNOSTICS_AREA_BUDGET_CHARS: Record<DiagnosticsArea, number> = {
   other: 48 * 1024,
 }
 
+/** Newest rare LA lifecycle evidence reserved inside the LA area budget. */
+export const DIAGNOSTICS_LA_PRIORITY_BUDGET_CHARS = 12 * 1024
+
 function diagnosticBody(line: string): string {
   const firstSpace = line.indexOf(' ')
   if (firstSpace < 0) return line
@@ -30,11 +33,36 @@ export function diagnosticsAreaForLine(line: string): DiagnosticsArea {
     lowerToken.startsWith('la') ||
     lowerToken.startsWith('primed') ||
     lowerToken.startsWith('retire') ||
-    lowerBody.startsWith('request failed state=')
+    lowerBody.startsWith('request ')
   ) {
     return 'la'
   }
   return 'other'
+}
+
+export function protectedLaDiagnostic(line: string): boolean {
+  const body = diagnosticBody(line).toLowerCase()
+  return (
+    body.startsWith('la:start-failure') ||
+    body.startsWith('la:apns-state') ||
+    body.startsWith('la:start-circuit') ||
+    body.startsWith('la:endpoint-config') ||
+    body.startsWith('la:configure-fail') ||
+    body.startsWith('la:retire-idle') ||
+    body.startsWith('la:repeat-suppressed') ||
+    body.startsWith('la:publish-begin') ||
+    body.startsWith('la:publish-ok') ||
+    body.startsWith('la:publish-fail') ||
+    body.startsWith('la:publish-deadtoken') ||
+    body.startsWith('la:end-') ||
+    body.startsWith('primed activity') ||
+    body.startsWith('request ') ||
+    body.startsWith('retire stray activity') ||
+    body.includes(' zombie reaped') ||
+    body.includes(' native publish') ||
+    body.includes(' native end publish') ||
+    body.includes(' locally ended after account publish')
+  )
 }
 
 export function capDiagnosticLine(line: string): string {
@@ -56,8 +84,30 @@ export function trimDiagnosticsLog(log: string): string {
   }
   const keep = new Array<boolean>(lines.length).fill(false)
   let total = 0
+  let laPriorityUsed = 0
+
+  // Rare lifecycle evidence is more valuable than routine LA noise. Give it
+  // a small reserve inside the LA area before routine lines compete for the
+  // rest of that area's budget.
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    const line = lines[index]!
+    const size = line.length + 1
+    if (
+      diagnosticsAreaForLine(line) !== 'la' ||
+      !protectedLaDiagnostic(line) ||
+      laPriorityUsed + size > DIAGNOSTICS_LA_PRIORITY_BUDGET_CHARS ||
+      used.la + size > DIAGNOSTICS_AREA_BUDGET_CHARS.la
+    ) {
+      continue
+    }
+    laPriorityUsed += size
+    used.la += size
+    total += size
+    keep[index] = true
+  }
 
   for (let index = lines.length - 1; index >= 0; index -= 1) {
+    if (keep[index]) continue
     const line = lines[index]!
     const area = diagnosticsAreaForLine(line)
     const size = line.length + 1

@@ -77,13 +77,25 @@ enum WidgetSnapshotStore {
     private static let diagLineMaxChars = 4 * 1_024
     private static let diagRepeatSuppressSeconds: TimeInterval = 5 * 60
     private static let diagMaxRepeatEntries = 1_024
+    private static let diagRepeatSampleChars = 160
     private static let diagAreaBudgets: [String: Int] = [
         "sync": 96 * 1_024,
         "alarm": 64 * 1_024,
         "la": 48 * 1_024,
         "other": 48 * 1_024,
     ]
-    private static var recentDiagLines = [String: TimeInterval]()
+    /// Newest rare LA lifecycle evidence reserved inside the LA area budget.
+    private static let diagLaPriorityBudget = 12 * 1_024
+
+    private struct DiagRepeatState {
+        var lastLogged: TimeInterval
+        var occurrenceCount = 1
+        var suppressedCount = 0
+        var firstSuppressed: TimeInterval?
+        var lastSuppressed: TimeInterval?
+    }
+
+    private static var recentDiagLines = [String: DiagRepeatState]()
     private static var recentDiagOrder = [String]()
 
     private static func diagBody(_ line: String) -> Substring {
@@ -109,10 +121,33 @@ enum WidgetSnapshotStore {
         if lowerToken.hasPrefix("la") ||
             lowerToken.hasPrefix("primed") ||
             lowerToken.hasPrefix("retire") ||
-            lowerBody.hasPrefix("request failed state=") {
+            lowerBody.hasPrefix("request ") {
             return "la"
         }
         return "other"
+    }
+
+    private static func protectedLaDiag(_ line: String) -> Bool {
+        let body = diagBody(line).lowercased()
+        return body.hasPrefix("la:start-failure") ||
+            body.hasPrefix("la:apns-state") ||
+            body.hasPrefix("la:start-circuit") ||
+            body.hasPrefix("la:endpoint-config") ||
+            body.hasPrefix("la:configure-fail") ||
+            body.hasPrefix("la:retire-idle") ||
+            body.hasPrefix("la:repeat-suppressed") ||
+            body.hasPrefix("la:publish-begin") ||
+            body.hasPrefix("la:publish-ok") ||
+            body.hasPrefix("la:publish-fail") ||
+            body.hasPrefix("la:publish-deadtoken") ||
+            body.hasPrefix("la:end-") ||
+            body.hasPrefix("primed activity") ||
+            body.hasPrefix("request ") ||
+            body.hasPrefix("retire stray activity") ||
+            body.contains(" zombie reaped") ||
+            body.contains(" native publish") ||
+            body.contains(" native end publish") ||
+            body.contains(" locally ended after account publish")
     }
 
     private static func repeatExemptDiag(_ line: String) -> Bool {
@@ -127,25 +162,76 @@ enum WidgetSnapshotStore {
             line.hasPrefix("la:") ||
             line.hasPrefix("LA ") ||
             line.hasPrefix("primed ") ||
-            line.hasPrefix("request failed state=") ||
+            line.hasPrefix("request ") ||
             line.hasPrefix("sync:calendar-auto-sync-instance-skip") ||
             line.hasPrefix("sync:calendar-auto-sync-evaluate-no-writes")
     }
 
-    private static func suppressesRepeatDiagLocked(_ line: String, now: TimeInterval) -> Bool {
-        if repeatExemptDiag(line) || !repeatEligibleDiag(line) { return false }
-        if let lastLogged = recentDiagLines[line],
-           now - lastLogged < diagRepeatSuppressSeconds {
-            return true
+    private static func diagIso(_ timestamp: TimeInterval) -> String {
+        ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: timestamp))
+    }
+
+    private static func diagJsonString(_ value: String) -> String {
+        guard let data = try? JSONEncoder().encode(value),
+              let encoded = String(data: data, encoding: .utf8)
+        else { return "\"\"" }
+        return encoded
+    }
+
+    private static func repeatSummaryDiagLine(
+        _ line: String, state: DiagRepeatState
+    ) -> String {
+        let first = state.firstSuppressed.map { diagJsonString(diagIso($0)) } ?? "null"
+        let last = state.lastSuppressed.map { diagJsonString(diagIso($0)) } ?? "null"
+        let sample = diagJsonString(String(line.prefix(diagRepeatSampleChars)))
+        return "\(diagArea(line)):repeat-suppressed {\"firstSuppressedAt\":\(first),\"lastSuppressedAt\":\(last),\"occurrences\":\(state.occurrenceCount),\"sample\":\(sample),\"suppressed\":\(state.suppressedCount)}"
+    }
+
+    private static func consumeRepeatSummariesLocked(
+        now: TimeInterval, force: Bool
+    ) -> [String] {
+        var summaries: [String] = []
+        for line in recentDiagLines.keys.sorted() {
+            guard var state = recentDiagLines[line],
+                  state.suppressedCount > 0,
+                  force || now - state.lastLogged >= diagRepeatSuppressSeconds
+            else { continue }
+            summaries.append(repeatSummaryDiagLine(line, state: state))
+            state.occurrenceCount = 0
+            state.suppressedCount = 0
+            state.firstSuppressed = nil
+            state.lastSuppressed = nil
+            recentDiagLines[line] = state
         }
-        recentDiagLines[line] = now
+        return summaries
+    }
+
+    private static func repeatDecisionDiagLocked(
+        _ line: String, now: TimeInterval
+    ) -> (suppress: Bool, summaries: [String]) {
+        let summaries = consumeRepeatSummariesLocked(now: now, force: false)
+        if repeatExemptDiag(line) || !repeatEligibleDiag(line) {
+            return (false, summaries)
+        }
+        if var state = recentDiagLines[line],
+           now - state.lastLogged < diagRepeatSuppressSeconds {
+            state.occurrenceCount += 1
+            state.suppressedCount += 1
+            if state.firstSuppressed == nil { state.firstSuppressed = now }
+            state.lastSuppressed = now
+            recentDiagLines[line] = state
+            recentDiagOrder.removeAll { $0 == line }
+            recentDiagOrder.append(line)
+            return (true, summaries)
+        }
+        recentDiagLines[line] = DiagRepeatState(lastLogged: now)
         recentDiagOrder.removeAll { $0 == line }
         recentDiagOrder.append(line)
         while recentDiagOrder.count > diagMaxRepeatEntries {
             let oldest = recentDiagOrder.removeFirst()
             recentDiagLines.removeValue(forKey: oldest)
         }
-        return false
+        return (false, summaries)
     }
 
     private static func cappedDiagLine(_ line: String) -> String {
@@ -161,15 +247,39 @@ enum WidgetSnapshotStore {
         var used = ["sync": 0, "alarm": 0, "la": 0, "other": 0]
         var keep = [Bool](repeating: false, count: lines.count)
         var total = 0
+        var laPriorityUsed = 0
         var index = lines.count - 1
+
+        // Rare lifecycle evidence is more valuable than routine LA noise.
+        // Give it a small reserve inside the LA area before routine lines
+        // compete for the rest of that area's budget.
         while index >= 0 {
             let line = lines[index]
-            let area = diagArea(line)
             let size = line.utf8.count + 1
-            if used[area, default: 0] + size <= diagAreaBudgets[area, default: 0] {
-                used[area, default: 0] += size
+            if diagArea(line) == "la",
+               protectedLaDiag(line),
+               laPriorityUsed + size <= diagLaPriorityBudget,
+               used["la", default: 0] + size <= diagAreaBudgets["la", default: 0] {
+                laPriorityUsed += size
+                used["la", default: 0] += size
                 total += size
                 keep[index] = true
+            }
+            if index == 0 { break }
+            index -= 1
+        }
+
+        index = lines.count - 1
+        while index >= 0 {
+            if !keep[index] {
+                let line = lines[index]
+                let area = diagArea(line)
+                let size = line.utf8.count + 1
+                if used[area, default: 0] + size <= diagAreaBudgets[area, default: 0] {
+                    used[area, default: 0] += size
+                    total += size
+                    keep[index] = true
+                }
             }
             if index == 0 { break }
             index -= 1
@@ -190,16 +300,12 @@ enum WidgetSnapshotStore {
         return lines.isEmpty ? "" : lines.joined(separator: "\n") + "\n"
     }
 
-    static func diag(_ line: String) {
-        guard let url = diagURL else { return }
-        diagLock.lock()
-        defer { diagLock.unlock() }
-        migrateLegacyDiagLocked()
-        let now = Date()
-        let cappedLine = cappedDiagLine(line)
-        if suppressesRepeatDiagLocked(cappedLine, now: now.timeIntervalSince1970) { return }
+    private static func appendDiagEntriesLocked(
+        _ lines: [String], to url: URL, now: Date
+    ) {
+        guard !lines.isEmpty else { return }
         let stamp = ISO8601DateFormatter().string(from: now)
-        let entry = "\(stamp) \(cappedLine)\n"
+        let entry = lines.map { "\(stamp) \($0)\n" }.joined()
         if let handle = try? FileHandle(forWritingTo: url) {
             handle.seekToEndOfFile()
             handle.write(Data(entry.utf8))
@@ -219,11 +325,29 @@ enum WidgetSnapshotStore {
         }
     }
 
+    static func diag(_ line: String) {
+        guard let url = diagURL else { return }
+        diagLock.lock()
+        defer { diagLock.unlock() }
+        migrateLegacyDiagLocked()
+        let now = Date()
+        let cappedLine = cappedDiagLine(line)
+        let decision = repeatDecisionDiagLocked(
+            cappedLine, now: now.timeIntervalSince1970)
+        var lines = decision.summaries
+        if !decision.suppress { lines.append(cappedLine) }
+        appendDiagEntriesLocked(lines, to: url, now: now)
+    }
+
     static func readDiag() -> String {
         guard let url = diagURL else { return "" }
         diagLock.lock()
         defer { diagLock.unlock() }
         migrateLegacyDiagLocked()
+        let now = Date()
+        let summaries = consumeRepeatSummariesLocked(
+            now: now.timeIntervalSince1970, force: true)
+        appendDiagEntriesLocked(summaries, to: url, now: now)
         guard let data = try? Data(contentsOf: url) else { return "" }
         return String(data: data, encoding: .utf8) ?? ""
     }
@@ -235,6 +359,14 @@ enum WidgetSnapshotStore {
         recentDiagLines.removeAll()
         recentDiagOrder.removeAll()
         try? FileManager.default.removeItem(at: url)
+    }
+
+    /// Compatibility shim for older app builds; new diagnostics use readDiag
+    /// so history survives instead of being consumed by the console poller.
+    static func drainDiag() -> [String] {
+        let text = readDiag()
+        clearDiag()
+        return text.split(separator: "\n").map(String.init)
     }
 
     static func clearDeletionState() throws {
@@ -270,14 +402,6 @@ enum WidgetSnapshotStore {
                 userInfo: [NSLocalizedDescriptionKey:
                     "Could not clear App Group state: \(failures.joined(separator: ","))"])
         }
-    }
-
-    /// Compatibility shim for older app builds; new diagnostics use readDiag
-    /// so history survives instead of being consumed by the console poller.
-    static func drainDiag() -> [String] {
-        let text = readDiag()
-        clearDiag()
-        return text.split(separator: "\n").map(String.init)
     }
 
     static func writeSnapshot(_ json: String) throws {

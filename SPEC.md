@@ -3148,7 +3148,13 @@ two systems cannot cancel or duplicate each other (§12.7).
   promptly. An update that finds zero live activities (dismissed/expired)
   triggers a restart.
   Content state bakes the whole group, so current-block + countdown derive
-  from `Date()` vs. block times. On the alarm-owning iOS device it can also
+  from `Date()` vs. block times. Every block already carries `startAt` and
+  `endAt`; the plan end is the last block end. `startedAt` is part of the
+  existing wire shape but is a render/send freshness stamp rewritten by the
+  backend, not the plan's start. Duplicating run start/end fields would spend
+  scarce ActivityKit payload bytes without adding render information. Diagnostic
+  start-failure lines instead carry compact span and boundary-time metadata. On the
+  alarm-owning iOS device it can also
   carry optional `upcomingAlarms` entries for the owner's enabled run alarms
   — absolute `fireAt` instants only, past entries included so the UI can dim
   marks whose fire time already passed — letting the lock screen/expanded
@@ -3573,8 +3579,14 @@ reasons, permission/capability decisions, reconciliation inputs/results
 (including configured/upcoming/past-omitted counts and anomalous far-future
 fire dates), foreground/background transitions, fallback-notification diffs,
 and observed fire-time crossings. Live Activity diagnostics likewise record
-token registration and seam publish begin/success/failure plus end/retire
-request begin/success/failure/retry; the seam-push backend logs every end request,
+the endpoint resolution source (`env-override`, `production-fallback`, or
+`missing`, never the URL), token registration and seam publish
+begin/success/failure plus end/retire request begin/success/failure/retry.
+Start failures are structured: payload byte count, block/alarm counts, plan
+span, first/last block instants, group/run id prefixes, stable error class plus native error
+domain/code/message, application state, and the retry decision. Successful
+state checkpoints record only those counts and byte sizes, not the serialized
+plan content. The seam-push backend logs every end request,
 including requests whose registration document is already absent. Entries live
 in the shared app-group `Library/Caches/timeblock-diagnostics.log` (older
 root-level `diag.log` contents are migrated there because `devicectl` cannot
@@ -3585,10 +3597,19 @@ lines capped at 4 KiB. Structured JSON detail keys are canonicalized, and
 identical high-frequency routine alarm/Live-Activity/auto-sync lines are
 suppressed for five minutes after their first occurrence; calendar-write
 boundaries and manual write outcomes are exempt so rapid successive writes
-remain visible. When trimming is necessary, the newest lines are first
-reserved by area — up to 96 KiB sync, 64 KiB alarm, 48 KiB Live Activity,
-and 48 KiB other — and any remaining capacity can then hold additional newer
-lines from any area. They remain device-local unless the user explicitly
+remain visible. Suppressed occurrences are counted in memory, and a compact
+`repeat-suppressed` summary records the suppressed/occurrence counts, first/last
+suppressed instants, and a short sample when the suppression window expires
+and another diagnostic arrives, or when the log is read. On iOS the shared
+native log and any webview-local fallback lines are merged in timestamp order
+so fallback evidence is not hidden by a nonempty native log. When trimming is
+necessary, the newest lines are first reserved by area — up to 96 KiB sync,
+64 KiB alarm, 48 KiB Live Activity, and 48 KiB other — and any remaining
+capacity can then hold additional newer lines from any area. Within the Live
+Activity area, up to 12 KiB of the newest protected lifecycle evidence
+(start/end/publish outcomes, start-failure structure, circuit-breaker events,
+zombie/retire decisions, and repeat summaries) is reserved before routine LA
+noise competes for the rest. They remain device-local unless the user explicitly
 chooses **Include diagnostics from this device** in the Report a problem
 flow (§7.4); nothing uploads them automatically. On a development-connected
 phone, `scripts/pull-ios-diagnostics.sh` copies the same file to the Mac with

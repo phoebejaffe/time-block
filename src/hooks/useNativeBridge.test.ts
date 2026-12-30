@@ -11,6 +11,7 @@ import { createBlockGroup, createTask } from '../lib/tasks'
 import { TimeBlockBridge } from '../lib/nativeBridge'
 import { endLiveActivityPush, publishLiveActivityPush } from '../lib/laPush'
 import { useNativeBridge } from './useNativeBridge'
+import { resetDiagnosticRepeatState } from '../lib/appDiagnostics'
 
 const native = vi.hoisted(() => ({
   endLiveActivity: vi.fn(async () => {}),
@@ -235,11 +236,31 @@ describe('useNativeBridge execution reconciliation', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.stubEnv('VITE_LA_ENDPOINT', 'https://la.test')
     localStorage.clear()
+    resetDiagnosticRepeatState()
   })
 
   afterEach(() => {
+    vi.unstubAllEnvs()
     document.body.innerHTML = ''
+  })
+
+  it('configures native publishing with the resolved endpoint and logs its source', async () => {
+    const bridge = renderBridge([])
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    })
+
+    expect(TimeBlockBridge.configureLaPublish).toHaveBeenCalledWith({
+      endpoint: 'https://la.test',
+      uid: 'u1',
+    })
+    const diagnostics = localStorage.getItem('timeblock.appDiagnostics.v1') ?? ''
+    expect(diagnostics).toContain('la:endpoint-config')
+    expect(diagnostics).toContain('"source":"env-override"')
+    expect(diagnostics).not.toContain('https://la.test')
+    bridge.unmount()
   })
 
   it('waits for synced execution state, then retires persisted activities when idle', async () => {

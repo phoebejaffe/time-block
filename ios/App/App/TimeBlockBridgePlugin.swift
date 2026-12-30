@@ -1634,7 +1634,10 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
                 call.reject("Live Activities are disabled for this app")
                 return
             }
-            Task { @MainActor in self.enqueueStart(state: state, call: call) }
+            let payloadBytes = call.getString("activity")?.utf8.count ?? -1
+            Task { @MainActor in
+                self.enqueueStart(state: state, payloadBytes: payloadBytes, call: call)
+            }
             return
         }
         #endif
@@ -1654,7 +1657,7 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
     @available(iOS 16.2, *)
     private var pendingStartCalls: [CAPPluginCall] = []
     @available(iOS 16.2, *)
-    private var pendingStartState: TimeBlockActivityAttributes.ContentState?
+    private var pendingStartState: (state: TimeBlockActivityAttributes.ContentState, payloadBytes: Int)?
     @available(iOS 16.2, *)
     private var startGeneration = 0
     // Activities whose first update hasn't landed yet. An iOS bug bricks an
@@ -1707,10 +1710,67 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
     }
 
     @available(iOS 16.2, *)
-    @MainActor private func enqueueStart(
-        state: TimeBlockActivityAttributes.ContentState, call: CAPPluginCall
+    private func laIso8601String(_ date: Date) -> String {
+        ISO8601DateFormatter().string(from: date)
+    }
+
+    @available(iOS 16.2, *)
+    private func laJsonString(_ value: String) -> String {
+        guard let data = try? JSONEncoder().encode(value),
+              let encoded = String(data: data, encoding: .utf8)
+        else { return "\"\"" }
+        return encoded
+    }
+
+    @available(iOS 16.2, *)
+    private func logStartFailure(
+        state: TimeBlockActivityAttributes.ContentState,
+        payloadBytes: Int,
+        error: Error,
+        retryDecision: String
     ) {
-        pendingStartState = state
+        let blocks = state.group.blocks
+        let firstStart = blocks.map(\.startAt).min()
+        let lastEnd = blocks.map(\.endAt).max()
+        let firstStartJson = firstStart.map { laJsonString(laIso8601String($0)) } ?? "null"
+        let lastEndJson = lastEnd.map { laJsonString(laIso8601String($0)) } ?? "null"
+        let groupIdJson = laJsonString(String(state.group.id.prefix(8)))
+        let runIdJson = state.executionRunId.map { laJsonString(String($0.prefix(8))) } ?? "null"
+        let spanMinutes: Int
+        if let firstStart, let lastEnd {
+            spanMinutes = Int(lastEnd.timeIntervalSince(firstStart) / 60)
+        } else {
+            spanMinutes = 0
+        }
+        let nsError = error as NSError
+        let errorMessage = String(error.localizedDescription.prefix(160))
+        let line = "la:start-failure {" +
+            "\"alarmCount\":\(state.upcomingAlarms?.count ?? 0)," +
+            "\"blockCount\":\(blocks.count)," +
+            "\"errorClass\":\(laJsonString(LiveActivityStartRecovery.errorClass(error)))," +
+            "\"errorCode\":\(nsError.code)," +
+            "\"errorDomain\":\(laJsonString(nsError.domain))," +
+            "\"errorMessage\":\(laJsonString(errorMessage))," +
+            "\"firstStartAt\":\(firstStartJson)," +
+            "\"groupId\":\(groupIdJson)," +
+            "\"lastEndAt\":\(lastEndJson)," +
+            "\"payloadBytes\":\(payloadBytes)," +
+            "\"retryDecision\":\(laJsonString(retryDecision))," +
+            "\"runId\":\(runIdJson)," +
+            "\"spanMinutes\":\(spanMinutes)," +
+            "\"state\":\(UIApplication.shared.applicationState.rawValue)," +
+            "\"unfinishedBlockCount\":\(blocks.filter { !$0.done }.count)" +
+            "}"
+        WidgetSnapshotStore.diag(line)
+    }
+
+    @available(iOS 16.2, *)
+    @MainActor private func enqueueStart(
+        state: TimeBlockActivityAttributes.ContentState,
+        payloadBytes: Int,
+        call: CAPPluginCall
+    ) {
+        pendingStartState = (state: state, payloadBytes: payloadBytes)
         pendingStartCalls.append(call)
         guard startCoordinator == nil else { return }
         let generation = startGeneration
@@ -1725,25 +1785,35 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
             while !Task.isCancelled,
                   generation == self.startGeneration,
                   fresh == nil,
-                  let state = pendingStartState {
+                  let pending = pendingStartState {
                 if UIApplication.shared.applicationState == .background {
                     await waitForActive()
                     continue
                 }
+                let state = pending.state
                 do {
                     fresh = try requestActivity(state)
                     requestedState = state
                 } catch {
                     lastError = error
-                    WidgetSnapshotStore.diag(
-                        "request failed state=\(UIApplication.shared.applicationState.rawValue): \(error.localizedDescription)")
-                    if UIApplication.shared.applicationState == .active {
+                    let applicationState = UIApplication.shared.applicationState
+                    let shouldEndAll = LiveActivityStartRecovery
+                        .shouldEndAllAfterRequestFailure(error)
+                    let retryDecision = applicationState == .active
+                        ? (shouldEndAll ? "endall-retry" : "preserve-existing")
+                        : "wait-active"
+                    logStartFailure(
+                        state: state,
+                        payloadBytes: pending.payloadBytes,
+                        error: error,
+                        retryDecision: retryDecision)
+                    if applicationState == .active {
                         // Only concurrency-cap failures can be cured by
                         // retiring existing activities. Payload/authorization
                         // failures are deterministic for the same request —
                         // ending the healthy visible activity would turn a
                         // failed replacement into a disappeared Live Activity.
-                        if LiveActivityStartRecovery.shouldEndAllAfterRequestFailure(error) {
+                        if shouldEndAll {
                             WidgetSnapshotStore.diag(
                                 "request concurrency-cap failure — retiring existing activities")
                             await endAllNow()
@@ -1752,8 +1822,11 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
                                 requestedState = state
                             } catch {
                                 lastError = error
-                                WidgetSnapshotStore.diag(
-                                    "request retry failed state=\(UIApplication.shared.applicationState.rawValue): \(error.localizedDescription)")
+                                logStartFailure(
+                                    state: state,
+                                    payloadBytes: pending.payloadBytes,
+                                    error: error,
+                                    retryDecision: "cap-retry-failed")
                             }
                         }
                         break
@@ -1786,9 +1859,22 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
                     observedActivityIds.insert(fresh.id)
                     emitPushTokens(for: fresh)
                 }
-                if let data = try? JSONEncoder().encode(requestedState),
-                   let json = String(data: data, encoding: .utf8) {
-                    WidgetSnapshotStore.diag("LA \(fresh.id) apns state \(json)")
+                if let data = try? JSONEncoder().encode(requestedState) {
+                    let blocks = requestedState.group.blocks
+                    let firstStart = blocks.map(\.startAt).min()
+                    let lastEnd = blocks.map(\.endAt).max()
+                    let firstStartJson = firstStart.map { laJsonString(laIso8601String($0)) } ?? "null"
+                    let lastEndJson = lastEnd.map { laJsonString(laIso8601String($0)) } ?? "null"
+                    let groupIdJson = laJsonString(String(requestedState.group.id.prefix(8)))
+                    let runIdJson = requestedState.executionRunId.map { laJsonString(String($0.prefix(8))) } ?? "null"
+                    let spanMinutes: Int
+                    if let firstStart, let lastEnd {
+                        spanMinutes = Int(lastEnd.timeIntervalSince(firstStart) / 60)
+                    } else {
+                        spanMinutes = 0
+                    }
+                    WidgetSnapshotStore.diag(
+                        "la:apns-state {\"alarmCount\":\(requestedState.upcomingAlarms?.count ?? 0),\"blockCount\":\(blocks.count),\"firstStartAt\":\(firstStartJson),\"groupId\":\(groupIdJson),\"lastEndAt\":\(lastEndJson),\"payloadBytes\":\(data.count),\"runId\":\(runIdJson),\"spanMinutes\":\(spanMinutes)}")
                 }
                 await waitForActive()
                 guard generation == self.startGeneration, !Task.isCancelled else {

@@ -24,7 +24,7 @@ import {
   endLiveActivityPush,
   type LaPushRegistration,
 } from '../lib/laPush'
-import { laEndpoint } from '../lib/laEndpoint'
+import { laEndpoint, laEndpointResolution } from '../lib/laEndpoint'
 import {
   addPendingLiveActivityEnd,
   clearActiveLiveActivityRun,
@@ -98,6 +98,7 @@ export function useNativeBridge({
     count: number
     nextRetryAt: number
   } | null>(null)
+  const laEndpointConfigSource = useRef<string | null>(null)
   const laStartRetryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const laPushRegistration = useRef<LaPushRegistration | null>(null)
   const pushToStartToken = useRef<string | null>(null)
@@ -535,8 +536,13 @@ export function useNativeBridge({
 
   useEffect(() => {
     if (!isIOS() || !signedIn || accountDeleting) return
+    const endpointResolution = laEndpointResolution()
+    if (laEndpointConfigSource.current !== endpointResolution.source) {
+      laEndpointConfigSource.current = endpointResolution.source
+      logDiagnostic('la', 'endpoint-config', { source: endpointResolution.source })
+    }
     void TimeBlockBridge.configureLaPublish({
-      endpoint: laEndpoint(),
+      endpoint: endpointResolution.endpoint,
       uid: getFirebaseAuth().currentUser?.uid ?? null,
     })
       .then(() => TimeBlockBridge.syncLiveActivityTokens())
