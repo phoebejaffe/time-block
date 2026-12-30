@@ -57,6 +57,11 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-30',
     kind: 'fix',
+    text: 'Automatic calendar sync now resumes reliably after closing a block editor with Done.',
+  },
+  {
+    date: '2026-12-30',
+    kind: 'fix',
     text: 'Problem-report diagnostics now preserve repeat counts and key Live Activity failure details without storing the full plan payload.',
   },
   {
