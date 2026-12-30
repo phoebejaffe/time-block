@@ -1186,6 +1186,7 @@ body.is-sidebar-resizing .main-panel {
 }
 
 .changelog-dialog {
+  width: min(40rem, 100%);
   max-height: min(92vh, 56rem);
 }
 
@@ -1193,8 +1194,8 @@ body.is-sidebar-resizing .main-panel {
   overflow: auto;
   padding-top: 0.25rem;
   padding-bottom: 1.1rem;
-  font-size: 0.88rem;
-  line-height: 1.35;
+  font-size: 1rem;
+  line-height: 1.38;
   color: var(--ink);
 }
 
@@ -1206,12 +1207,12 @@ body.is-sidebar-resizing .main-panel {
 
 .changelog-heading {
   margin: 0 0 0.45rem;
-  font-size: 0.95rem;
+  font-size: 1.05rem;
   font-weight: 600;
 }
 
 .changelog-feature + .changelog-feature {
-  margin-top: 0.75rem;
+  margin-top: 1.05rem;
 }
 
 .changelog-feature-title {
@@ -1237,8 +1238,8 @@ body.is-sidebar-resizing .main-panel {
 }
 
 .changelog-subheading {
-  margin: 0.65rem 0 0.25rem;
-  font-size: 0.7rem;
+  margin: 1.1rem 0 0.25rem;
+  font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -1246,7 +1247,7 @@ body.is-sidebar-resizing .main-panel {
 }
 
 .changelog-small {
-  font-size: 0.76rem;
+  font-size: 0.86rem;
   color: var(--ink-muted);
 }
 

@@ -18,14 +18,17 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func sceneWillResignActive(_ scene: UIScene) {
         CalendarSyncBackgroundWork.controller.enterBackground()
+        LiveActivityPublishBackgroundWork.controller.enterBackground()
     }
 
     func sceneDidEnterBackground(_ scene: UIScene) {
         CalendarSyncBackgroundWork.controller.enterBackground()
+        LiveActivityPublishBackgroundWork.controller.enterBackground()
     }
 
     func sceneDidBecomeActive(_ scene: UIScene) {
         CalendarSyncBackgroundWork.controller.enterForeground()
+        LiveActivityPublishBackgroundWork.controller.enterForeground()
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {

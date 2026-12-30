@@ -9,7 +9,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createBlockGroup, createTask } from '../lib/tasks'
 import { TimeBlockBridge } from '../lib/nativeBridge'
-import { endLiveActivityPush } from '../lib/laPush'
+import { endLiveActivityPush, publishLiveActivityPush } from '../lib/laPush'
 import { useNativeBridge } from './useNativeBridge'
 
 const native = vi.hoisted(() => ({
@@ -54,6 +54,7 @@ vi.mock('../lib/nativeBridge', () => ({
     endLiveActivity: native.endLiveActivity,
     getPushToStartToken: vi.fn(async () => ({ token: null })),
     pushSnapshot: native.pushSnapshot,
+    setLiveActivityPublishBackgroundWork: vi.fn(async () => {}),
     startLiveActivity: vi.fn(async () => {}),
     syncLiveActivityTokens: vi.fn(async () => {}),
     updateLiveActivity: vi.fn(async () => ({ count: 0 })),
@@ -79,7 +80,7 @@ vi.mock('../lib/deviceIdentity', () => ({
 }))
 
 vi.mock('../lib/laPush', () => ({
-  LA_ENDPOINT: null,
+  LA_ENDPOINT: 'https://la.test',
   endLiveActivityPush: vi.fn(async () => {}),
   publishLiveActivityPush: vi.fn(async () => ({ deadToken: false })),
 }))
@@ -120,7 +121,12 @@ function renderBridge(groups: ReturnType<typeof createBlockGroup>[] = []) {
   }
 }
 
-function renderRunBridge(options: { liveActivityEnabled?: boolean } = {}) {
+function renderRunBridge(
+  options: {
+    liveActivityEnabled?: boolean
+    groups?: ReturnType<typeof createBlockGroup>[]
+  } = {},
+) {
   let setExecution!: (value: { groupId: string; runId: string } | null) => void
   let setGroups!: Dispatch<
     SetStateAction<ReturnType<typeof createBlockGroup>[]>
@@ -130,16 +136,18 @@ function renderRunBridge(options: { liveActivityEnabled?: boolean } = {}) {
       groupId: string
       runId: string
     } | null>({ groupId: 'group-1', runId: 'run-1' })
-    const [groups, updateGroups] = useState(() => [
-      createBlockGroup({
-        id: 'group-1',
-        tasks: [createTask({ id: 'task-1', title: 'Focus', durationMinutes: 60 })],
-        anchor: {
-          kind: 'start',
-          at: new Date(Date.now() - 5 * 60_000).toISOString(),
-        },
-      }),
-    ])
+    const [groups, updateGroups] = useState(() =>
+      options.groups ?? [
+        createBlockGroup({
+          id: 'group-1',
+          tasks: [createTask({ id: 'task-1', title: 'Focus', durationMinutes: 60 })],
+          anchor: {
+            kind: 'start',
+            at: new Date(Date.now() - 5 * 60_000).toISOString(),
+          },
+        }),
+      ],
+    )
     setExecution = updateExecution
     setGroups = updateGroups
     useNativeBridge({
@@ -334,6 +342,67 @@ describe('useNativeBridge execution reconciliation', () => {
     expect(JSON.parse(raw!)).toEqual([
       expect.objectContaining({ runId: 'run-1' }),
     ])
+    bridge.unmount()
+  })
+
+  it('mirrors pending and in-flight Live Activity registration to native background work', async () => {
+    const pendingPublish = deferred<{ deadToken: boolean }>()
+    vi.mocked(publishLiveActivityPush).mockReturnValueOnce(pendingPublish.promise)
+    const group = createBlockGroup({
+      id: 'group-1',
+      name: 'Focus',
+      tasks: [createTask({ id: 'task-1', title: 'Focus', durationMinutes: 30 })],
+    })
+    const bridge = renderRunBridge({ groups: [group] })
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    })
+    expect(
+      vi.mocked(TimeBlockBridge.setLiveActivityPublishBackgroundWork),
+    ).toHaveBeenLastCalledWith({ active: true })
+    vi.mocked(TimeBlockBridge.setLiveActivityPublishBackgroundWork).mockClear()
+
+    const addListenerCalls = vi.mocked(TimeBlockBridge.addListener).mock
+      .calls as unknown as Array<
+      [
+        string,
+        (event: { activityId: string; token: string; env: 'sandbox' }) => void,
+      ]
+    >
+    const tokenListener = addListenerCalls.find(
+      ([eventName]) => eventName === 'laPushToken',
+    )?.[1]
+    expect(tokenListener).toBeTruthy()
+    act(() =>
+      tokenListener?.({
+        activityId: 'activity-1',
+        token: 'token-1',
+        env: 'sandbox',
+      }),
+    )
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    })
+    expect(publishLiveActivityPush).toHaveBeenCalled()
+
+    bridge.endRun()
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    })
+    expect(
+      vi.mocked(TimeBlockBridge.setLiveActivityPublishBackgroundWork),
+    ).not.toHaveBeenCalledWith({ active: false })
+
+    await act(async () => {
+      pendingPublish.resolve({ deadToken: false })
+      await pendingPublish.promise
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(
+      vi.mocked(TimeBlockBridge.setLiveActivityPublishBackgroundWork),
+    ).toHaveBeenLastCalledWith({ active: false })
     bridge.unmount()
   })
 

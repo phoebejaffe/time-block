@@ -17,12 +17,16 @@ import {
 } from './firebase'
 import { getDeviceIdentity, type DeviceIdentity } from './deviceIdentity'
 import { laEndpoint } from './laEndpoint'
+import {
+  DIAGNOSTICS_MAX_CHARS,
+  trimDiagnosticsLog,
+} from './diagnosticsLimits'
 
 export { laEndpoint } from './laEndpoint'
 
 export const PROBLEM_REPORT_COLLECTION = 'problemReports'
 export const PROBLEM_REPORT_TTL_MS = 7 * 24 * 60 * 60 * 1000
-export const PROBLEM_REPORT_MAX_LOG_CHARS = 65_536
+export const PROBLEM_REPORT_MAX_LOG_CHARS = DIAGNOSTICS_MAX_CHARS
 export const PROBLEM_REPORT_MAX_SUMMARY_CHARS = 200
 export const PROBLEM_REPORT_MAX_DESCRIPTION_CHARS = 4_000
 export const PROBLEM_REPORT_MAX_ATTACHMENTS = 4
@@ -136,11 +140,12 @@ export function buildDiagnosticsPayload(
   log: string,
   identity: DeviceIdentity,
 ): DiagnosticsPayload {
+  const trimmedLog = trimDiagnosticsLog(log)
   const payload: DiagnosticsPayload = {
     log:
-      log.length > PROBLEM_REPORT_MAX_LOG_CHARS
-        ? log.slice(-PROBLEM_REPORT_MAX_LOG_CHARS)
-        : log,
+      trimmedLog.length > PROBLEM_REPORT_MAX_LOG_CHARS
+        ? trimmedLog.slice(-PROBLEM_REPORT_MAX_LOG_CHARS)
+        : trimmedLog,
     deviceId: clip(identity.deviceId, 128),
     deviceLabel: clip(identity.label, 200),
     platform: identity.platform,

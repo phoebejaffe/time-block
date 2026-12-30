@@ -69,6 +69,7 @@ const REMAINING_LABELS: Record<string, string> = {
   'live-activity-end-pushes': 'active Live Activities',
   'storage-sounds': 'uploaded alarm sounds',
   'problem-reports': 'problem reports and attachments',
+  'linear-tickets': 'filed problem-report tickets',
   'firestore-user-data': 'synced plans, settings, and archives',
   'firebase-auth': 'the Time Block sign-in account',
 }

@@ -73,13 +73,133 @@ enum WidgetSnapshotStore {
     // appends lines here instead, and the app's drain poll forwards them to
     // JS so they surface next to the app-side [TimeBlock] logs.
 
+    private static let diagMaxBytes = 256 * 1_024
+    private static let diagLineMaxChars = 4 * 1_024
+    private static let diagRepeatSuppressSeconds: TimeInterval = 5 * 60
+    private static let diagMaxRepeatEntries = 1_024
+    private static let diagAreaBudgets: [String: Int] = [
+        "sync": 96 * 1_024,
+        "alarm": 64 * 1_024,
+        "la": 48 * 1_024,
+        "other": 48 * 1_024,
+    ]
+    private static var recentDiagLines = [String: TimeInterval]()
+    private static var recentDiagOrder = [String]()
+
+    private static func diagBody(_ line: String) -> Substring {
+        guard let firstSpace = line.firstIndex(of: " ") else {
+            return Substring(line)
+        }
+        let firstToken = line[..<firstSpace]
+        guard firstToken.count >= 10,
+              firstToken.prefix(4).allSatisfy(\.isNumber),
+              firstToken.dropFirst(4).first == "-",
+              firstToken.contains("T")
+        else { return Substring(line) }
+        return line[line.index(after: firstSpace)...]
+    }
+
+    private static func diagArea(_ line: String) -> String {
+        let body = diagBody(line)
+        let token = body.split(separator: " ", maxSplits: 1).first.map(String.init) ?? ""
+        let lowerToken = token.lowercased()
+        let lowerBody = body.lowercased()
+        if lowerToken.hasPrefix("sync:") { return "sync" }
+        if lowerToken.hasPrefix("alarm") { return "alarm" }
+        if lowerToken.hasPrefix("la") ||
+            lowerToken.hasPrefix("primed") ||
+            lowerToken.hasPrefix("retire") ||
+            lowerBody.hasPrefix("request failed state=") {
+            return "la"
+        }
+        return "other"
+    }
+
+    private static func repeatExemptDiag(_ line: String) -> Bool {
+        line.hasPrefix("sync:calendar-auto-sync-write-") ||
+            line.hasPrefix("sync:calendar-auto-sync-manual-")
+    }
+
+    private static func repeatEligibleDiag(_ line: String) -> Bool {
+        line.hasPrefix("alarm:") ||
+            line.hasPrefix("alarm-sync") ||
+            line.hasPrefix("alarm-reuse") ||
+            line.hasPrefix("la:") ||
+            line.hasPrefix("LA ") ||
+            line.hasPrefix("primed ") ||
+            line.hasPrefix("request failed state=") ||
+            line.hasPrefix("sync:calendar-auto-sync-instance-skip") ||
+            line.hasPrefix("sync:calendar-auto-sync-evaluate-no-writes")
+    }
+
+    private static func suppressesRepeatDiagLocked(_ line: String, now: TimeInterval) -> Bool {
+        if repeatExemptDiag(line) || !repeatEligibleDiag(line) { return false }
+        if let lastLogged = recentDiagLines[line],
+           now - lastLogged < diagRepeatSuppressSeconds {
+            return true
+        }
+        recentDiagLines[line] = now
+        recentDiagOrder.removeAll { $0 == line }
+        recentDiagOrder.append(line)
+        while recentDiagOrder.count > diagMaxRepeatEntries {
+            let oldest = recentDiagOrder.removeFirst()
+            recentDiagLines.removeValue(forKey: oldest)
+        }
+        return false
+    }
+
+    private static func cappedDiagLine(_ line: String) -> String {
+        guard line.count > diagLineMaxChars else { return line }
+        return String(line.prefix(diagLineMaxChars - 12)) + "…[truncated]"
+    }
+
+    private static func trimDiagText(_ text: String) -> String {
+        var lines = text
+            .split(separator: "\n", omittingEmptySubsequences: true)
+            .map { cappedDiagLine(String($0)) }
+        if lines.isEmpty { return "" }
+        var used = ["sync": 0, "alarm": 0, "la": 0, "other": 0]
+        var keep = [Bool](repeating: false, count: lines.count)
+        var total = 0
+        var index = lines.count - 1
+        while index >= 0 {
+            let line = lines[index]
+            let area = diagArea(line)
+            let size = line.utf8.count + 1
+            if used[area, default: 0] + size <= diagAreaBudgets[area, default: 0] {
+                used[area, default: 0] += size
+                total += size
+                keep[index] = true
+            }
+            if index == 0 { break }
+            index -= 1
+        }
+        index = lines.count - 1
+        while index >= 0 && total < diagMaxBytes {
+            if !keep[index] {
+                let size = lines[index].utf8.count + 1
+                if total + size <= diagMaxBytes {
+                    total += size
+                    keep[index] = true
+                }
+            }
+            if index == 0 { break }
+            index -= 1
+        }
+        lines = lines.indices.compactMap { keep[$0] ? lines[$0] : nil }
+        return lines.isEmpty ? "" : lines.joined(separator: "\n") + "\n"
+    }
+
     static func diag(_ line: String) {
         guard let url = diagURL else { return }
         diagLock.lock()
         defer { diagLock.unlock() }
         migrateLegacyDiagLocked()
-        let stamp = ISO8601DateFormatter().string(from: Date())
-        let entry = "\(stamp) \(line)\n"
+        let now = Date()
+        let cappedLine = cappedDiagLine(line)
+        if suppressesRepeatDiagLocked(cappedLine, now: now.timeIntervalSince1970) { return }
+        let stamp = ISO8601DateFormatter().string(from: now)
+        let entry = "\(stamp) \(cappedLine)\n"
         if let handle = try? FileHandle(forWritingTo: url) {
             handle.seekToEndOfFile()
             handle.write(Data(entry.utf8))
@@ -87,18 +207,15 @@ enum WidgetSnapshotStore {
         } else {
             try? entry.write(to: url, atomically: true, encoding: .utf8)
         }
-        // Keep enough history to reconstruct several edit/reschedule cycles.
-        // Trim from the middle so the newest lines survive force-quits.
+        // Keep enough history to reconstruct an overnight incident while
+        // preventing one noisy area from evicting rarer calendar-sync evidence.
         if let size = try? FileManager.default
             .attributesOfItem(atPath: url.path)[.size] as? Int,
-           size > 131_072,
-           let data = try? Data(contentsOf: url) {
-            var suffix = data.suffix(65_536)
-            if let newline = suffix.firstIndex(of: UInt8(ascii: "\n")),
-               newline < suffix.endIndex {
-                suffix = suffix.suffix(from: suffix.index(after: newline))
-            }
-            try? suffix.write(to: url, options: .atomic)
+           size > diagMaxBytes,
+           let data = try? Data(contentsOf: url),
+           let text = String(data: data, encoding: .utf8) {
+            let trimmed = trimDiagText(text)
+            try? trimmed.write(to: url, atomically: true, encoding: .utf8)
         }
     }
 
@@ -115,6 +232,8 @@ enum WidgetSnapshotStore {
         guard let url = diagURL else { return }
         diagLock.lock()
         defer { diagLock.unlock() }
+        recentDiagLines.removeAll()
+        recentDiagOrder.removeAll()
         try? FileManager.default.removeItem(at: url)
     }
 

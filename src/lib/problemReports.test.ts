@@ -22,16 +22,21 @@ afterEach(() => {
 
 describe('buildDiagnosticsPayload', () => {
   it('bounds the log and clips metadata', () => {
+    const lines = Array.from(
+      { length: 400 },
+      (_, index) => `2026-01-02T03:04:05Z other:line-${index} ${'x'.repeat(900)}`,
+    )
     const payload = buildDiagnosticsPayload(
-      `old${'x'.repeat(PROBLEM_REPORT_MAX_LOG_CHARS)}`,
+      `${lines.join('\n')}\n`,
       {
         deviceId: 'device-id',
         label: 'Web browser',
         platform: 'web',
       },
     )
-    expect(payload.log).toHaveLength(PROBLEM_REPORT_MAX_LOG_CHARS)
-    expect(payload.log.startsWith('old')).toBe(false)
+    expect(payload.log.length).toBeLessThanOrEqual(PROBLEM_REPORT_MAX_LOG_CHARS)
+    expect(payload.log).not.toContain('other:line-0 ')
+    expect(payload.log).toContain('other:line-399 ')
     expect(payload.deviceId).toBe('device-id')
     expect(payload.platform).toBe('web')
   })

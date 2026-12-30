@@ -1503,12 +1503,12 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
   email, trimmed summary/details, attachment metadata (name, size, content
   type, storage path), server `createdAt`, client-computed `expiresAt`
   seven days later, and — only when consent is checked — the bounded
-  diagnostics bundle: recent log text (≤64 KiB, newest-retained),
-  installation/device id and label, platform, app build time, optional user
-  agent/language/time zone. This is consent-based support data, not
-  continuous telemetry. Firestore rules allow authenticated create only
-  when the shape and bounds match; clients cannot read, update, or delete
-  reports. (3) POSTs `{idToken, reportId}` to the backend `/problem-report`
+  diagnostics bundle: recent log text (≤256 KiB, newest-retained after
+  area-aware trimming), installation/device id and label, platform, app
+  build time, optional user agent/language/time zone. This is consent-based
+  support data, not continuous telemetry. Firestore rules allow authenticated
+  create only when the shape and bounds match; clients cannot read, update,
+  or delete reports. (3) POSTs `{idToken, reportId}` to the backend `/problem-report`
   route, which verifies the token, checks ownership, mints short-lived
   signed download URLs for the attachments, and files one Linear triage
   ticket containing the reporter email, report text, device metadata, and
@@ -1519,8 +1519,9 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
   on `expiresAt` deletes each report document after seven days, a bucket
   lifecycle rule deletes objects under `problemReports/` seven days after
   upload (which also kills the signed links), and account deletion wipes
-  both the documents and the whole `problemReports/{uid}/` object prefix
-  including orphaned uploads. Failure UX is stage-aware: attachment/report
+  the documents, the whole `problemReports/{uid}/` object prefix
+  including orphaned uploads, and the filed Linear tickets themselves
+  (permanent deletion). Failure UX is stage-aware: attachment/report
   upload failures retry the whole submission; a ticket-filing failure after
   the report is durably stored offers a ticket-only retry that cannot
   duplicate the report. Progress shows per-file upload state. On success
@@ -1574,7 +1575,12 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
   grouped into "Week of …" sections; a week with many entries splits into
   per-day sections instead. Within a section, `feature` entries render as
   a bold title plus explanatory copy, while `fix` entries render as
-  single smaller-text lines under a **Fixed** heading. Opened from the app menu or the "App updated" toast's action
+  single smaller-text lines under a **Fixed** heading. Entry copy uses a
+  polished consumer-product voice: outcome-led titles, one or two short
+  sentences scaled to complexity, user-visible behavior rather than
+  implementation mechanics, and one-line visible results for fixes. The
+  writing guide and examples live at the top of `src/lib/changelog.ts`.
+  Opened from the app menu or the "App updated" toast's action
   button; both route through a module-level open flag
   (`openChangelog`/`subscribeChangelog`) so a single host in `App.tsx`
   renders it regardless of which menu instance asked. The menu item shows
@@ -2636,12 +2642,17 @@ or create that new day's events by itself.
   fails with a persistent error telling the user to open Auto-sync and run
   Update once.
 - **Diagnostics**: the persistent local diagnostics log records concise
-  lifecycle evidence for automatic sync — edit evaluation and skip reasons,
-  queue/debounce firing, pointer-held starts, write start/end/failure,
-  write-pass exit reasons, outbox recovery, and network-retry scheduling,
-  recovery, waiting, superseding, and exhaustion. It records short plan id prefixes,
-  day keys, pacing, counts, and error strings, but not event titles, notes,
-  locations, or calendar event contents.
+  lifecycle evidence for calendar sync — edit evaluation and skip reasons,
+  queue/debounce firing, pointer-held starts, write start/end/failure (with
+  manual writes labeled commit or delete), write-pass exit reasons, outbox
+  recovery, network-retry scheduling, recovery, waiting, superseding, and
+  exhaustion, and manual Add/Update/Delete outcomes. Write outcomes
+  distinguish manual commits from deletes and record aggregate plus
+  per-calendar created/updated/removed/failure counts, target/successful
+  calendar counts, refresh success, and pseudonymous stable calendar keys.
+  It records short plan id prefixes, day keys, pacing, counts, and error
+  strings, but not event titles, notes, locations, raw calendar ids, or
+  calendar event contents.
 - **Durable pending writes**: as soon as evaluation sees drift — before the
   debounce, and even while offline — the device coalesces a localStorage
   outbox entry for `(uid, groupId, dayKey)`. An edit that returns the plan to
@@ -2841,6 +2852,15 @@ Cleanup is ordered and retryable:
    `users/{uid}/sounds/`; delete report attachments under
    `problemReports/{uid}/` and remaining owned `problemReports` documents
    (the two deletions are independent so one outage strands neither);
+   permanently delete the user's Linear problem-report tickets — candidates
+   come both from the `ticketId` on any surviving report documents and from
+   a full-text Linear search for the uid embedded in every ticket body (so
+   tickets whose report documents already TTL-expired are still erased, and
+   retries stay self-healing after the documents are gone), and a candidate
+   is deleted only when its description verifiably contains the exact uid;
+   Linear erasure is independent of the Storage/Firestore cleanup, runs
+   before the report documents are deleted, and no-ops when no LINEAR_TOKEN
+   is configured;
    recursively delete `users/{uid}` and every fragment document; then
    physically delete the now-disabled `laStart` records.
 5. Delete Firebase Auth last, treating `auth/user-not-found` as success;
@@ -3171,8 +3191,16 @@ two systems cannot cancel or duplicate each other (§12.7).
   debounce, but run start/end edges, push-token events, and app resume
   bypass it, so the backend is armed within a couple of seconds of
   pressing Start; a failed publish retries on a 10s timer while the app is
-  alive. The serialized activity state and publish registration carry the
-  execution's immutable `executionRunId`; rotation successors inherit it, so
+  alive. On iOS, pending or in-flight registration/publish work is mirrored
+  to the native shell; when the scene resigns active or enters the
+  background, native takes one finite `UIApplication` background-task
+  assertion and ends it when that work clears, the app foregrounds, or iOS
+  expires it. This only gives already-running web/native work a bounded
+  chance to finish — it does not wake the app later, does not permit a new
+  `Activity.request` while backgrounded, and is not the correctness
+  mechanism (token re-emits, native publishing, and the retry/recovery
+  paths remain that). The serialized activity state and publish registration
+  carry the execution's immutable `executionRunId`; rotation successors inherit it, so
   the backend treats all activities in the chain as one run lineage rather
   than independent cards. When a registration first introduces a new
   activity generation, the backend end-pushes and retires earlier
@@ -3552,10 +3580,18 @@ in the shared app-group `Library/Caches/timeblock-diagnostics.log` (older
 root-level `diag.log` contents are migrated there because `devicectl` cannot
 copy files at the app-group root), are trimmed to a bounded recent history,
 survive force-quits, and can be reviewed/copied/cleared from Settings → App →
-Diagnostics. They remain device-local unless the user explicitly chooses
-**Include diagnostics from this device** in the Report a problem flow (§7.4);
-nothing uploads them automatically. On a development-connected phone,
-`scripts/pull-ios-diagnostics.sh` copies the same file to the Mac with
+Diagnostics. The log and web fallback retain at most 256 KiB, with individual
+lines capped at 4 KiB. Structured JSON detail keys are canonicalized, and
+identical high-frequency routine alarm/Live-Activity/auto-sync lines are
+suppressed for five minutes after their first occurrence; calendar-write
+boundaries and manual write outcomes are exempt so rapid successive writes
+remain visible. When trimming is necessary, the newest lines are first
+reserved by area — up to 96 KiB sync, 64 KiB alarm, 48 KiB Live Activity,
+and 48 KiB other — and any remaining capacity can then hold additional newer
+lines from any area. They remain device-local unless the user explicitly
+chooses **Include diagnostics from this device** in the Report a problem
+flow (§7.4); nothing uploads them automatically. On a development-connected
+phone, `scripts/pull-ios-diagnostics.sh` copies the same file to the Mac with
 `devicectl`. The log is diagnostic evidence, not proof that iOS presented an
 alert: once an alarm is handed to AlarmKit or local notifications, delivery
 belongs to the OS.

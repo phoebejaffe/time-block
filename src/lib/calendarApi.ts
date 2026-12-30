@@ -1232,10 +1232,20 @@ export async function syncTasksToCalendar(
   }
 }
 
+export type CalendarWriteResultSummary = {
+  calendarId: string
+  operation: 'sync' | 'delete'
+  updated: number
+  created: number
+  removed: number
+  failures: number
+}
+
 export type DeleteFromCalendarResult = {
   removed: number
   failures: SyncTaskFailure[]
   pushedEvents: PushedEvent[]
+  calendarResults?: CalendarWriteResultSummary[]
 }
 
 /** Human-readable calendar names for events pushed on this group/day. */
@@ -1264,6 +1274,7 @@ export type SyncGroupCalendarsResult = {
   pushSnapshots: PushSnapshot[]
   removedCalendarIds: string[]
   successfulCalendarIds: string[]
+  calendarResults?: CalendarWriteResultSummary[]
 }
 
 /** Sync a group to multiple calendars; delete from deselected calendars. */
@@ -1315,6 +1326,7 @@ export async function syncGroupToCalendars(
   let removed = 0
   const failures: SyncTaskFailure[] = []
   const pushSnapshots: PushSnapshot[] = []
+  const calendarResults: CalendarWriteResultSummary[] = []
   let tracked = [...pushedEvents]
 
   const removeResults = await Promise.all(
@@ -1340,6 +1352,14 @@ export async function syncGroupToCalendars(
     )
     removed += result.removed
     failures.push(...result.failures)
+    calendarResults.push({
+      calendarId,
+      operation: 'delete',
+      updated: 0,
+      created: 0,
+      removed: result.removed,
+      failures: result.failures.length,
+    })
   }
 
   const syncBase = tracked
@@ -1373,6 +1393,14 @@ export async function syncGroupToCalendars(
     created += result.created
     removed += result.removed
     failures.push(...result.failures)
+    calendarResults.push({
+      calendarId,
+      operation: 'sync',
+      updated: result.updated,
+      created: result.created,
+      removed: result.removed,
+      failures: result.failures.length,
+    })
     if (result.failures.length === 0) successfulCalendarIds.push(calendarId)
     if (result.pushSnapshot) {
       pushSnapshots.push(result.pushSnapshot)
@@ -1388,6 +1416,7 @@ export async function syncGroupToCalendars(
     pushSnapshots,
     removedCalendarIds,
     successfulCalendarIds,
+    calendarResults,
   }
 }
 
@@ -1469,6 +1498,16 @@ export async function deleteGroupFromCalendarOnCalendar(
     removed,
     failures,
     pushedEvents: prunePushedEvents(tracked),
+    calendarResults: [
+      {
+        calendarId,
+        operation: 'delete',
+        updated: 0,
+        created: 0,
+        removed,
+        failures: failures.length,
+      },
+    ],
   }
 }
 
@@ -1534,12 +1573,26 @@ export async function deleteGroupFromCalendar(
     },
   )
 
+  const calendarResultMap = new Map<string, CalendarWriteResultSummary>()
+  for (const event of toDelete) {
+    calendarResultMap.set(event.calendarId, {
+      calendarId: event.calendarId,
+      operation: 'delete',
+      updated: 0,
+      created: 0,
+      removed: 0,
+      failures: 0,
+    })
+  }
   for (const outcome of outcomes) {
+    const summary = calendarResultMap.get(outcome.event.calendarId)
     if (outcome.ok) {
       forgetTracked(outcome.event)
       removed += 1
+      if (summary) summary.removed += 1
     } else {
       failures.push(outcome.failure)
+      if (summary) summary.failures += 1
     }
   }
 
@@ -1547,6 +1600,7 @@ export async function deleteGroupFromCalendar(
     removed,
     failures,
     pushedEvents: prunePushedEvents(tracked),
+    calendarResults: [...calendarResultMap.values()],
   }
 }
 

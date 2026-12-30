@@ -124,8 +124,37 @@ export function useNativeBridge({
   // content awaiting its publish, retried by re-ticking the push effect.
   const laDirty = useRef(false)
   const laDirtyJson = useRef<string | null>(null)
+  const laPublishOps = useRef(0)
+  const laBackgroundWorkActive = useRef(false)
   const laEndInFlight = useRef(new Set<string>())
   const laEndRetryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+
+  function updateLiveActivityPublishBackgroundWork(): void {
+    if (!isIOS()) return
+    const active = laDirty.current || laPublishOps.current > 0
+    if (laBackgroundWorkActive.current === active) return
+    laBackgroundWorkActive.current = active
+    void TimeBlockBridge.setLiveActivityPublishBackgroundWork({ active }).catch(
+      () => {},
+    )
+  }
+
+  function setLaDirty(dirty: boolean, json: string | null = null): void {
+    laDirty.current = dirty
+    laDirtyJson.current = dirty ? json : null
+    updateLiveActivityPublishBackgroundWork()
+  }
+
+  function trackLaPublishPost(post: Promise<unknown>): void {
+    laPublishOps.current += 1
+    updateLiveActivityPublishBackgroundWork()
+    void post
+      .finally(() => {
+        laPublishOps.current -= 1
+        updateLiveActivityPublishBackgroundWork()
+      })
+      .catch(() => {})
+  }
 
   function scheduleEndOutboxRetry() {
     if (laEndRetryTimer.current) return
@@ -252,8 +281,7 @@ export function useNativeBridge({
       laLastActivityId.current = null
       laPushRegistration.current = null
       laPublishedGroup.current = null
-      laDirty.current = false
-      laDirtyJson.current = null
+      setLaDirty(false)
     }
     const target = {
       ...(activityId ? { activityId } : {}),
@@ -278,8 +306,7 @@ export function useNativeBridge({
       laLastActivityId.current = null
       laPushRegistration.current = null
       laPublishedGroup.current = null
-      laDirty.current = false
-      laDirtyJson.current = null
+      setLaDirty(false)
     }
     queueLiveActivityEnd({ activityId, activityOnly: true })
   }
@@ -294,6 +321,16 @@ export function useNativeBridge({
           ? (laLastActivityId.current ?? undefined)
           : undefined
     publishEnd({ runId, ...(activityId ? { activityId } : {}) })
+  }, [])
+
+  // Native work-active state survives a webview reload. Reset it before the
+  // push effect republishes this session's real pending state.
+  useEffect(() => {
+    if (!isIOS()) return
+    laBackgroundWorkActive.current = false
+    void TimeBlockBridge.setLiveActivityPublishBackgroundWork({
+      active: false,
+    }).catch(() => {})
   }, [])
 
   useEffect(() => {
@@ -556,14 +593,11 @@ export function useNativeBridge({
         ? JSON.stringify({ group: executing, alarms: upcomingAlarms, runId: executionRunId })
         : null
     if (!publishable) {
-      laDirty.current = false
-      laDirtyJson.current = null
+      setLaDirty(false)
     } else if (entryJson !== laPublishedGroup.current) {
-      laDirty.current = true
-      laDirtyJson.current = entryJson
+      setLaDirty(true, entryJson)
     } else if (laDirtyJson.current === entryJson) {
-      laDirty.current = false
-      laDirtyJson.current = null
+      setLaDirty(false)
     }
     const timer = setTimeout(
       () => {
@@ -797,6 +831,7 @@ export function useNativeBridge({
             pushToStartToken: pushToStartToken.current ?? undefined,
             runId: executionRunId ?? undefined,
           })
+          trackLaPublishPost(post)
           void post.catch(() => {})
           logDiagnostic('la', 'publish-begin', { id: reg.activityId.slice(0, 8) })
           void post
@@ -828,8 +863,7 @@ export function useNativeBridge({
               // repush tick rather than silently skipping the whole run.
               laPublishedGroup.current = groupJson
               if (laDirtyJson.current === groupJson) {
-                laDirty.current = false
-                laDirtyJson.current = null
+                setLaDirty(false)
               }
             })
             .catch((e) => {

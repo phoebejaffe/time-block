@@ -268,4 +268,44 @@ final class WidgetSnapshotStoreTests: XCTestCase {
         XCTAssertTrue(lines.contains { $0.contains("next diagnostic") })
         XCTAssertEqual(WidgetSnapshotStore.readDiag(), "")
     }
+    func testRepeatDiagnosticsAreSuppressedButCalendarWriteBoundariesAreNot() {
+        WidgetSnapshotStore.diag("la:post-skip {\"reason\":\"no-endpoint\"}")
+        WidgetSnapshotStore.diag("la:post-skip {\"reason\":\"no-endpoint\"}")
+        WidgetSnapshotStore.diag("sync:calendar-auto-sync-write-start {\"source\":\"manual\"}")
+        WidgetSnapshotStore.diag("sync:calendar-auto-sync-write-start {\"source\":\"manual\"}")
+
+        let lines = WidgetSnapshotStore.readDiag().split(separator: "\n")
+        XCTAssertEqual(
+            lines.filter { $0.contains("la:post-skip") }.count,
+            1)
+        XCTAssertEqual(
+            lines.filter { $0.contains("calendar-auto-sync-write-start") }.count,
+            2)
+    }
+
+    func testDiagnosticTrimPreservesRareSyncLinesInsideAreaBudgets() throws {
+        let container = try XCTUnwrap(WidgetSnapshotStore.container)
+        let url = container
+            .appendingPathComponent("Library/Caches", isDirectory: true)
+            .appendingPathComponent("timeblock-diagnostics.log")
+        try FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let syncLine = "2026-01-02T03:04:05Z sync:calendar-auto-sync-manual-commit-result {\"sentinel\":true}"
+        var lines = [syncLine]
+        for index in 0..<3_200 {
+            lines.append(
+                "2026-01-02T03:04:05Z alarm:native-sync-returned " +
+                String(repeating: "x", count: 100) + " index=\(index)")
+        }
+        try (lines.joined(separator: "\n") + "\n")
+            .write(to: url, atomically: true, encoding: .utf8)
+
+        WidgetSnapshotStore.diag("other final diagnostic")
+
+        let trimmed = WidgetSnapshotStore.readDiag()
+        XCTAssertTrue(trimmed.contains(syncLine))
+        XCTAssertTrue(trimmed.contains("other final diagnostic"))
+        XCTAssertLessThanOrEqual(trimmed.utf8.count, 256 * 1_024)
+    }
+
 }

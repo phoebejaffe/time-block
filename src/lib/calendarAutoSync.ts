@@ -208,6 +208,7 @@ export type CalendarAutoSyncCoordinatorOptions = {
 }
 
 type CalendarWriteSource = 'manual' | 'automatic'
+type CalendarWriteKind = 'commit' | 'delete'
 
 function diagnosticKeyDetails(key: string): Record<string, unknown> {
   try {
@@ -279,10 +280,11 @@ export class CalendarAutoSyncCoordinator {
     groupId: string,
     dayKey: string,
     job: () => Promise<T>,
+    writeKind?: CalendarWriteKind,
   ): Promise<T> {
     const key = calendarAutoSyncKey(groupId, dayKey)
     this.cancelKey(key)
-    return this.enqueueKeyWrite(key, job, undefined, 'manual')
+    return this.enqueueKeyWrite(key, job, undefined, 'manual', writeKind)
   }
 
   queue(groupId: string, dayKey: string, debounceMs = this.debounceMs): void {
@@ -413,7 +415,9 @@ export class CalendarAutoSyncCoordinator {
     job: () => Promise<T>,
     holdUntilStartable?: { cancelVersion: number },
     source: CalendarWriteSource = 'manual',
+    writeKind?: CalendarWriteKind,
   ): Promise<T> {
+    const writeKindDetails = writeKind ? { writeKind } : {}
     const changeCount = (
       counts: Map<string, number>,
       delta: 1 | -1,
@@ -440,7 +444,10 @@ export class CalendarAutoSyncCoordinator {
           }
           if (!loggedBlockedStart) {
             loggedBlockedStart = true
-            this.diagnostic('write-start-blocked', key, { source })
+            this.diagnostic('write-start-blocked', key, {
+              source,
+              ...writeKindDetails,
+            })
           }
           await new Promise((resolve) =>
             setTimeout(resolve, this.blockedRetryMs),
@@ -450,7 +457,10 @@ export class CalendarAutoSyncCoordinator {
       const startedAt = Date.now()
       this.writesInFlightCount += 1
       this.runningKeys.add(key)
-      this.diagnostic('write-start', key, { source })
+      this.diagnostic('write-start', key, {
+        source,
+        ...writeKindDetails,
+      })
       let outcome = 'success'
       try {
         return await job()
@@ -458,6 +468,7 @@ export class CalendarAutoSyncCoordinator {
         outcome = 'error'
         this.diagnostic('write-error', key, {
           source,
+          ...writeKindDetails,
           error: diagnosticErrorText(error),
         })
         throw error
@@ -467,6 +478,7 @@ export class CalendarAutoSyncCoordinator {
         this.runningKeys.delete(key)
         this.diagnostic('write-end', key, {
           source,
+          ...writeKindDetails,
           outcome,
           durationMs: Date.now() - startedAt,
         })
