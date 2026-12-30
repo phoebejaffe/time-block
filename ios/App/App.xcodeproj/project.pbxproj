@@ -15,6 +15,7 @@
 		2946C83184E88E0065F26B96 /* timeblock-chime.caf in Resources */ = {isa = PBXBuildFile; fileRef = D37B1FD459E624DFD8536039 /* timeblock-chime.caf */; };
 		2BE9E30106C557F4B52751E8 /* TimeBlockAlarmIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DFD44655BBDA40893E8118C /* TimeBlockAlarmIntents.swift */; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
+		31B3EC4AF0DC33F6CA858985 /* LiveActivityStartRecoveryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24E5F7677E9A5FDD2BF7B4D9 /* LiveActivityStartRecoveryTests.swift */; };
 		3B6904FAAD6CCA9EE65337A2 /* TimeBlockWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 687169D34502E32E114A5785 /* TimeBlockWidget.swift */; };
 		41425FF1CF4A5CB7C8E32033 /* WidgetSnapshotStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0C663874F24426ABB4E42900 /* WidgetSnapshotStoreTests.swift */; };
 		49BAAC4E5AE3BAB5C225C7C1 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 85CB47580C2FBA37425BAC1C /* Foundation.framework */; };
@@ -37,6 +38,7 @@
 		8C9C04936CEC906C6407C1CC /* TimeBlockActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E473A4222009987E649C517 /* TimeBlockActivityAttributes.swift */; };
 		900F770D3D51626B416ACD2C /* TimeBlockActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E473A4222009987E649C517 /* TimeBlockActivityAttributes.swift */; };
 		907BFC2E89A628E38F91EDD3 /* TimeBlockBridgePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3940F9C8AE4CD023EB2FDA88 /* TimeBlockBridgePlugin.swift */; };
+		93F342E5D3F7EE1643B4DD4C /* LiveActivityStartRecovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A1B22F65B2EE68CD03E7BEA /* LiveActivityStartRecovery.swift */; };
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
 		98A2D738CEFBF6DFA8DD95C5 /* TestFixtures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FFCFAA113678968F931377E /* TestFixtures.swift */; };
 		A1C6F9CD56D2A4D49C00E427 /* TimeBlockIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 064711F31C2C8D76BC429F4F /* TimeBlockIntents.swift */; };
@@ -96,7 +98,9 @@
 		0C663874F24426ABB4E42900 /* WidgetSnapshotStoreTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WidgetSnapshotStoreTests.swift; sourceTree = "<group>"; };
 		1208B5AEEB5820A8776212C5 /* LibrarySoundSyncTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LibrarySoundSyncTests.swift; sourceTree = "<group>"; };
 		16AFDE58201BC279D3D9BB86 /* LiveActivityEndOutboxTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveActivityEndOutboxTests.swift; sourceTree = "<group>"; };
+		1A1B22F65B2EE68CD03E7BEA /* LiveActivityStartRecovery.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveActivityStartRecovery.swift; sourceTree = "<group>"; };
 		1B177C3E4065C629F35BAC8C /* PlanTimeline.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = PlanTimeline.swift; sourceTree = "<group>"; };
+		24E5F7677E9A5FDD2BF7B4D9 /* LiveActivityStartRecoveryTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveActivityStartRecoveryTests.swift; sourceTree = "<group>"; };
 		27E9E35A26A00BCF305C4423 /* LiveActivityEndOutbox.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveActivityEndOutbox.swift; sourceTree = "<group>"; };
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
 		2FF44193567E71D471CC86DA /* TimeBlockWidget.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = TimeBlockWidget.entitlements; sourceTree = "<group>"; };
@@ -231,6 +235,7 @@
 				003F3A3E8BD10E4C4E29CF93 /* LibrarySoundSync.swift */,
 				AA0000000000000000000001 /* AlarmSyncPlan.swift */,
 				7C3855E91AFE9C791B6FBC8D /* BackgroundWorkController.swift */,
+				1A1B22F65B2EE68CD03E7BEA /* LiveActivityStartRecovery.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -284,6 +289,7 @@
 				AA0000000000000000000006 /* AlarmSyncPlanTests.swift */,
 				AA0000000000000000000008 /* WidgetRenderPlanTests.swift */,
 				01CAF026F94DC15F305D7B56 /* BackgroundWorkControllerTests.swift */,
+				24E5F7677E9A5FDD2BF7B4D9 /* LiveActivityStartRecoveryTests.swift */,
 			);
 			name = AppTests;
 			path = AppTests;
@@ -442,6 +448,7 @@
 				AA0000000000000000000002 /* AlarmSyncPlan.swift in Sources */,
 				AA0000000000000000000004 /* WidgetRenderPlan.swift in Sources */,
 				F73E8DB7FB6BB49C3EAD6A27 /* BackgroundWorkController.swift in Sources */,
+				93F342E5D3F7EE1643B4DD4C /* LiveActivityStartRecovery.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -459,6 +466,7 @@
 				AA0000000000000000000007 /* AlarmSyncPlanTests.swift in Sources */,
 				AA0000000000000000000009 /* WidgetRenderPlanTests.swift in Sources */,
 				E6916B23F70ED7E15A5E5605 /* BackgroundWorkControllerTests.swift in Sources */,
+				31B3EC4AF0DC33F6CA858985 /* LiveActivityStartRecoveryTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

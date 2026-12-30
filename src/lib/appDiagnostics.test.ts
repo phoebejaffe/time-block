@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   diagnosticLine,
   logDiagnostic,
+  mergeDiagnosticsLogs,
+  readDiagnostics,
   resetDiagnosticRepeatState,
 } from './appDiagnostics'
 import {
@@ -49,7 +51,23 @@ describe('repeat diagnostics', () => {
 
     vi.advanceTimersByTime(5 * 60 * 1000 + 1)
     logDiagnostic('la', 'post-skip', details)
-    expect(localLogLines()).toHaveLength(2)
+    const lines = localLogLines()
+    expect(lines).toHaveLength(3)
+    expect(lines[1]).toContain('la:repeat-suppressed')
+    expect(lines[1]).toContain('"suppressed":1')
+    expect(lines[1]).toContain('"occurrences":2')
+  })
+
+  it('flushes suppressed-repeat counts when diagnostics are read', async () => {
+    const details = { reason: 'no-endpoint' }
+    logDiagnostic('la', 'post-skip', details)
+    logDiagnostic('la', 'post-skip', details)
+    logDiagnostic('la', 'post-skip', details)
+
+    const text = await readDiagnostics()
+    expect(text).toContain('la:repeat-suppressed')
+    expect(text).toContain('"suppressed":2')
+    expect(text).toContain('"occurrences":3')
   })
 
   it('does not suppress calendar-write boundaries', () => {
@@ -70,6 +88,12 @@ describe('diagnostics trimming', () => {
     ).toBe('alarm')
     expect(
       diagnosticsAreaForLine('2026-01-02T03:04:05Z request failed state=0: x'),
+    ).toBe('la')
+    expect(
+      diagnosticsAreaForLine('2026-01-02T03:04:05Z request retry failed state=0: x'),
+    ).toBe('la')
+    expect(
+      diagnosticsAreaForLine('2026-01-02T03:04:05Z request concurrency-cap failure — retiring existing activities'),
     ).toBe('la')
     expect(diagnosticsAreaForLine('sync:calendar-write {}')).toBe('sync')
   })
@@ -92,6 +116,32 @@ describe('diagnostics trimming', () => {
     expect(trimmed).toContain(syncLine)
     expect(trimmed.length).toBeLessThanOrEqual(DIAGNOSTICS_MAX_CHARS)
     expect(trimmed).not.toContain('index=0\n')
+  })
+
+
+  it('keeps rare LA lifecycle lines when routine LA output floods the log', () => {
+    const priorityLine = '2026-01-02T03:04:05Z la:start-failure {"errorClass":"attributesTooLarge"}'
+    const lines = [priorityLine]
+    for (let index = 0; index < 3_200; index += 1) {
+      lines.push(
+        `2026-01-02T03:05:${String(index % 60).padStart(2, '0')}Z la:publish-deferred ${'x'.repeat(100)} index=${index}`,
+      )
+    }
+
+    const trimmed = trimDiagnosticsLog(`${lines.join('\n')}\n`)
+    expect(trimmed).toContain(priorityLine)
+    expect(trimmed.length).toBeLessThanOrEqual(DIAGNOSTICS_MAX_CHARS)
+    expect(trimmed).not.toContain('index=0\n')
+  })
+
+  it('merges native and fallback diagnostics in timestamp order', () => {
+    const merged = mergeDiagnosticsLogs(
+      '2026-01-02T03:04:06.000Z la:native\n',
+      '2026-01-02T03:04:05.000Z sync:fallback\n',
+    )
+    expect(merged.indexOf('sync:fallback')).toBeLessThan(
+      merged.indexOf('la:native'),
+    )
   })
 
   it('caps oversized diagnostic lines', () => {

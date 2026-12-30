@@ -1,10 +1,17 @@
-import { act, createElement, useState } from 'react'
+import {
+  act,
+  createElement,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createBlockGroup, createTask } from '../lib/tasks'
 import { TimeBlockBridge } from '../lib/nativeBridge'
 import { endLiveActivityPush, publishLiveActivityPush } from '../lib/laPush'
 import { useNativeBridge } from './useNativeBridge'
+import { resetDiagnosticRepeatState } from '../lib/appDiagnostics'
 
 const native = vi.hoisted(() => ({
   endLiveActivity: vi.fn(async () => {}),
@@ -122,14 +129,30 @@ function renderRunBridge(
   } = {},
 ) {
   let setExecution!: (value: { groupId: string; runId: string } | null) => void
+  let setGroups!: Dispatch<
+    SetStateAction<ReturnType<typeof createBlockGroup>[]>
+  >
   function Harness() {
     const [execution, updateExecution] = useState<{
       groupId: string
       runId: string
     } | null>({ groupId: 'group-1', runId: 'run-1' })
+    const [groups, updateGroups] = useState(() =>
+      options.groups ?? [
+        createBlockGroup({
+          id: 'group-1',
+          tasks: [createTask({ id: 'task-1', title: 'Focus', durationMinutes: 60 })],
+          anchor: {
+            kind: 'start',
+            at: new Date(Date.now() - 5 * 60_000).toISOString(),
+          },
+        }),
+      ],
+    )
     setExecution = updateExecution
+    setGroups = updateGroups
     useNativeBridge({
-      groups: options.groups ?? [],
+      groups,
       executingGroupId: execution?.groupId ?? null,
       executionRunId: execution?.runId ?? null,
       signedIn: true,
@@ -147,6 +170,22 @@ function renderRunBridge(
   return {
     endRun() {
       act(() => setExecution(null))
+    },
+    renameFirstBlock(title: string) {
+      act(() =>
+        setGroups((current) =>
+          current.map((group, index) =>
+            index === 0
+              ? {
+                  ...group,
+                  tasks: group.tasks.map((task, taskIndex) =>
+                    taskIndex === 0 ? { ...task, title } : task,
+                  ),
+                }
+              : group,
+          ),
+        ),
+      )
     },
     unmount() {
       act(() => root.unmount())
@@ -197,11 +236,31 @@ describe('useNativeBridge execution reconciliation', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.stubEnv('VITE_LA_ENDPOINT', 'https://la.test')
     localStorage.clear()
+    resetDiagnosticRepeatState()
   })
 
   afterEach(() => {
+    vi.unstubAllEnvs()
     document.body.innerHTML = ''
+  })
+
+  it('configures native publishing with the resolved endpoint and logs its source', async () => {
+    const bridge = renderBridge([])
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    })
+
+    expect(TimeBlockBridge.configureLaPublish).toHaveBeenCalledWith({
+      endpoint: 'https://la.test',
+      uid: 'u1',
+    })
+    const diagnostics = localStorage.getItem('timeblock.appDiagnostics.v1') ?? ''
+    expect(diagnostics).toContain('la:endpoint-config')
+    expect(diagnostics).toContain('"source":"env-override"')
+    expect(diagnostics).not.toContain('https://la.test')
+    bridge.unmount()
   })
 
   it('waits for synced execution state, then retires persisted activities when idle', async () => {
@@ -226,6 +285,62 @@ describe('useNativeBridge execution reconciliation', () => {
     expect(native.endLiveActivity).toHaveBeenCalledWith({ activityOnly: true })
     expect(TimeBlockBridge.startLiveActivity).not.toHaveBeenCalled()
     bridge.unmount()
+  })
+
+
+  it('backs off repeated identical Live Activity start failures', async () => {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
+    })
+    try {
+      vi.mocked(TimeBlockBridge.startLiveActivity).mockRejectedValue(
+        new Error('Payload maximum size exceeded'),
+      )
+      const bridge = renderRunBridge()
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1)
+      })
+      expect(TimeBlockBridge.startLiveActivity).toHaveBeenCalledTimes(1)
+
+      for (let step = 0; step < 6; step++) {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(4_000)
+        })
+      }
+      expect(TimeBlockBridge.startLiveActivity).toHaveBeenCalledTimes(3)
+
+      bridge.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('retries immediately when the rendered content changes after a start failure', async () => {
+    vi.useFakeTimers({
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
+    })
+    try {
+      vi.mocked(TimeBlockBridge.startLiveActivity).mockRejectedValue(
+        new Error('Payload maximum size exceeded'),
+      )
+      const bridge = renderRunBridge()
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1)
+      })
+      expect(TimeBlockBridge.startLiveActivity).toHaveBeenCalledTimes(1)
+
+      bridge.renameFirstBlock('Changed focus')
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2_100)
+      })
+      expect(TimeBlockBridge.startLiveActivity).toHaveBeenCalledTimes(2)
+
+      bridge.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('persists a run-scoped Live Activity end when the publish fails', async () => {

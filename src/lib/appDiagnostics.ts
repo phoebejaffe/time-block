@@ -2,13 +2,26 @@ import { isIOS } from './platform'
 import { TimeBlockBridge } from './nativeBridge'
 import {
   capDiagnosticLine,
+  diagnosticsAreaForLine,
   trimDiagnosticsLog,
 } from './diagnosticsLimits'
 
 const LOCAL_KEY = 'timeblock.appDiagnostics.v1'
 const REPEAT_SUPPRESS_MS = 5 * 60 * 1000
 const MAX_REPEAT_ENTRIES = 1_024
-const recentLines = new Map<string, number>()
+const REPEAT_SAMPLE_CHARS = 160
+const NATIVE_APPEND_TIMEOUT_MS = 1_000
+
+type RepeatState = {
+  lastLoggedAt: number
+  occurrenceCount: number
+  suppressedCount: number
+  firstSuppressedAt: number | null
+  lastSuppressedAt: number | null
+}
+
+const recentLines = new Map<string, RepeatState>()
+let writeQueue: Promise<void> = Promise.resolve()
 
 function canonicalJsonValue(value: unknown, seen = new Set<object>()): unknown {
   if (Array.isArray(value)) {
@@ -67,6 +80,40 @@ function readLocal(): string {
   }
 }
 
+async function appendPersistentLine(line: string): Promise<void> {
+  if (!isIOS()) {
+    appendLocal(line)
+    return
+  }
+  try {
+    const appendDiag = TimeBlockBridge.appendDiag
+    if (typeof appendDiag !== 'function') {
+      appendLocal(line)
+      return
+    }
+    await Promise.race([
+      appendDiag({ line }),
+      new Promise<never>((_resolve, reject) => {
+        setTimeout(
+          () => reject(new Error('native diagnostic append timeout')),
+          NATIVE_APPEND_TIMEOUT_MS,
+        )
+      }),
+    ])
+  } catch {
+    appendLocal(line)
+  }
+}
+
+function queueAppend(line: string): Promise<void> {
+  if (!isIOS()) {
+    appendLocal(line)
+    return Promise.resolve()
+  }
+  writeQueue = writeQueue.then(() => appendPersistentLine(line))
+  return writeQueue
+}
+
 function repeatExempt(line: string): boolean {
   return (
     line.startsWith('sync:calendar-auto-sync-write-') ||
@@ -82,24 +129,76 @@ function repeatEligible(line: string): boolean {
     line.startsWith('la:') ||
     line.startsWith('LA ') ||
     line.startsWith('primed ') ||
-    line.startsWith('request failed state=') ||
+    line.startsWith('request ') ||
     line.startsWith('sync:calendar-auto-sync-instance-skip') ||
     line.startsWith('sync:calendar-auto-sync-evaluate-no-writes')
   )
 }
 
-function suppressesRepeat(line: string, now = Date.now()): boolean {
-  if (repeatExempt(line) || !repeatEligible(line)) return false
-  const lastLogged = recentLines.get(line)
-  if (lastLogged != null && now - lastLogged < REPEAT_SUPPRESS_MS) return true
-  if (lastLogged != null) recentLines.delete(line)
-  recentLines.set(line, now)
+function repeatSummaryLine(line: string, state: RepeatState): string {
+  const suppressed = state.suppressedCount
+  return diagnosticLine(diagnosticsAreaForLine(line), 'repeat-suppressed', {
+    firstSuppressedAt: state.firstSuppressedAt == null
+      ? null
+      : new Date(state.firstSuppressedAt).toISOString(),
+    lastSuppressedAt: state.lastSuppressedAt == null
+      ? null
+      : new Date(state.lastSuppressedAt).toISOString(),
+    occurrences: state.occurrenceCount,
+    sample: line.slice(0, REPEAT_SAMPLE_CHARS),
+    suppressed,
+  })
+}
+
+function consumeRepeatSummaries(now: number, force: boolean): string[] {
+  const summaries: string[] = []
+  for (const [line, state] of recentLines) {
+    if (
+      state.suppressedCount === 0 ||
+      (!force && now - state.lastLoggedAt < REPEAT_SUPPRESS_MS)
+    ) {
+      continue
+    }
+    summaries.push(repeatSummaryLine(line, state))
+    state.occurrenceCount = 0
+    state.suppressedCount = 0
+    state.firstSuppressedAt = null
+    state.lastSuppressedAt = null
+  }
+  return summaries
+}
+
+function repeatDecision(
+  line: string,
+  now = Date.now(),
+): { suppress: boolean; summaries: string[] } {
+  const summaries = consumeRepeatSummaries(now, false)
+  if (repeatExempt(line) || !repeatEligible(line)) {
+    return { suppress: false, summaries }
+  }
+  const state = recentLines.get(line)
+  if (state != null && now - state.lastLoggedAt < REPEAT_SUPPRESS_MS) {
+    state.occurrenceCount += 1
+    state.suppressedCount += 1
+    if (state.firstSuppressedAt == null) state.firstSuppressedAt = now
+    state.lastSuppressedAt = now
+    recentLines.delete(line)
+    recentLines.set(line, state)
+    return { suppress: true, summaries }
+  }
+  recentLines.set(line, {
+    lastLoggedAt: now,
+    occurrenceCount: 1,
+    suppressedCount: 0,
+    firstSuppressedAt: null,
+    lastSuppressedAt: null,
+  })
   while (recentLines.size > MAX_REPEAT_ENTRIES) {
     const oldest = recentLines.keys().next().value
     if (oldest == null) break
     recentLines.delete(oldest)
   }
-  return false
+  return { suppress: false, summaries }
 }
 
 /** Append a persistent local diagnostic. On iOS this lands in the shared app-group log. */
@@ -109,33 +208,56 @@ export function logDiagnostic(
   details?: Record<string, unknown>,
 ): void {
   const line = capDiagnosticLine(diagnosticLine(area, event, details))
-  if (suppressesRepeat(line)) return
-  if (!isIOS()) {
-    appendLocal(line)
-    return
-  }
-  try {
-    const appendDiag = TimeBlockBridge.appendDiag
-    if (typeof appendDiag !== 'function') {
-      appendLocal(line)
-      return
+  const decision = repeatDecision(line)
+  for (const summary of decision.summaries) void queueAppend(summary)
+  if (decision.suppress) return
+  void queueAppend(line)
+}
+
+function diagnosticTimestamp(line: string): number | null {
+  const firstToken = line.split(/\s/, 1)[0] ?? ''
+  const time = Date.parse(firstToken)
+  return Number.isNaN(time) ? null : time
+}
+
+/** Merge timestamped native and webview-fallback copies without dropping either source. */
+export function mergeDiagnosticsLogs(nativeText: string, localText: string): string {
+  const entries: Array<{ line: string; time: number; order: number }> = []
+  const seen = new Set<string>()
+  let order = 0
+  for (const text of [nativeText, localText]) {
+    for (const line of text.split('\n')) {
+      if (!line || seen.has(line)) continue
+      seen.add(line)
+      entries.push({
+        line,
+        time: diagnosticTimestamp(line) ?? Number.MAX_SAFE_INTEGER,
+        order,
+      })
+      order += 1
     }
-    void appendDiag({ line }).catch(() => appendLocal(line))
-  } catch {
-    appendLocal(line)
   }
+  entries.sort((a, b) => a.time - b.time || a.order - b.order)
+  if (entries.length === 0) return ''
+  return trimDiagnosticsLog(`${entries.map((entry) => entry.line).join('\n')}\n`)
 }
 
 export async function readDiagnostics(): Promise<string> {
+  for (const summary of consumeRepeatSummaries(Date.now(), true)) {
+    await queueAppend(summary)
+  }
+  let nativeText = ''
   if (isIOS()) {
     try {
       const { text } = await TimeBlockBridge.readDiag()
-      if (text) return text
+      nativeText = text
     } catch {
       // Older native builds fall through to the webview-local copy.
     }
   }
-  return readLocal()
+  const localText = readLocal()
+  if (nativeText && localText) return mergeDiagnosticsLogs(nativeText, localText)
+  return nativeText || localText
 }
 
 export function resetDiagnosticRepeatState(): void {

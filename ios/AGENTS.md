@@ -117,7 +117,9 @@ so `xcodebuild test` discovers `AppTests`.
   durable non-acceptances (6 strikes, then drop) — without that, ends for
   already-gone docs retried forever at every wake.
 - **Update mode is the default while the backend is configured** (signed-in
-  + `VITE_LA_ENDPOINT`): one activity per run keeps a stable push token.
+  + a resolved LA endpoint — production builds fall back to the public
+  production backend, while `VITE_LA_ENDPOINT` overrides it): one activity
+  per run keeps a stable push token.
   Otherwise the fallback is replace-on-visible-change (`useNativeBridge`
   signs each push with the group payload + resolved current/next block ids —
   a seam changes the render without changing the payload; `startLiveActivity`
@@ -153,7 +155,10 @@ so `xcodebuild test` discovers `AppTests`.
   The widget extension's `Activity.activities` sees only extension-owned
   activities (never app-created ones) — extension→LA sync was removed.
 - `App/Shared/` — `WidgetSnapshotStore.swift` (App Group files + Codable
-  mirror of the v1 snapshot plus bounded persistent diagnostics),
+  mirror of the v1 snapshot plus bounded persistent diagnostics — repeated
+lines flush compact count summaries, native/webview fallback logs are merged,
+and rare Live Activity lifecycle evidence has a small reserve inside the LA
+area budget),
   `TimeBlockActivityAttributes.swift`, `PlanTimeline.swift` (dependency-free
   occurrence rollover/current-next/done-block resolution), and the shared
   alarm store/intents;

@@ -1,5 +1,6 @@
 import { getFirebaseAuth, isFirebaseConfigured } from './firebase'
 import { logDiagnostic } from './appDiagnostics'
+import { laEndpoint } from './laEndpoint'
 
 /**
  * Client for the `la` backend function (server/) — the APNs seam-push
@@ -10,8 +11,8 @@ import { logDiagnostic } from './appDiagnostics'
  * (app-side updates deliver but don't draw on continuously-presented
  * surfaces).
  *
- * No-ops when the endpoint isn't configured or the user isn't signed in —
- * the app-side Live Activity path still works without it.
+ * Throws when the backend can't be addressed — a missing endpoint must
+ * never be mistaken for a durable publish/end acknowledgement.
  */
 
 export type LaPushRegistration = {
@@ -20,21 +21,21 @@ export type LaPushRegistration = {
   env: 'sandbox' | 'production'
 }
 
-/** The la backend base URL — also handed to the plugin so it can publish natively. */
-export const LA_ENDPOINT = import.meta.env.VITE_LA_ENDPOINT as
-  | string
-  | undefined
-
 async function postLa(
   body: Record<string, unknown>,
 ): Promise<Record<string, unknown> | undefined> {
-  const endpoint = LA_ENDPOINT
+  const endpoint = laEndpoint()
   if (!endpoint || !isFirebaseConfigured()) {
-    console.warn('[laPush] skipped — VITE_LA_ENDPOINT or Firebase config missing')
-    logDiagnostic('la', 'post-skip', {
-      reason: !endpoint ? 'no-endpoint' : 'no-firebase',
-    })
-    return undefined
+    const reason = !endpoint ? 'no-endpoint' : 'no-firebase'
+    console.warn('[laPush] unavailable — VITE_LA_ENDPOINT or Firebase config missing')
+    logDiagnostic('la', 'post-skip', { reason })
+    const err = new Error(
+      reason === 'no-endpoint'
+        ? 'la backend unavailable: missing endpoint'
+        : 'la backend unavailable: Firebase is not configured',
+    ) as Error & { code?: string }
+    err.code = reason === 'no-endpoint' ? 'la-endpoint-missing' : 'la-firebase-missing'
+    throw err
   }
   // Both the id-token fetch and the POST get timeouts — a suspended
   // mid-flight request can otherwise pend forever (no rejection → no

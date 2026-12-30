@@ -276,8 +276,12 @@ final class WidgetSnapshotStoreTests: XCTestCase {
 
         let lines = WidgetSnapshotStore.readDiag().split(separator: "\n")
         XCTAssertEqual(
-            lines.filter { $0.contains("la:post-skip") }.count,
+            lines.filter { $0.contains(" la:post-skip") }.count,
             1)
+        let summary = lines.first { $0.contains("la:repeat-suppressed") }
+        XCTAssertNotNil(summary)
+        XCTAssertTrue(summary?.contains("\"suppressed\":1") == true)
+        XCTAssertTrue(summary?.contains("\"occurrences\":2") == true)
         XCTAssertEqual(
             lines.filter { $0.contains("calendar-auto-sync-write-start") }.count,
             2)
@@ -305,6 +309,32 @@ final class WidgetSnapshotStoreTests: XCTestCase {
         let trimmed = WidgetSnapshotStore.readDiag()
         XCTAssertTrue(trimmed.contains(syncLine))
         XCTAssertTrue(trimmed.contains("other final diagnostic"))
+        XCTAssertLessThanOrEqual(trimmed.utf8.count, 256 * 1_024)
+    }
+
+    func testDiagnosticTrimPreservesRareLiveActivityLifecycleLines() throws {
+        let container = try XCTUnwrap(WidgetSnapshotStore.container)
+        let url = container
+            .appendingPathComponent("Library/Caches", isDirectory: true)
+            .appendingPathComponent("timeblock-diagnostics.log")
+        try FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let priorityLine = "2026-01-02T03:04:05Z la:start-failure {\"errorClass\":\"attributesTooLarge\"}"
+        var lines = [priorityLine]
+        for index in 0..<3_200 {
+            lines.append(
+                "2026-01-02T03:05:05Z la:publish-deferred " +
+                String(repeating: "x", count: 100) + " index=\(index)")
+        }
+        try (lines.joined(separator: "\n") + "\n")
+            .write(to: url, atomically: true, encoding: .utf8)
+
+        WidgetSnapshotStore.diag("other final diagnostic")
+
+        let trimmed = WidgetSnapshotStore.readDiag()
+        XCTAssertTrue(trimmed.contains(priorityLine))
+        XCTAssertTrue(trimmed.contains("other final diagnostic"))
+        XCTAssertFalse(trimmed.contains("index=0\n"))
         XCTAssertLessThanOrEqual(trimmed.utf8.count, 256 * 1_024)
     }
 

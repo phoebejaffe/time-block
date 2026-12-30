@@ -55,6 +55,16 @@ export type ChangelogEntry = {
 /** Newest first. */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: '2026-12-30',
+    kind: 'fix',
+    text: 'Problem-report diagnostics now preserve repeat counts and key Live Activity failure details without storing the full plan payload.',
+  },
+  {
+    date: '2026-12-29',
+    kind: 'fix',
+    text: 'Running-plan Live Activities now clean up stale duplicates more reliably and retry startup failures gradually instead of in a rapid loop.',
+  },
+  {
     date: '2026-12-29',
     kind: 'fix',
     text: 'Deleting your account now also permanently removes the support tickets filed from your problem reports.',
