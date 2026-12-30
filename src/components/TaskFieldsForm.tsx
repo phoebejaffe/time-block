@@ -378,6 +378,7 @@ export function TaskFieldsForm({
     align: 'end',
     onClose: () => setMenuOpen(false),
   })
+  const formRef = useRef<HTMLFormElement>(null)
   const titleRef = useRef<HTMLInputElement>(null)
   const noteRef = useRef<HTMLTextAreaElement>(null)
   const locationRef = useRef<HTMLInputElement>(null)
@@ -431,8 +432,7 @@ export function TaskFieldsForm({
       if (e.key !== 'Escape') return
       if (isAnyMenuOpen()) return
       e.preventDefault()
-      flushDraftRef.current()
-      onClose()
+      closeEditor()
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
@@ -473,8 +473,8 @@ export function TaskFieldsForm({
   }
 
   /** Commit the current draft (incl. a not-yet-blurred duration) if it
-   *  differs from the last applied payload — used before programmatic
-   *  closes (Escape/Enter/Done) that never blur the focused field. */
+   *  differs from the last applied payload — used by programmatic closes
+   *  (Escape/Enter/Done) after releasing any focused editor field. */
   function flushDraft() {
     const draft = buildDraft(resolveTotalMinutes(hours, minutes))
     if (!draft) return
@@ -487,6 +487,15 @@ export function TaskFieldsForm({
   // closure in a ref so it never flushes stale field values.
   const flushDraftRef = useRef(flushDraft)
   flushDraftRef.current = flushDraft
+
+  function closeEditor() {
+    const active = document.activeElement
+    if (active instanceof HTMLElement && formRef.current?.contains(active)) {
+      active.blur()
+    }
+    flushDraftRef.current()
+    onClose()
+  }
 
   // Unmount paths that skip the close handlers (remote delete, group switch)
   // must not lose an unblurred duration draft; idempotent via lastAppliedRef.
@@ -672,8 +681,7 @@ export function TaskFieldsForm({
   function handleFieldEnter(e: React.KeyboardEvent<HTMLInputElement>) {
     if (e.key !== 'Enter') return
     e.preventDefault()
-    flushDraft()
-    onClose()
+    closeEditor()
   }
 
   function handleFormKeyDownCapture(e: React.KeyboardEvent<HTMLFormElement>) {
@@ -688,6 +696,7 @@ export function TaskFieldsForm({
 
   return (
     <form
+      ref={formRef}
       className="task-form"
       onKeyDownCapture={handleFormKeyDownCapture}
       onSubmit={(e) => e.preventDefault()}
@@ -1125,10 +1134,7 @@ export function TaskFieldsForm({
           <button
             type="button"
             className="btn btn-primary btn-sm"
-            onClick={() => {
-              flushDraft()
-              onClose()
-            }}
+            onClick={closeEditor}
           >
             Done
           </button>

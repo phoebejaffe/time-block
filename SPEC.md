@@ -1228,7 +1228,8 @@ Top to bottom:
        blanking one or both fields restores that field's previous number
        rather than collapsing the duration toward 1 minute. **Done**,
        **Escape**, or **Enter** in a text/duration field closes the editor,
-       flushing the latest draft first. During a fresh Custom editing
+       first releasing focus from the editor field (so normal blur handling
+       runs) and flushing the latest draft. During a fresh Custom editing
        session, **Cmd-Return** (**Ctrl-Return** on Windows/Linux) instead
        saves the current non-blank block and immediately opens another
        blank Custom block directly after it, supporting rapid back-to-back
@@ -2620,7 +2621,9 @@ or create that new day's events by itself.
   (start/end) time fields are the holding fields. Other inputs — including
   alarm controls, the plan-name editor, settings fields, and contenteditable
   elements — do not hold automatic writes. When a holding field has focus,
-  the pass starts after focus leaves it. Hiding or closing the page
+  the pass starts after focus leaves it; a field removed by closing its
+  editor no longer holds the pass even if the browser fails to deliver its
+  blur. Hiding or closing the page
   matures any still-debounced automatic pass immediately, subject to the same
   serialization, rather than waiting for the remainder of its typing pause;
   because the interaction has been interrupted, that background flush does not

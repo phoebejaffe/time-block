@@ -86,6 +86,7 @@ function formFieldHasFocus(): boolean {
   const active = document.activeElement
   return (
     active instanceof HTMLElement &&
+    active.isConnected &&
     active.matches(AUTO_SYNC_FOCUS_HOLD_SELECTOR)
   )
 }

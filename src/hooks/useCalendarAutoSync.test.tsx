@@ -1372,6 +1372,36 @@ describe('useCalendarAutoSync', () => {
     }
   })
 
+  it('does not hold automatic writes behind a disconnected field whose blur was swallowed', async () => {
+    vi.useFakeTimers()
+    apiMocks.hasWriteScope.mockReturnValue(true)
+    const view = renderController()
+    apiMocks.syncGroupToCalendars.mockResolvedValue(
+      successfulSyncResult(view.events, view.group, view.dayKey),
+    )
+    const field = document.createElement('input')
+    field.className = 'task-form-name'
+    document.body.appendChild(field)
+    field.focus()
+    field.remove()
+    // If a browser loses the blur when a close button unmounts the focused
+    // editor field, it can leave this stale active element behind.
+    const activeElementSpy = vi
+      .spyOn(document, 'activeElement', 'get')
+      .mockReturnValue(field)
+    try {
+      view.rerender({ localEditRevision: 1, localEditPace: 'instant' })
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_000)
+      })
+      expect(apiMocks.syncGroupToCalendars).toHaveBeenCalledTimes(1)
+    } finally {
+      activeElementSpy.mockRestore()
+      field.remove()
+      view.unmount()
+    }
+  })
+
   it.each([
     ['alarm name', '<input class="task-form-alarm-name">'],
     [

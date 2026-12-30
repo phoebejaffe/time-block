@@ -207,4 +207,38 @@ describe('TaskFieldsForm live duration editing', () => {
       view.cleanup()
     }
   })
+
+  it('blurs a focused field when Done closes the editor', () => {
+    let closed = false
+    const view = renderForm({
+      onClose: () => {
+        closed = true
+      },
+    })
+    try {
+      const input = minutesInput(view.container)
+      let blurCount = 0
+      input.addEventListener('blur', () => {
+        blurCount += 1
+      })
+      act(() => {
+        input.focus()
+      })
+      expect(document.activeElement).toBe(input)
+
+      const done = [...view.container.querySelectorAll('button')].find(
+        (button) => button.textContent === 'Done',
+      )
+      expect(done).toBeDefined()
+      act(() => {
+        done!.click()
+      })
+
+      expect(closed).toBe(true)
+      expect(blurCount).toBe(1)
+      expect(document.activeElement).not.toBe(input)
+    } finally {
+      view.cleanup()
+    }
+  })
 })
