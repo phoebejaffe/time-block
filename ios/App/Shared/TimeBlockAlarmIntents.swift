@@ -8,9 +8,13 @@ import AlarmKit
 @available(iOS 26.0, *)
 enum TimeBlockAlarmControl {
     static func stopOneShot(id: UUID) async -> (
-        attempts: Int, finalState: String, stopError: String?, cancelError: String?
+        attempts: Int, finalState: String, preState: String, stopError: String?, cancelError: String?
     ) {
         let manager = AlarmManager.shared
+        // State before the first stop attempt: `alerting` here is direct
+        // proof the alarm presented, so it belongs in every stop journal line.
+        let preState = ((try? manager.alarms)?.first { $0.id == id })
+            .map { "\($0.state)" } ?? "absent"
         var stopError: String?
         var cancelError: String?
         var finalState = "unknown"
@@ -43,7 +47,7 @@ enum TimeBlockAlarmControl {
             }
             try? await Task.sleep(nanoseconds: 250_000_000)
         }
-        return (attempt, finalState, stopError, cancelError)
+        return (attempt, finalState, preState, stopError, cancelError)
     }
 }
 #endif
@@ -107,7 +111,7 @@ struct DelayFiveMinutesIntent: LiveActivityIntent {
             // must not prevent the plan mutation from being enqueued.
             let result = await TimeBlockAlarmControl.stopOneShot(id: uuid)
             WidgetSnapshotStore.diag(
-                "alarm-delay-native-stop id=\(String(uuid.uuidString.prefix(8))) attempts=\(result.attempts) final=\(result.finalState)")
+                "alarm-delay-native-stop id=\(String(uuid.uuidString.prefix(8))) attempts=\(result.attempts) pre=\(result.preState) final=\(result.finalState)")
         }
         #endif
         WidgetSnapshotStore.enqueueAction(
@@ -138,7 +142,7 @@ struct StopAlarmIntent: LiveActivityIntent {
         if #available(iOS 26.0, *), let uuid = UUID(uuidString: alarmId) {
             let result = await TimeBlockAlarmControl.stopOneShot(id: uuid)
             WidgetSnapshotStore.diag(
-                "alarm-la-stop id=\(String(uuid.uuidString.prefix(8))) attempts=\(result.attempts) final=\(result.finalState) stopError=\(result.stopError ?? "none") cancelError=\(result.cancelError ?? "none")")
+                "alarm-la-stop id=\(String(uuid.uuidString.prefix(8))) attempts=\(result.attempts) pre=\(result.preState) final=\(result.finalState) stopError=\(result.stopError ?? "none") cancelError=\(result.cancelError ?? "none")")
         }
         #endif
         return .result()

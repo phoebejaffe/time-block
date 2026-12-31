@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		122CCCB19804BA1A6F85A82E /* PlanTimeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B177C3E4065C629F35BAC8C /* PlanTimeline.swift */; };
+		175BCA5030966E86EC51BC8D /* AlarmDiagJournalTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 904E174D4EBA8AFE54133323 /* AlarmDiagJournalTests.swift */; };
 		194C680579A9E7460A5F369F /* timeblock-rising-chime.caf in Resources */ = {isa = PBXBuildFile; fileRef = 8EFFCAA171751361CDF871D7 /* timeblock-rising-chime.caf */; };
 		1C118C135AE9131ACA12FB3E /* LibrarySoundSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1208B5AEEB5820A8776212C5 /* LibrarySoundSyncTests.swift */; };
 		2012B3E980A803A63C1347C5 /* LiveActivityLineageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B60AFCF22029136014F1075C /* LiveActivityLineageTests.swift */; };
@@ -33,9 +34,11 @@
 		73AAC15F51F84DC686312E0C /* PlanTimeline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B177C3E4065C629F35BAC8C /* PlanTimeline.swift */; };
 		75A209D415A6A173ECA2FA14 /* TimeBlockAlarmLiveActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B62AB81EF230492EC18BE81 /* TimeBlockAlarmLiveActivity.swift */; };
 		7F6D4E99F716BEE9FDE8A5C9 /* WidgetSnapshotStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96A82F556825532ED4A9B519 /* WidgetSnapshotStore.swift */; };
+		856B920F04F4E951E7F51707 /* AlarmDiagJournal.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB20C5B8C17A616FFCF6798E /* AlarmDiagJournal.swift */; };
 		860919356FE03B6F41404615 /* LiveActivityLineage.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7BE99E21D2C8D4FDF648492 /* LiveActivityLineage.swift */; };
 		8770EEA5E6EBB8DECFB1AE0D /* TimeBlockWidgetBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8831472CD5F096DC518C9CC0 /* TimeBlockWidgetBundle.swift */; };
 		8C9C04936CEC906C6407C1CC /* TimeBlockActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E473A4222009987E649C517 /* TimeBlockActivityAttributes.swift */; };
+		8DDFC020DEE4C0C3DA8D73DC /* AlarmDiagJournal.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB20C5B8C17A616FFCF6798E /* AlarmDiagJournal.swift */; };
 		900F770D3D51626B416ACD2C /* TimeBlockActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E473A4222009987E649C517 /* TimeBlockActivityAttributes.swift */; };
 		907BFC2E89A628E38F91EDD3 /* TimeBlockBridgePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3940F9C8AE4CD023EB2FDA88 /* TimeBlockBridgePlugin.swift */; };
 		93F342E5D3F7EE1643B4DD4C /* LiveActivityStartRecovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A1B22F65B2EE68CD03E7BEA /* LiveActivityStartRecovery.swift */; };
@@ -127,6 +130,7 @@
 		8831472CD5F096DC518C9CC0 /* TimeBlockWidgetBundle.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TimeBlockWidgetBundle.swift; sourceTree = "<group>"; };
 		8E588ECEF0EE7882D0E51D63 /* timeblock-vibrate-only.caf */ = {isa = PBXFileReference; includeInIndex = 1; path = "timeblock-vibrate-only.caf"; sourceTree = "<group>"; };
 		8EFFCAA171751361CDF871D7 /* timeblock-rising-chime.caf */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; path = "timeblock-rising-chime.caf"; sourceTree = "<group>"; };
+		904E174D4EBA8AFE54133323 /* AlarmDiagJournalTests.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AlarmDiagJournalTests.swift; sourceTree = "<group>"; };
 		9582B6822FE993A50072D4E8 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
 		96A82F556825532ED4A9B519 /* WidgetSnapshotStore.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = WidgetSnapshotStore.swift; sourceTree = "<group>"; };
@@ -143,6 +147,7 @@
 		D37B1FD459E624DFD8536039 /* timeblock-chime.caf */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = file; path = "timeblock-chime.caf"; sourceTree = "<group>"; };
 		D7BE99E21D2C8D4FDF648492 /* LiveActivityLineage.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = LiveActivityLineage.swift; sourceTree = "<group>"; };
 		DC304904D4B58E6562DB023A /* TimeBlockLiveActivity.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = TimeBlockLiveActivity.swift; sourceTree = "<group>"; };
+		FB20C5B8C17A616FFCF6798E /* AlarmDiagJournal.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = AlarmDiagJournal.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -272,6 +277,7 @@
 				9DFD44655BBDA40893E8118C /* TimeBlockAlarmIntents.swift */,
 				1B177C3E4065C629F35BAC8C /* PlanTimeline.swift */,
 				AA0000000000000000000003 /* WidgetRenderPlan.swift */,
+				FB20C5B8C17A616FFCF6798E /* AlarmDiagJournal.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -290,6 +296,7 @@
 				AA0000000000000000000008 /* WidgetRenderPlanTests.swift */,
 				01CAF026F94DC15F305D7B56 /* BackgroundWorkControllerTests.swift */,
 				24E5F7677E9A5FDD2BF7B4D9 /* LiveActivityStartRecoveryTests.swift */,
+				904E174D4EBA8AFE54133323 /* AlarmDiagJournalTests.swift */,
 			);
 			name = AppTests;
 			path = AppTests;
@@ -449,6 +456,7 @@
 				AA0000000000000000000004 /* WidgetRenderPlan.swift in Sources */,
 				F73E8DB7FB6BB49C3EAD6A27 /* BackgroundWorkController.swift in Sources */,
 				93F342E5D3F7EE1643B4DD4C /* LiveActivityStartRecovery.swift in Sources */,
+				856B920F04F4E951E7F51707 /* AlarmDiagJournal.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -467,6 +475,7 @@
 				AA0000000000000000000009 /* WidgetRenderPlanTests.swift in Sources */,
 				E6916B23F70ED7E15A5E5605 /* BackgroundWorkControllerTests.swift in Sources */,
 				31B3EC4AF0DC33F6CA858985 /* LiveActivityStartRecoveryTests.swift in Sources */,
+				175BCA5030966E86EC51BC8D /* AlarmDiagJournalTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -485,6 +494,7 @@
 				75A209D415A6A173ECA2FA14 /* TimeBlockAlarmLiveActivity.swift in Sources */,
 				122CCCB19804BA1A6F85A82E /* PlanTimeline.swift in Sources */,
 				AA0000000000000000000005 /* WidgetRenderPlan.swift in Sources */,
+				8DDFC020DEE4C0C3DA8D73DC /* AlarmDiagJournal.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -631,6 +631,20 @@ private struct ActivityContent: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.isLuminanceReduced) private var isLuminanceReduced
 
+    /// Journals one line per render pass. Update pushes force a re-render,
+    /// so the diag timestamp on these lines is the device-side record of
+    /// when seam pushes actually drew — the correlation evidence for alarm
+    /// fire windows that sit on block boundaries.
+    init(context: LAContext) {
+        self.context = context
+        let surf = surface(for: context)
+        WidgetSnapshotStore.diag(
+            AlarmDiagJournal.runRenderLine(
+                groupId: context.state.group.id,
+                currentBlockId: currentBlock(surf)?.id,
+                isStale: context.isStale))
+    }
+
     var body: some View {
         let usesDark = planUsesDarkAppearance(
             colorScheme: colorScheme,

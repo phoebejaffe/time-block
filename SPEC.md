@@ -3574,7 +3574,19 @@ denied.
 Alarm scheduling and calendar auto-sync use a persistent local diagnostics log
 rather than relying on transient console output. Native AlarmKit reconciliation
 records the desired future set, existing system alarm ids/states/fire dates, reuse,
-cancel, due-preservation, scheduling errors, and post-sync verification. The
+cancel, due-preservation, scheduling errors, and post-sync verification. Beyond
+reconciliation, the app journals a boot snapshot of system alarms before any
+webview-driven reconciliation can cancel them, every pre-cancel state in a
+cancel-all sweep, the sound file and resolution source at registration time,
+and every `AlarmManager.alarmUpdates` transition observed while the app process
+is alive (appearance, state change, removal with its last known state). Stop
+paths (foreground Stop, the Live Activity stop control, and the Delay-5 intent)
+record the alarm's pre-stop state, where `alerting` is direct proof the alarm
+presented. The widget extension additionally journals one line per render pass
+of both the alarm presentation surface (a `mode=alert` line is strong evidence
+the system drew alert UI for that alarm) and the run Live Activity (whose
+timestamps record when seam pushes actually re-rendered on device, for
+correlation against alarm fire windows). The
 TypeScript scheduler records run arming/clearing, execution start/end intent
 and execution-transition outbox begin/success/failure/conflict, synced execution
 transitions, exact stale-run suppression, ownership mismatches and explicit non-owner/reconcile-skip
@@ -3616,9 +3628,10 @@ noise competes for the rest. They remain device-local unless the user explicitly
 chooses **Include diagnostics from this device** in the Report a problem
 flow (§7.4); nothing uploads them automatically. On a development-connected
 phone, `scripts/pull-ios-diagnostics.sh` copies the same file to the Mac with
-`devicectl`. The log is diagnostic evidence, not proof that iOS presented an
-alert: once an alarm is handed to AlarmKit or local notifications, delivery
-belongs to the OS.
+`devicectl`. The alert-mode render lines and pre-stop `alerting` states are
+close to proof of presentation, but the log remains diagnostic evidence rather
+than a guarantee: once an alarm is handed to AlarmKit or local notifications,
+delivery belongs to the OS, and a process that never runs cannot journal.
 
 Already-scheduled native alarms belong to the OS once armed. That means
 they still fire after the app is force-quit, closed, offline, or rebooted —
