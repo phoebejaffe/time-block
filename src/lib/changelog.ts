@@ -55,6 +55,11 @@ export type ChangelogEntry = {
 /** Newest first. */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: '2026-12-31',
+    kind: 'fix',
+    text: 'Problem reports now capture clearer evidence of what happened when an alarm did not fire.',
+  },
+  {
     date: '2026-12-30',
     kind: 'fix',
     text: 'Automatic calendar sync now resumes reliably after closing a block editor with Done.',
