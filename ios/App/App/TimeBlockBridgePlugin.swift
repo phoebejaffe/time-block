@@ -1277,8 +1277,12 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         #if canImport(AlarmKit)
         if #available(iOS 26.0, *) {
             Task {
-                _ = await self.cancelAlarmKit(keyPrefix: keyPrefix)
-                call.resolve()
+                do {
+                    _ = try await self.cancelAlarmKit(keyPrefix: keyPrefix)
+                    call.resolve()
+                } catch {
+                    call.reject("Could not cancel scoped alarms", nil, error)
+                }
             }
             return
         }
@@ -1665,12 +1669,13 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
     }
 
     @available(iOS 26.0, *)
-    private func cancelAlarmKit(keyPrefix: String) async -> Int {
+    private func cancelAlarmKit(keyPrefix: String) async throws -> Int {
         var state = TimeBlockAlarmStore.readState()
         let matching = state.alarms
             .filter { $0.key.hasPrefix(keyPrefix) }
             .sorted { $0.key < $1.key }
         var outcomes: [String] = []
+        var failures: [String] = []
         for (key, entry) in matching {
             guard let id = UUID(uuidString: entry.uuid) else {
                 state.alarms.removeValue(forKey: key)
@@ -1678,12 +1683,30 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
                 continue
             }
             let result = await TimeBlockAlarmControl.stopOneShot(id: id)
-            state.alarms.removeValue(forKey: key)
+            let operationSucceeded = result.stopError == nil || result.cancelError == nil
+            // Keep a failed registration in the sync-state file. The JS
+            // cancellation retry must still be able to map this run-scoped key
+            // back to the AlarmKit UUID; deleting the mapping would orphan the
+            // very alarm whose cancellation failed.
+            if result.finalState == "absent" || (result.finalState != "alerting" && operationSucceeded) {
+                state.alarms.removeValue(forKey: key)
+            } else {
+                failures.append("\(shortAlarmKey(key))=\(shortAlarmId(id)):\(result.finalState)")
+            }
             outcomes.append("\(shortAlarmKey(key))=\(shortAlarmId(id)):\(result.finalState)")
         }
         TimeBlockAlarmStore.writeState(state)
         WidgetSnapshotStore.diag(
             "alarm-cancel-scope prefix=\(keyPrefix) count=\(matching.count) outcomes=\(outcomes.joined(separator: ","))")
+        if !failures.isEmpty {
+            throw NSError(
+                domain: "TimeBlockAlarmCancellation",
+                code: 1,
+                userInfo: [
+                    NSLocalizedDescriptionKey:
+                        "Scoped alarm cancellation left active registrations: \(failures.joined(separator: ","))"
+                ])
+        }
         return matching.count
     }
 
