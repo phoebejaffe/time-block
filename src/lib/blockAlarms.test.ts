@@ -143,6 +143,59 @@ describe('resolveBlockAlarms', () => {
     ).toEqual([])
   })
 
+  it('omits alarms strictly beyond the auto-end deadline but keeps boundary alarms', () => {
+    const group = groupWithTasks([
+      {
+        id: 'task-a',
+        title: 'A',
+        durationMinutes: 60,
+        alarms: [
+          { id: 'inside', pin: 'end', offsetMinutes: 30 },
+          { id: 'boundary', pin: 'end', offsetMinutes: 60 },
+          { id: 'beyond', pin: 'end', offsetMinutes: 61 },
+        ],
+      },
+    ])
+
+    const alarms = resolveBlockAlarms(group, {
+      autoEndAfterMs: 60 * 60_000,
+    })
+    expect(alarms.map((alarm) => alarm.alarmId)).toEqual([
+      'inside',
+      'boundary',
+    ])
+    expect(alarms.every((alarm) => alarm.suppressedReason === undefined)).toBe(
+      true,
+    )
+  })
+
+  it('can expose post-deadline alarms as suppressed with a stable reason', () => {
+    const group = groupWithTasks([
+      {
+        id: 'task-a',
+        title: 'A',
+        durationMinutes: 60,
+        alarms: [
+          { id: 'inside', pin: 'end', offsetMinutes: 30 },
+          { id: 'beyond', pin: 'end', offsetMinutes: 61 },
+        ],
+      },
+    ])
+
+    const alarms = resolveBlockAlarms(group, {
+      autoEndAfterMs: 60 * 60_000,
+      includeAutoEndSuppressed: true,
+    })
+    expect(alarms).toHaveLength(2)
+    expect(alarms.find((alarm) => alarm.alarmId === 'inside')).not.toMatchObject({
+      suppressedReason: 'after-auto-end',
+    })
+    expect(alarms.find((alarm) => alarm.alarmId === 'beyond')).toMatchObject({
+      suppressedReason: 'after-auto-end',
+      fireAt: Date.parse('2026-07-18T11:01:00.000Z'),
+    })
+  })
+
   it('includes empty blocks but suppresses delay, disabled, and done blocks', () => {
     const group = groupWithTasks([
       {

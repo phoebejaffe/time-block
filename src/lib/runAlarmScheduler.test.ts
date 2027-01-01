@@ -177,6 +177,63 @@ describe('RunAlarmScheduler', () => {
     scheduler.destroy()
   })
 
+  it('keeps post-deadline alarms visible but never schedules them natively', async () => {
+    const scheduler = new RunAlarmScheduler(true)
+    const localOwner = owner('native-device')
+    const group: BlockGroup = {
+      id: 'group-1',
+      anchor: { kind: 'start', at: '2026-10-01T10:00:00.000Z' },
+      tasks: [
+        {
+          id: 'task-1',
+          title: 'Deep work',
+          durationMinutes: 30,
+          alarms: [
+            { id: 'inside', pin: 'end', offsetMinutes: 30 },
+            { id: 'beyond', pin: 'end', offsetMinutes: 61 },
+          ],
+        },
+      ],
+    }
+
+    scheduler.armRun(group.id, localOwner)
+    scheduler.setInput({
+      group,
+      executingGroupId: group.id,
+      executionOwner: localOwner,
+      signedIn: true,
+      syncLoading: false,
+      ownershipReady: true,
+      defaultSoundId: 'chime',
+      autoEndAfterMs: 60 * 60_000,
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    await flushOperations()
+
+    const snap = scheduler.getSnapshot()
+    expect(snap.upcomingAlarms.map((alarm) => alarm.alarmId)).toEqual([
+      'inside',
+      'beyond',
+    ])
+    expect(snap.upcomingAlarms[1]).toMatchObject({
+      suppressedReason: 'after-auto-end',
+    })
+    expect(snap.enabledUpcomingAlarms.map((alarm) => alarm.alarmId)).toEqual([
+      'inside',
+    ])
+
+    expect(bridge.syncAlarms).toHaveBeenCalledTimes(1)
+    const payload = JSON.parse(
+      bridge.syncAlarms.mock.calls[0]![0].alarms,
+    ) as Array<Record<string, unknown>>
+    expect(payload).toHaveLength(1)
+    expect(payload[0]).toMatchObject({
+      key: 'group-1:task-1:inside',
+      fireAt: '2026-10-01T11:00:00.000Z',
+    })
+    scheduler.destroy()
+  })
+
   it('keeps an existing run while synced ownership is unresolved', async () => {
     const localOwner = owner('native-device')
     const group = groupWithFutureAlarm()

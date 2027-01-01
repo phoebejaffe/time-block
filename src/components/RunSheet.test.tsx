@@ -389,6 +389,65 @@ describe('RunSheetContent', () => {
     }
   })
 
+  it('shows post-deadline alarms as unavailable without mute controls', () => {
+    const group: BlockGroup = {
+      id: 'group',
+      name: 'Morning plan',
+      tasks: [{ id: 'task', title: 'Focus', durationMinutes: 30 }],
+      anchor: { kind: 'start', at: new Date().toISOString() },
+    }
+    const alarm: RunAlarmView = {
+      key: 'group:task:alarm',
+      groupId: 'group',
+      taskId: 'task',
+      alarmId: 'alarm',
+      fireAt: Date.now() + 10 * 60_000,
+      taskTitle: 'Focus',
+      name: '',
+      alertTitle: 'Focus',
+      alertBody: '',
+      effectiveSoundId: '',
+      timingLabel: '5 min before',
+      suppressedReason: 'after-auto-end',
+    }
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    try {
+      act(() => {
+        root.render(
+          <RunSheetContent
+            group={group}
+            alarms={[alarm]}
+            alarmControls={{
+              onSetAlarmDisabled: () => {},
+              onSetAllAlarmsMuted: () => {},
+            }}
+            onClose={() => {}}
+            onEnd={() => {}}
+            onGotDelayed={() => {}}
+          />,
+        )
+      })
+
+      expect(container.textContent).toContain("Won’t ring — auto-end first")
+      expect(
+        container.querySelector('button[aria-label="Mute all alarms for this run"]'),
+      ).toBeNull()
+      const unavailable = container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Focus alarm unavailable because auto-end happens first"]',
+      )
+      expect(unavailable).not.toBeNull()
+      expect(unavailable?.disabled).toBe(true)
+    } finally {
+      act(() => {
+        root.unmount()
+      })
+      container.remove()
+    }
+  })
+
   it('mutes all alarms or one alarm from the expanded sheet', () => {
     const group: BlockGroup = {
       id: 'group',

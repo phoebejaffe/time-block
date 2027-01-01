@@ -30,6 +30,7 @@ export type RunAlarmView = Pick<
   | 'fireAt'
   | 'taskTitle'
   | 'name'
+  | 'suppressedReason'
   | 'alertTitle'
   | 'alertBody'
   | 'effectiveSoundId'

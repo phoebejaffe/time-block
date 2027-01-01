@@ -5,6 +5,7 @@ import {
   type ClockFormat,
 } from './clockFormat'
 import {
+  executionAutoEndAt,
   isTaskDelay,
   isTaskDisabled,
   resolveStack,
@@ -29,6 +30,8 @@ export type ResolvedBlockAlarm = {
   soundId?: string
   /** Optional rule label; replaces the block title as the alert title. */
   name?: string
+  /** Visible but never armed because lazy auto-end is due first. */
+  suppressedReason?: 'after-auto-end'
   effectiveSoundId: string
   timingLabel: string
   alertTitle: string
@@ -40,6 +43,10 @@ export type ResolveBlockAlarmsOptions = {
   includePast?: boolean
   disabledAlarmKeys?: ReadonlySet<string> | readonly string[]
   defaultSoundId?: string
+  /** Lazy auto-end delay, shared with run lifecycle validation. */
+  autoEndAfterMs?: number
+  /** UI passes this to render post-deadline rules with a reason instead of hiding them. */
+  includeAutoEndSuppressed?: boolean
 }
 
 const MINUTE_MS = 60_000
@@ -140,11 +147,17 @@ export function resolveBlockAlarms(
     throw new Error('nowMs is required when includePast is false')
   }
   const disabledKeys = new Set(opts.disabledAlarmKeys ?? [])
+  const autoEndAt =
+    typeof opts.autoEndAfterMs === 'number' && Number.isFinite(opts.autoEndAfterMs)
+      ? executionAutoEndAt(group, opts.autoEndAfterMs)
+      : null
   const alarms: ResolvedBlockAlarm[] = []
 
   for (const { task, alarm, key, fireAt, blockStart, blockEnd } of
     iterateAlarmInstants(group)) {
     if (!includePast && fireAt <= opts.nowMs!) continue
+    const autoEndSuppressed = autoEndAt != null && fireAt > autoEndAt
+    if (autoEndSuppressed && opts.includeAutoEndSuppressed !== true) continue
     alarms.push({
       key,
       groupId: group.id,
@@ -157,6 +170,9 @@ export function resolveBlockAlarms(
       blockEnd,
       taskTitle: task.title,
       empty: task.empty === true,
+      ...(autoEndSuppressed
+        ? { suppressedReason: 'after-auto-end' as const }
+        : {}),
       ...(alarm.soundId ? { soundId: alarm.soundId } : {}),
       ...(alarm.name ? { name: alarm.name } : {}),
       effectiveSoundId: effectiveAlarmSoundId(

@@ -513,6 +513,10 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
             effective = null
           }
           effective = entry.run
+        } else if (entry.type === 'auto-end') {
+          // Auto-end is deliberately not optimistic: the transaction may
+          // reject it against a newer synced plan, so the visible run and
+          // owner-device alarms stay alive until validation commits.
         } else if (effective && sameExecutionRun(effective, entry.target)) {
           effective = {
             ...effective,
@@ -1580,6 +1584,53 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     persistExecutionOutboxEntry,
   ])
 
+  /**
+   * Queue a validated auto-end notice for the visible run. Unlike a user
+   * end, this is not projected locally: the execution transaction recomputes
+   * the deadline from the newest synced plan/settings and may reject it, in
+   * which case the run — and its owner-device alarms — must never have been
+   * torn down optimistically.
+   */
+  const autoEndExecution = useCallback(() => {
+    if (syncSuspendedRef.current) return
+    const target = currentExecutionRunRef()
+    if (!target) return
+    const observedAt = new Date().toISOString()
+    const uid = firebaseUser?.uid
+    let alreadyQueued = false
+    if (uid) {
+      alreadyQueued = executionOutboxForUid(uid).some(
+        (entry) =>
+          entry.type === 'auto-end' && sameExecutionRun(entry.target, target),
+      )
+      if (!alreadyQueued) {
+        persistExecutionOutboxEntry({
+          id: `auto-end-${target.runId}`,
+          uid,
+          createdAt: observedAt,
+          type: 'auto-end',
+          target,
+          observedAt,
+        })
+      }
+    }
+    if (!alreadyQueued) {
+      logDiagnostic('sync', 'execution-auto-end-intent', {
+        ending: executionLogDetails(
+          stateRef.current.executingGroupId,
+          stateRef.current.executionOwner,
+        ),
+        runId: target.runId,
+      })
+    }
+    drainExecutionOutbox('execution-auto-end')
+  }, [
+    currentExecutionRunRef,
+    drainExecutionOutbox,
+    firebaseUser?.uid,
+    persistExecutionOutboxEntry,
+  ])
+
   const queueExecutionOwnerPatch = useCallback(
     (deviceId: string, patch: ExecutionOwnerPatch, optimisticOwner: ExecutionOwner) => {
       if (syncSuspendedRef.current) return
@@ -1904,6 +1955,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     setTargetCalendarId,
     setExecution,
     clearExecution,
+    autoEndExecution,
     setExecutionAlarmDelivery,
     setExecutionRunControls,
     replaceSavedCalendarUsers,

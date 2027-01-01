@@ -99,7 +99,10 @@ vi.mock('../lib/executionSync', () => ({
     ) => {
       let active = executionRemoteState.active
       const endFacts = [...executionRemoteState.endFacts]
-      if (transition.type === 'end' && transition.target) {
+      if (
+        (transition.type === 'end' || transition.type === 'auto-end') &&
+        transition.target
+      ) {
         endFacts.push({
           runId: transition.target.runId,
           endedAt: transition.endedAt ?? '',
@@ -747,6 +750,56 @@ describe('field-scoped writes', () => {
       expect(write).not.toHaveProperty('executionOwner')
       expect(write).not.toHaveProperty('executionRunId')
     }
+  })
+
+  it('queues one device-agnostic auto-end intent per run without optimistic cleanup', async () => {
+    vi.useFakeTimers()
+    const v = view()
+    const owner = {
+      deviceId: 'device-1',
+      platform: 'ios',
+      label: 'This iPhone',
+      startedAt: '2026-10-01T00:00:00.000Z',
+    }
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        plan: { groups: [createBlockGroup({ id: 'g1' })] },
+        executingGroupId: 'g1',
+        executionOwner: owner,
+      })
+    })
+    expect(v.current.executingGroupId).toBe('g1')
+
+    act(() => {
+      v.current.autoEndExecution()
+      v.current.autoEndExecution()
+    })
+
+    // Validation has not committed yet, so the visible run must not be
+    // optimistically torn down from stale local state.
+    expect(v.current.executingGroupId).toBe('g1')
+    expect(commitExecutionTransition).toHaveBeenCalledTimes(1)
+    expect(commitExecutionTransition).toHaveBeenCalledWith(
+      'u1',
+      expect.objectContaining({
+        id: expect.stringMatching(/^auto-end-/),
+        type: 'auto-end',
+        target: expect.objectContaining({
+          groupId: 'g1',
+          ownerDeviceId: 'device-1',
+          startedAt: owner.startedAt,
+        }),
+      }),
+    )
+
+    await flushPush()
+    expect(v.current.executingGroupId).toBeNull()
+    expect(
+      JSON.parse(
+        globalThis.localStorage.getItem('time-block:execution-outbox:v1') ?? '[]',
+      ),
+    ).toEqual([])
   })
 
   it('keeps a run visible when the execution snapshot beats the remote plan commit', async () => {

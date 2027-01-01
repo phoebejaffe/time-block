@@ -7,6 +7,14 @@ import {
 } from 'firebase/firestore'
 import { getFirestoreDb } from './firebase'
 import {
+  executionAutoEndAt,
+  migratePlan,
+} from './tasks'
+import {
+  executionAutoEndAfterMs,
+  normalizeUserSettings,
+} from './userSettings'
+import {
   normalizeExecutionOwner,
   type ExecutionOwner,
 } from './userDataSync'
@@ -56,6 +64,11 @@ export type ExecutionTransition =
       type: 'end'
       target: ExecutionRunRef
       endedAt: string
+    }
+  | {
+      type: 'auto-end'
+      target: ExecutionRunRef
+      observedAt: string
     }
   | {
       type: 'owner-patch'
@@ -285,6 +298,106 @@ function serializeState(state: ExecutionStateSnapshot, updatedAt: string) {
   }
 }
 
+type AutoEndValidation =
+  | { ok: true; deadlineAt: number }
+  | { ok: false; reason: string }
+
+/**
+ * Recompute auto-end eligibility from the user document read inside the
+ * execution transaction. The observer's local plan/settings are only a
+ * hint; this check is the authority that lets a stale notice no-op.
+ */
+export function validateExecutionAutoEnd(
+  userDoc: unknown,
+  target: ExecutionRunRef,
+  nowMs: number,
+): AutoEndValidation {
+  if (!userDoc || typeof userDoc !== 'object') {
+    return { ok: false, reason: 'auto-end-user-document-missing' }
+  }
+  const value = userDoc as { plan?: unknown; settings?: unknown }
+  const plan = migratePlan(value.plan)
+  if (!plan) return { ok: false, reason: 'auto-end-plan-invalid' }
+  const group = plan.groups.find((candidate) => candidate.id === target.groupId)
+  if (!group) return { ok: false, reason: 'auto-end-group-missing' }
+  const deadlineAt = executionAutoEndAt(
+    group,
+    executionAutoEndAfterMs(normalizeUserSettings(value.settings)),
+  )
+  if (deadlineAt == null) {
+    return { ok: false, reason: 'auto-end-no-active-blocks' }
+  }
+  if (nowMs < deadlineAt) {
+    return { ok: false, reason: 'auto-end-not-due' }
+  }
+  return { ok: true, deadlineAt }
+}
+
+/**
+ * Apply run-only cleanup to the exact plan object read in the transaction,
+ * preserving unrelated fields instead of replacing the document from a
+ * stale editing buffer. Only the current grouped plan shape can be patched;
+ * legacy shapes are left untouched because their generated group ids cannot
+ * be matched safely back to the stored run.
+ */
+export function applyExecutionRunCleanupToPlan(
+  rawPlan: unknown,
+  groupId: string,
+  options: { collapseGroup?: boolean } = {},
+): { plan: unknown; changed: boolean } {
+  if (!rawPlan || typeof rawPlan !== 'object' || Array.isArray(rawPlan)) {
+    return { plan: rawPlan, changed: false }
+  }
+  const container = rawPlan as Record<string, unknown>
+  if (!Array.isArray(container.groups)) {
+    return { plan: rawPlan, changed: false }
+  }
+
+  let changed = false
+  const groups = container.groups.map((rawGroup) => {
+    if (!rawGroup || typeof rawGroup !== 'object' || Array.isArray(rawGroup)) {
+      return rawGroup
+    }
+    const source = rawGroup as Record<string, unknown>
+    if (source.id !== groupId) return rawGroup
+
+    let groupChanged = false
+    const group: Record<string, unknown> = { ...source }
+    if ('intendedEndAt' in group) {
+      delete group.intendedEndAt
+      groupChanged = true
+    }
+    if (options.collapseGroup === true && group.enabled !== false) {
+      group.enabled = false
+      groupChanged = true
+    }
+    if (Array.isArray(group.tasks)) {
+      let tasksChanged = false
+      const tasks = group.tasks.map((rawTask) => {
+        if (!rawTask || typeof rawTask !== 'object' || Array.isArray(rawTask)) {
+          return rawTask
+        }
+        const task = rawTask as Record<string, unknown>
+        if (task.done !== true) return rawTask
+        const next = { ...task }
+        delete next.done
+        tasksChanged = true
+        return next
+      })
+      if (tasksChanged) {
+        group.tasks = tasks
+        groupChanged = true
+      }
+    }
+    if (!groupChanged) return rawGroup
+    changed = true
+    return group
+  })
+
+  if (!changed) return { plan: rawPlan, changed: false }
+  return { plan: { ...container, groups }, changed: true }
+}
+
 /**
  * Commit one execution transition atomically with its compatibility mirror.
  * The fragment is authoritative for new clients; the main user document is
@@ -315,6 +428,8 @@ export async function commitExecutionTransition(
     let endFacts = initial.endFacts
     let semanticChanged = false
     let conflict: string | null = null
+    let cleanup: { groupId: string; collapseGroup: boolean } | null = null
+    const userData = userSnap.exists() ? userSnap.data() : null
 
     if (transition.type === 'end') {
       const hadFact = endFacts.some((fact) =>
@@ -330,6 +445,37 @@ export async function commitExecutionTransition(
       if (active && sameExecutionRun(active, transition.target)) {
         active = null
         semanticChanged = true
+      }
+    } else if (transition.type === 'auto-end') {
+      const hadFact = endFacts.some((fact) =>
+        sameExecutionRun(fact, transition.target),
+      )
+      if (hadFact) {
+        if (active && sameExecutionRun(active, transition.target)) {
+          active = null
+          semanticChanged = true
+          cleanup = { groupId: transition.target.groupId, collapseGroup: true }
+        }
+      } else if (!active || !sameExecutionRun(active, transition.target)) {
+        // Remote state wins: either the run already ended or another run is
+        // active. This is an idempotent no-op rather than a user-visible conflict.
+      } else {
+        const validation = validateExecutionAutoEnd(
+          userData,
+          transition.target,
+          Date.now(),
+        )
+        if (!validation.ok) {
+          conflict = validation.reason
+        } else {
+          endFacts = upsertEndFact(endFacts, {
+            ...transition.target,
+            endedAt: new Date().toISOString(),
+          })
+          active = null
+          semanticChanged = true
+          cleanup = { groupId: transition.target.groupId, collapseGroup: true }
+        }
       }
     } else if (transition.type === 'start') {
       const alreadyActive = active && sameExecutionRun(active, transition.run)
@@ -379,6 +525,14 @@ export async function commitExecutionTransition(
         executingGroupId: next.active?.groupId ?? null,
         executionMirrorRevision: next.revision,
         updatedAt,
+      }
+      if (cleanup && userData && typeof userData === 'object') {
+        const cleaned = applyExecutionRunCleanupToPlan(
+          (userData as { plan?: unknown }).plan,
+          cleanup.groupId,
+          { collapseGroup: cleanup.collapseGroup },
+        )
+        if (cleaned.changed) mirror.plan = cleaned.plan
       }
       if (next.active) {
         mirror.executionOwner = next.active.owner

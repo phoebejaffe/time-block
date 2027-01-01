@@ -41,6 +41,8 @@ export type RunAlarmSchedulerInput = {
   syncLoading: boolean
   ownershipReady: boolean
   defaultSoundId: string
+  /** Same lazy auto-end delay used by lifecycle validation, when known. */
+  autoEndAfterMs?: number
   onDeliveryChange?: (
     deviceId: string,
     delivery: NonNullable<ExecutionOwner['alarmDelivery']>,
@@ -148,6 +150,7 @@ function inputFingerprint(input: RunAlarmSchedulerInput): string {
     syncLoading: input.syncLoading,
     ownershipReady: input.ownershipReady,
     defaultSoundId: input.defaultSoundId,
+    autoEndAfterMs: input.autoEndAfterMs,
   })
 }
 
@@ -304,6 +307,7 @@ export class RunAlarmScheduler {
         ? resolveBlockAlarms(this.input.group, {
             nowMs: this.nowMs,
             defaultSoundId: this.input.defaultSoundId,
+            autoEndAfterMs: this.input.autoEndAfterMs,
           }).map((alarm) => alarm.key)
         : []
       this.record = {
@@ -390,6 +394,7 @@ export class RunAlarmScheduler {
       for (const alarm of resolveBlockAlarms(this.input.group, {
         nowMs: this.nowMs,
         defaultSoundId: this.input.defaultSoundId,
+        autoEndAfterMs: this.input.autoEndAfterMs,
       })) {
         keys.add(alarm.key)
       }
@@ -404,6 +409,7 @@ export class RunAlarmScheduler {
     for (const alarm of resolveBlockAlarms(group, {
       nowMs: this.nowMs,
       defaultSoundId: this.input.defaultSoundId,
+      autoEndAfterMs: this.input.autoEndAfterMs,
     })) {
       if (alarm.fireAt > this.nowMs || this.passedLogKeys.has(alarm.key)) continue
       this.passedLogKeys.add(alarm.key)
@@ -420,7 +426,7 @@ export class RunAlarmScheduler {
   private updateFireTimer(): void {
     if (this.fireTimer) clearTimeout(this.fireTimer)
     this.fireTimer = null
-    const next = this.snapshot.upcomingAlarms[0]?.fireAt
+    const next = this.snapshot.enabledUpcomingAlarms[0]?.fireAt
     if (!next || this.destroyed) return
     this.fireTimer = setTimeout(
       () => this.tickClock(),
@@ -507,6 +513,7 @@ export class RunAlarmScheduler {
           nowMs: this.nowMs,
           includePast: false,
           defaultSoundId: this.input.defaultSoundId,
+          autoEndAfterMs: this.input.autoEndAfterMs,
         }).length
       : null
     this.logDiagnosticOnce('nonowner-executing', key, {
@@ -564,6 +571,7 @@ export class RunAlarmScheduler {
         ? resolveBlockAlarms(group, {
             nowMs: this.nowMs,
             defaultSoundId: this.input.defaultSoundId,
+            autoEndAfterMs: this.input.autoEndAfterMs,
           })
         : []
     const upcomingAlarms =
@@ -572,6 +580,8 @@ export class RunAlarmScheduler {
             nowMs: this.nowMs,
             includePast: false,
             defaultSoundId: this.input.defaultSoundId,
+            autoEndAfterMs: this.input.autoEndAfterMs,
+            includeAutoEndSuppressed: true,
           })
         : []
     const disabledAlarmKeys = isOwner
@@ -579,7 +589,7 @@ export class RunAlarmScheduler {
       : this.syncedDisabledKeys(allAlarms)
     const disabled = new Set(disabledAlarmKeys)
     const enabledUpcomingAlarms = upcomingAlarms.filter(
-      (alarm) => !disabled.has(alarm.key),
+      (alarm) => !disabled.has(alarm.key) && alarm.suppressedReason == null,
     )
     const enabledAllAlarms = allAlarms.filter(
       (alarm) => !disabled.has(alarm.key),
@@ -917,17 +927,20 @@ export class RunAlarmScheduler {
         includePast: false,
         disabledAlarmKeys: [...this.effectiveDisabledKeys()],
         defaultSoundId,
+        autoEndAfterMs: this.input.autoEndAfterMs,
       })
       const allForSummary = resolveBlockAlarms(group, {
         nowMs: resolveNowMs,
         includePast: true,
         disabledAlarmKeys: [...this.effectiveDisabledKeys()],
         defaultSoundId,
+        autoEndAfterMs: this.input.autoEndAfterMs,
       })
       const configuredCount = resolveBlockAlarms(group, {
         nowMs: resolveNowMs,
         includePast: true,
         defaultSoundId,
+        autoEndAfterMs: this.input.autoEndAfterMs,
       }).length
       const anomalous = desired.filter(
         (alarm) => alarm.fireAt - resolveNowMs > 30 * 24 * 60 * 60 * 1000,

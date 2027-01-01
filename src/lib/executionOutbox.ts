@@ -100,6 +100,18 @@ function validEntry(raw: unknown): ExecutionOutboxEntry | null {
     }
     return { ...base, type: 'end', target, endedAt }
   }
+  if (value.type === 'auto-end') {
+    const target = validRef((value as { target?: unknown }).target)
+    const observedAt = (value as { observedAt?: unknown }).observedAt
+    if (
+      !target ||
+      typeof observedAt !== 'string' ||
+      Number.isNaN(Date.parse(observedAt))
+    ) {
+      return null
+    }
+    return { ...base, type: 'auto-end', target, observedAt }
+  }
   if (value.type === 'start') {
     const run = validRun((value as { run?: unknown }).run)
     const endTargetRaw = (value as { endTarget?: unknown }).endTarget

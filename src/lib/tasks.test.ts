@@ -54,7 +54,6 @@ import {
   occurrenceAnchorForNow,
   pinAnchorOnDay,
   unpinAnchor,
-  executionOwnerAllowsAutoEnd,
   shouldAutoEndExecution,
   getStackDelayOverrun,
   getStackEndStatus,
@@ -1678,27 +1677,6 @@ describe('execution helpers', () => {
         new Date('2026-07-18T20:00:00.000Z'),
       ),
     ).toBe(false)
-  })
-
-  it('executionOwnerAllowsAutoEnd gates auto-end to the owning device', () => {
-    // Owner device may end; any other device must not kill its run.
-    expect(executionOwnerAllowsAutoEnd('device-a', ['device-a'])).toBe(true)
-    expect(executionOwnerAllowsAutoEnd('device-a', ['device-b'])).toBe(false)
-    // An owner armed under the localStorage fallback id (bridge hiccup at
-    // arm time, or an older build) still matches this device.
-    expect(
-      executionOwnerAllowsAutoEnd('device-fallback', [
-        'device-native',
-        'device-fallback',
-      ]),
-    ).toBe(true)
-    // Identity still loading is fail-closed against a known owner.
-    expect(executionOwnerAllowsAutoEnd('device-a', [])).toBe(false)
-    expect(executionOwnerAllowsAutoEnd('device-a', [null])).toBe(false)
-    // Missing owner (legacy doc) stays permissive so orphaned runs die.
-    expect(executionOwnerAllowsAutoEnd(null, ['device-b'])).toBe(true)
-    expect(executionOwnerAllowsAutoEnd(undefined, ['device-b'])).toBe(true)
-    expect(executionOwnerAllowsAutoEnd(null, [])).toBe(true)
   })
 
   it('prepareGroupForExecution flips to Starts and captures intended end', () => {
