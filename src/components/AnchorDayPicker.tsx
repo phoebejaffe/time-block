@@ -159,7 +159,7 @@ export function AnchorDayPicker({
         >
           <span className="anchor-day-chip-value">
             {pinned && <PinIcon />}
-            <span>{chipLabel}</span>
+            <span className="anchor-day-chip-label">{chipLabel}</span>
           </span>
         </button>
         {pinned && (

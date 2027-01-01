@@ -55,6 +55,11 @@ export type ChangelogEntry = {
 /** Newest first. */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: '2027-01-01',
+    kind: 'fix',
+    text: 'The weekday in “Starts at … on …” now lines up cleanly with the surrounding text.',
+  },
+  {
     date: '2026-12-31',
     kind: 'fix',
     text: 'Alarm status now uses your device name when available, warns clearly when alarms are not armed here, and no longer offers to move alarms after the last one has run.',

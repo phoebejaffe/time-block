@@ -1,6 +1,25 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 
 import { pauseClockAtCurrentTime } from './clock'
+
+async function textLineBox(locator: Locator) {
+  return locator.evaluate((element) => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+    let node = walker.nextNode()
+    while (node && !node.textContent?.trim()) node = walker.nextNode()
+    if (!node) throw new Error('expected element to contain text')
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    const rect = range.getBoundingClientRect()
+    return { top: rect.top, bottom: rect.bottom }
+  })
+}
+
+async function expectTextOnSameLine(locators: Locator[]) {
+  const boxes = await Promise.all(locators.map((locator) => textLineBox(locator)))
+  const tops = boxes.map((box) => box.top)
+  expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(0.75)
+}
 
 test('only the current block shows progress and checked-off blocks recede', async ({
   page,
@@ -72,7 +91,7 @@ test('running schedule separates target controls from status and delay', async (
     await expect(control).toHaveCSS('color', planControlColor)
   }
   await expect(
-    planDay.locator('.anchor-day-chip-value'),
+    planDay.locator('.anchor-day-chip-label'),
   ).toHaveCSS('text-decoration-line', 'underline')
   expect(
     await planToggle.evaluate(
@@ -84,6 +103,13 @@ test('running schedule separates target controls from status and delay', async (
       (element) => getComputedStyle(element, '::after').borderTopWidth,
     ),
   ).toBe('4px')
+  await expectTextOnSameLine([
+    planToggle,
+    planRow.locator('.stack-anchor-at'),
+    planTimeDisplay,
+    planRow.locator('.stack-anchor-on'),
+    planDay.locator('.anchor-day-chip-value'),
+  ])
 
   await page.getByRole('button', { name: 'Start run' }).click()
 
@@ -106,6 +132,7 @@ test('running schedule separates target controls from status and delay', async (
   const startTimeDisplay = row.locator('.stack-anchor-time-display').first()
   const goalTimeDisplay = intendedEnd.locator('.stack-anchor-time-display')
   const startDayValue = startDay.locator('.anchor-day-chip-value')
+  const startDayLabel = startDayValue.locator('.anchor-day-chip-label')
   await expect(startTime).toBeVisible()
   await expect(goalTime).toBeVisible()
   await expect(startTimeDisplay).toHaveCSS(
@@ -115,15 +142,33 @@ test('running schedule separates target controls from status and delay', async (
   await expect(goalTimeDisplay).toHaveCSS('text-decoration-line', 'underline')
   await expect(startDay).toBeVisible()
   await expect(startDay).toHaveText(pinnedShortWeekday)
-  await expect(startDayValue).toHaveCSS('border-bottom-width', '1px')
-  await expect(startDayValue).toHaveCSS('top', '1px')
+  await expect(startDayLabel).toHaveCSS('text-decoration-line', 'underline')
   await expect(startDay).toHaveCSS('font-weight', '400')
-  const scheduleFontSize = await startTimeDisplay.evaluate(
-    (element) => getComputedStyle(element).fontSize,
+  const [scheduleFontSize, scheduleLineHeight] = await startTimeDisplay.evaluate(
+    (element) => {
+      const style = getComputedStyle(element)
+      return [style.fontSize, style.lineHeight]
+    },
   )
-  for (const control of [anchorToggle, startDayValue]) {
+  for (const control of [
+    anchorToggle,
+    startDayLabel,
+    intendedEnd.locator('.execution-intended-label'),
+    goalTimeDisplay,
+  ]) {
     await expect(control).toHaveCSS('font-size', scheduleFontSize)
+    await expect(control).toHaveCSS('line-height', scheduleLineHeight)
   }
+  for (const control of [
+    anchorToggle,
+    startTimeDisplay,
+    startDayLabel,
+    goalTimeDisplay,
+  ]) {
+    await expect(control).toHaveCSS('text-decoration-line', 'underline')
+    await expect(control).toHaveCSS('text-underline-offset', '3px')
+  }
+  await expectTextOnSameLine([anchorToggle, startTimeDisplay, startDayValue])
   const [pinColor, dayTextColor] = await Promise.all([
     startDayValue.locator('svg').evaluate(
       (element) => getComputedStyle(element).color,
