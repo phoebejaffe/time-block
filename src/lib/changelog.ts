@@ -57,6 +57,11 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2027-01-01',
     kind: 'fix',
+    text: 'Google sign-in now opens reliably in mobile browsers.',
+  },
+  {
+    date: '2027-01-01',
+    kind: 'fix',
     text: 'Early end status now reads “Ended at …” without repeating “early.”',
   },
   {
