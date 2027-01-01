@@ -1972,7 +1972,8 @@ much larger rather than repeating the plan sidebar's editable block list:
    align; clicking a delay row's title still opens the editor. Cleared with
    `intendedEndAt` when execution ends.
 7. **End time and delay**: in both planning and running views, the anchor
-   selector and editable time/day controls use an underlined text treatment;
+   selector and editable time/day controls use an underlined text treatment
+   aligned on a shared text baseline;
    the primary plan action, menu, and delay action use compact rounded
    buttons. While running, the first timing row keeps the order **Starts**,
    scrubbable start-time input, and the

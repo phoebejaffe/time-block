@@ -1,6 +1,25 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 
 import { pauseClockAtCurrentTime } from './clock'
+
+async function textLineBox(locator: Locator) {
+  return locator.evaluate((element) => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+    let node = walker.nextNode()
+    while (node && !node.textContent?.trim()) node = walker.nextNode()
+    if (!node) throw new Error('expected element to contain text')
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    const rect = range.getBoundingClientRect()
+    return { top: rect.top, bottom: rect.bottom }
+  })
+}
+
+async function expectTextOnSameLine(locators: Locator[]) {
+  const boxes = await Promise.all(locators.map((locator) => textLineBox(locator)))
+  const tops = boxes.map((box) => box.top)
+  expect(Math.max(...tops) - Math.min(...tops)).toBeLessThanOrEqual(0.75)
+}
 
 test('only the current block shows progress and checked-off blocks recede', async ({
   page,
@@ -84,6 +103,13 @@ test('running schedule separates target controls from status and delay', async (
       (element) => getComputedStyle(element, '::after').borderTopWidth,
     ),
   ).toBe('4px')
+  await expectTextOnSameLine([
+    planToggle,
+    planRow.locator('.stack-anchor-at'),
+    planTimeDisplay,
+    planRow.locator('.stack-anchor-on'),
+    planDay.locator('.anchor-day-chip-value'),
+  ])
 
   await page.getByRole('button', { name: 'Start run' }).click()
 
@@ -115,8 +141,12 @@ test('running schedule separates target controls from status and delay', async (
   await expect(goalTimeDisplay).toHaveCSS('text-decoration-line', 'underline')
   await expect(startDay).toBeVisible()
   await expect(startDay).toHaveText(pinnedShortWeekday)
-  await expect(startDayValue).toHaveCSS('border-bottom-width', '1px')
-  await expect(startDayValue).toHaveCSS('top', '1px')
+  await expect(startDayValue).toHaveCSS('border-bottom-width', '0px')
+  expect(
+    await startDayValue.evaluate(
+      (element) => getComputedStyle(element, '::after').height,
+    ),
+  ).toBe('1px')
   await expect(startDay).toHaveCSS('font-weight', '400')
   const scheduleFontSize = await startTimeDisplay.evaluate(
     (element) => getComputedStyle(element).fontSize,
@@ -124,6 +154,7 @@ test('running schedule separates target controls from status and delay', async (
   for (const control of [anchorToggle, startDayValue]) {
     await expect(control).toHaveCSS('font-size', scheduleFontSize)
   }
+  await expectTextOnSameLine([anchorToggle, startTimeDisplay, startDayValue])
   const [pinColor, dayTextColor] = await Promise.all([
     startDayValue.locator('svg').evaluate(
       (element) => getComputedStyle(element).color,

@@ -888,8 +888,6 @@ body.is-sidebar-resizing .main-panel {
 }
 
 .anchor-day-chip-underlined .anchor-day-chip-value {
-  position: relative;
-  top: 1px;
   font-size: 0.75rem;
   line-height: 1.2;
   text-decoration: underline;
@@ -898,10 +896,19 @@ body.is-sidebar-resizing .main-panel {
 }
 
 .anchor-day-chip-underlined.anchor-day-chip-pinned .anchor-day-chip-value {
+  position: relative;
   gap: 0.06rem;
-  border-bottom: 1px solid var(--accent);
-  padding-bottom: 2px;
   text-decoration: none;
+}
+
+.anchor-day-chip-underlined.anchor-day-chip-pinned .anchor-day-chip-value::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: -3px;
+  left: 0;
+  height: 1px;
+  background: var(--accent);
 }
 
 .anchor-day-chip-underlined.anchor-day-chip-pinned .anchor-day-chip-value svg {
