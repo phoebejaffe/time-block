@@ -144,10 +144,11 @@ export function RunSheetContent({
         ? run.active.slice(0, upcomingCount)
         : run.active.slice(currentIndex + 1, currentIndex + 1 + upcomingCount)
       : []
-  const enabledAlarmCount = alarms.filter(
+  const armableAlarms = alarms.filter((alarm) => alarm.suppressedReason == null)
+  const enabledAlarmCount = armableAlarms.filter(
     (alarm) => !disabledAlarmKeys.includes(alarm.key),
   ).length
-  const allAlarmsMuted = alarms.length > 0 && enabledAlarmCount === 0
+  const allAlarmsMuted = armableAlarms.length > 0 && enabledAlarmCount === 0
 
   return (
     <div
@@ -206,7 +207,7 @@ export function RunSheetContent({
         <section className="run-sheet-alarms" aria-label="Upcoming alarms">
           <div className="run-sheet-alarms-head-row">
             <h3 className="run-sheet-alarms-head">Alarms</h3>
-            {alarmControls && (
+            {alarmControls && armableAlarms.length > 0 && (
               <button
                 type="button"
                 className="run-sheet-mute-all"
@@ -232,12 +233,17 @@ export function RunSheetContent({
           </div>
           <ul className="run-sheet-alarms-list">
             {alarms.map((alarm) => {
+              const autoEndSuppressed = alarm.suppressedReason === 'after-auto-end'
               const muted = disabledAlarmKeys.includes(alarm.key)
               const alarmTitle = alarm.name || taskTitleLabel(alarm.taskTitle)
               return (
                 <li
                   key={alarm.key}
-                  className={muted ? 'run-sheet-alarm is-muted' : 'run-sheet-alarm'}
+                  className={
+                    muted || autoEndSuppressed
+                      ? 'run-sheet-alarm is-muted'
+                      : 'run-sheet-alarm'
+                  }
                 >
                   <span className="run-sheet-alarm-bell" aria-hidden="true">
                     <BellIcon />
@@ -256,6 +262,7 @@ export function RunSheetContent({
                         <TaskTitle title={alarm.taskTitle} />
                       </>
                     ) : null}
+                    {autoEndSuppressed ? ' · Won’t ring — auto-end first' : null}
                   </span>
                   {alarmControls && (
                     <button
@@ -263,15 +270,20 @@ export function RunSheetContent({
                       className="run-sheet-alarm-mute"
                       aria-pressed={muted}
                       aria-label={
-                        muted
-                          ? `Unmute ${alarmTitle} alarm for this run`
-                          : `Mute ${alarmTitle} alarm for this run`
+                        autoEndSuppressed
+                          ? `${alarmTitle} alarm unavailable because auto-end happens first`
+                          : muted
+                            ? `Unmute ${alarmTitle} alarm for this run`
+                            : `Mute ${alarmTitle} alarm for this run`
                       }
                       title={
-                        muted
-                          ? `Unmute ${alarmTitle} alarm for this run`
-                          : `Mute ${alarmTitle} alarm for this run`
+                        autoEndSuppressed
+                          ? 'Won’t ring — auto-end happens first'
+                          : muted
+                            ? `Unmute ${alarmTitle} alarm for this run`
+                            : `Mute ${alarmTitle} alarm for this run`
                       }
+                      disabled={autoEndSuppressed}
                       onClick={() =>
                         alarmControls.onSetAlarmDisabled(alarm.key, !muted)
                       }

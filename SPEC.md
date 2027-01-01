@@ -661,6 +661,12 @@ never from separately stored times:
 - An alarm whose fire time is already in the past when alarms are scheduled
   or reconciled is ignored for that scheduling pass. Past configured alarms
   may still be shown faded on the execution calendar (§8.3).
+- Run alarm resolution applies the same `executionAutoEndAt` deadline used
+  by lifecycle validation: the end of the final non-disabled block plus the
+  synced auto-end delay. An alarm strictly after that deadline is never
+  armed or fired in-app, because the run is due to end first. Resolution
+  may still return it to alarm UI with `suppressedReason: 'after-auto-end'`;
+  an alarm exactly at the deadline remains armable.
 
 Alarm rules copy with the block through checkpoints, plan duplication, the
 block library, archived plans/restores, export/import, and undo snapshots.
@@ -1915,7 +1921,10 @@ much larger rather than repeating the plan sidebar's editable block list:
    desktop tray or downward in normal flow from the mobile strip: one line
    per alarm (grey time · block · timing · ♪ sound),
    hairline-separated rows, an **All alarms** mute row on top, and a small
-   suppressed note below. The owner device gets per-alarm and mute-all
+   suppressed note below. Alarms beyond the auto-end deadline stay in the
+   list with the reason "Won’t ring — auto-end first"; their toggles are
+   unavailable, they do not count as armed, and they are omitted from the
+   armable mute-all set. The owner device gets per-alarm and mute-all
    run toggles (strikethrough = disabled for this run); other devices see
    the list read-only. Clicking anywhere in the expanded area collapses
    it (the toggle buttons handle their own click). The bar hides
@@ -1988,18 +1997,29 @@ much larger rather than repeating the plan sidebar's editable block list:
    window (§7.9.9) ends instead. Collapsing the executing group in the
    planning sidebar still leaves the run active: the collapsed
    row is highlighted and its **End plan** button still ends the run.
-9. **Auto-end**: a run ends on its own (same as **End run**) once wall-clock
-   now is N hours or more after the last non-disabled block in the executing
-   group (N from Settings, default 2), using the stored anchor times (not
-   remapped onto today). Auto-ending also collapses the group in the plan
-   list; ending a run manually leaves its expanded/collapsed state unchanged.
-   Only the device that owns the run auto-ends it —
-   a second device or stale tab may watch the run but never ends it;
-   runs with no synced owner (legacy docs) may auto-end anywhere so an
-   orphaned run still dies. If the
-   stack has no active blocks, it does not auto-end. Delays that push the
-   stack later also push this deadline. A leftover run from a previous day
-   ends on the next load or when the tab becomes visible again.
+9. **Auto-end**: auto-end is lazy, validated cleanup rather than a backend
+   scheduler. Any open client may notice once wall-clock now is N hours or
+   more after the last non-disabled block in the executing group (N from
+   Settings, default 2), using the stored anchor times (not remapped onto
+   today). Clients check on initial sync, at the deadline timer, on window
+   focus, and when visibility returns; ownership does not matter. A notice
+   is a distinct `auto-end` execution transition, deduplicated by run in
+   the device-local execution outbox. It is not applied optimistically.
+   The execution transaction rereads the latest synced plan and settings,
+   recomputes the same deadline, and commits only while the active run is
+   exactly the noticed run and that deadline has passed. If the plan was
+   extended, blocks were re-enabled, settings moved the deadline later, or
+   another run is active, the notice no-ops or conflicts and remote state
+   wins. Offline notices may wait in the outbox, but they validate only
+   when the outbox drains. When validation commits, the same transaction
+   writes the run's exact end fact, clears the active execution state and
+   legacy mirror, collapses the group, and removes that group's
+   `intendedEndAt` plus run-only task `done` flags from the latest synced
+   plan while preserving unrelated fields. Ending a run manually leaves its
+   expanded/collapsed state unchanged. If the stack has no active blocks,
+   it does not auto-end. Delays that push the stack later also push this
+   deadline. There is intentionally no backend sweep, so a run that nobody
+   opens remains mirrored as active until a client notices it.
 
 ## 8. Core interaction flows
 
@@ -2323,23 +2343,29 @@ whenever the calendar's visible date range changes.
   }
   ```
 
-  Every start, exact end, replacement, and owner-metadata patch is committed
-  with a Firestore transaction that updates the fragment and the legacy
-  mirror atomically. A start carries the revision it was causally based on;
-  a mismatched revision or an already-ended run conflicts instead of
-  overwriting newer state. A replacement writes the old run's exact end fact
-  and the new active run in that same transaction, so an old end cannot
-  clear the new run and an old start cannot reactivate the old run. End
-  facts exactly identify a run by `runId` plus the legacy
-  group/device/start triple; they suppress stale mirrored or reopened state
-  before ownership reconciliation. Before mutating visible local state, the
-  client appends the same transition to a bounded device-local execution
-  outbox in `localStorage`. The outbox is drained immediately and retried
-  with backoff, foreground/online recovery, and serialized ordering, so an
-  end or replacement survives the app being backgrounded or relaunched
-  during the old debounce window. Ordinary debounced user-document sync no
-  longer writes execution fields at all, preventing an unrelated stale
-  merge-write from bypassing the execution fence. The mirror also carries
+  Every start, exact end, validated auto-end, replacement, and
+  owner-metadata patch is committed with a Firestore transaction that
+  updates the fragment and the legacy mirror atomically. A start carries
+  the revision it was causally based on; a mismatched revision or an
+  already-ended run conflicts instead of overwriting newer state. A
+  replacement writes the old run's exact end fact and the new active run
+  in that same transaction, so an old end cannot clear the new run and an
+  old start cannot reactivate the old run. End facts exactly identify a
+  run by `runId` plus the legacy group/device/start triple; they suppress
+  stale mirrored or reopened state before ownership reconciliation. Before
+  mutating visible local state, the client appends the same transition to
+  a bounded device-local execution outbox in `localStorage`. Auto-end is
+  the exception: because it is only a notice that may fail validation, the
+  outbox deduplicates it by run and does not project the run away before
+  commit. The outbox is drained immediately and retried with backoff,
+  foreground/online recovery, and serialized ordering, so an end or
+  replacement survives the app being backgrounded or relaunched during the
+  old debounce window. Ordinary debounced user-document sync no longer
+  writes execution fields at all, preventing an unrelated stale
+  merge-write from bypassing the execution fence. A validated auto-end
+  transaction also cleans run-only `intendedEndAt`/`done` state from the
+  plan read inside that transaction and collapses the group. The mirror
+  also carries
   `executionMirrorRevision`, written in the same transaction as the
   fragment. During the mixed-version rollout, matching revisions with
   diverging execution contents identify a legacy client that wrote only the
@@ -3449,11 +3475,15 @@ mechanism. Reopening a run on any device leaves ownership untouched.
 #### Scheduling lifecycle
 
 `src/lib/blockAlarms.ts` resolves configured rules into absolute future
-alarm instances. `src/lib/runAlarmScheduler.ts` owns the device-local
-scheduling state machine: it recomputes the desired set when tasks, ordering,
-durations, anchor, done/disabled state, alarm definitions, default sound, or
-run-only disables change, debounces that input, and serializes native
-schedule/cancel operations so overlapping writes cannot interleave.
+alarm instances. It also applies the shared auto-end deadline: instances
+strictly beyond that deadline never enter the native desired set or the
+in-app fire timer, while the UI can request them with their stable
+`after-auto-end` suppression reason. `src/lib/runAlarmScheduler.ts` owns the
+device-local scheduling state machine: it recomputes the desired set when
+tasks, ordering, durations, anchor, done/disabled state, alarm definitions,
+default sound, auto-end delay, or run-only disables change, debounces that
+input, and serializes native schedule/cancel operations so overlapping
+writes cannot interleave.
 `src/hooks/useRunAlarms.ts` is only the thin React binding that publishes
 inputs and subscribes to scheduler state. The scheduler instance lives in a
 ref and is destroyed on unmount; a React StrictMode remount recreates a

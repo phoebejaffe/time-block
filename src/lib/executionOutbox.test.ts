@@ -62,6 +62,22 @@ function endEntry(
   } as ExecutionOutboxEntry
 }
 
+function autoEndEntry(
+  id: string,
+  uid: string,
+  overrides: Record<string, unknown> = {},
+): ExecutionOutboxEntry {
+  return {
+    id,
+    uid,
+    createdAt: '2026-07-18T11:00:00.000Z',
+    type: 'auto-end',
+    target: makeRef(),
+    observedAt: '2026-07-18T11:00:00.000Z',
+    ...overrides,
+  } as ExecutionOutboxEntry
+}
+
 function patchEntry(
   id: string,
   uid: string,
@@ -118,10 +134,11 @@ describe('loadExecutionOutbox', () => {
     expect(loadExecutionOutbox()).toEqual([])
   })
 
-  it('round-trips valid entries of all three kinds', () => {
+  it('round-trips valid entries of all four kinds', () => {
     const entries = [
       startEntry('start-1', 'uid-A'),
       endEntry('end-1', 'uid-A'),
+      autoEndEntry('auto-end-1', 'uid-A'),
       patchEntry('patch-1', 'uid-B'),
     ]
     saveExecutionOutbox(entries)
@@ -157,6 +174,18 @@ describe('loadExecutionOutbox', () => {
       },
       { ...endEntry('d', 'uid-A'), endedAt: 'not-a-date' },
       { ...endEntry('e', 'uid-A'), endedAt: undefined },
+    ])
+    expect(loadExecutionOutbox()).toEqual([valid])
+  })
+
+
+  it('drops auto-end entries with a malformed target or observedAt', () => {
+    const valid = autoEndEntry('auto-end-1', 'uid-A')
+    seedRaw([
+      valid,
+      { ...autoEndEntry('a', 'uid-A'), target: null },
+      { ...autoEndEntry('b', 'uid-A'), observedAt: 'not-a-date' },
+      { ...autoEndEntry('c', 'uid-A'), observedAt: undefined },
     ])
     expect(loadExecutionOutbox()).toEqual([valid])
   })

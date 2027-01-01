@@ -32,7 +32,6 @@ import { useRunDockMetrics } from './hooks/useRunDockMetrics'
 import { calendarNamesForPushedGroupDay, type SyncProgress } from './lib/calendarApi'
 import {
   getDeviceIdentity,
-  getLocalDeviceIdentity,
   type DeviceIdentity,
 } from './lib/deviceIdentity'
 import {
@@ -105,7 +104,6 @@ import {
   applyTaskEditPreview,
   endRunAlarmNotice,
   executionAutoEndAt,
-  executionOwnerAllowsAutoEnd,
   isGroupEnabled,
   isTaskDelay,
   localDateKey,
@@ -284,7 +282,7 @@ export default function App() {
     onRemotePlan: plan.replacePlan,
   })
   settingsRef.current = userData.settings
-  const { clearExecution } = userData
+  const { clearExecution, autoEndExecution } = userData
 
   const hiddenIds = useMemo(
     () => hiddenCalendarIdSet(userData.settings),
@@ -483,9 +481,16 @@ export default function App() {
     ownershipReady:
       session.ready && (!syncSignedIn || !userData.loading),
     defaultSoundId: userData.settings.defaultAlarmSoundId,
+    autoEndAfterMs: executionAutoEndAfterMs(userData.settings),
     onDeliveryChange: userData.setExecutionAlarmDelivery,
     onRunControlsChange: userData.setExecutionRunControls,
   })
+  const armableUpcomingAlarmCount = useMemo(
+    () =>
+      runAlarms.upcomingAlarms.filter((alarm) => alarm.suppressedReason == null)
+        .length,
+    [runAlarms.upcomingAlarms],
+  )
   const executionLiveActivityEnabled =
     userData.settings.executionLiveActivityEnabled
   const nativeExecutionStateReady =
@@ -1177,7 +1182,7 @@ export default function App() {
         ownerPlatform: userData.executionOwner?.platform,
         ownerLabel: userData.executionOwner?.label,
         enabledUpcomingCount: runAlarms.enabledUpcomingAlarms.length,
-        upcomingCount: runAlarms.upcomingAlarms.length,
+        upcomingCount: armableUpcomingAlarmCount,
       })
       const alarmSuffix = alarmNote
         ? ` ${alarmNote.replace(/^End this run\?\s*/, '')}`
@@ -1198,7 +1203,9 @@ export default function App() {
       ? prepareGroupForExecution(group, now)
       : undefined
     const resolvedRunAlarms = preparedRunGroup
-      ? resolveBlockAlarms(preparedRunGroup)
+      ? resolveBlockAlarms(preparedRunGroup, {
+          autoEndAfterMs: executionAutoEndAfterMs(userData.settings),
+        })
       : []
     const upcomingRunAlarms = resolvedRunAlarms.filter(
       (alarm) => alarm.fireAt > now.getTime(),
@@ -1283,23 +1290,18 @@ export default function App() {
     return true
   }
 
-  function finishExecution(
-    options: { confirmAlarms?: boolean; collapseGroup?: boolean } = {},
-  ) {
-    const alarmNotice =
-      options.confirmAlarms === false
-        ? null
-        : endRunAlarmNotice({
-            isOwner: runAlarms.isOwner,
-            ownerPlatform: userData.executionOwner?.platform,
-            ownerLabel: userData.executionOwner?.label,
-            enabledUpcomingCount: runAlarms.enabledUpcomingAlarms.length,
-            upcomingCount: runAlarms.upcomingAlarms.length,
-          })
+  function finishExecution() {
+    const alarmNotice = endRunAlarmNotice({
+      isOwner: runAlarms.isOwner,
+      ownerPlatform: userData.executionOwner?.platform,
+      ownerLabel: userData.executionOwner?.label,
+      enabledUpcomingCount: runAlarms.enabledUpcomingAlarms.length,
+      upcomingCount: armableUpcomingAlarmCount,
+    })
     if (alarmNotice && !window.confirm(alarmNotice)) return
     logDiagnostic('alarm', 'run-ended', {
       groupId: executingGroupId,
-      via: options.confirmAlarms === false ? 'auto-end' : 'button',
+      via: 'button',
       isOwner: runAlarms.isOwner,
       owner: userData.executionOwner
         ? {
@@ -1310,12 +1312,11 @@ export default function App() {
           }
         : null,
       enabledUpcomingCount: runAlarms.enabledUpcomingAlarms.length,
-      upcomingCount: runAlarms.upcomingAlarms.length,
+      upcomingCount: armableUpcomingAlarmCount,
     })
     const endingRunId = userData.executionRunId
     if (executingGroupId) {
       plan.clearIntendedEndAt(executingGroupId)
-      if (options.collapseGroup) plan.setGroupEnabled(executingGroupId, false)
     }
     if (endingRunId) nativeBridge.endLiveActivityForRun(endingRunId)
     clearExecution()
@@ -1327,46 +1328,14 @@ export default function App() {
     finishExecution()
   }
 
-  const finishExecutionRef = useRef(finishExecution)
-  finishExecutionRef.current = finishExecution
-
-  // Local deviceIds via the same getDeviceIdentity() that wrote
-  // executionOwner, so auto-end can be gated to the owning device. The
-  // localStorage fallback id is included because an owner record armed
-  // while the native bridge was unreachable carries it.
-  const [localDeviceIds, setLocalDeviceIds] = useState<string[]>([])
-  useEffect(() => {
-    const fallbackId = getLocalDeviceIdentity().deviceId
-    let alive = true
-    void getDeviceIdentity()
-      .then((identity) => {
-        if (alive) setLocalDeviceIds([identity.deviceId, fallbackId])
-      })
-      .catch(() => {
-        if (alive) setLocalDeviceIds([fallbackId])
-      })
-    return () => {
-      alive = false
-    }
-  }, [])
-
   useEffect(() => {
     if (!executingGroup) return
-    // Only the device that owns the run may auto-end it — a second device
-    // or a stale tab must not kill someone else's run.
-    if (
-      !executionOwnerAllowsAutoEnd(
-        userData.executionOwner?.deviceId,
-        localDeviceIds,
-      )
-    ) {
-      return
-    }
 
     const afterMs = executionAutoEndAfterMs(userData.settings)
     const endIfStale = () => {
-      if (shouldAutoEndExecution(executingGroup, new Date(), afterMs))
-        finishExecutionRef.current({ confirmAlarms: false, collapseGroup: true })
+      if (shouldAutoEndExecution(executingGroup, new Date(), afterMs)) {
+        autoEndExecution()
+      }
     }
 
     endIfStale()
@@ -1384,7 +1353,7 @@ export default function App() {
       document.removeEventListener('visibilitychange', onResume)
       window.removeEventListener('focus', onResume)
     }
-  }, [executingGroup, userData.settings, userData.executionOwner, localDeviceIds])
+  }, [executingGroup, userData.settings, autoEndExecution])
 
   function handleRemoveTask(groupId: string, taskId: string) {
     const group = plan.plan.groups.find((g) => g.id === groupId)

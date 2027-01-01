@@ -84,6 +84,41 @@ describe('RunAlarmsPeek visibility', () => {
     }
   })
 
+  it('keeps a post-deadline alarm visible with its suppression reason', () => {
+    const future = alarm('future', Date.now() + 60_000)
+    const suppressed: RunAlarmView = {
+      ...alarm('suppressed', Date.now() + 120_000),
+      suppressedReason: 'after-auto-end',
+    }
+    const { container, cleanup } = renderPeek(
+      controller({
+        allAlarms: [future, suppressed],
+        upcomingAlarms: [future, suppressed],
+      }),
+    )
+    try {
+      expect(container.textContent).toContain(
+        "1 won’t ring — auto-end first",
+      )
+
+      const expand = container.querySelector<HTMLButtonElement>(
+        'button[aria-expanded="false"]',
+      )
+      expect(expand).not.toBeNull()
+      act(() => {
+        expand?.click()
+      })
+      expect(container.textContent).toContain("Won’t ring — auto-end first")
+      const unavailable = container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Alarm unavailable because auto-end happens first"]',
+      )
+      expect(unavailable).not.toBeNull()
+      expect(unavailable?.disabled).toBe(true)
+    } finally {
+      cleanup()
+    }
+  })
+
   it('shows the collapsed bar while upcoming alarms remain', () => {
     const future = alarm('future', Date.now() + 60_000)
     const { container, cleanup } = renderPeek(

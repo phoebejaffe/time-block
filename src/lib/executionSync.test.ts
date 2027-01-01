@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   commitExecutionTransition,
   executionRefForRun,
@@ -85,6 +85,64 @@ function userDoc(uid = 'u1') {
   return firestoreFake.docs.get(`users/${uid}`)
 }
 
+function executionPlan({
+  groupId = 'group-1',
+  tasks = [
+    { id: 'task-1', title: 'Work', durationMinutes: 30 },
+  ],
+  groupFields = {},
+}: {
+  groupId?: string
+  tasks?: Array<Record<string, unknown>>
+  groupFields?: Record<string, unknown>
+} = {}) {
+  return {
+    groups: [
+      {
+        id: groupId,
+        tasks,
+        anchor: { kind: 'start', at: '2026-10-01T09:00:00.000Z', pinned: true },
+        futurePlanField: { preserved: true },
+        ...groupFields,
+      },
+    ],
+    futureTopLevelField: 'preserved',
+  }
+}
+
+function seedDueRun({
+  activeRun = run('run-a'),
+  plan = executionPlan(),
+  settings = { executionAutoEndHours: 2 },
+}: {
+  activeRun?: ExecutionActiveRun
+  plan?: unknown
+  settings?: Record<string, unknown>
+} = {}) {
+  firestoreFake.docs.set('users/u1/fragments/execution', {
+    revision: 3,
+    active: activeRun,
+    endFacts: [],
+  })
+  firestoreFake.docs.set('users/u1', {
+    plan,
+    settings,
+    executingGroupId: activeRun.groupId,
+    executionOwner: activeRun.owner,
+    executionRunId: activeRun.runId,
+    executionMirrorRevision: 3,
+  })
+  return activeRun
+}
+
+function autoEndTransition(activeRun: ExecutionActiveRun) {
+  return {
+    type: 'auto-end' as const,
+    target: executionRefForRun(activeRun),
+    observedAt: '2026-10-01T11:35:00.000Z',
+  }
+}
+
 describe('legacyExecutionRunId', () => {
   it('stays inside the backend safe id charset', () => {
     expect(
@@ -97,6 +155,12 @@ describe('execution sync transitions', () => {
   beforeEach(() => {
     firestoreFake.docs.clear()
     vi.clearAllMocks()
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-10-01T12:00:00.000Z'))
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
   })
 
   it('atomically writes a start to the fragment and legacy mirror', async () => {
@@ -304,4 +368,194 @@ describe('execution sync transitions', () => {
       muteAllForRun: true,
     })
   })
+
+  it('validates and commits auto-end for any observer, cleaning run-only state from the latest plan', async () => {
+    const activeRun = seedDueRun({
+      activeRun: run('run-a', 'group-1', '2026-10-01T09:00:00.000Z'),
+      plan: executionPlan({
+        tasks: [
+          {
+            id: 'task-1',
+            title: 'Work',
+            durationMinutes: 30,
+            done: true,
+            futureTaskField: 'preserved',
+          },
+        ],
+        groupFields: { intendedEndAt: '2026-10-01T09:30:00.000Z' },
+      }),
+    })
+
+    const result = await commitExecutionTransition('u1', autoEndTransition(activeRun))
+
+    expect(result.outcome).toBe('committed')
+    expect(fragment()?.active).toBeNull()
+    expect(fragment()?.endFacts).toHaveLength(1)
+    const nextPlan = (userDoc()?.plan as {
+      futureTopLevelField: string
+      groups: Array<Record<string, unknown>>
+    })
+    expect(nextPlan.futureTopLevelField).toBe('preserved')
+    expect(nextPlan.groups[0]).toMatchObject({
+      id: 'group-1',
+      enabled: false,
+      futurePlanField: { preserved: true },
+    })
+    expect(nextPlan.groups[0]).not.toHaveProperty('intendedEndAt')
+    expect(nextPlan.groups[0]?.tasks).toEqual([
+      expect.objectContaining({ id: 'task-1', futureTaskField: 'preserved' }),
+    ])
+    const firstTask = (nextPlan.groups[0]!.tasks as Array<Record<string, unknown>>)[0]
+    expect(firstTask).not.toHaveProperty('done')
+  })
+
+  it('ignores trailing disabled blocks when recomputing the auto-end deadline', async () => {
+    const activeRun = seedDueRun({
+      plan: executionPlan({
+        tasks: [
+          { id: 'active', title: 'Active', durationMinutes: 30 },
+          { id: 'disabled-tail', title: 'Disabled tail', durationMinutes: 240, disabled: true },
+        ],
+      }),
+    })
+
+    const result = await commitExecutionTransition('u1', autoEndTransition(activeRun))
+
+    expect(result.outcome).toBe('committed')
+    expect(fragment()?.active).toBeNull()
+  })
+
+  it('rejects a stale auto-end notice after the synced plan is extended', async () => {
+    const activeRun = seedDueRun({
+      plan: executionPlan({
+        tasks: [{ id: 'long', title: 'Extended work', durationMinutes: 240 }],
+      }),
+    })
+
+    const result = await commitExecutionTransition('u1', autoEndTransition(activeRun))
+
+    expect(result.outcome).toBe('conflict')
+    expect(result.reason).toBe('auto-end-not-due')
+    expect(fragment()?.active).toEqual(activeRun)
+    expect(fragment()?.endFacts).toEqual([])
+    expect(userDoc()).toMatchObject({ executingGroupId: activeRun.groupId })
+  })
+
+  it('rejects a stale notice when a trailing block is re-enabled', async () => {
+    const activeRun = seedDueRun({
+      plan: executionPlan({
+        tasks: [
+          { id: 'active', title: 'Active', durationMinutes: 30 },
+          { id: 'tail', title: 'Re-enabled tail', durationMinutes: 240 },
+        ],
+      }),
+    })
+
+    const result = await commitExecutionTransition('u1', autoEndTransition(activeRun))
+
+    expect(result.outcome).toBe('conflict')
+    expect(result.reason).toBe('auto-end-not-due')
+    expect(fragment()?.active).toEqual(activeRun)
+  })
+
+  it('rejects an offline replay when synced settings moved the deadline later', async () => {
+    const activeRun = seedDueRun({
+      settings: { executionAutoEndHours: 4 },
+    })
+
+    const result = await commitExecutionTransition('u1', autoEndTransition(activeRun))
+
+    expect(result.outcome).toBe('conflict')
+    expect(result.reason).toBe('auto-end-not-due')
+    expect(fragment()?.active).toEqual(activeRun)
+  })
+
+  it('auto-end migrates a legacy mirrored run into the fragment', async () => {
+    const legacyOwner = owner()
+    const legacyRunId = legacyExecutionRunId(
+      'group-1',
+      legacyOwner.deviceId,
+      legacyOwner.startedAt,
+    )
+    firestoreFake.docs.set('users/u1', {
+      plan: executionPlan(),
+      settings: { executionAutoEndHours: 2 },
+      executingGroupId: 'group-1',
+      executionOwner: legacyOwner,
+    })
+
+    const result = await commitExecutionTransition('u1', {
+      type: 'auto-end',
+      target: {
+        runId: legacyRunId,
+        groupId: 'group-1',
+        ownerDeviceId: legacyOwner.deviceId,
+        startedAt: legacyOwner.startedAt,
+      },
+      observedAt: '2026-10-01T11:35:00.000Z',
+    })
+
+    expect(result.outcome).toBe('committed')
+    expect(fragment()?.active).toBeNull()
+    expect(fragment()?.endFacts).toEqual([
+      expect.objectContaining({ runId: legacyRunId }),
+    ])
+    expect(userDoc()?.executingGroupId).toBeNull()
+    expect(userDoc()?.executionOwner).toBe(firestoreFake.deleteSentinel)
+    const legacyPlan = userDoc()!.plan as { groups: Array<Record<string, unknown>> }
+    expect(legacyPlan.groups[0]).toMatchObject({ enabled: false })
+  })
+
+  it('makes simultaneous auto-end observers idempotent through one end fact', async () => {
+    const activeRun = seedDueRun()
+
+    const first = await commitExecutionTransition('u1', autoEndTransition(activeRun))
+    const second = await commitExecutionTransition('u1', autoEndTransition(activeRun))
+
+    expect(first.outcome).toBe('committed')
+    expect(second.outcome).toBe('noop')
+    expect(fragment()?.revision).toBe(4)
+    expect(fragment()?.endFacts).toHaveLength(1)
+    expect(fragment()?.active).toBeNull()
+  })
+
+  it('lets a non-owner observer auto-end and collapse the run after validation', async () => {
+    const activeRun = seedDueRun()
+    expect(activeRun.owner.deviceId).toBe('device-1')
+    // There is no observer identity in the transition: any client may notice,
+    // while the transaction decides whether the notice is currently valid.
+
+    const result = await commitExecutionTransition('u1', autoEndTransition(activeRun))
+
+    expect(result.outcome).toBe('committed')
+    const cleanedPlan = userDoc()!.plan as { groups: Array<Record<string, unknown>> }
+    expect(cleanedPlan.groups[0]).toMatchObject({ enabled: false })
+  })
+
+  it('does not auto-end when the latest synced plan has no active blocks', async () => {
+    const activeRun = seedDueRun({
+      plan: executionPlan({
+        tasks: [{ id: 'disabled', title: 'Disabled', durationMinutes: 30, disabled: true }],
+      }),
+    })
+
+    const result = await commitExecutionTransition('u1', autoEndTransition(activeRun))
+
+    expect(result.outcome).toBe('conflict')
+    expect(result.reason).toBe('auto-end-no-active-blocks')
+    expect(fragment()?.active).toEqual(activeRun)
+  })
+
+  it('auto-end no-ops when a different run is already active', async () => {
+    const staleTarget = run('run-old')
+    const current = run('run-new', 'group-1', '2026-10-01T10:00:00.000Z')
+    seedDueRun({ activeRun: current })
+
+    const result = await commitExecutionTransition('u1', autoEndTransition(staleTarget))
+
+    expect(result.outcome).toBe('noop')
+    expect(fragment()?.active).toEqual(current)
+    expect(fragment()?.endFacts).toEqual([])
+  })
+
 })

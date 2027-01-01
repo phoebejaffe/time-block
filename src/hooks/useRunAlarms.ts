@@ -31,6 +31,7 @@ type UseRunAlarmsOptions = {
   /** True only after auth and the synced execution state are authoritative. */
   ownershipReady: boolean
   defaultSoundId?: string
+  autoEndAfterMs?: number
   onDeliveryChange?: (
     deviceId: string,
     delivery: NonNullable<ExecutionOwner['alarmDelivery']>,
@@ -55,6 +56,7 @@ export function useRunAlarms({
   syncLoading,
   ownershipReady,
   defaultSoundId = '',
+  autoEndAfterMs,
   onDeliveryChange,
   onRunControlsChange,
 }: UseRunAlarmsOptions): RunAlarmsController {
@@ -83,6 +85,7 @@ export function useRunAlarms({
       syncLoading,
       ownershipReady,
       defaultSoundId,
+      autoEndAfterMs,
       onDeliveryChange,
       onRunControlsChange,
     })
@@ -94,6 +97,7 @@ export function useRunAlarms({
     syncLoading,
     ownershipReady,
     defaultSoundId,
+    autoEndAfterMs,
     onDeliveryChange,
     onRunControlsChange,
   ])

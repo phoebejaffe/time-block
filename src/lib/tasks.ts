@@ -1509,24 +1509,6 @@ export function shouldAutoEndExecution(
 }
 
 /**
- * Whether this device may auto-end the run. Only the device that owns it
- * may — a second device or stale tab must not kill someone else's run.
- * Missing ownership (legacy docs) stays permissive so an orphaned run
- * still dies; an unloaded local identity is fail-closed.
- *
- * `localDeviceIds` carries every id this device may have written —
- * the resolved identity plus the localStorage fallback — because an
- * owner record armed while the native bridge was unreachable (or on an
- * older build) holds the fallback id.
- */
-export function executionOwnerAllowsAutoEnd(
-  ownerDeviceId: string | null | undefined,
-  localDeviceIds: readonly (string | null)[],
-): boolean {
-  return !ownerDeviceId || localDeviceIds.includes(ownerDeviceId)
-}
-
-/**
  * The confirmation message for ending a run, or null when ending cannot
  * interrupt alarms. The owner warns only while enabled alarms still lie
  * ahead; any other device warns when ending could kill alarms scheduled
@@ -1540,8 +1522,9 @@ export function endRunAlarmNotice(options: {
   /** Owner's enabled alarms that will still fire (run-mutes applied). */
   enabledUpcomingCount: number
   /**
-   * Upcoming alarm rules — the conservative count for non-owners, who
-   * warn on raw rules since synced run-mutes can lag a publish behind.
+   * Upcoming armable alarm rules — the conservative count for non-owners,
+   * who warn on raw rules since synced run-mutes can lag a publish behind.
+   * Alarms suppressed because auto-end happens first are excluded by the caller.
    */
   upcomingCount: number
 }): string | null {

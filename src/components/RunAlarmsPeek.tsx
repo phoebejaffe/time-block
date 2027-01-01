@@ -35,11 +35,15 @@ export function RunAlarmsPeek({
   const ownershipState = runAlarms.ownershipState
   const showAlarmTimes = owner || ownershipState === 'other-ios-device'
   const alarmsShown = showAlarmTimes ? runAlarms.upcomingAlarms : []
-  const enabledShown = alarmsShown.filter(
+  const suppressedCount = alarmsShown.filter(
+    (alarm) => alarm.suppressedReason === 'after-auto-end',
+  ).length
+  const armableShown = alarmsShown.filter((alarm) => alarm.suppressedReason == null)
+  const enabledShown = armableShown.filter(
     (alarm) => !runAlarms.disabledAlarmKeys.includes(alarm.key),
   )
   const enabledCount = enabledShown.length
-  const allMuted = alarmsShown.length > 0 && enabledCount === 0
+  const allMuted = armableShown.length > 0 && enabledCount === 0
   const [open, setOpen] = useState(false)
   const keyboardOpen = useKeyboardOpen()
   const ownershipNotice =
@@ -55,14 +59,22 @@ export function RunAlarmsPeek({
 
   if (runAlarms.upcomingAlarms.length === 0 || keyboardOpen) return null
 
+  const suppressedSuffix =
+    suppressedCount > 0
+      ? ` · ${suppressedCount} won’t ring — auto-end first`
+      : ''
   const peekLabel = ownershipNotice && !showAlarmTimes
     ? ownershipNotice
     : allMuted
-      ? 'All alarms muted for this run'
-      : `${enabledCount} alarm${enabledCount === 1 ? '' : 's'} set: ${formatAlarmTimeList(
-          enabledShown.map((alarm) => alarm.fireAt),
-          clockFormat,
-        )}${ownershipNotice ? ` · ${ownershipNotice}` : ''}`
+      ? `All alarms muted for this run${suppressedSuffix}`
+      : enabledCount > 0
+        ? `${enabledCount} alarm${enabledCount === 1 ? '' : 's'} set: ${formatAlarmTimeList(
+            enabledShown.map((alarm) => alarm.fireAt),
+            clockFormat,
+          )}${suppressedSuffix}${ownershipNotice ? ` · ${ownershipNotice}` : ''}`
+        : `${suppressedCount} alarm${suppressedCount === 1 ? '' : 's'} won’t ring — auto-end first${
+            ownershipNotice ? ` · ${ownershipNotice}` : ''
+          }`
 
   return (
     <div className={['run-alarms', open ? 'is-open' : ''].filter(Boolean).join(' ')}>
@@ -95,7 +107,7 @@ export function RunAlarmsPeek({
                 </button>
               </p>
             )}
-          {owner && (
+          {owner && armableShown.length > 0 && (
             <div className="run-alarm-row run-alarms-mute-all">
               <button
                 type="button"
@@ -129,7 +141,7 @@ export function RunAlarmsPeek({
                   All alarms
                 </span>
                 <span className="run-alarm-meta-inline">
-                  {enabledCount} of {alarmsShown.length} armed
+                  {enabledCount} of {armableShown.length} armed
                 </span>
               </span>
             </div>
@@ -137,6 +149,7 @@ export function RunAlarmsPeek({
           <ul className="run-alarms-list">
             {alarmsShown.map((alarm: RunAlarmView) => {
               const disabled = runAlarms.disabledAlarmKeys.includes(alarm.key)
+              const autoEndSuppressed = alarm.suppressedReason === 'after-auto-end'
               const content = (
                 <span className="run-alarm-text">
                   <span className="run-alarm-time">
@@ -155,6 +168,7 @@ export function RunAlarmsPeek({
                     ) : null}
                     {' · '}
                     ♪ {alarmSoundLabel(alarm.effectiveSoundId)}
+                    {autoEndSuppressed ? ' · Won’t ring — auto-end first' : null}
                   </span>
                 </span>
               )
@@ -172,11 +186,26 @@ export function RunAlarmsPeek({
                           .filter(Boolean)
                           .join(' ')}
                         aria-pressed={disabled}
-                        aria-label={disabled ? 'Enable alarm for this run' : 'Disable alarm for this run'}
-                        title={disabled ? 'Enable alarm for this run' : 'Disable alarm for this run'}
+                        aria-label={
+                          autoEndSuppressed
+                            ? 'Alarm unavailable because auto-end happens first'
+                            : disabled
+                              ? 'Enable alarm for this run'
+                              : 'Disable alarm for this run'
+                        }
+                        title={
+                          autoEndSuppressed
+                            ? 'Won’t ring — auto-end happens first'
+                            : disabled
+                              ? 'Enable alarm for this run'
+                              : 'Disable alarm for this run'
+                        }
+                        disabled={autoEndSuppressed}
                         onClick={(e) => {
                           e.stopPropagation()
-                          runAlarms.setDisabledForRun(alarm.key, !disabled)
+                          if (!autoEndSuppressed) {
+                            runAlarms.setDisabledForRun(alarm.key, !disabled)
+                          }
                         }}
                       >
                         <DisableBlockIcon crossedOut={disabled} />

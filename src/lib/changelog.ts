@@ -57,6 +57,11 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-31',
     kind: 'fix',
+    text: 'Runs now auto-end reliably when you open Time Block on another device, and alarms past the auto-end cutoff show that they won’t ring.',
+  },
+  {
+    date: '2026-12-31',
+    kind: 'fix',
     text: 'Problem reports now capture clearer evidence of what happened when an alarm did not fire.',
   },
   {
@@ -586,7 +591,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-11',
     kind: 'fix',
-    text: 'The device that starts a run now manages its alarms and auto-end. Switching plans mid-run keeps alarms active.',
+    text: 'The device that starts a run now manages its alarms. Switching plans mid-run keeps alarms active.',
   },
   {
     date: '2026-12-11',
