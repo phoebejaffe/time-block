@@ -33,7 +33,8 @@ extension + test target into the pbxproj.
 `App/App/PrivacyInfo.xcprivacy` ships as an app-target resource through
 `setup-targets.rb`. When app code starts using another required-reason API,
 or App Store data-collection answers change, update the manifest in the same
-change. The UserDefaults entry currently uses reason `CA92.1`.
+change. It currently declares app-local UserDefaults (`CA92.1`) and
+container/App Group file metadata (`C617.1`).
 
 ## Tests
 
