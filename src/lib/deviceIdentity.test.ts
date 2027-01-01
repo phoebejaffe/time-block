@@ -3,7 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 vi.mock('./platform', () => ({ isIOS: () => false }))
 vi.mock('./nativeBridge', () => ({ TimeBlockBridge: {} }))
 
-import { getDeviceIdentity, getLocalDeviceIdentity } from './deviceIdentity'
+import {
+  deviceModelKind,
+  getDeviceIdentity,
+  getLocalDeviceIdentity,
+  thisDevicePhrase,
+} from './deviceIdentity'
 
 const originalStorageDescriptor = Object.getOwnPropertyDescriptor(
   window,
@@ -34,5 +39,24 @@ describe('device identity fallback', () => {
 
     expect(next.deviceId).toBe(first.deviceId)
     expect(getItem).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('device family copy helpers', () => {
+  it('distinguishes iPhone and iPad from the native model string', () => {
+    expect(deviceModelKind('iPad')).toBe('iPad')
+    expect(deviceModelKind('iPad10,1')).toBe('iPad')
+    expect(deviceModelKind('iPhone')).toBe('iPhone')
+    expect(deviceModelKind('iPhone16,2')).toBe('iPhone')
+    expect(deviceModelKind('iPod touch')).toBe('iPhone')
+    expect(deviceModelKind('arm64')).toBeNull()
+    expect(deviceModelKind(undefined)).toBeNull()
+    expect(deviceModelKind('')).toBeNull()
+  })
+
+  it('phrases the device for action copy with a neutral fallback', () => {
+    expect(thisDevicePhrase('iPad')).toBe('this iPad')
+    expect(thisDevicePhrase('iPhone')).toBe('this iPhone')
+    expect(thisDevicePhrase(undefined)).toBe('this device')
   })
 })

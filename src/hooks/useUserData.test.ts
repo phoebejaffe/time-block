@@ -16,6 +16,7 @@ import {
   canonicalSerialize,
   savePlanArchive,
   saveUserState,
+  type ExecutionOwner,
 } from '../lib/userDataSync'
 import { commitExecutionTransition } from '../lib/executionSync'
 import type { PushedEvent } from '../lib/pushedEvents'
@@ -34,13 +35,18 @@ let executionOnData:
       endFacts: unknown[]
     }) => void)
   | null = null
+let executionCommitOffline = false
 let executionRemoteState = {
   exists: false,
   revision: 0,
   active: null as null | {
     runId: string
     groupId: string
-    owner: { deviceId: string; startedAt: string }
+    owner: {
+      deviceId: string
+      startedAt: string
+      alarmDelivery?: string
+    }
   },
   endFacts: [] as Array<Record<string, unknown>>,
 }
@@ -93,10 +99,17 @@ vi.mock('../lib/executionSync', () => ({
           groupId: string
           owner: { deviceId: string; startedAt: string }
         }
+        owner?: { deviceId: string; platform: 'ios' | 'web'; label: string }
+        patch?: Record<string, unknown>
         endTarget?: { runId: string }
         endedAt?: string
       },
     ) => {
+      if (executionCommitOffline) {
+        // Simulates a device that never reaches the server: the outbox
+        // entry stays queued and nothing commits.
+        return new Promise(() => {})
+      }
       let active = executionRemoteState.active
       const endFacts = [...executionRemoteState.endFacts]
       if (
@@ -116,6 +129,42 @@ vi.mock('../lib/executionSync', () => ({
           })
         }
         active = transition.run
+      } else if (
+        transition.type === 'owner-patch' &&
+        active &&
+        transition.target &&
+        active.runId === transition.target.runId &&
+        transition.patch
+      ) {
+        active = {
+          ...active,
+          owner: { ...active.owner, ...transition.patch },
+        }
+      } else if (
+        transition.type === 'transfer-owner' &&
+        active &&
+        transition.target &&
+        active.runId === transition.target.runId &&
+        transition.owner
+      ) {
+        const carriedKeys = (
+          active.owner as { disabledAlarmKeys?: string[] }
+        ).disabledAlarmKeys
+        const carriedMute = (
+          active.owner as { muteAllForRun?: boolean }
+        ).muteAllForRun
+        active = {
+          ...active,
+          owner: {
+            ...transition.owner,
+            startedAt: active.owner.startedAt,
+            alarmDelivery: 'unknown',
+            ...(carriedKeys?.length
+              ? { disabledAlarmKeys: [...carriedKeys] }
+              : {}),
+            ...(carriedMute === true ? { muteAllForRun: true } : {}),
+          },
+        }
       }
       executionRemoteState = {
         exists: true,
@@ -186,6 +235,35 @@ vi.mock('../lib/executionSync', () => ({
     owner: Record<string, unknown>,
     patch: Record<string, unknown>,
   ) => ({ ...owner, ...patch }),
+  executionOwnerAfterTransfer: (
+    currentOwner: {
+      startedAt: string
+      disabledAlarmKeys?: string[]
+      muteAllForRun?: boolean
+    },
+    nextOwner: { deviceId: string; platform: 'ios' | 'web'; label: string },
+    controls: { disabledAlarmKeys?: string[]; muteAllForRun?: boolean } = {},
+  ) => {
+    const disabledAlarmKeys =
+      controls.disabledAlarmKeys === undefined
+        ? currentOwner.disabledAlarmKeys
+        : controls.disabledAlarmKeys
+    const muteAllForRun =
+      controls.muteAllForRun === undefined
+        ? currentOwner.muteAllForRun === true
+        : controls.muteAllForRun
+    return {
+      deviceId: nextOwner.deviceId,
+      platform: nextOwner.platform,
+      label: nextOwner.label,
+      startedAt: currentOwner.startedAt,
+      alarmDelivery: 'unknown',
+      ...(disabledAlarmKeys?.length
+        ? { disabledAlarmKeys: [...disabledAlarmKeys] }
+        : {}),
+      ...(muteAllForRun ? { muteAllForRun: true } : {}),
+    }
+  },
 }))
 
 function archivedPlan(id: string): ArchivedPlan {
@@ -271,6 +349,7 @@ function view() {
 }
 
 beforeEach(() => {
+  executionCommitOffline = false
   executionRunCounter = 0
   executionOnData = null
   archiveOnData = null
@@ -1312,6 +1391,269 @@ function hashesFor(fields: Record<string, unknown>): Record<string, string> {
   }
   return hashes
 }
+
+describe('ownership transfer', () => {
+  const ownerA = {
+    deviceId: 'device-1',
+    platform: 'ios' as const,
+    label: 'Owner iPhone',
+    startedAt: '2026-10-01T09:00:00.000Z',
+  }
+  const transferTarget = {
+    deviceId: 'device-2',
+    platform: 'ios' as const,
+    label: 'Target iPad',
+  }
+
+  async function startRun(
+    v: ReturnType<typeof view>,
+    owner: ExecutionOwner = ownerA,
+  ) {
+    const group = createBlockGroup({ id: 'g1' })
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        plan: { groups: [group] },
+      })
+    })
+    act(() => {
+      v.current.setExecution('g1', owner)
+    })
+    await flushPush()
+    vi.mocked(commitExecutionTransition).mockClear()
+  }
+
+  it('stamps owner patches with the current ownership epoch, regardless of platform', async () => {
+    vi.useFakeTimers()
+    const v = view()
+    const webOwner = {
+      deviceId: 'web-device-1',
+      platform: 'web' as const,
+      label: 'Web browser',
+      startedAt: '2026-10-01T09:00:00.000Z',
+    }
+    await startRun(v, webOwner)
+    expect(v.current.executionOwner?.generation).toBe(1)
+
+    act(() => {
+      v.current.setExecutionAlarmDelivery('web-device-1', 'partial')
+    })
+
+    const stored = JSON.parse(
+      globalThis.localStorage.getItem('time-block:execution-outbox:v1') ?? '[]',
+    )
+    expect(stored.at(-1)).toMatchObject({
+      type: 'owner-patch',
+      generation: 1,
+      patch: {
+        alarmDelivery: 'partial',
+        deliveryUpdatedAt: expect.any(String),
+      },
+    })
+
+    await flushPush()
+    const transitions = vi.mocked(commitExecutionTransition).mock.calls.map(
+      (call) => call[1],
+    )
+    expect(transitions.at(-1)).toMatchObject({
+      type: 'owner-patch',
+      generation: 1,
+      patch: expect.objectContaining({ alarmDelivery: 'partial' }),
+    })
+  })
+
+  it('enqueues the substrate transition with the ownership epoch, without projecting ownership', async () => {
+    vi.useFakeTimers()
+    const v = view()
+    await startRun(v)
+    act(() => {
+      v.current.setExecutionRunControls('device-1', ['g1:t1:alarm-1'], true)
+    })
+    await flushPush()
+    vi.mocked(commitExecutionTransition).mockClear()
+
+    let outcome: string | undefined
+    act(() => {
+      outcome = v.current.transferExecutionOwner(transferTarget)
+    })
+
+    expect(outcome).toBe('queued')
+    // No optimistic ownership: the owner record still names the committed
+    // owner, because a queued transfer must not authorize alarm side effects
+    // on the target. The transfer only shows as display-only pending state.
+    expect(v.current.executionOwner?.deviceId).toBe('device-1')
+    expect(v.current.executionTransferPending).toEqual({
+      runId: expect.any(String),
+      owner: transferTarget,
+    })
+
+    const stored = JSON.parse(
+      globalThis.localStorage.getItem('time-block:execution-outbox:v1') ?? '[]',
+    )
+    expect(stored.at(-1)).toMatchObject({
+      type: 'transfer-owner',
+      baseGeneration: 1,
+      target: expect.objectContaining({
+        groupId: 'g1',
+        ownerDeviceId: 'device-1',
+        startedAt: ownerA.startedAt,
+      }),
+      owner: transferTarget,
+    })
+
+    await flushPush()
+    const transitions = vi.mocked(commitExecutionTransition).mock.calls.map(
+      (call) => call[1],
+    )
+    expect(transitions.at(-1)).toMatchObject({
+      type: 'transfer-owner',
+      baseGeneration: 1,
+      owner: transferTarget,
+    })
+  })
+
+  it('does not arm the target while the transfer is queued offline', async () => {
+    vi.useFakeTimers()
+    const v = view()
+    await startRun(v)
+    // The commit never lands — the offline case. Ownership must stay exactly
+    // where the committed snapshot put it, indefinitely.
+    executionCommitOffline = true
+
+    act(() => {
+      v.current.transferExecutionOwner(transferTarget)
+    })
+    await flushPush()
+
+    expect(v.current.executionOwner?.deviceId).toBe('device-1')
+    expect(v.current.executionTransferPending?.owner).toEqual(transferTarget)
+    expect(
+      JSON.parse(
+        globalThis.localStorage.getItem('time-block:execution-outbox:v1') ??
+          '[]',
+      ).some((entry: { type: string }) => entry.type === 'transfer-owner'),
+    ).toBe(true)
+  })
+
+  it('adopts the transferred owner only once the commit lands', async () => {
+    vi.useFakeTimers()
+    const v = view()
+    await startRun(v)
+    act(() => {
+      v.current.setExecutionRunControls('device-1', ['g1:t1:alarm-1'], true)
+    })
+    await flushPush()
+    vi.mocked(commitExecutionTransition).mockClear()
+
+    act(() => {
+      v.current.transferExecutionOwner(transferTarget)
+    })
+    expect(v.current.executionOwner?.deviceId).toBe('device-1')
+    await flushPush()
+
+    // Committed: the synced owner now names the target, delivery reset to
+    // unknown, run-only controls carried, original startedAt preserved —
+    // and the pending state is gone.
+    expect(v.current.executionOwner).toMatchObject({
+      deviceId: 'device-2',
+      platform: 'ios',
+      label: 'Target iPad',
+      startedAt: ownerA.startedAt,
+      alarmDelivery: 'unknown',
+    })
+    expect(v.current.executionTransferPending).toBeNull()
+    expect(v.current.executionOwner?.disabledAlarmKeys).toEqual([
+      'g1:t1:alarm-1',
+    ])
+    expect(v.current.executionOwner?.muteAllForRun).toBe(true)
+  })
+
+  it('does not enqueue a duplicate transfer for the same run and target', async () => {
+    vi.useFakeTimers()
+    const v = view()
+    await startRun(v)
+    executionCommitOffline = true
+
+    act(() => {
+      v.current.transferExecutionOwner(transferTarget)
+      v.current.transferExecutionOwner(transferTarget)
+    })
+
+    const stored = JSON.parse(
+      globalThis.localStorage.getItem('time-block:execution-outbox:v1') ?? '[]',
+    )
+    expect(
+      stored.filter(
+        (entry: { type: string }) => entry.type === 'transfer-owner',
+      ),
+    ).toHaveLength(1)
+  })
+
+  it('rejects invalid input and inapplicable state without writing', async () => {
+    vi.useFakeTimers()
+    const v = view()
+    await startRun(v)
+
+    let sameDevice: string | undefined
+    let invalid: string | undefined
+    act(() => {
+      sameDevice = v.current.transferExecutionOwner({
+        deviceId: 'device-1',
+        platform: 'ios',
+        label: 'Owner iPhone',
+      })
+      invalid = v.current.transferExecutionOwner({
+        deviceId: '',
+        platform: 'ios',
+        label: 'Broken',
+      })
+    })
+    expect(sameDevice).toBe('already-owner')
+    expect(invalid).toBe('invalid-owner')
+    expect(
+      globalThis.localStorage.getItem('time-block:execution-outbox:v1'),
+    ).toBeNull()
+
+    act(() => {
+      v.current.clearExecution()
+    })
+    await flushPush()
+    let noRun: string | undefined
+    act(() => {
+      noRun = v.current.transferExecutionOwner(transferTarget)
+    })
+    expect(noRun).toBe('no-run')
+  })
+
+  it('surfaces a conflict as a user-visible sync error', async () => {
+    vi.useFakeTimers()
+    const v = view()
+    await startRun(v)
+    vi.mocked(commitExecutionTransition).mockResolvedValueOnce({
+      outcome: 'conflict',
+      reason: 'execution-owner-conflict',
+      state: {
+        exists: true,
+        revision: executionRemoteState.revision + 1,
+        active: executionRemoteState.active,
+        endFacts: executionRemoteState.endFacts,
+      },
+    } as never)
+
+    act(() => {
+      v.current.transferExecutionOwner(transferTarget)
+    })
+    await flushPush()
+
+    expect(v.current.syncError).toContain(
+      'ownership of this run changed on another device',
+    )
+    // The conflict never armed the target: ownership is unchanged and the
+    // pending transfer cleared with its outbox entry.
+    expect(v.current.executionOwner?.deviceId).toBe('device-1')
+    expect(v.current.executionTransferPending).toBeNull()
+  })
+})
 
 describe('clock-skewed remote content', () => {
   it('applies a peer edit whose updatedAt is behind what we last saw', async () => {

@@ -116,6 +116,8 @@ export type NativeDeviceIdentity = {
   deviceId: string
   label: string
   platform: 'ios'
+  /** Hardware family ("iPhone"/"iPad") — absent on older native builds. */
+  model?: string
 }
 
 export type AlarmDelivery =

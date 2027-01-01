@@ -5,6 +5,29 @@ export type DeviceIdentity = {
   deviceId: string
   label: string
   platform: 'ios' | 'web'
+  /** Hardware family ("iPhone"/"iPad") — absent on web and older builds. */
+  model?: string
+}
+
+/**
+ * Device-family noun for user-facing copy. iPad is first-class: never
+ * hard-code "iPhone" where this device could be either. Null when the
+ * family is unknown (web or an older native build) — copy then falls back
+ * to a neutral "device" phrasing.
+ */
+export function deviceModelKind(
+  model: string | null | undefined,
+): 'iPhone' | 'iPad' | null {
+  if (!model) return null
+  if (/ipad/i.test(model)) return 'iPad'
+  if (/iphone|ipod/i.test(model)) return 'iPhone'
+  return null
+}
+
+/** "this iPhone" / "this iPad" / "this device" for action and notice copy. */
+export function thisDevicePhrase(model: string | null | undefined): string {
+  const kind = deviceModelKind(model)
+  return kind ? `this ${kind}` : 'this device'
 }
 
 const DEVICE_ID_KEY = 'time-block:device-id:v1'
@@ -49,7 +72,12 @@ export function getLocalDeviceIdentity(): DeviceIdentity {
 
 function validNativeIdentity(raw: unknown): DeviceIdentity | null {
   if (!raw || typeof raw !== 'object') return null
-  const value = raw as { deviceId?: unknown; label?: unknown; platform?: unknown }
+  const value = raw as {
+    deviceId?: unknown
+    label?: unknown
+    platform?: unknown
+    model?: unknown
+  }
   if (
     typeof value.deviceId !== 'string' ||
     !value.deviceId ||
@@ -63,6 +91,9 @@ function validNativeIdentity(raw: unknown): DeviceIdentity | null {
     deviceId: value.deviceId,
     label: value.label,
     platform: 'ios',
+    ...(typeof value.model === 'string' && value.model
+      ? { model: value.model }
+      : {}),
   }
 }
 

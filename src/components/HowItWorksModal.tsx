@@ -272,7 +272,7 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
               </p>
             </HelpDetails>
             <HelpDetails
-              title="On iPhone: alarms and Lock Screen preview"
+              title="Alarms and Lock Screen preview"
               demo={
                 <div className="help-iphone-examples">
                   <HelpBlockGroupDemo kind="advanced" scenario="iphone" />
@@ -281,12 +281,14 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
               }
             >
               <p>
-                Your plans and block library sync between iPhone and web. Add a
-                cue to a block for its start, halfway point, or end; when you
-                start the plan on iPhone, Time Block schedules the alarms
-                there. Only the iPhone that starts a run schedules them;
-                starting on web or desktop does not trigger phone alarms. Your
-                iPhone asks for permission when a run first needs an alarm.
+                Your plans and block library sync between iPhone, iPad, and
+                web. Add a cue to a block for its start, halfway point, or
+                end; when you start the plan on an iPhone or iPad, Time Block
+                schedules the alarms there. One device owns a run's alarms at
+                a time; starting on web or desktop does not trigger device
+                alarms, and you can move alarms to the iPhone or iPad you
+                have open from the run's alarm list. The device asks for
+                permission before alarms can move or first arm.
               </p>
               <p>
                 In Settings › App, turn on{' '}

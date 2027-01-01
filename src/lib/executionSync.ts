@@ -15,6 +15,7 @@ import {
   normalizeUserSettings,
 } from './userSettings'
 import {
+  executionOwnerGeneration,
   normalizeExecutionOwner,
   type ExecutionOwner,
 } from './userDataSync'
@@ -48,8 +49,60 @@ export type ExecutionStateSnapshot = {
 
 export type ExecutionOwnerPatch = {
   alarmDelivery?: ExecutionOwner['alarmDelivery']
+  /** ISO time associated with an alarmDelivery update. */
+  deliveryUpdatedAt?: string
   disabledAlarmKeys?: string[]
   muteAllForRun?: boolean
+}
+
+/** Device-generic identity metadata for the next owner of an existing run. */
+export type ExecutionTransferOwner = Pick<
+  ExecutionOwner,
+  'deviceId' | 'platform' | 'label'
+>
+
+export type ExecutionOwnershipTransferControls = {
+  /**
+   * Undefined carries the current run-only switches. An explicit array
+   * (including []) or boolean overrides them for the transferred owner.
+   */
+  disabledAlarmKeys?: string[]
+  muteAllForRun?: boolean
+}
+
+/**
+ * Build the owner record for a same-run ownership transfer. The run's
+ * startedAt is part of run identity and never changes; delivery resets to
+ * unknown because the new owner has not yet confirmed what it scheduled.
+ */
+export function executionOwnerAfterTransfer(
+  currentOwner: ExecutionOwner,
+  nextOwner: ExecutionTransferOwner,
+  controls: ExecutionOwnershipTransferControls = {},
+): ExecutionOwner {
+  const disabledAlarmKeys =
+    controls.disabledAlarmKeys === undefined
+      ? currentOwner.disabledAlarmKeys
+      : controls.disabledAlarmKeys
+  const muteAllForRun =
+    controls.muteAllForRun === undefined
+      ? currentOwner.muteAllForRun === true
+      : controls.muteAllForRun
+  return {
+    deviceId: nextOwner.deviceId,
+    platform: nextOwner.platform,
+    label: nextOwner.label,
+    startedAt: currentOwner.startedAt,
+    alarmDelivery: 'unknown',
+    // Every transfer advances the ownership epoch, including a transfer
+    // back to a device that owned the run before: mutations written against
+    // the earlier epoch must stay stale after the round trip.
+    generation: executionOwnerGeneration(currentOwner) + 1,
+    ...(disabledAlarmKeys?.length
+      ? { disabledAlarmKeys: [...disabledAlarmKeys] }
+      : {}),
+    ...(muteAllForRun ? { muteAllForRun: true } : {}),
+  }
 }
 
 export type ExecutionTransition =
@@ -74,6 +127,27 @@ export type ExecutionTransition =
       type: 'owner-patch'
       target: ExecutionRunRef
       patch: ExecutionOwnerPatch
+      /**
+       * Ownership epoch the patch was written against. Missing means a
+       * legacy entry, which only ever saw epoch-0 owners — the apply logic
+       * normalizes both sides through executionOwnerGeneration, so exact
+       * equality is the universal fence.
+       */
+      generation?: number
+    }
+  | {
+      type: 'transfer-owner'
+      target: ExecutionRunRef
+      owner: ExecutionTransferOwner
+      /**
+       * Ownership epoch the transferring device observed when the user
+       * acted. The commit only applies while the epoch is unchanged; a
+       * retry finding its own commit already applied is a no-op, and an
+       * epoch that moved past it can never rewind newer ownership.
+       */
+      baseGeneration?: number
+      disabledAlarmKeys?: string[]
+      muteAllForRun?: boolean
     }
 
 export type ExecutionTransitionResult = {
@@ -268,7 +342,11 @@ export function patchExecutionOwner(
   patch: ExecutionOwnerPatch,
 ): ExecutionOwner {
   const next: ExecutionOwner = { ...owner }
-  if (patch.alarmDelivery) next.alarmDelivery = patch.alarmDelivery
+  if (patch.alarmDelivery) {
+    next.alarmDelivery = patch.alarmDelivery
+    next.deliveryUpdatedAt =
+      patch.deliveryUpdatedAt ?? new Date().toISOString()
+  }
   if (patch.disabledAlarmKeys) {
     if (patch.disabledAlarmKeys.length > 0) {
       next.disabledAlarmKeys = [...patch.disabledAlarmKeys]
@@ -279,13 +357,6 @@ export function patchExecutionOwner(
   if (patch.muteAllForRun === true) next.muteAllForRun = true
   if (patch.muteAllForRun === false) delete next.muteAllForRun
   return next
-}
-
-function ownerPatchChanges(
-  owner: ExecutionOwner,
-  patch: ExecutionOwnerPatch,
-): boolean {
-  return JSON.stringify(patchExecutionOwner(owner, patch)) !== JSON.stringify(owner)
 }
 
 function serializeState(state: ExecutionStateSnapshot, updatedAt: string) {
@@ -501,10 +572,68 @@ export async function commitExecutionTransition(
         active = transition.run
         semanticChanged = true
       }
+    } else if (transition.type === 'transfer-owner') {
+      const activeMatchesTarget = Boolean(
+        active &&
+          sameExecutionRun(active, transition.target) &&
+          active.groupId === transition.target.groupId &&
+          active.owner.startedAt === transition.target.startedAt,
+      )
+      if (!active || !activeMatchesTarget) {
+        conflict = 'execution-run-mismatch'
+      } else {
+        const nextOwner = executionOwnerAfterTransfer(
+          active.owner,
+          transition.owner,
+          transition,
+        )
+        const baseGeneration = executionOwnerGeneration({
+          generation: transition.baseGeneration,
+        })
+        const currentGeneration = executionOwnerGeneration(active.owner)
+        const transferAlreadyApplied =
+          active.owner.deviceId === nextOwner.deviceId &&
+          active.owner.platform === nextOwner.platform &&
+          active.owner.startedAt === nextOwner.startedAt &&
+          currentGeneration === baseGeneration + 1
+        if (transferAlreadyApplied) {
+          // Retried after the commit but possibly after the new owner already
+          // published delivery/control state: do not rewind that state.
+        } else if (currentGeneration > baseGeneration + 1) {
+          // The ownership epoch moved at least two transfers past the one
+          // this entry was written against. Either this transfer already
+          // applied and the chain moved on (A→B→A), or several competing
+          // transfers settled without it — reapplying would rewind newer
+          // ownership either way, so the stale entry drops silently.
+        } else if (
+          currentGeneration !== baseGeneration ||
+          active.owner.deviceId !== transition.target.ownerDeviceId
+        ) {
+          // Exactly one epoch ahead means a single competing transfer won
+          // the race this entry lost; matching epoch with a different owner
+          // device is defensive (epochs change exactly when ownership does).
+          conflict = 'execution-owner-conflict'
+        } else {
+          active = { ...active, owner: nextOwner }
+          semanticChanged = true
+        }
+      }
     } else {
-      if (active && sameExecutionRun(active, transition.target)) {
+      if (
+        active &&
+        sameExecutionRun(active, transition.target) &&
+        // Owner patches are written by the owner device about itself, inside
+        // one ownership epoch. The exact generation match is the fence: a
+        // patch delayed past a transfer stays stale even when ownership
+        // round-trips back to the same device (A→B→A), because the epoch
+        // advanced on every transfer. The device-id check remains as the
+        // first line for legacy entries and as cheap short-circuit.
+        active.owner.deviceId === transition.target.ownerDeviceId &&
+        executionOwnerGeneration(active.owner) ===
+          executionOwnerGeneration({ generation: transition.generation })
+      ) {
         const nextOwner = patchExecutionOwner(active.owner, transition.patch)
-        if (ownerPatchChanges(active.owner, transition.patch)) {
+        if (JSON.stringify(nextOwner) !== JSON.stringify(active.owner)) {
           active = { ...active, owner: nextOwner }
           semanticChanged = true
         }

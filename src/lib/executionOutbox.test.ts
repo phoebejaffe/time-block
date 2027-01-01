@@ -94,6 +94,27 @@ function patchEntry(
   } as ExecutionOutboxEntry
 }
 
+
+function transferEntry(
+  id: string,
+  uid: string,
+  overrides: Record<string, unknown> = {},
+): ExecutionOutboxEntry {
+  return {
+    id,
+    uid,
+    createdAt: '2026-07-18T09:00:00.000Z',
+    type: 'transfer-owner',
+    target: makeRef(),
+    owner: {
+      deviceId: 'device-2',
+      platform: 'ios' as const,
+      label: 'Test iPad',
+    },
+    ...overrides,
+  } as ExecutionOutboxEntry
+}
+
 function seedRaw(entries: unknown[]) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(entries))
 }
@@ -140,6 +161,7 @@ describe('loadExecutionOutbox', () => {
       endEntry('end-1', 'uid-A'),
       autoEndEntry('auto-end-1', 'uid-A'),
       patchEntry('patch-1', 'uid-B'),
+      transferEntry('transfer-1', 'uid-A'),
     ]
     saveExecutionOutbox(entries)
     expect(loadExecutionOutbox()).toEqual(entries)
@@ -247,6 +269,7 @@ describe('loadExecutionOutbox', () => {
       patchEntry('patch-1', 'uid-A', {
         patch: {
           alarmDelivery: 'alarmkit',
+          deliveryUpdatedAt: '2026-07-18T09:05:00.000Z',
           disabledAlarmKeys: ['key-1', '', 5, 'key-2'],
           muteAllForRun: false,
           unexpected: 'dropped',
@@ -258,11 +281,44 @@ describe('loadExecutionOutbox', () => {
       type: 'owner-patch',
       patch: {
         alarmDelivery: 'alarmkit',
+        deliveryUpdatedAt: '2026-07-18T09:05:00.000Z',
         disabledAlarmKeys: ['key-1', 'key-2'],
         muteAllForRun: false,
       },
     })
     expect(loaded).not.toHaveProperty('patch.unexpected')
+  })
+
+  it('round-trips transfer entries and normalizes their optional overrides', () => {
+    seedRaw([
+      transferEntry('transfer-1', 'uid-A', {
+        disabledAlarmKeys: ['key-1', '', 7, 'key-2'],
+        muteAllForRun: false,
+      }),
+    ])
+    expect(loadExecutionOutbox()).toEqual([
+      expect.objectContaining({
+        type: 'transfer-owner',
+        disabledAlarmKeys: ['key-1', 'key-2'],
+        muteAllForRun: false,
+      }),
+    ])
+  })
+
+  it('drops malformed transfer entries', () => {
+    const valid = transferEntry('transfer-valid', 'uid-A')
+    seedRaw([
+      valid,
+      { ...transferEntry('a', 'uid-A'), target: null },
+      { ...transferEntry('b', 'uid-A'), owner: null },
+      {
+        ...transferEntry('c', 'uid-A'),
+        owner: { deviceId: 'device-2', platform: 'android', label: 'Phone' },
+      },
+      { ...transferEntry('d', 'uid-A'), disabledAlarmKeys: 'key-1' },
+      { ...transferEntry('e', 'uid-A'), muteAllForRun: 'yes' },
+    ])
+    expect(loadExecutionOutbox()).toEqual([valid])
   })
 
   it('drops an invalid start-entry endTarget but keeps the entry', () => {

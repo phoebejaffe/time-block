@@ -1138,6 +1138,9 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
             "deviceId": deviceId,
             "label": deviceName.isEmpty ? UIDevice.current.model : deviceName,
             "platform": "ios",
+            // Hardware family ("iPhone"/"iPad") for device-aware copy;
+            // absent from older builds, so JS treats it as optional.
+            "model": UIDevice.current.model,
         ])
     }
 

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { resolveAlarmSound } from '../lib/alarmSounds'
 import { formatAlarmTime, formatAlarmTimeList } from '../lib/blockAlarms'
 import type { ClockFormat } from '../lib/clockFormat'
+import { runAlarmOwnershipNoticeCopy } from '../lib/executionOwnerStatus'
 import { TimeBlockBridge } from '../lib/nativeBridge'
 import { isIOS } from '../lib/platform'
 import type { ExecutionOwner } from '../lib/userDataSync'
@@ -26,10 +27,26 @@ export function RunAlarmsPeek({
   runAlarms,
   executionOwner,
   clockFormat,
+  thisDevice = 'this device',
+  moveAlarms,
+  transferPending = false,
 }: {
   runAlarms: RunAlarmsController
   executionOwner: ExecutionOwner | null
   clockFormat?: ClockFormat
+  /** "this iPhone" / "this iPad" / neutral fallback for notice copy. */
+  thisDevice?: string
+  /** A transfer to this device is queued but not yet committed. */
+  transferPending?: boolean
+  /**
+   * Ownership-transfer action, present only when this open native device
+   * is not the current owner and the run has an owner to transfer from.
+   */
+  moveAlarms?: {
+    label: string
+    busy: boolean
+    run: () => void
+  } | null
 }) {
   const owner = runAlarms.isOwner
   const ownershipState = runAlarms.ownershipState
@@ -46,16 +63,11 @@ export function RunAlarmsPeek({
   const allMuted = armableShown.length > 0 && enabledCount === 0
   const [open, setOpen] = useState(false)
   const keyboardOpen = useKeyboardOpen()
-  const ownershipNotice =
-    ownershipState === 'web'
-      ? 'Alarms are not armed — this run started on the web. End and restart it here to arm alarms on this iPhone.'
-      : ownershipState === 'this-device-unowned'
-        ? 'Alarms are not armed — this iPhone could not verify run ownership. End and restart the run here to arm alarms.'
-        : ownershipState === 'missing-owner'
-          ? 'Alarms may not be armed — run ownership is missing. End and restart the run here to arm alarms.'
-          : ownershipState === 'other-ios-device'
-            ? `Alarms are managed by ${executionOwner?.label ?? 'another iPhone'}.`
-            : null
+  const ownershipNotice = runAlarmOwnershipNoticeCopy(
+    ownershipState,
+    executionOwner,
+    { thisDevice, clockFormat, transferPending },
+  )
 
   if (runAlarms.upcomingAlarms.length === 0 || keyboardOpen) return null
 
@@ -85,6 +97,21 @@ export function RunAlarmsPeek({
         >
           {ownershipNotice && (
             <p className="run-alarms-warning">{ownershipNotice}</p>
+          )}
+          {!owner && !transferPending && moveAlarms && (
+            <p className="run-alarms-actions">
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                disabled={moveAlarms.busy}
+                onClick={(e) => {
+                  e.stopPropagation()
+                  moveAlarms.run()
+                }}
+              >
+                {moveAlarms.busy ? 'Moving alarms…' : moveAlarms.label}
+              </button>
+            </p>
           )}
           {owner && runAlarms.schedulingWarning && (
             <p className="run-alarms-warning">{runAlarms.schedulingWarning}</p>

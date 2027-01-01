@@ -32,6 +32,8 @@ import { useRunDockMetrics } from './hooks/useRunDockMetrics'
 import { calendarNamesForPushedGroupDay, type SyncProgress } from './lib/calendarApi'
 import {
   getDeviceIdentity,
+  getLocalDeviceIdentity,
+  thisDevicePhrase,
   type DeviceIdentity,
 } from './lib/deviceIdentity'
 import {
@@ -48,6 +50,8 @@ import {
   isPendingActionStale,
   TimeBlockBridge,
 } from './lib/nativeBridge'
+import { preflightRunAlarmDelivery } from './lib/runAlarmDelivery'
+import { runAlarmOwnershipNoticeCopy } from './lib/executionOwnerStatus'
 import {
   clearFirestorePersistenceForAccountDeletion,
   getFirebaseAuth,
@@ -1328,6 +1332,100 @@ export default function App() {
     finishExecution()
   }
 
+  const [moveAlarmsBusy, setMoveAlarmsBusy] = useState(false)
+  const [localIdentity, setLocalIdentity] = useState<DeviceIdentity | null>(null)
+
+  /**
+   * Explicit same-run alarm transfer to this open iPhone/iPad. Permission
+   * preflight runs before anything commits: a denial refuses the transfer
+   * and leaves the existing owner unchanged. Once queued, the substrate
+   * transition carries run-only controls, and this device's scheduler
+   * adopts ownership from synced state, schedules, then publishes the
+   * declarative delivery state.
+   */
+  async function handleMoveAlarmsHere() {
+    if (moveAlarmsBusy) return
+    setMoveAlarmsBusy(true)
+    try {
+      const identity = await getDeviceIdentity().catch(() => null)
+      if (!identity || identity.platform !== 'ios') {
+        show('error', 'Could not identify this device — alarms were not moved.')
+        return
+      }
+      const phrase = thisDevicePhrase(identity.model)
+      const preflight = await preflightRunAlarmDelivery()
+      if (!preflight.granted) {
+        const permissionNoun =
+          preflight.channel === 'notifications'
+            ? 'notification permission'
+            : 'alarm permission'
+        show(
+          'error',
+          `Alarms can’t move to ${phrase} — ${permissionNoun} is off. Allow Time Block in Settings, then try again.`,
+          {
+            actionLabel: 'Open Settings',
+            onAction: () => {
+              void TimeBlockBridge.openSettings().catch(() => {})
+            },
+          },
+        )
+        return
+      }
+      const outcome = userData.transferExecutionOwner({
+        deviceId: identity.deviceId,
+        platform: identity.platform,
+        label: identity.label,
+      })
+      if (outcome === 'queued') {
+        show('info', `Moving alarms to ${phrase}…`)
+      } else if (outcome === 'already-owner') {
+        show('info', `Alarms are already managed by ${phrase}.`)
+      } else if (outcome === 'invalid-owner') {
+        show('error', 'Could not identify this device — alarms were not moved.')
+      } else {
+        show('error', 'Alarms could not move — the run is no longer active.')
+      }
+    } finally {
+      setMoveAlarmsBusy(false)
+    }
+  }
+
+  const moveAlarmsAction =
+    isIOS() &&
+    !runAlarms.isOwner &&
+    !userData.executionTransferPending &&
+    (runAlarms.ownershipState === 'web' ||
+      runAlarms.ownershipState === 'other-ios-device')
+      ? {
+          label: `Move alarms to ${thisDevicePhrase(localIdentity?.model)}`,
+          busy: moveAlarmsBusy,
+          run: () => {
+            void handleMoveAlarmsHere()
+          },
+        }
+      : null
+  const thisDeviceCopy = thisDevicePhrase(localIdentity?.model)
+
+  // Resolve the native/local identity used by ownership-transfer copy.
+  // Auto-end itself is device-agnostic: any client may queue a notice, and
+  // the execution transaction decides whether that notice is still valid.
+  useEffect(() => {
+    const fallback = getLocalDeviceIdentity()
+    let alive = true
+    void getDeviceIdentity()
+      .then((identity) => {
+        if (!alive) return
+        setLocalIdentity(identity)
+      })
+      .catch(() => {
+        if (!alive) return
+        setLocalIdentity(fallback)
+      })
+    return () => {
+      alive = false
+    }
+  }, [])
+
   useEffect(() => {
     if (!executingGroup) return
 
@@ -1832,6 +1930,20 @@ export default function App() {
             : runAlarms.upcomingAlarms
         }
         disabledAlarmKeys={runAlarms.disabledAlarmKeys}
+        alarmNotice={
+          runAlarms.isOwner
+            ? null
+            : runAlarmOwnershipNoticeCopy(
+                runAlarms.ownershipState,
+                userData.executionOwner,
+                {
+                  thisDevice: thisDeviceCopy,
+                  clockFormat: userData.settings.clockFormat,
+                  transferPending: Boolean(userData.executionTransferPending),
+                },
+              )
+        }
+        moveAlarms={moveAlarmsAction}
         alarmControls={
           runAlarms.isOwner
             ? {
@@ -2101,6 +2213,9 @@ export default function App() {
                   runAlarms={runAlarms}
                   executionOwner={userData.executionOwner}
                   clockFormat={userData.settings.clockFormat}
+                  thisDevice={thisDeviceCopy}
+                  moveAlarms={moveAlarmsAction}
+                  transferPending={Boolean(userData.executionTransferPending)}
                 />
               )}
             </div>
@@ -2211,6 +2326,9 @@ export default function App() {
               runAlarms={runAlarms}
               executionOwner={userData.executionOwner}
               clockFormat={userData.settings.clockFormat}
+              thisDevice={thisDeviceCopy}
+              moveAlarms={moveAlarmsAction}
+              transferPending={Boolean(userData.executionTransferPending)}
             />
           )}
           <RunTray
