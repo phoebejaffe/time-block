@@ -87,6 +87,7 @@ import {
   type ExecutionOwnerPatch,
   type ExecutionRunRef,
   type ExecutionStateSnapshot,
+  type ExecutionTransferOwner,
 } from '../lib/executionSync'
 import {
   addExecutionOutboxEntry,
@@ -176,6 +177,12 @@ type UseUserDataOptions = {
  * Requires Firebase Auth (see `signInToFirebase` in lib/google.ts), which
  * runs after the Google OAuth exchange using the returned ID token.
  */
+export type ExecutionTransferOutcome =
+  | 'queued'
+  | 'already-owner'
+  | 'no-run'
+  | 'invalid-owner'
+
 export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions) {
   const [blockLibrary, setBlockLibrary] = useState<BlockLibrary>(() =>
     defaultBlockLibrary(),
@@ -691,6 +698,13 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
                 result.reason === 'run-already-ended'
                   ? 'That run was already ended on another device.'
                   : 'A newer run change from another device replaced this start.',
+              )
+            }
+            if (result.outcome === 'conflict' && stored.type === 'transfer-owner') {
+              setSyncError(
+                result.reason === 'execution-owner-conflict'
+                  ? 'Alarms could not move — ownership of this run changed on another device. Check which device owns it and try again.'
+                  : 'Alarms could not move — the run ended or changed before the transfer finished.',
               )
             }
             logDiagnostic('sync', 'execution-outbox-entry-result', {
@@ -1741,6 +1755,71 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     [queueExecutionOwnerPatch],
   )
 
+  /**
+   * User-initiated same-run ownership transfer. Validates against current
+   * local state, enqueues the device-generic substrate transition (run-only
+   * controls carry — no overrides), and projects it optimistically. Commit
+   * ordering, conflict fencing, and retry semantics live in the execution
+   * outbox/transaction layer; a conflict surfaces through syncError.
+   */
+  const transferExecutionOwner = useCallback(
+    (nextOwner: ExecutionTransferOwner): ExecutionTransferOutcome => {
+      if (
+        !nextOwner ||
+        typeof nextOwner.deviceId !== 'string' ||
+        !nextOwner.deviceId ||
+        (nextOwner.platform !== 'ios' && nextOwner.platform !== 'web') ||
+        typeof nextOwner.label !== 'string' ||
+        !nextOwner.label.trim()
+      ) {
+        return 'invalid-owner'
+      }
+      if (syncSuspendedRef.current) return 'no-run'
+      const owner = stateRef.current.executionOwner
+      const target = currentExecutionRunRef()
+      if (!stateRef.current.executingGroupId || !owner || !target) {
+        return 'no-run'
+      }
+      if (owner.deviceId === nextOwner.deviceId) return 'already-owner'
+      const uid = firebaseUser?.uid
+      if (!uid) return 'no-run'
+      logDiagnostic('sync', 'execution-transfer-intent', {
+        runId: target.runId,
+        groupId: target.groupId,
+        from: ownerLogDetails(owner),
+        to: {
+          deviceId: shortLogId(nextOwner.deviceId),
+          platform: nextOwner.platform,
+          label: nextOwner.label,
+        },
+      })
+      persistExecutionOutboxEntry({
+        id: executionEntryId(),
+        uid,
+        createdAt: new Date().toISOString(),
+        type: 'transfer-owner',
+        target,
+        owner: {
+          deviceId: nextOwner.deviceId,
+          platform: nextOwner.platform,
+          label: nextOwner.label,
+        },
+      })
+      const optimisticOwner = executionOwnerAfterTransfer(owner, nextOwner)
+      stateRef.current.executionOwner = optimisticOwner
+      setExecutionOwnerState(optimisticOwner)
+      drainExecutionOutbox('execution-transfer')
+      return 'queued'
+    },
+    [
+      currentExecutionRunRef,
+      drainExecutionOutbox,
+      executionEntryId,
+      firebaseUser?.uid,
+      persistExecutionOutboxEntry,
+    ],
+  )
+
   const replaceSavedCalendarUsers = useCallback((next: SavedCalendarUser[]) => {
     setSavedCalendarUsers(normalizeSavedCalendarUsers(next))
   }, [])
@@ -1979,6 +2058,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     autoEndExecution,
     setExecutionAlarmDelivery,
     setExecutionRunControls,
+    transferExecutionOwner,
     replaceSavedCalendarUsers,
     replaceSettings,
     patchSettings,

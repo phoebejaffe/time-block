@@ -55,6 +55,8 @@ export function RunSheetContent({
   alarms = [],
   disabledAlarmKeys = [],
   alarmControls,
+  alarmNotice = null,
+  moveAlarms = null,
   onClose,
   onEnd,
   onGotDelayed,
@@ -73,6 +75,17 @@ export function RunSheetContent({
     onSetAlarmDisabled: (key: string, disabled: boolean) => void
     onSetAllAlarmsMuted: (muted: boolean) => void
   }
+  /** Cross-device ownership status line for non-owner viewers. */
+  alarmNotice?: string | null
+  /**
+   * Ownership-transfer action, present only when this open native device
+   * is not the current owner and the run has an owner to transfer from.
+   */
+  moveAlarms?: {
+    label: string
+    busy: boolean
+    run: () => void
+  } | null
   onClose: () => void
   onEnd: () => void
   onGotDelayed: () => void
@@ -203,8 +216,24 @@ export function RunSheetContent({
         </button>
       </div>
 
-      {alarms.length > 0 && (
+      {(alarms.length > 0 || alarmNotice || moveAlarms) && (
         <section className="run-sheet-alarms" aria-label="Upcoming alarms">
+          {alarmNotice && (
+            <p className="run-sheet-alarm-notice">{alarmNotice}</p>
+          )}
+          {moveAlarms && (
+            <p className="run-sheet-alarm-actions">
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                disabled={moveAlarms.busy}
+                onClick={() => moveAlarms.run()}
+              >
+                {moveAlarms.busy ? 'Moving alarms…' : moveAlarms.label}
+              </button>
+            </p>
+          )}
+          {alarms.length > 0 && (
           <div className="run-sheet-alarms-head-row">
             <h3 className="run-sheet-alarms-head">Alarms</h3>
             {alarmControls && armableAlarms.length > 0 && (
@@ -231,6 +260,8 @@ export function RunSheetContent({
               </button>
             )}
           </div>
+          )}
+          {alarms.length > 0 && (
           <ul className="run-sheet-alarms-list">
             {alarms.map((alarm) => {
               const autoEndSuppressed = alarm.suppressedReason === 'after-auto-end'
@@ -295,6 +326,7 @@ export function RunSheetContent({
               )
             })}
           </ul>
+          )}
         </section>
       )}
 

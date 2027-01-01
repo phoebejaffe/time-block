@@ -622,10 +622,11 @@ type PlanArchive = { folders: ArchiveFolder[]; updatedAt: string }
 
 Block alarms are reusable **planning data** attached to blocks; simply
 configuring one never schedules a device alarm. They become live only while
-the plan is running, and in v1 only on the iOS device that started the run
-(§7.9, §12.7). They are editable on web/desktop as well as iOS — including
-inside the block library — because users may build a plan or reusable block
-on one device and later start its run on an iPhone.
+the plan is running, and in v1 only on the iPhone or iPad that owns the run
+— the device that started it, unless the user explicitly moves ownership to
+another open device (§7.9, §12.7). They are editable on web/desktop as well
+as iOS — including inside the block library — because users may build a
+plan or reusable block on one device and later run it on another.
 
 Each alarm resolves from the block geometry produced by `resolveStack` —
 never from separately stored times:
@@ -1565,10 +1566,11 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
   appearance), iPhone alarms and Live Activity, and layout.
   The pinned-day, empty/disabled, default, and library examples mount the
   production `BlockGroupPanel` against isolated in-memory fixtures; calendar
-  navigation reuses `CalendarView`. The iPhone section pairs a block with a
+  navigation reuses `CalendarView`. The alarms section pairs a block with a
   run alarm and an illustrative Lock Screen Live Activity card. It explains
-  that alarms run only on the iPhone that starts the plan and that Live
-  Activity must be enabled in Settings. Archive, guest, Settings, and layout
+  that one device owns a run's alarms at a time, that ownership can move to
+  an open iPhone or iPad from the run's alarm list, and that Live Activity
+  must be enabled in Settings. Archive, guest, Settings, and layout
   examples remain copy-led rather than embedding account-connected screens.
   The intro explains why visualizing time helps in a single short paragraph.
   Opened from the app menu — or from the dormant new-user nudge if it is
@@ -2395,8 +2397,10 @@ whenever the calendar's visible date range changes.
   target, or another transfer already changed the owner, the transition
   conflicts rather than overtaking the run; a retry
   that lands after its own target owner is active is a no-op, so confirmed
-  delivery state is not rewound. No visible client action writes this
-  transition yet.
+  delivery state is not rewound. Owner patches carry the same owner-device
+  fence: a delivery or run-control patch the *previous* owner queued before
+  losing ownership drops silently instead of rewriting the new owner's
+  fresh state.
 - **Archived plans** sync separately at
   `users/{uid}/fragments/planArchive` (`updatedAt` + `planArchive`). Lazy-loaded
   on first open of the Archived plans modal (or before the first Archive action
@@ -3448,10 +3452,13 @@ two systems cannot cancel or duplicate each other (§12.7).
 ### 12.7 Run alarms (AlarmKit + notification fallback)
 
 Per-block alarm rules are synced plan data (§4.10), but their schedules are
-**device-local run state**. Only the iOS device that starts a new run arms
-them. Web/desktop-started runs intentionally schedule no alarms in v1, and
-there is no automatic “primary iPhone adopts the run” or ownership-takeover
-mechanism. Reopening a run on any device leaves ownership untouched.
+**device-local run state**. Only an iPhone or iPad arms them: the device
+that starts a new run owns its alarms unless the user explicitly moves
+ownership to another open iPhone/iPad (below). Web/desktop-started runs
+intentionally schedule no alarms in v1 until ownership moves to a native
+device, and there is no automatic “primary device adopts the run” or
+ownership-takeover mechanism. Reopening or merely viewing a run on any
+device leaves ownership untouched.
 
 #### Ownership and local state
 
@@ -3478,7 +3485,14 @@ mechanism. Reopening a run on any device leaves ownership untouched.
   and `unknown` initially/legacy. The owner rechecks permission when the app
   foregrounds/reconciles, so granting permission later can recover scheduling;
   because permission can also change while the app is closed, this is still
-  not a live health guarantee.
+  not a live health guarantee. Non-owner run surfaces render this state
+  through `executionOwnerAlarmStatus` — armed/partially armed/unavailable/
+  not-yet-confirmed on the named device — qualified with an "as of" time
+  taken from `deliveryUpdatedAt`. That timestamp is when the owner last
+  published the state; the copy never implies the device is reachable right
+  now. A web owner without a published delivery state reads as nothing
+  armed in v1; once web delivery publishes real states they render through
+  the same matrix.
 - When synced execution ends, the owner no longer matches, or the user signs
   out, the device clears the local record and cancels both alarm surfaces.
   On launch, cleanup waits until authentication, the authoritative execution
@@ -3488,7 +3502,7 @@ mechanism. Reopening a run on any device leaves ownership untouched.
   immediately rather than waiting for the Firestore transaction to finish.
 - Missing local ownership is recoverable only when sync proves that the
   same device still owns the visible run. If the authoritative execution
-  state names this iPhone as owner and the executing group is present, the
+  state names this device as owner and the executing group is present, the
   device recreates an absent local record from the synced owner, including
   mirrored run-disabled keys and blanket mute, then reschedules alarms.
   The same path serves a transferred-in owner: once a `transfer-owner`
@@ -3496,9 +3510,31 @@ mechanism. Reopening a run on any device leaves ownership untouched.
   its local record. Otherwise this is recovery from local state loss, not
   ownership takeover: web-owned and other-device-owned runs are never
   adopted, and a contradicting owner or exact end still clears a surviving
-  record. If ownership cannot be
-  proven, the run surface explicitly says alarms are not armed and tells the
-  user to end and restart the run on this iPhone to arm them here.
+  record. If ownership cannot be proven, the run surface explicitly says
+  alarms are not armed and tells the user to end and restart the run on
+  this device to arm them here.
+- **Explicit ownership transfer** ("Move alarms to this iPhone/iPad") is a
+  user-initiated action on the open target device, offered in the run's
+  alarm surfaces (the collapsed run-tray alarm list and the expanded run
+  sheet) whenever the device is native iOS/iPadOS, is not the current
+  owner, and the run has an owner — web-owned or other-device-owned alike.
+  There is no automatic transfer, no waking closed devices, and no
+  web-to-web transfer. Tapping it first runs a permission preflight
+  through the same delivery decision the scheduler uses — AlarmKit
+  authorization on iOS/iPadOS 26+, notification permission on older
+  supported versions, requesting permission when the system can still
+  prompt. A denial refuses the transfer, leaves the existing owner
+  unchanged, and explains the refusal with a Settings shortcut. When the
+  preflight passes, the hook enqueues the device-generic `transfer-owner`
+  transition with no control overrides, so run-only per-alarm disables and
+  blanket mute carry to the new owner; the commit resets `alarmDelivery`
+  to `unknown`. The target adopts ownership through the recovery path,
+  schedules, and then patches its real declarative delivery state and
+  `deliveryUpdatedAt`; the previous owner observes the owner change as an
+  ownership mismatch, clears its local record, and cancels its native
+  alarms (brief overlap is accepted). iPad is first-class: the platform
+  value stays `ios`, and copy uses the device-family noun from the native
+  identity (`model`) rather than hard-coding "iPhone".
 
 #### Scheduling lifecycle
 

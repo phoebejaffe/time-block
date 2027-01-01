@@ -583,7 +583,15 @@ export async function commitExecutionTransition(
         }
       }
     } else {
-      if (active && sameExecutionRun(active, transition.target)) {
+      if (
+        active &&
+        sameExecutionRun(active, transition.target) &&
+        // Owner patches are written by the owner device about itself. After
+        // an ownership transfer the previous owner's in-flight patches are
+        // stale by definition — applying them would rewrite the new owner's
+        // fresh delivery/control state, so they drop silently instead.
+        active.owner.deviceId === transition.target.ownerDeviceId
+      ) {
         const nextOwner = patchExecutionOwner(active.owner, transition.patch)
         if (JSON.stringify(nextOwner) !== JSON.stringify(active.owner)) {
           active = { ...active, owner: nextOwner }

@@ -748,4 +748,79 @@ describe('same-run ownership transfer', () => {
       deliveryUpdatedAt: '2026-10-01T09:10:00.000Z',
     })
   })
+
+  it('drops an in-flight owner patch written by the previous owner', async () => {
+    const a = controlledRun()
+    firestoreFake.docs.set('users/u1/fragments/execution', {
+      revision: 1,
+      active: a,
+      endFacts: [],
+    })
+    // The previous owner queued a delivery patch while it still owned the
+    // run; the transfer commits before that patch drains.
+    const stalePatch = {
+      type: 'owner-patch' as const,
+      target: executionRefForRun(a),
+      patch: {
+        alarmDelivery: 'alarmkit' as const,
+        deliveryUpdatedAt: '2026-10-01T09:06:00.000Z',
+      },
+    }
+    const transfer = await commitExecutionTransition('u1', {
+      type: 'transfer-owner',
+      target: executionRefForRun(a),
+      owner: {
+        deviceId: 'device-2',
+        platform: 'ios',
+        label: 'Test iPad',
+      },
+    })
+    expect(transfer.outcome).toBe('committed')
+    const revisionAfterTransfer = fragment()?.revision
+
+    const result = await commitExecutionTransition('u1', stalePatch)
+
+    expect(result.outcome).toBe('noop')
+    expect(fragment()?.revision).toBe(revisionAfterTransfer)
+    expect(fragment()?.active?.owner).toMatchObject({
+      deviceId: 'device-2',
+      alarmDelivery: 'unknown',
+    })
+    expect(fragment()?.active?.owner).not.toHaveProperty('deliveryUpdatedAt')
+  })
+
+  it('still applies the new owner patch written after the transfer', async () => {
+    const a = controlledRun()
+    firestoreFake.docs.set('users/u1/fragments/execution', {
+      revision: 1,
+      active: a,
+      endFacts: [],
+    })
+    const transfer = await commitExecutionTransition('u1', {
+      type: 'transfer-owner',
+      target: executionRefForRun(a),
+      owner: {
+        deviceId: 'device-2',
+        platform: 'ios',
+        label: 'Test iPad',
+      },
+    })
+    expect(transfer.outcome).toBe('committed')
+
+    const result = await commitExecutionTransition('u1', {
+      type: 'owner-patch',
+      target: executionRefForRun(fragment()!.active!),
+      patch: {
+        alarmDelivery: 'partial',
+        deliveryUpdatedAt: '2026-10-01T09:12:00.000Z',
+      },
+    })
+
+    expect(result.outcome).toBe('committed')
+    expect(fragment()?.active?.owner).toMatchObject({
+      deviceId: 'device-2',
+      alarmDelivery: 'partial',
+      deliveryUpdatedAt: '2026-10-01T09:12:00.000Z',
+    })
+  })
 })

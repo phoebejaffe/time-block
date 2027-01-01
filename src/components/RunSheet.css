@@ -227,6 +227,16 @@
   padding: 0.5rem 0 0.4rem;
 }
 
+.run-sheet-alarm-notice {
+  margin: 0.1rem 0 0.55rem;
+  color: var(--ink-muted);
+  font-size: 0.86rem;
+}
+
+.run-sheet-alarm-actions {
+  margin: 0.1rem 0 0.55rem;
+}
+
 .run-sheet-alarms-head-row {
   display: flex;
   align-items: center;

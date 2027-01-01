@@ -61,6 +61,84 @@ function deliveryFromCapabilities(capabilities: AlarmCapabilities): AlarmDeliver
   return 'unavailable'
 }
 
+export type RunAlarmDeliveryPreflight = {
+  /** What this device would schedule with after a transfer. */
+  delivery: AlarmDelivery
+  /** True when the permission needed for that delivery is now granted. */
+  granted: boolean
+  /** Which permission channel the delivery decision needed. */
+  channel: 'alarmkit' | 'notifications'
+  capabilities: AlarmCapabilities | null
+}
+
+/**
+ * User-initiated permission preflight before an ownership transfer commits.
+ * Mirrors the adapter's delivery decision, but unlike reconcile-time
+ * preparation it always requests permission when the system can still
+ * prompt — the explicit transfer action is the moment prompting is
+ * expected. A refusal (granted=false) must leave ownership unchanged.
+ */
+export async function preflightRunAlarmDelivery(): Promise<RunAlarmDeliveryPreflight> {
+  let caps: AlarmCapabilities | null = null
+  try {
+    caps = await TimeBlockBridge.getAlarmCapabilities()
+  } catch {
+    caps = null
+  }
+
+  const initialDelivery: AlarmDelivery = caps
+    ? deliveryFromCapabilities(caps)
+    : 'notifications'
+  // When the decision is already 'unavailable' the channel is inferred
+  // from the OS floor the delivery decision itself uses: 26+ means AlarmKit
+  // denial did it, older supported versions need notification permission.
+  const inferredMajor = Number.parseInt(
+    caps?.osVersion?.split('.')[0] ?? '',
+    10,
+  )
+  const channel =
+    initialDelivery === 'alarmkit'
+      ? ('alarmkit' as const)
+      : initialDelivery === 'notifications'
+        ? ('notifications' as const)
+        : Number.isFinite(inferredMajor) && inferredMajor >= 26
+          ? ('alarmkit' as const)
+          : ('notifications' as const)
+  let delivery = initialDelivery
+
+  if (delivery === 'alarmkit' && caps) {
+    if (!authorizationGranted(caps.authorization)) {
+      if (!authorizationDenied(caps.authorization)) {
+        try {
+          caps = await TimeBlockBridge.requestAlarmAuthorization()
+        } catch {
+          caps = null
+        }
+      }
+    }
+    if (!caps || !authorizationGranted(caps.authorization)) {
+      delivery = 'unavailable'
+    }
+  } else if (delivery === 'notifications') {
+    let permission = await checkFallbackAlarmPermission().catch(() => 'denied' as const)
+    if (permission === 'prompt') {
+      const granted = await requestFallbackAlarmPermission().catch(() => false)
+      permission = granted ? 'granted' : 'denied'
+    }
+    if (permission !== 'granted') delivery = 'unavailable'
+  }
+
+  const granted = delivery !== 'unavailable'
+  logDiagnostic('alarm', 'transfer-preflight', {
+    delivery,
+    granted,
+    channel,
+    authorization: caps?.authorization,
+    osVersion: caps?.osVersion,
+  })
+  return { delivery, granted, channel, capabilities: caps }
+}
+
 /** Native iOS/iPadOS delivery through AlarmKit with the notification fallback. */
 export const iosRunAlarmDeliveryAdapter: RunAlarmDeliveryAdapter = {
   async prepareDelivery(record, markAuthorizationRequested) {

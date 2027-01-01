@@ -1011,6 +1011,39 @@ describe('RunAlarmScheduler', () => {
     scheduler.destroy()
   })
 
+  it('publishes the new owner delivery state after transferred-in adoption schedules', async () => {
+    const scheduler = new RunAlarmScheduler(true)
+    const transferredOwner: ExecutionOwner = {
+      ...owner('native-device'),
+      alarmDelivery: 'unknown',
+    }
+    const group = groupWithFutureAlarm()
+    const deliveries: Array<[string, string]> = []
+
+    scheduler.setInput({
+      group,
+      executingGroupId: group.id,
+      executionOwner: transferredOwner,
+      signedIn: true,
+      syncLoading: false,
+      ownershipReady: true,
+      defaultSoundId: 'chime',
+      onDeliveryChange: (deviceId, delivery) => {
+        deliveries.push([deviceId, delivery])
+      },
+    })
+    await flushOperations()
+    await vi.advanceTimersByTimeAsync(350)
+    await flushOperations()
+
+    expect(scheduler.getSnapshot().isOwner).toBe(true)
+    expect(bridge.syncAlarms).toHaveBeenCalled()
+    // The transfer reset delivery to unknown; once the adopting device
+    // schedules, it publishes the declarative result for other devices.
+    expect(deliveries).toContainEqual(['native-device', 'alarmkit'])
+    scheduler.destroy()
+  })
+
   it('routes ownership and delivery through an injected platform adapter', async () => {
     let stored: RunAlarmRecord | null = null
     const prepareDelivery = vi.fn(async () => ({
