@@ -229,12 +229,14 @@
 
 .run-sheet-alarm-notice {
   margin: 0.1rem 0 0.55rem;
+  padding: 0 1.1rem;
   color: var(--ink-muted);
   font-size: 0.86rem;
 }
 
 .run-sheet-alarm-actions {
   margin: 0.1rem 0 0.55rem;
+  padding: 0 1.1rem;
 }
 
 .run-sheet-alarms-head-row {
