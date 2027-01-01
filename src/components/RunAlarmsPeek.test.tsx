@@ -179,6 +179,13 @@ describe('RunAlarmsPeek visibility', () => {
         (button) => button.textContent === 'Enable hidden-tab notifications',
       )
       expect(enable).toBeDefined()
+      expect(enable?.classList.contains('run-alarms-link-button')).toBe(true)
+      expect(enable?.closest('.run-alarms-warning')?.textContent).toContain(
+        'Alarms ring in this browser while it stays open.',
+      )
+      expect(container.textContent).not.toContain(
+        'Enable browser notifications for a best-effort',
+      )
       act(() => {
         enable!.click()
       })

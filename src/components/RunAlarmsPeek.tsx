@@ -122,20 +122,23 @@ export function RunAlarmsPeek({
             <p className="run-alarms-warning">{ownershipNotice}</p>
           )}
           {webOwnerNotice && (
-            <p className="run-alarms-warning">{webOwnerNotice}</p>
-          )}
-          {canRequestWebNotifications && (
-            <p className="run-alarms-actions">
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  void runAlarms.requestDeliveryPermission()
-                }}
-              >
-                Enable hidden-tab notifications
-              </button>
+            <p className="run-alarms-warning">
+              {webOwnerNotice}
+              {canRequestWebNotifications && (
+                <>
+                  {' '}
+                  <button
+                    type="button"
+                    className="run-alarms-link-button"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      void runAlarms.requestDeliveryPermission()
+                    }}
+                  >
+                    Enable hidden-tab notifications
+                  </button>
+                </>
+              )}
             </p>
           )}
           {!owner && !transferPending && moveAlarms && (

@@ -2685,7 +2685,7 @@ export function BlockGroupPanel({
                 <span className="execution-early-stars" aria-hidden="true">
                   🎉
                 </span>{' '}
-                {endingVerb} early at{' '}
+                {endingVerb} at{' '}
                 <strong>{formatClockTime(endStatus.actualEnd, clockFmt)}</strong>{' '}
                 ({formatDurationMinutes(endStatus.earlyMinutes)} early)
               </span>

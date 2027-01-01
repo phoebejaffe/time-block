@@ -31,7 +31,7 @@ function notificationWarning(authorization: string): string | null {
   if (authorization === 'unsupported') {
     return 'This browser cannot show hidden-tab notifications. Alarms still ring while it stays open.'
   }
-  return 'Enable browser notifications for a best-effort alarm cue when this tab is hidden.'
+  return null
 }
 
 /**

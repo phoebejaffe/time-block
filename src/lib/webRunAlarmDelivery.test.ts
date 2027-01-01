@@ -131,6 +131,18 @@ describe('web run alarm delivery adapter', () => {
     await adapter.cancelAll()
   })
 
+  it('leaves the default permission state to the inline alarm-surface action', async () => {
+    MockNotification.permission = 'default'
+    const adapter = createWebRunAlarmDeliveryAdapter()
+    const preparation = await adapter.prepareDelivery({} as never, () => {})
+
+    const result = await adapter.sync([alarm(Date.now() + 500)], preparation)
+
+    expect(result.delivery).toBe('partial')
+    expect(result.warning).toBeNull()
+    await adapter.cancelAll()
+  })
+
   it('requests permission only through the explicit adapter action', async () => {
     MockNotification.permission = 'default'
     MockNotification.requestPermission.mockImplementation(async () => {
