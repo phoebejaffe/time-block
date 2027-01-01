@@ -1872,7 +1872,11 @@ much larger rather than repeating the plan sidebar's editable block list:
    a Mute all control on the owner device while other devices see them
    read-only; hidden when none remain — and while the sheet is expanded the
    ambient alarms peek bar hides, since the sheet lists them); the
-   current/up-next hero; and the footer actions. On
+   current/up-next hero; and the footer actions. When affirmative
+   ownership copy accompanies the alarm list, the redundant "Alarms"
+   heading is omitted while mute controls remain available. When no
+   upcoming alarms remain, the whole alarm section — including ownership
+   copy and the transfer action — hides. On
    desktop the header fits on one line; on phones it wraps onto two lines —
    the kicker and plan name first, then the block count and run range.
    Numeric run countdowns use `m:ss` below one hour without zero-padding
@@ -1921,7 +1925,10 @@ much larger rather than repeating the plan sidebar's editable block list:
    surface — riding on the top edge of the bottom run tray on desktop, or
    attached directly beneath the top run strip on mobile — with the label
    "N alarms set: <times>" (times via the shared alarm list format,
-   today unlabelled). Tapping it expands the alarm list upward from the
+   today unlabelled). When another device owns the run, the collapsed
+   label instead warns in orange that those alarms are set but not armed
+   on this device; tapping still reveals the detailed ownership status and
+   any available transfer action. The alarm list expands upward from the
    desktop tray or downward in normal flow from the mobile strip: one line
    per alarm (grey time · block · timing · ♪ sound),
    hairline-separated rows, an **All alarms** mute row on top, and a small
@@ -3512,9 +3519,13 @@ merely viewing a run on any device leaves ownership untouched.
   `deliveryUpdatedAt`. That timestamp is when the owner last published the state;
   the copy never implies the device is reachable right now. Web-owner copy is
   platform-aware: even a confirmed armed state means alarms ring only while that
-  browser remains open, and hidden/background notifications are best-effort. An
-  empty desired alarm set is not represented as actively armed merely because the
-  browser Notification capability exists.
+  browser remains open, and hidden/background notifications are best-effort. When
+  web delivery is partial, non-owner copy instead says the alarms are armed on
+  the web browser but this target device will be more reliable. References to
+  that target device use its native device name when available, falling back to
+  "this iPhone", "this iPad", or "this device". An empty desired alarm set is
+  not represented as actively armed merely because the browser Notification
+  capability exists.
 - When synced execution ends, the owner no longer matches, or the user signs
   out, the device clears the local record and cancels both alarm surfaces.
   On launch, cleanup waits until authentication, the authoritative execution
@@ -3541,7 +3552,8 @@ merely viewing a run on any device leaves ownership untouched.
   user-initiated action on the open target device, offered in the run's
   alarm surfaces (the collapsed run-tray alarm list and the expanded run
   sheet) whenever the device is native iOS/iPadOS, is not the current
-  owner, and the run has an owner — web-owned or other-device-owned alike.
+  owner, the run has an owner — web-owned or other-device-owned alike — and
+  future alarms remain to move.
   There is no automatic transfer, no waking closed devices, and no
   web-to-web transfer. Tapping it first runs a permission preflight
   through the same delivery decision the scheduler uses — AlarmKit

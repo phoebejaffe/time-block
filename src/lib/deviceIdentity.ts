@@ -30,6 +30,27 @@ export function thisDevicePhrase(model: string | null | undefined): string {
   return kind ? `this ${kind}` : 'this device'
 }
 
+/**
+ * User-facing reference to this device in notice copy. Prefer the owner's
+ * device name when the native platform provides one, but treat OS-generic
+ * labels as absence of a real name.
+ */
+export function thisDeviceReference(
+  identity: Pick<DeviceIdentity, 'label' | 'model'> | null | undefined,
+): string {
+  const label = identity?.label.trim()
+  const genericLabels = new Set([
+    'iphone',
+    'ipad',
+    'this iphone',
+    'this ipad',
+    'this device',
+    'web browser',
+  ])
+  if (label && !genericLabels.has(label.toLowerCase())) return label
+  return thisDevicePhrase(identity?.model)
+}
+
 const DEVICE_ID_KEY = 'time-block:device-id:v1'
 let cachedLocalDeviceId: string | null = null
 

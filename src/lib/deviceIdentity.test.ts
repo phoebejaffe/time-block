@@ -8,6 +8,7 @@ import {
   getDeviceIdentity,
   getLocalDeviceIdentity,
   thisDevicePhrase,
+  thisDeviceReference,
 } from './deviceIdentity'
 
 const originalStorageDescriptor = Object.getOwnPropertyDescriptor(
@@ -58,5 +59,18 @@ describe('device family copy helpers', () => {
     expect(thisDevicePhrase('iPad')).toBe('this iPad')
     expect(thisDevicePhrase('iPhone')).toBe('this iPhone')
     expect(thisDevicePhrase(undefined)).toBe('this device')
+  })
+
+  it('uses a real device name in notice copy when one is available', () => {
+    expect(
+      thisDeviceReference({ label: 'Kitchen Phone', model: 'iPhone' }),
+    ).toBe('Kitchen Phone')
+    expect(thisDeviceReference({ label: 'iPhone', model: 'iPhone' })).toBe(
+      'this iPhone',
+    )
+    expect(thisDeviceReference({ label: 'iPad', model: 'iPad' })).toBe(
+      'this iPad',
+    )
+    expect(thisDeviceReference(null)).toBe('this device')
   })
 })

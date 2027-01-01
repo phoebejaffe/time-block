@@ -36,6 +36,7 @@ import {
   getDeviceIdentity,
   getLocalDeviceIdentity,
   thisDevicePhrase,
+  thisDeviceReference,
   type DeviceIdentity,
 } from './lib/deviceIdentity'
 import {
@@ -1275,7 +1276,7 @@ export default function App() {
         show('error', 'Could not identify this device — alarms were not moved.')
         return
       }
-      const phrase = thisDevicePhrase(identity.model)
+      const deviceReference = thisDeviceReference(identity)
       const preflight = await preflightRunAlarmDelivery()
       if (!preflight.granted) {
         const permissionNoun =
@@ -1284,7 +1285,7 @@ export default function App() {
             : 'alarm permission'
         show(
           'error',
-          `Alarms can’t move to ${phrase} — ${permissionNoun} is off. Allow Time Block in Settings, then try again.`,
+          `Alarms can’t move to ${deviceReference} — ${permissionNoun} is off. Allow Time Block in Settings, then try again.`,
           {
             actionLabel: 'Open Settings',
             onAction: () => {
@@ -1300,9 +1301,9 @@ export default function App() {
         label: identity.label,
       })
       if (outcome === 'queued') {
-        show('info', `Moving alarms to ${phrase}…`)
+        show('info', `Moving alarms to ${deviceReference}…`)
       } else if (outcome === 'already-owner') {
-        show('info', `Alarms are already managed by ${phrase}.`)
+        show('info', `Alarms are already managed by ${deviceReference}.`)
       } else if (outcome === 'invalid-owner') {
         show('error', 'Could not identify this device — alarms were not moved.')
       } else {
@@ -1327,7 +1328,7 @@ export default function App() {
           },
         }
       : null
-  const thisDeviceCopy = thisDevicePhrase(localIdentity?.model)
+  const thisDeviceCopy = thisDeviceReference(localIdentity)
 
   // Resolve the native/local identity used by ownership-transfer copy.
   // Auto-end itself is device-agnostic: any client may queue a notice, and

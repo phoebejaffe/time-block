@@ -224,11 +224,13 @@ describe('RunAlarmsPeek ownership transfer', () => {
     deliveryUpdatedAt: '2026-10-01T09:05:00.000Z',
   }
 
-  function nonOwnerController() {
-    const future = alarm('future', Date.now() + 60_000)
+  function nonOwnerController(count = 1) {
+    const futures = Array.from({ length: count }, (_, index) =>
+      alarm(`future-${index}`, Date.now() + (index + 1) * 60_000),
+    )
     return controller({
-      allAlarms: [future],
-      upcomingAlarms: [future],
+      allAlarms: futures,
+      upcomingAlarms: futures,
       isOwner: false,
       ownershipState: 'other-ios-device',
     })
@@ -247,12 +249,22 @@ describe('RunAlarmsPeek ownership transfer', () => {
     return rendered
   }
 
-  it('shows declarative armed status for another owner device', () => {
+  it('warns in the collapsed bar when alarms are set but not armed here', () => {
     const { container, cleanup } = renderPeek(
-      nonOwnerController(),
+      nonOwnerController(3),
       { executionOwner: iosOwner },
     )
     try {
+      const label = container.querySelector('.run-alarms-peek-label')
+      expect(label?.textContent).toContain(
+        '3 alarms set, but are not armed on this device',
+      )
+      expect(label?.classList.contains('is-warning')).toBe(true)
+
+      const peek = container.querySelector<HTMLButtonElement>('.run-alarms-peek')
+      act(() => {
+        peek?.click()
+      })
       expect(container.textContent).toContain('Alarms are armed on Kitchen iPad')
       expect(container.textContent).toContain('as of')
     } finally {

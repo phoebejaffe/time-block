@@ -186,4 +186,33 @@ describe('runAlarmOwnershipNoticeCopy', () => {
       'ownership is missing',
     )
   })
+  it('describes partial web delivery as armed but less reliable than this device', () => {
+    expect(
+      runAlarmOwnershipNoticeCopy(
+        'web',
+        owner({
+          platform: 'web',
+          label: 'Web browser',
+          alarmDelivery: 'partial',
+        }),
+        { thisDevice: 'this iPhone' },
+      ),
+    ).toBe(
+      'Alarms are armed on the web browser, but this iPhone will be more reliable.',
+    )
+    expect(
+      runAlarmOwnershipNoticeCopy(
+        'web',
+        owner({
+          platform: 'web',
+          label: 'Web browser',
+          alarmDelivery: 'partial',
+        }),
+        { thisDevice: 'this iPad' },
+      ),
+    ).toBe(
+      'Alarms are armed on the web browser, but this iPad will be more reliable.',
+    )
+  })
+
 })

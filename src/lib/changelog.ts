@@ -57,6 +57,11 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-31',
     kind: 'fix',
+    text: 'Alarm status now uses your device name when available, warns when alarms are set on another device, and no longer offers to move alarms after the last one has run.',
+  },
+  {
+    date: '2026-12-31',
+    kind: 'fix',
     text: 'Runs now auto-end reliably when you open Time Block on another device, and alarms past the auto-end cutoff show that they won’t ring.',
   },
   {

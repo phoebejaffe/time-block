@@ -513,4 +513,101 @@ describe('RunSheetContent', () => {
       container.remove()
     }
   })
+  it('shows an alarm icon beside the ownership notice when future alarms remain', () => {
+    const group: BlockGroup = {
+      id: 'group',
+      name: 'Morning plan',
+      tasks: [{ id: 'task', title: 'Focus', durationMinutes: 30 }],
+      anchor: { kind: 'start', at: new Date().toISOString() },
+    }
+    const alarm: RunAlarmView = {
+      key: 'group:task:alarm',
+      groupId: 'group',
+      taskId: 'task',
+      alarmId: 'alarm',
+      fireAt: Date.now() + 10 * 60_000,
+      taskTitle: 'Focus',
+      name: '',
+      alertTitle: 'Focus',
+      alertBody: '',
+      effectiveSoundId: '',
+      timingLabel: '5 min before',
+    }
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    try {
+      act(() => {
+        root.render(
+          <RunSheetContent
+            group={group}
+            alarms={[alarm]}
+            alarmNotice="Alarms are armed on the web browser, but this iPhone will be more reliable."
+            moveAlarms={{
+              label: 'Move alarms to this iPhone',
+              busy: false,
+              run: () => {},
+            }}
+            onClose={() => {}}
+            onEnd={() => {}}
+            onGotDelayed={() => {}}
+          />,
+        )
+      })
+
+      const notice = container.querySelector('.run-sheet-alarm-notice')
+      expect(notice?.querySelector('svg')).not.toBeNull()
+      expect(notice?.textContent).toContain('Alarms are armed on the web browser')
+      expect(container.querySelector('.run-sheet-alarms-head')).toBeNull()
+      expect(container.textContent).toContain('Move alarms to this iPhone')
+    } finally {
+      act(() => {
+        root.unmount()
+      })
+      container.remove()
+    }
+  })
+
+  it('hides ownership notice and transfer action when no future alarms remain', () => {
+    const group: BlockGroup = {
+      id: 'group',
+      name: 'Morning plan',
+      tasks: [{ id: 'task', title: 'Focus', durationMinutes: 30 }],
+      anchor: { kind: 'start', at: new Date().toISOString() },
+    }
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    try {
+      act(() => {
+        root.render(
+          <RunSheetContent
+            group={group}
+            alarms={[]}
+            alarmNotice="Alarms are armed on the web browser, but this iPhone will be more reliable."
+            moveAlarms={{
+              label: 'Move alarms to this iPhone',
+              busy: false,
+              run: () => {},
+            }}
+            onClose={() => {}}
+            onEnd={() => {}}
+            onGotDelayed={() => {}}
+          />,
+        )
+      })
+
+      expect(container.querySelector('.run-sheet-alarms')).toBeNull()
+      expect(container.textContent).not.toContain('Alarms are armed on the web browser')
+      expect(container.textContent).not.toContain('Move alarms to this iPhone')
+    } finally {
+      act(() => {
+        root.unmount()
+      })
+      container.remove()
+    }
+  })
+
 })

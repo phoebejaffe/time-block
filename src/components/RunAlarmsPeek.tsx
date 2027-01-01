@@ -34,7 +34,7 @@ export function RunAlarmsPeek({
   runAlarms: RunAlarmsController
   executionOwner: ExecutionOwner | null
   clockFormat?: ClockFormat
-  /** "this iPhone" / "this iPad" / neutral fallback for notice copy. */
+  /** Device name or "this iPhone" / "this iPad" fallback for notice copy. */
   thisDevice?: string
   /** A transfer to this device is queued but not yet committed. */
   transferPending?: boolean
@@ -89,18 +89,27 @@ export function RunAlarmsPeek({
     suppressedCount > 0
       ? ` · ${suppressedCount} won’t ring — auto-end first`
       : ''
+  const alarmsNotArmedHere =
+    !owner &&
+    !transferPending &&
+    (ownershipState === 'web' || ownershipState === 'other-ios-device')
   const peekLabel = ownershipNotice && !showAlarmTimes
     ? ownershipNotice
     : allMuted
       ? `All alarms muted for this run${suppressedSuffix}`
       : enabledCount > 0
-        ? `${enabledCount} alarm${enabledCount === 1 ? '' : 's'} set: ${formatAlarmTimeList(
-            enabledShown.map((alarm) => alarm.fireAt),
-            clockFormat,
-          )}${suppressedSuffix}${ownershipNotice ? ` · ${ownershipNotice}` : ''}`
+        ? alarmsNotArmedHere
+          ? `${enabledCount} alarm${enabledCount === 1 ? '' : 's'} set, but ${
+              enabledCount === 1 ? 'is' : 'are'
+            } not armed on this device${suppressedSuffix}`
+          : `${enabledCount} alarm${enabledCount === 1 ? '' : 's'} set: ${formatAlarmTimeList(
+              enabledShown.map((alarm) => alarm.fireAt),
+              clockFormat,
+            )}${suppressedSuffix}${ownershipNotice ? ` · ${ownershipNotice}` : ''}`
         : `${suppressedCount} alarm${suppressedCount === 1 ? '' : 's'} won’t ring — auto-end first${
             ownershipNotice ? ` · ${ownershipNotice}` : ''
           }`
+  const peekLabelIsWarning = alarmsNotArmedHere && enabledCount > 0
 
   return (
     <div className={['run-alarms', open ? 'is-open' : ''].filter(Boolean).join(' ')}>
@@ -288,7 +297,16 @@ export function RunAlarmsPeek({
           onClick={() => setOpen(true)}
         >
           <BellIcon />
-          <span className="run-alarms-peek-label">{peekLabel}</span>
+          <span
+            className={[
+              'run-alarms-peek-label',
+              peekLabelIsWarning ? 'is-warning' : '',
+            ]
+              .filter(Boolean)
+              .join(' ')}
+          >
+            {peekLabel}
+          </span>
         </button>
       )}
     </div>

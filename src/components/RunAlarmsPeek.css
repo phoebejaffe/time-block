@@ -50,6 +50,10 @@
   white-space: nowrap;
 }
 
+.run-alarms-peek-label.is-warning {
+  color: var(--warn-ink, var(--warn));
+}
+
 .run-alarms-peek:hover {
   color: var(--ink);
 }

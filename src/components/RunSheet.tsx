@@ -168,6 +168,8 @@ export function RunSheetContent({
     (alarm) => !disabledAlarmKeys.includes(alarm.key),
   ).length
   const allAlarmsMuted = armableAlarms.length > 0 && enabledAlarmCount === 0
+  const showAlarmHeading = !alarmNotice?.startsWith('Alarms are armed')
+  const showAlarmMuteAll = Boolean(alarmControls) && armableAlarms.length > 0
 
   return (
     <div
@@ -222,10 +224,13 @@ export function RunSheetContent({
         </button>
       </div>
 
-      {(alarms.length > 0 || alarmNotice || moveAlarms) && (
+      {alarms.length > 0 && (
         <section className="run-sheet-alarms" aria-label="Upcoming alarms">
           {alarmNotice && (
-            <p className="run-sheet-alarm-notice">{alarmNotice}</p>
+            <p className="run-sheet-alarm-notice">
+              <BellIcon />
+              <span>{alarmNotice}</span>
+            </p>
           )}
           {moveAlarms && (
             <p className="run-sheet-alarm-actions">
@@ -239,10 +244,10 @@ export function RunSheetContent({
               </button>
             </p>
           )}
-          {alarms.length > 0 && (
+          {(showAlarmHeading || showAlarmMuteAll) && (
           <div className="run-sheet-alarms-head-row">
-            <h3 className="run-sheet-alarms-head">Alarms</h3>
-            {alarmControls && armableAlarms.length > 0 && (
+            {showAlarmHeading && <h3 className="run-sheet-alarms-head">Alarms</h3>}
+            {showAlarmMuteAll && alarmControls && (
               <button
                 type="button"
                 className="run-sheet-mute-all"

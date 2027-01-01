@@ -137,6 +137,14 @@ export function runAlarmOwnershipNoticeCopy(
     ownershipState === 'web' ||
     ownershipState === 'other-ios-device'
   ) {
+    if (
+      executionOwner?.platform === 'web' &&
+      executionOwner.alarmDelivery === 'partial'
+    ) {
+      return `Alarms are armed on the web browser, but ${
+        options.thisDevice ?? 'this device'
+      } will be more reliable.`
+    }
     return executionOwner
       ? executionOwnerAlarmStatus(executionOwner, {
           clockFormat: options.clockFormat,
