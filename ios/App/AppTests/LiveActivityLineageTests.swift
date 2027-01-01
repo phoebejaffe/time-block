@@ -79,4 +79,36 @@ final class LiveActivityLineageTests: XCTestCase {
                 activityGroupId: "inactive",
                 snapshot: snapshot(executingGroupId: nil, executionRunId: nil)))
     }
+
+    func testEveryConcurrentRunIdIsLegitimate() {
+        let multi = TestFixtures.snapshot(
+            groups: [
+                TestFixtures.group(
+                    "group-a", executing: true,
+                    blocks: [TestFixtures.block("block-a", start: 0, end: 60)]),
+                TestFixtures.group(
+                    "group-b", executing: true,
+                    blocks: [TestFixtures.block("block-b", start: 0, end: 60)]),
+            ],
+            executionRunId: "run-a",
+            executionRuns: [
+                WidgetSnapshot.ExecutionRun(runId: "run-a", groupId: "group-a"),
+                WidgetSnapshot.ExecutionRun(runId: "run-b", groupId: "group-b"),
+            ])
+        XCTAssertFalse(
+            LiveActivityLineage.isZombie(
+                activityRunId: "run-a",
+                activityGroupId: "group-a",
+                snapshot: multi))
+        XCTAssertFalse(
+            LiveActivityLineage.isZombie(
+                activityRunId: "run-b",
+                activityGroupId: "group-b",
+                snapshot: multi))
+        XCTAssertTrue(
+            LiveActivityLineage.isZombie(
+                activityRunId: "run-ended",
+                activityGroupId: "group-a",
+                snapshot: multi))
+    }
 }

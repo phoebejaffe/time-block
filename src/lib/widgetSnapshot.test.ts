@@ -319,4 +319,38 @@ describe('reconcileBlockNotifications', () => {
     expect(cancel).toEqual([999, 555])
     expect(schedule.map((n) => n.id)).toEqual(desired.slice(1).map((n) => n.id))
   })
+
+  it('marks multiple executing groups and exposes every run lineage', () => {
+    const first = createBlockGroup({
+      id: 'group-first',
+      tasks: [{ id: 'task-first', title: 'First', durationMinutes: 30 }],
+    })
+    const second = createBlockGroup({
+      id: 'group-second',
+      tasks: [{ id: 'task-second', title: 'Second', durationMinutes: 30 }],
+    })
+    const snapshot = buildWidgetSnapshot(
+      [first, second],
+      [first.id, second.id],
+      NOW,
+      [],
+      null,
+      [
+        { runId: 'run-first', groupId: first.id },
+        { runId: 'run-second', groupId: second.id },
+      ],
+    )
+
+    expect(snapshot.groups.map((group) => [group.id, group.executing])).toEqual([
+      [first.id, true],
+      [second.id, true],
+    ])
+    expect(snapshot.executionRuns).toEqual([
+      { runId: 'run-first', groupId: first.id },
+      { runId: 'run-second', groupId: second.id },
+    ])
+    expect(snapshot.executionRunId).toBe('run-first')
+    expect(snapshot.occurrences?.[first.id]).toBeUndefined()
+    expect(snapshot.occurrences?.[second.id]).toBeUndefined()
+  })
 })

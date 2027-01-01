@@ -560,17 +560,24 @@ export default function App() {
     userData.settings.executionLiveActivityEnabled
   const nativeExecutionStateReady =
     session.ready && (!session.signedIn || !userData.loading)
-  const liveActivityAlarms = useMemo(
+  const nativeExecutionRuns = useMemo(
     () =>
-      runAlarms.isOwner
-        ? runAlarms.enabledAllAlarms.map((alarm) => ({
-            key: alarm.key,
-            taskId: alarm.taskId,
-            fireAt: new Date(alarm.fireAt).toISOString(),
-            blockTitle: alarm.taskTitle,
-          }))
-        : [],
-    [runAlarms.isOwner, runAlarms.enabledAllAlarms],
+      activeRunViews.map((view) => {
+        const controller = runAlarms.byRunId[view.run.runId]
+        return {
+          runId: view.run.runId,
+          groupId: view.run.groupId,
+          upcomingAlarms: controller?.isOwner
+            ? controller.enabledAllAlarms.map((alarm) => ({
+                key: alarm.key,
+                taskId: alarm.taskId,
+                fireAt: new Date(alarm.fireAt).toISOString(),
+                blockTitle: alarm.taskTitle,
+              }))
+            : [],
+        }
+      }),
+    [activeRunViews, runAlarms.byRunId],
   )
   const calendarExecutionAlarmStates = useMemo(
     () =>
@@ -601,14 +608,12 @@ export default function App() {
   // actions queued by native surfaces. No-op off iOS.
   const nativeBridge = useNativeBridge({
     groups: plan.plan.groups,
-    executingGroupId,
-    executionRunId: userData.executionRunId,
+    runs: nativeExecutionRuns,
     signedIn: syncSignedIn,
     accountDeleting:
       accountDeletionLocked || accountDeletion.phase === 'complete',
     executionStateReady: nativeExecutionStateReady,
     executionLiveActivityEnabled,
-    upcomingAlarms: liveActivityAlarms,
     onAction: (action) => {
       if (accountDeletionLocked) return
       // A tap only means something near when it happened — an action
@@ -833,7 +838,7 @@ export default function App() {
 
   function handleSignOut() {
     if (!session.signOut()) return
-    runAlarms.cancelNow()
+    runAlarms.cancelAllNow()
     calendars.reset()
     plan.clear()
     userData.reset()
@@ -849,7 +854,7 @@ export default function App() {
     setAccountDeletion({ phase: 'cleaningLocal', uid })
     await userData.suspendSyncForAccountDeletion()
     userData.reset()
-    runAlarms.cancelNow()
+    runAlarms.cancelAllNow()
     calendars.reset()
     plan.clear()
     setCustomSoundRegistry({})
@@ -992,7 +997,7 @@ export default function App() {
       serverStarted = true
       setAccountDeletion({ phase: 'deleting', uid })
       await userData.suspendSyncForAccountDeletion()
-      runAlarms.cancelNow()
+      runAlarms.cancelAllNow()
       await deleteAccountOnServer(idToken)
       await finishLocalAccountDeletion(uid)
     } catch (error) {

@@ -19,6 +19,8 @@ export type LaPushRegistration = {
   activityId: string
   token: string
   env: 'sandbox' | 'production'
+  /** Immutable run lineage, when the emitting native build provides it. */
+  runId?: string
 }
 
 async function postLa(

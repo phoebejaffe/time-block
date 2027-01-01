@@ -199,7 +199,7 @@ export interface TimeBlockBridgePlugin {
   clearAccountState(options?: { uid?: string }): Promise<void>
   /** Deep-link to this app's page in iOS Settings (alarm/notification permission recovery). */
   openSettings(): Promise<void>
-  startLiveActivity(options: { activity: string }): Promise<void>
+  startLiveActivity(options: { activity: string; runId?: string }): Promise<void>
   /**
    * count = activities updated; 0 means none alive (restart), -1 N/A.
    * `keepActivityId` names the activity the backend is aimed at — the
@@ -211,8 +211,9 @@ export interface TimeBlockBridgePlugin {
     activity: string
     keepActivityId?: string
     deadActivityIds?: string[]
+    runId?: string
   }): Promise<{ count: number }>
-  endLiveActivity(options?: { activityOnly?: boolean }): Promise<void>
+  endLiveActivity(options?: { activityOnly?: boolean; runId?: string }): Promise<void>
   /** Latest push-to-start token (iOS 17.2+); token is null when unsupported. */
   getPushToStartToken(): Promise<LaPushToStartToken>
   /**
@@ -278,7 +279,7 @@ export function serializeSnapshot(snapshot: WidgetSnapshot): string {
 export function serializeActivity(
   group: WidgetSnapshot['groups'][number],
   startedAt: Date,
-  upcomingAlarms: LiveActivityUpcomingAlarm[] = [],
+  upcomingAlarms: readonly LiveActivityUpcomingAlarm[] = [],
   executionRunId?: string | null,
 ): string {
   const state: LiveActivityState = {

@@ -5,6 +5,7 @@ import {
   isTaskEmpty,
   OCCURRENCE_WINDOW_GRACE_MS,
   resolveCurrentOccurrenceAnchor,
+  type ExecutingGroupSelection,
   resolveStack,
   DEFAULT_GROUP_COLOR,
   type BlockGroup,
@@ -69,6 +70,11 @@ export type WidgetSnapshotOccurrenceSeries = {
   futureOccurrences: WidgetSnapshotOccurrence[]
 }
 
+export type WidgetSnapshotExecutionRun = {
+  runId: string
+  groupId: string
+}
+
 export type WidgetSnapshot = {
   version: 1
   generatedAt: string
@@ -96,6 +102,12 @@ export type WidgetSnapshot = {
    * a leftover of a dead lineage and is ended locally.
    */
   executionRunId?: string
+  /**
+   * Every active run lineage, keyed implicitly by run id. Optional and
+   * additive so v1 decoders remain tolerant; the legacy scalar above keeps
+   * the earliest run visible to older native builds.
+   */
+  executionRuns?: WidgetSnapshotExecutionRun[]
   groups: WidgetSnapshotGroup[]
 }
 
@@ -197,16 +209,29 @@ function buildOccurrenceSeries(
  */
 export function buildWidgetSnapshot(
   groups: BlockGroup[],
-  executingGroupId: string | null,
+  executingGroupId: ExecutingGroupSelection,
   now: Date,
-  upcomingAlarms: WidgetSnapshotAlarm[] = [],
+  upcomingAlarms: readonly WidgetSnapshotAlarm[] = [],
   executionRunId: string | null = null,
+  executionRuns: readonly WidgetSnapshotExecutionRun[] = [],
 ): WidgetSnapshot {
   const occurrences: Record<string, WidgetSnapshotOccurrenceSeries> = {}
+  const runList =
+    executionRuns.length > 0
+      ? [...executionRuns]
+      : typeof executingGroupId === 'string' && executionRunId
+        ? [{ runId: executionRunId, groupId: executingGroupId }]
+        : []
+  const executingIds = new Set(runList.map((run) => run.groupId))
+  if (typeof executingGroupId === 'string') executingIds.add(executingGroupId)
+  else if (Array.isArray(executingGroupId)) {
+    for (const groupId of executingGroupId) executingIds.add(groupId)
+  }
+  const hasExecuting = executingIds.size > 0
   const snapshotGroups = groups
     .filter(isGroupEnabled)
     .map((group) => {
-      const executing = group.id === executingGroupId
+      const executing = executingIds.has(group.id)
       const series = executing ? [] : buildOccurrenceSeries(group, now)
       const blocks = executing
         ? snapshotBlocks(
@@ -232,14 +257,21 @@ export function buildWidgetSnapshot(
       }
     })
     .filter((group) => group.blocks.length > 0)
+  const legacyRunId =
+    executionRunId ?? (runList.length === 1 ? runList[0]!.runId : null)
+  const primaryRunId =
+    legacyRunId && runList.some((run) => run.runId === legacyRunId)
+      ? legacyRunId
+      : (runList[0]?.runId ?? null)
   return {
     version: 1,
     generatedAt: now.toISOString(),
-    ...(executingGroupId && upcomingAlarms.length > 0
+    ...(hasExecuting && upcomingAlarms.length > 0
       ? { upcomingAlarms: upcomingAlarms.map(compactWidgetSnapshotAlarm) }
       : {}),
     ...(Object.keys(occurrences).length > 0 ? { occurrences } : {}),
-    ...(executingGroupId && executionRunId ? { executionRunId } : {}),
+    ...(primaryRunId ? { executionRunId: primaryRunId } : {}),
+    ...(runList.length > 0 ? { executionRuns: runList } : {}),
     groups: snapshotGroups,
   }
 }

@@ -453,4 +453,76 @@ describe('useNativeBridge execution reconciliation', () => {
     )
     bridge.unmount()
   })
+
+  it('starts independent Live Activities for concurrent runs and ends only the finished run', async () => {
+    const first = createBlockGroup({
+      id: 'group-1',
+      name: 'First',
+      tasks: [createTask({ id: 'task-1', title: 'Focus', durationMinutes: 60 })],
+      anchor: {
+        kind: 'start',
+        at: new Date(Date.now() - 5 * 60_000).toISOString(),
+      },
+    })
+    const second = createBlockGroup({
+      id: 'group-2',
+      name: 'Second',
+      tasks: [createTask({ id: 'task-2', title: 'Errand', durationMinutes: 60 })],
+      anchor: {
+        kind: 'start',
+        at: new Date(Date.now() - 5 * 60_000).toISOString(),
+      },
+    })
+    let setRuns!: Dispatch<SetStateAction<Array<{ runId: string; groupId: string }>>>
+    function Harness() {
+      const [activeRuns, updateRuns] = useState([
+        { runId: 'run-1', groupId: 'group-1' },
+        { runId: 'run-2', groupId: 'group-2' },
+      ])
+      setRuns = updateRuns
+      useNativeBridge({
+        groups: [first, second],
+        runs: activeRuns,
+        signedIn: true,
+        executionStateReady: true,
+        onAction: () => {},
+      })
+      return null
+    }
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    act(() => root.render(createElement(Harness)))
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    })
+    expect(vi.mocked(TimeBlockBridge.startLiveActivity).mock.calls).toEqual(
+      expect.arrayContaining([
+        [expect.objectContaining({ runId: 'run-1' })],
+        [expect.objectContaining({ runId: 'run-2' })],
+      ]),
+    )
+
+    act(() => setRuns((current) => current.filter((run) => run.runId !== 'run-1')))
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+
+    expect(native.endLiveActivity).toHaveBeenCalledWith(
+      expect.objectContaining({ runId: 'run-1' }),
+    )
+    expect(native.endLiveActivity).not.toHaveBeenCalledWith(
+      expect.objectContaining({ runId: 'run-2' }),
+    )
+    expect(endLiveActivityPush).toHaveBeenCalledWith(
+      expect.objectContaining({ runId: 'run-1' }),
+    )
+    expect(endLiveActivityPush).not.toHaveBeenCalledWith(
+      expect.objectContaining({ runId: 'run-2' }),
+    )
+
+    act(() => root.unmount())
+    container.remove()
+  })
 })
