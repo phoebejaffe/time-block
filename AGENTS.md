@@ -496,7 +496,9 @@ above. Conventions:
   person can act on them. Fixes say what now works in one line. The comment
   at the top of `src/lib/changelog.ts` has examples.
 - Fold repeat tweaks to the same feature or fix into a single entry —
-  don't list every iteration of the same work. Several small usability
+  don't list every iteration of the same work. If development spans
+  several consecutive days, collapse the day-by-day notes into one entry
+  dated the final day the feature was worked on. Several small usability
   improvements landing together can become one `feature` entry ("…polish").
 - Grouping is automatic: entries cluster into "Week of …" sections, and a
   week with ≥8 entries splits into per-day sections — just set `date`

@@ -37,7 +37,9 @@
  *
  * When several commits land on the same feature or fix, fold them into one
  * entry instead of listing every iteration — including bundling a handful
- * of small usability tweaks into one "polish" feature.
+ * of small usability tweaks into one "polish" feature. If development
+ * spans several consecutive days, collapse the day-by-day notes into one
+ * entry dated the final day the feature was worked on.
  */
 export type ChangelogEntry = {
   /** Local calendar date the change shipped (`YYYY-MM-DD`). */
