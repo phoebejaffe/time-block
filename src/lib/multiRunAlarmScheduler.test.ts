@@ -158,4 +158,75 @@ describe('MultiRunAlarmScheduler', () => {
     pool.destroy()
   })
 
+  it('does not notify subscribers for a semantically unchanged input publication', async () => {
+    const firstGroup = group('group-first')
+    const firstOwner = owner('2026-10-01T09:55:00.000Z')
+    const firstTarget = target(firstGroup.id, 'run-first', firstOwner)
+    const input = {
+      runs: [{ target: firstTarget, owner: firstOwner, group: firstGroup }],
+      signedIn: true,
+      syncLoading: false,
+      ownershipReady: true,
+      defaultSoundId: 'chime',
+    }
+    const pool = new MultiRunAlarmScheduler(false)
+    let notifications = 0
+    pool.subscribe(() => {
+      notifications += 1
+    })
+
+    pool.setInput(structuredClone(input))
+    await vi.advanceTimersByTimeAsync(1_200)
+    await flushOperations()
+    const settledNotifications = notifications
+    const settledSnapshot = pool.getSnapshot()
+
+    pool.setInput(structuredClone(input))
+    expect(pool.getSnapshot()).toBe(settledSnapshot)
+    expect(notifications).toBe(settledNotifications)
+    pool.destroy()
+  })
+
+  it('reconciles a run when only a concurrent plan collision input changes', async () => {
+    const losingGroup = group('group-z')
+    const winningGroup = group('group-a')
+    winningGroup.tasks[0]!.alarms![0]!.offsetMinutes = -10
+    const losingOwner = owner('2026-10-01T09:55:00.000Z')
+    const winningOwner = owner('2026-10-01T09:58:00.000Z')
+    const input = {
+      runs: [
+        {
+          target: target(losingGroup.id, 'run-z', losingOwner),
+          owner: losingOwner,
+          group: losingGroup,
+        },
+        {
+          target: target(winningGroup.id, 'run-a', winningOwner),
+          owner: winningOwner,
+          group: winningGroup,
+        },
+      ],
+      signedIn: true,
+      syncLoading: false,
+      ownershipReady: true,
+      defaultSoundId: 'chime',
+    }
+    const pool = new MultiRunAlarmScheduler(false)
+
+    pool.setInput(structuredClone(input))
+    await vi.advanceTimersByTimeAsync(1_200)
+    await flushOperations()
+    expect(pool.getSnapshot().byRunId['run-z']?.upcomingAlarms).toHaveLength(1)
+
+    const moved = structuredClone(input)
+    moved.runs[1]!.group.tasks[0]!.alarms![0]!.offsetMinutes = -5
+    pool.setInput(moved)
+    await vi.advanceTimersByTimeAsync(1_200)
+    await flushOperations()
+
+    expect(pool.getSnapshot().byRunId['run-z']?.upcomingAlarms).toEqual([])
+    expect(pool.getSnapshot().byRunId['run-a']?.upcomingAlarms).toHaveLength(1)
+    pool.destroy()
+  })
+
 })

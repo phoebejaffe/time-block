@@ -55,6 +55,12 @@ export type ChangelogEntry = {
 /** Newest first. */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: '2027-01-01',
+    kind: 'feature',
+    title: 'Run multiple plans at once',
+    text: 'Start another plan while one is already running. Each plan keeps its own run card, alarms, and Live Activity, and finished runs clean themselves up automatically.',
+  },
+  {
     date: '2026-12-31',
     kind: 'fix',
     text: 'Alarm status now uses your device name when available, warns clearly when alarms are not armed here, and no longer offers to move alarms after the last one has run.',

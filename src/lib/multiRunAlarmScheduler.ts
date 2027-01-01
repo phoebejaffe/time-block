@@ -109,6 +109,13 @@ export class MultiRunAlarmScheduler {
       if (!entry.active) continue
       byRunId[runId] = entry.scheduler.getSnapshot()
     }
+    const previous = this.snapshot.byRunId
+    const previousKeys = Object.keys(previous)
+    const nextKeys = Object.keys(byRunId)
+    const unchanged =
+      previousKeys.length === nextKeys.length &&
+      nextKeys.every((runId) => previous[runId] === byRunId[runId])
+    if (unchanged) return
     this.snapshot = { byRunId }
     for (const listener of this.listeners) listener()
   }

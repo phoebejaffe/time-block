@@ -129,10 +129,10 @@ export function useForegroundRunAlarm({
       })
     }
     const occurrenceKeys = newlyDue.map(foregroundAlarmOccurrenceKey)
-    setActiveForegroundAlarmKeys((current) => [
-      ...current,
-      ...occurrenceKeys.filter((key) => !current.includes(key)),
-    ])
+    setActiveForegroundAlarmKeys((current) => {
+      const additions = occurrenceKeys.filter((key) => !current.includes(key))
+      return additions.length === 0 ? current : [...current, ...additions]
+    })
   }, [runAlarmInputs, dismissedForegroundAlarmKeys])
 
   const foregroundAlarm = useMemo(() => {

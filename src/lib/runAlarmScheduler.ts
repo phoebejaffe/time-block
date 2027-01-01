@@ -143,6 +143,7 @@ function inputFingerprint(input: RunAlarmSchedulerInput): string {
     ownershipReady: input.ownershipReady,
     defaultSoundId: input.defaultSoundId,
     autoEndAfterMs: input.autoEndAfterMs,
+    concurrentGroups: input.concurrentGroups ?? [],
   })
 }
 
@@ -308,8 +309,8 @@ export class RunAlarmScheduler {
       // must not leave alarms unretried for the rest of the run.
       this.syncRetryAttempts = 0
       this.reconcileOwnership()
+      this.emit()
     }
-    this.emit()
   }
 
   armRun(
