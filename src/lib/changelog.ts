@@ -55,6 +55,11 @@ export type ChangelogEntry = {
 /** Newest first. */
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    date: '2027-01-01',
+    kind: 'fix',
+    text: 'Google sign-in now opens reliably in mobile browsers.',
+  },
+  {
     date: '2026-12-31',
     kind: 'fix',
     text: 'Alarm status now uses your device name when available, warns when alarms are set on another device, and no longer offers to move alarms after the last one has run.',
