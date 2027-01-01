@@ -126,6 +126,10 @@ npm run deploy:testflight # sync + archive + upload to TestFlight with a timesta
 **iOS build/install/device notes** live in
 [`ios/AGENTS.md`](ios/AGENTS.md) (loaded automatically when working under
 `ios/`). The iOS app is a Capacitor (iOS 18+) wrapper around the same SPA.
+Device install/test commands (`ios:push`, `test:ios`,
+`deploy:testflight`) need macOS + Xcode; on a machine without them, check
+`AGENTS.local.md` in the primary checkout for a documented delegation
+path (for example, routing "push to my phone" to a paired Mac).
 
 **Machine-local networking:** before changing or troubleshooting dev-port,
 VM, Tailscale, or forwarding behavior, read `NETWORKING.local.md` in the
