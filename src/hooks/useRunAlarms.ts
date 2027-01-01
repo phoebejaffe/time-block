@@ -173,9 +173,7 @@ export function useRunAlarms({
     const primaryRunId = runs[0]?.target.runId
     const primary = primaryRunId ? byRunId[primaryRunId] : undefined
     const cancelAllNow = () => {
-      for (const runId of Object.keys(snapshot.byRunId)) {
-        schedulerRef.current?.cancelNow(runId)
-      }
+      schedulerRef.current?.cancelAllNow()
     }
     return {
       ...(primary ?? INITIAL_SNAPSHOT),

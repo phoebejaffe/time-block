@@ -67,6 +67,7 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         CAPPluginMethod(name: "requestAlarmAuthorization", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "syncAlarms", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "cancelAlarms", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "cancelAlarmsWithKeyPrefix", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stopAlarm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "testAlarm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "playAlarmSoundPreview", returnType: CAPPluginReturnPromise),
@@ -1268,6 +1269,23 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         call.resolve()
     }
 
+    @objc func cancelAlarmsWithKeyPrefix(_ call: CAPPluginCall) {
+        guard let keyPrefix = call.getString("keyPrefix"), !keyPrefix.isEmpty else {
+            call.reject("Missing alarm key prefix")
+            return
+        }
+        #if canImport(AlarmKit)
+        if #available(iOS 26.0, *) {
+            Task {
+                _ = await self.cancelAlarmKit(keyPrefix: keyPrefix)
+                call.resolve()
+            }
+            return
+        }
+        #endif
+        call.resolve()
+    }
+
     @objc func stopAlarm(_ call: CAPPluginCall) {
         guard let key = call.getString("key"), !key.isEmpty else {
             call.reject("Missing alarm key")
@@ -1644,6 +1662,29 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
             result["warning"] = warning
         }
         return result
+    }
+
+    @available(iOS 26.0, *)
+    private func cancelAlarmKit(keyPrefix: String) async -> Int {
+        var state = TimeBlockAlarmStore.readState()
+        let matching = state.alarms
+            .filter { $0.key.hasPrefix(keyPrefix) }
+            .sorted { $0.key < $1.key }
+        var outcomes: [String] = []
+        for (key, entry) in matching {
+            guard let id = UUID(uuidString: entry.uuid) else {
+                state.alarms.removeValue(forKey: key)
+                outcomes.append("\(shortAlarmKey(key)):invalid-uuid")
+                continue
+            }
+            let result = await TimeBlockAlarmControl.stopOneShot(id: id)
+            state.alarms.removeValue(forKey: key)
+            outcomes.append("\(shortAlarmKey(key))=\(shortAlarmId(id)):\(result.finalState)")
+        }
+        TimeBlockAlarmStore.writeState(state)
+        WidgetSnapshotStore.diag(
+            "alarm-cancel-scope prefix=\(keyPrefix) count=\(matching.count) outcomes=\(outcomes.joined(separator: ","))")
+        return matching.count
     }
 
     @available(iOS 26.0, *)

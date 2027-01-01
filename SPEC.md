@@ -3564,9 +3564,12 @@ merely viewing a run on any device leaves ownership untouched.
   "this iPhone", "this iPad", or "this device". An empty desired alarm set is
   not represented as actively armed merely because the browser Notification
   capability exists.
-- When synced execution ends, the owner no longer matches, or the user signs
-  out, the device clears the local record and cancels both alarm surfaces.
-  On launch, cleanup waits until authentication, the authoritative execution
+- When synced execution ends or the owner no longer matches, the device
+  clears that run's local record and hard-cancels only that run's slice of
+  both alarm surfaces. Sign-out and account deletion instead perform
+  device-wide cleanup because every registration owned by the account —
+  including a stale registration whose run is no longer visible — must be
+  removed. On launch, cleanup waits until authentication, the authoritative execution
   fragment, and pending execution-outbox recovery are resolved; a newly
   started run is not reconciled against stale React inputs before ownership
   state reaches the scheduler. Ending a run locally cancels alarms
@@ -3644,9 +3647,9 @@ browser tab leadership across the pool. On iOS it also coordinates the
 per-run desired sets before touching AlarmKit/fallback notification surfaces:
 native schedule calls publish the merged desired set rather than letting the
 last run clobber siblings, empty global reconciliation waits until every
-startup scope has had a chance to reconcile, and a hard cancellation first
-cancels globally then immediately republishes surviving runs because the
-current native bridge has no selective hard-cancel primitive. Ownership and adoption decisions are platform-neutral in
+startup scope has had a chance to reconcile, and explicit hard cancellation is
+scoped by execution run id so ending one run cannot silence a sibling's
+ringing or future alarms (nor a later restart of the same plan). Ownership and adoption decisions are platform-neutral in
 `src/lib/runAlarmOwnership.ts`; platform storage, identity requirements, and
 delivery sit behind `src/lib/runAlarmPlatform.ts` and the
 `RunAlarmDeliveryAdapter` seam in `src/lib/runAlarmDelivery.ts`. The current
@@ -3676,7 +3679,8 @@ rather than closed-device delivery.
 
 - **iOS 26+:** use AlarmKit, exposed through the bridge methods
   `getAlarmCapabilities()`, `requestAlarmAuthorization()`,
-  `syncAlarms({ alarms: string })`, and `cancelAlarms()`. Permission is
+  `syncAlarms({ alarms: string })`, `cancelAlarmsWithKeyPrefix({ keyPrefix })`,
+  and `cancelAlarms()`. Permission is
   requested only when a newly started iOS run has actionable future/enabled
   alarm instances — not on cold launch, not for alarm-free runs, and not
   merely because inert past/suppressed rules exist. `Info.plist` carries
@@ -3686,7 +3690,13 @@ rather than closed-device delivery.
   deployment target remains iOS 18 and AlarmKit code is conditional.
 - Each desired alarm serializes as `{key, fireAt, title, body, soundFile?,
   groupId, taskId}` — `title` is the alarm's optional `name` when set (with
-  the block title appended to `body`), else the block title. Native
+  the block title appended to `body`), else the block title. The alarm key
+  exposed to scheduling UI and run controls remains the logical
+  `groupId:taskId:alarmId`; the coordinated iOS delivery adapter rewrites it
+  to a delivery-private `run:{executionRunId}:{logicalKey}` before touching
+  AlarmKit or fallback notifications. That makes native registrations unique
+  across restarts of the same plan and gives explicit cleanup a persistent
+  run-scoped prefix even after process death. Native
   scheduling uses one-shot fixed schedules (no
   repeating alarms, countdown timers, or generic snooze). A small native
   sync-state file records key → UUID/payload signature. An unchanged desired
@@ -3706,8 +3716,9 @@ rather than closed-device delivery.
   it is due: AlarmKit instances currently alerting — or fixed one-shot alarms
   no more than about two minutes past their fire time — survive routine sync
   even though they are no longer future desired instances. Explicit run-end,
-  ownership loss, sign-out, or unavailable-permission cleanup still cancels
-  them. The widget extension also declares an AlarmKit
+  ownership loss, or unavailable-permission cleanup still hard-cancels the
+  affected run-scoped slice; sign-out/account-deletion cleanup cancels the
+  whole surface. The widget extension also declares an AlarmKit
   `ActivityConfiguration` for `AlarmAttributes<TimeBlockAlarmMetadata>` so
   the system's Live-Activity-backed alarm presentation has a render target.
 - **Test alarm** (Settings → App → Diagnostics, iOS only): the bridge's
@@ -3751,7 +3762,11 @@ rather than closed-device delivery.
   interruption level (`App.entitlements` declares
   `com.apple.developer.usernotifications.time-sensitive`, so Focus/Do Not
   Disturb breakthrough works where the user allows time-sensitive
-  notifications), and a distinct run-alarm namespace.
+  notifications), and a distinct run-alarm namespace. As with AlarmKit, the
+  coordinated multi-run adapter scopes the delivery key by execution run id
+  and stores that delivery key in notification extras so one run's explicit
+  cancellation can remove its pending/delivered notifications without
+  touching siblings.
   This is a best-effort fallback: it cannot guarantee breaking through
   Silent mode or Focus configurations that filter time-sensitive alerts. If AlarmKit exists but permission is
   denied, the app does **not** silently substitute lesser notifications; it

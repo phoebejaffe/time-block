@@ -201,7 +201,11 @@ export function useForegroundRunAlarm({
           !disabled.has(alarm.key) &&
           !input.autoEndSuppressedAlarmKeys.includes(alarm.key)
         ) {
-          return { alarm, occurrenceKey }
+          return {
+            alarm,
+            occurrenceKey,
+            ...(input.runId ? { runId: input.runId } : {}),
+          }
         }
       }
     }

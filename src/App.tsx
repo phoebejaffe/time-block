@@ -2326,14 +2326,14 @@ export default function App() {
             logDiagnostic('alarm', 'foreground-alert-stopped', {
               key: foregroundAlarm.alarm.key,
             })
-            stopForegroundSystemAlarm(foregroundAlarm.alarm.key)
+            stopForegroundSystemAlarm(foregroundAlarm.alarm.key, foregroundAlarm.runId)
             dismissForegroundAlarm(foregroundAlarm.occurrenceKey)
           }}
           onDelay5={() => {
             logDiagnostic('alarm', 'foreground-alert-delay5', {
               key: foregroundAlarm.alarm.key,
             })
-            stopForegroundSystemAlarm(foregroundAlarm.alarm.key)
+            stopForegroundSystemAlarm(foregroundAlarm.alarm.key, foregroundAlarm.runId)
             dismissForegroundAlarm(foregroundAlarm.occurrenceKey)
             handleDelay5(
               foregroundAlarm.alarm.groupId,

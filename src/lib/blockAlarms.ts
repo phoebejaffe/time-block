@@ -522,6 +522,8 @@ export type ForegroundAlarmOccurrence = {
     | 'timingLabel'
   >
   occurrenceKey: string
+  /** Immutable execution run when this occurrence came from the multi-run pool. */
+  runId?: string
 }
 
 export function foregroundAlarmOccurrenceKey(

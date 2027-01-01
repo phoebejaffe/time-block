@@ -160,6 +160,8 @@ export interface TimeBlockBridgePlugin {
   /** Desired future run alarms, serialized as a JSON array by iosAlarms.ts. */
   syncAlarms(options: { alarms: string }): Promise<SyncAlarmsResult | void>
   cancelAlarms(): Promise<void>
+  /** Hard-cancel AlarmKit registrations whose delivery keys share one run scope prefix. */
+  cancelAlarmsWithKeyPrefix(options: { keyPrefix: string }): Promise<void>
   stopAlarm(options: { key: string }): Promise<void>
   /** One-shot diagnostic alarm through the real delivery path (not desired-set managed). */
   testAlarm(options: {

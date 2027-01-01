@@ -1,6 +1,8 @@
 import type { RunAlarmView } from './iosAlarms'
 import {
-  cancelAllRunAlarms,
+  cancelRunAlarmsWithKeyPrefix,
+  scopedRunAlarmDeliveryKey,
+  scopedRunAlarmDeliveryPrefix,
   syncEmptyRunAlarmSurfaces,
   syncFallbackAlarmNotifications,
   syncNativeRunAlarms,
@@ -17,6 +19,13 @@ type FallbackSyncResult = Awaited<ReturnType<typeof syncFallbackAlarmNotificatio
 type MergedSyncResults = {
   nativeResult: NativeSyncResult
   fallbackResult: FallbackSyncResult | null
+}
+
+function scopedForDelivery(scope: string, alarms: RunAlarmView[]): RunAlarmView[] {
+  return alarms.map((alarm) => ({
+    ...alarm,
+    key: scopedRunAlarmDeliveryKey(scope, alarm.key),
+  }))
 }
 
 /**
@@ -125,11 +134,12 @@ export function createCoordinatedIOSRunAlarmDeliveryFactory(): (
 
     async sync(alarms, preparation) {
       reconciledScopes.add(scope)
+      const deliveryAlarms = scopedForDelivery(scope, alarms)
       if (preparation.delivery === 'alarmkit') {
-        nativeDesired.set(scope, alarms)
+        nativeDesired.set(scope, deliveryAlarms)
         fallbackDesired.delete(scope)
       } else if (preparation.delivery === 'notifications') {
-        fallbackDesired.set(scope, alarms)
+        fallbackDesired.set(scope, deliveryAlarms)
         nativeDesired.delete(scope)
       } else {
         nativeDesired.delete(scope)
@@ -159,8 +169,8 @@ export function createCoordinatedIOSRunAlarmDeliveryFactory(): (
       }
 
       await enqueue(async () => {
+        await cancelRunAlarmsWithKeyPrefix(scopedRunAlarmDeliveryPrefix(scope))
         if (hasDesiredAlarms()) await syncMergedSurfaces()
-        else if (everyKnownScopeReconciled()) await cancelAllRunAlarms()
       })
       return {
         capabilities: preparation.capabilities,
@@ -174,11 +184,10 @@ export function createCoordinatedIOSRunAlarmDeliveryFactory(): (
       fallbackDesired.delete(scope)
       reconciledScopes.add(scope)
       await enqueue(async () => {
-        // AlarmKit has no selective hard cancel API in the current bridge.
-        // Canceling globally and immediately republishing the surviving
-        // desired sets removes the ended run's ringing alarm without
-        // permanently dropping concurrent runs.
-        await cancelAllRunAlarms()
+        // Explicit end/ownership loss must stop even a currently ringing
+        // alarm for this run, but that hard cancellation is scoped by run id
+        // so it cannot silence siblings or a later restart of the same plan.
+        await cancelRunAlarmsWithKeyPrefix(scopedRunAlarmDeliveryPrefix(scope))
         if (hasDesiredAlarms()) await syncMergedSurfaces()
       })
     },

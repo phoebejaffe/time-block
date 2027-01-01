@@ -4,9 +4,10 @@ import Foundation
 import AlarmKit
 #endif
 
-/// Desired-alarm payload mirrored from the TypeScript scheduler. Stable keys
-/// are plan-derived (`groupId:taskId:alarmId`), while ids are deterministic
-/// native UUIDs so relaunches can reconcile the same system alarms.
+/// Desired-alarm payload mirrored from the TypeScript scheduler. Multi-run
+/// delivery keys are execution-run-scoped (`run:{runId}:groupId:taskId:alarmId`)
+/// while the product's logical keys remain plan-derived; native UUIDs are fresh
+/// for changed payloads so relaunches can reconcile the same system alarms.
 struct DesiredAlarm: Codable, Hashable, Sendable {
     var key: String
     var fireAt: Date

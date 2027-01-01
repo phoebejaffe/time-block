@@ -4,6 +4,9 @@ import type { RunAlarmView } from './iosAlarms'
 
 const iosAlarmMocks = vi.hoisted(() => ({
   cancelAllRunAlarms: vi.fn(async () => {}),
+  cancelRunAlarmsWithKeyPrefix: vi.fn(async () => {}),
+  scopedRunAlarmDeliveryKey: (scope: string, key: string) => `run:${scope}:${key}`,
+  scopedRunAlarmDeliveryPrefix: (scope: string) => `run:${scope}:`,
   syncEmptyRunAlarmSurfaces: vi.fn(async () => {}),
   syncFallbackAlarmNotifications: vi.fn(async () => ({ scheduled: 0, warning: null })),
   syncNativeRunAlarms: vi.fn(async () => ({ scheduled: 0, warning: null })),
@@ -52,12 +55,12 @@ describe('coordinated iOS run alarm delivery', () => {
     await second.sync([alarm('second-a')], alarmkit)
 
     expect(iosAlarmMocks.syncNativeRunAlarms).toHaveBeenLastCalledWith([
-      expect.objectContaining({ key: 'first-a' }),
-      expect.objectContaining({ key: 'second-a' }),
+      expect.objectContaining({ key: 'run:run-first:first-a' }),
+      expect.objectContaining({ key: 'run:run-second:second-a' }),
     ])
   })
 
-  it('republishes surviving runs after one run hard-cancels', async () => {
+  it('scoped-cancels the retired run and republishes surviving runs', async () => {
     const factory = createCoordinatedIOSRunAlarmDeliveryFactory()
     const first = factory('run-first')
     const second = factory('run-second')
@@ -67,9 +70,12 @@ describe('coordinated iOS run alarm delivery', () => {
 
     await first.cancelAll()
 
-    expect(iosAlarmMocks.cancelAllRunAlarms).toHaveBeenCalledTimes(1)
+    expect(iosAlarmMocks.cancelRunAlarmsWithKeyPrefix).toHaveBeenCalledWith(
+      'run:run-first:',
+    )
+    expect(iosAlarmMocks.cancelAllRunAlarms).not.toHaveBeenCalled()
     expect(iosAlarmMocks.syncNativeRunAlarms).toHaveBeenLastCalledWith([
-      expect.objectContaining({ key: 'second-a' }),
+      expect.objectContaining({ key: 'run:run-second:second-a' }),
     ])
   })
 
@@ -84,7 +90,7 @@ describe('coordinated iOS run alarm delivery', () => {
 
     expect(iosAlarmMocks.syncEmptyRunAlarmSurfaces).not.toHaveBeenCalled()
     expect(iosAlarmMocks.syncNativeRunAlarms).toHaveBeenLastCalledWith([
-      expect.objectContaining({ key: 'active-a' }),
+      expect.objectContaining({ key: 'run:run-active:active-a' }),
     ])
   })
 
@@ -110,7 +116,7 @@ describe('coordinated iOS run alarm delivery', () => {
     await startingRun.sync([alarm('starting-a')], alarmkit)
 
     expect(iosAlarmMocks.syncNativeRunAlarms).toHaveBeenLastCalledWith([
-      expect.objectContaining({ key: 'starting-a' }),
+      expect.objectContaining({ key: 'run:run-starting:starting-a' }),
     ])
     expect(iosAlarmMocks.syncEmptyRunAlarmSurfaces).not.toHaveBeenCalled()
   })

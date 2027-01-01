@@ -1,5 +1,5 @@
 import { createScopedRunAlarmOwnershipStore } from './alarmRunStorage'
-import { syncEmptyRunAlarmSurfaces } from './iosAlarms'
+import { cancelAllRunAlarms, syncEmptyRunAlarmSurfaces } from './iosAlarms'
 import { getLocalDeviceIdentity } from './deviceIdentity'
 import { createCoordinatedIOSRunAlarmDeliveryFactory } from './multiRunAlarmDelivery'
 import {
@@ -297,6 +297,24 @@ export class MultiRunAlarmScheduler {
 
   cancelNow(runId: string): void {
     this.entries.get(runId)?.scheduler.cancelNow()
+  }
+
+  /**
+   * Device-wide sign-out/account-deletion cleanup. Per-run cancellation is
+   * deliberately scoped so one ended run cannot silence siblings; this path is
+   * different because the user is leaving the account and every stale native
+   * registration — including one whose run record is no longer visible — must
+   * be removed.
+   */
+  cancelAllNow(): void {
+    if (this.nativeIOS) {
+      void cancelAllRunAlarms().catch(() => {
+        // Per-run cancellations below still carry their own retry machinery.
+      })
+    }
+    for (const entry of this.entries.values()) {
+      entry.scheduler.cancelNow()
+    }
   }
 
   setDisabledForRun(runId: string, key: string, disabled: boolean): void {
