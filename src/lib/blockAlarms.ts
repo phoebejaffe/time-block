@@ -6,6 +6,7 @@ import {
 } from './clockFormat'
 import {
   executionAutoEndAt,
+  executionAutoEndSuppressesFireAt,
   isTaskDelay,
   isTaskDisabled,
   resolveStack,
@@ -156,7 +157,7 @@ export function resolveBlockAlarms(
   for (const { task, alarm, key, fireAt, blockStart, blockEnd } of
     iterateAlarmInstants(group)) {
     if (!includePast && fireAt <= opts.nowMs!) continue
-    const autoEndSuppressed = autoEndAt != null && fireAt > autoEndAt
+    const autoEndSuppressed = executionAutoEndSuppressesFireAt(fireAt, autoEndAt)
     if (autoEndSuppressed && opts.includeAutoEndSuppressed !== true) continue
     alarms.push({
       key,

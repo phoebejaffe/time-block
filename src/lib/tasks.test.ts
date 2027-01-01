@@ -54,6 +54,7 @@ import {
   occurrenceAnchorForNow,
   pinAnchorOnDay,
   unpinAnchor,
+  executionAutoEndSuppressesFireAt,
   shouldAutoEndExecution,
   getStackDelayOverrun,
   getStackEndStatus,
@@ -1667,6 +1668,14 @@ describe('execution helpers', () => {
     ).toBe(true)
   })
 
+  it('executionAutoEndSuppressesFireAt keeps the exact deadline armable', () => {
+    const deadline = Date.parse('2026-07-18T12:30:00.000Z')
+    expect(executionAutoEndSuppressesFireAt(deadline - 1, deadline)).toBe(false)
+    expect(executionAutoEndSuppressesFireAt(deadline, deadline)).toBe(false)
+    expect(executionAutoEndSuppressesFireAt(deadline + 1, deadline)).toBe(true)
+    expect(executionAutoEndSuppressesFireAt(deadline + 1, null)).toBe(false)
+  })
+
   it('shouldAutoEndExecution is false when every task is disabled', () => {
     expect(
       shouldAutoEndExecution(
@@ -2287,7 +2296,7 @@ describe('execution helpers', () => {
     ).toBeNull()
   })
 
-  it('endRunAlarmNotice falls back to a generic owner and stays quiet for web runs', () => {
+  it('endRunAlarmNotice falls back to a generic owner and describes open-browser web alarms', () => {
     expect(
       endRunAlarmNotice({
         isOwner: false,
@@ -2315,7 +2324,9 @@ describe('execution helpers', () => {
         enabledUpcomingCount: 0,
         upcomingCount: 2,
       }),
-    ).toBeNull()
+    ).toBe(
+      'End this run? Alarms may still ring in the browser that started this run while it remains open.',
+    )
   })
 })
 

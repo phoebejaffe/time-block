@@ -1423,7 +1423,7 @@ describe('ownership transfer', () => {
     vi.mocked(commitExecutionTransition).mockClear()
   }
 
-  it('stamps owner patches with the current ownership epoch, regardless of platform', async () => {
+  it('stamps web delivery owner patches with the current ownership epoch', async () => {
     vi.useFakeTimers()
     const v = view()
     const webOwner = {

@@ -283,12 +283,14 @@ export function HowItWorksModal({ onClose }: HowItWorksModalProps) {
               <p>
                 Your plans and block library sync between iPhone, iPad, and
                 web. Add a cue to a block for its start, halfway point, or
-                end; when you start the plan on an iPhone or iPad, Time Block
-                schedules the alarms there. One device owns a run's alarms at
-                a time; starting on web or desktop does not trigger device
-                alarms, and you can move alarms to the iPhone or iPad you
-                have open from the run's alarm list. The device asks for
-                permission before alarms can move or first arm.
+                end; the device or browser that starts the plan owns its
+                alarms. On iPhone or iPad, Time Block schedules alarms there
+                and asks for permission before alarms can move or first arm;
+                you can move alarms to the iPhone or iPad you have open from
+                the run's alarm list. On web, alarms ring while that browser
+                stays open, and hidden-tab notifications are best-effort.
+                Starting a run in one place does not trigger alarms anywhere
+                else.
               </p>
               <p>
                 In Settings › App, turn on{' '}

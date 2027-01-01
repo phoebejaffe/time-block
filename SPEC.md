@@ -622,11 +622,12 @@ type PlanArchive = { folders: ArchiveFolder[]; updatedAt: string }
 
 Block alarms are reusable **planning data** attached to blocks; simply
 configuring one never schedules a device alarm. They become live only while
-the plan is running, and in v1 only on the iPhone or iPad that owns the run
-— the device that started it, unless the user explicitly moves ownership to
-another open device (§7.9, §12.7). They are editable on web/desktop as well
-as iOS — including inside the block library — because users may build a
-plan or reusable block on one device and later run it on another.
+the plan is running, on the iOS device or web browser/profile that owns the run
+— initially the device or browser/profile that started it, unless the user
+explicitly moves ownership to another open iPhone/iPad (§7.9, §12.7). They are
+editable on web/desktop as well as iOS — including inside the block library —
+because users may build a plan or reusable block on one device and later start
+or own its run on another.
 
 Each alarm resolves from the block geometry produced by `resolveStack` —
 never from separately stored times:
@@ -1568,9 +1569,10 @@ library, etc.) sit above those; toasts sit above nested dialogs. Modals used:
   production `BlockGroupPanel` against isolated in-memory fixtures; calendar
   navigation reuses `CalendarView`. The alarms section pairs a block with a
   run alarm and an illustrative Lock Screen Live Activity card. It explains
-  that one device owns a run's alarms at a time, that ownership can move to
-  an open iPhone or iPad from the run's alarm list, and that Live Activity
-  must be enabled in Settings. Archive, guest, Settings, and layout
+that the starting iOS device or browser/profile owns run alarms, that ownership
+can move to an open iPhone or iPad from the run's alarm list, that web alarms
+depend on that browser staying open, and that Live Activity must be enabled in
+Settings. Archive, guest, Settings, and layout
   examples remain copy-led rather than embedding account-connected screens.
   The intro explains why visualizing time helps in a single short paragraph.
   Opened from the app menu — or from the dormant new-user nudge if it is
@@ -1868,9 +1870,9 @@ much larger rather than repeating the plan sidebar's editable block list:
    run start–end range, and an × close button; the run's upcoming alarms
    (struck through when muted for this run, with per-alarm mute toggles and
    a Mute all control on the owner device while other devices see them
-   read-only; hidden when none remain or the run is web-owned — and while
-   the sheet is expanded the ambient alarms peek bar hides, since the sheet
-   lists them); the current/up-next hero; and the footer actions. On
+   read-only; hidden when none remain — and while the sheet is expanded the
+   ambient alarms peek bar hides, since the sheet lists them); the
+   current/up-next hero; and the footer actions. On
    desktop the header fits on one line; on phones it wraps onto two lines —
    the kicker and plan name first, then the block count and run range.
    Numeric run countdowns use `m:ss` below one hour without zero-padding
@@ -1990,8 +1992,9 @@ much larger rather than repeating the plan sidebar's editable block list:
    confirms while enabled future alarms remain ("End this run? Alarms for
    this run will turn off."), and any other device confirms when an iOS —
    or unknown — owner may still have alarms scheduled ("…may still be
-   scheduled on {device}."). Web-owned runs and runs with no upcoming
-   alarms end without a prompt. After ending execution,
+   scheduled on {device}."). For a web owner, the prompt honestly says
+   alarms may still ring in that browser while it remains open. Runs with
+   no upcoming alarms end without a prompt. After ending execution,
    the user may flip the group back to Ends in planning if they want. Only
    one group may execute at a time. When the app loads (or sync delivers) an
    already-active run, the group is expanded once per run
@@ -2328,9 +2331,9 @@ whenever the calendar's visible date range changes.
   together with `executingGroupId` on explicit end, auto-end, stale/deleted
   group cleanup, sign-out/reset, and every other end path. Web runs
   deliberately record `platform: 'web'` so other devices can distinguish
-  “started on web, no alarms in v1” from missing legacy ownership metadata.
-  An iOS owner updates `alarmDelivery` after capability/permission/
-  scheduling is known, stamping `deliveryUpdatedAt` in the same owner patch.
+  browser-owned alarm delivery from missing legacy ownership metadata. The
+  owner updates `alarmDelivery` after capability/permission/scheduling is
+  known, stamping `deliveryUpdatedAt` in the same owner patch.
   The timestamp is declarative evidence of when that scheduling state was
   last published — not a heartbeat, reachability probe, or proof that the
   device is currently open. Malformed or absent owner data is treated as unknown;
@@ -2385,12 +2388,6 @@ whenever the calendar's visible date range changes.
   bypassing the execution fence. A validated auto-end transaction also cleans
   run-only `intendedEndAt`/`done` state from the plan read inside that
   transaction and collapses the group. The mirror also carries
-  `executionMirrorRevision`, written in the same transaction as the
-  fragment. During the mixed-version rollout, matching revisions with
-  diverging execution contents identify a legacy client that wrote only the
-  mirror; the new client imports that end/start as a corrective transition
-  instead of trusting the stale fragment forever. A mismatched revision is
-  treated as ordinary independent-listener ordering and is not imported.
   `executionMirrorRevision`, written in the same transaction as the
   fragment. During the mixed-version rollout, matching revisions with
   diverging execution contents identify a legacy client that wrote only the
@@ -2852,8 +2849,9 @@ and it removes that group+day's automatic-sync setting.
 | Authoritative execution run state | Firestore `users/{uid}/fragments/execution` (`revision`, active `runId`/owner, exact end facts) | Yes |
 | Legacy execution mirror | Firestore `users/{uid}.executingGroupId` / `.executionOwner` / `.executionRunId` | Yes (compatibility) |
 | Pending execution transitions | `localStorage` on the device that initiated them | No |
-| Run-only alarm disables + owner run record | `localStorage` on the iOS owner device | No |
-| Native run-alarm schedules/sync state | AlarmKit / LocalNotifications + App Group/native state on the owner device | No |
+| Run-only alarm disables + owner run record | `localStorage` on the owning iOS device or browser/profile | No |
+| Native run-alarm schedules/sync state | AlarmKit / LocalNotifications + App Group/native state on an iOS owner device | No |
+| Browser run-alarm notification timers | page memory in the owning browser tab | No |
 | Installation/device identity for execution ownership | iOS UserDefaults, with a `localStorage` web/fallback id | No |
 | Calendar push history (events + snapshots) | Firestore `users/{uid}.pushedEvents` / `.pushSnapshots` | Yes |
 | Calendar auto-sync settings | Firestore `users/{uid}.calendarAutoSyncs` | Yes |
@@ -3468,16 +3466,17 @@ two systems cannot cancel or duplicate each other (§12.7).
   unit. The iPhone's own island compact presentation is unaffected. Ring countdowns use `timerInterval` so they clamp at 0:00
   rather than counting up past a boundary when no update is available.
 
-### 12.7 Run alarms (AlarmKit + notification fallback)
+### 12.7 Run alarms
 
 Per-block alarm rules are synced plan data (§4.10), but their schedules are
-**device-local run state**. Only an iPhone or iPad arms them: the device
-that starts a new run owns its alarms unless the user explicitly moves
-ownership to another open iPhone/iPad (below). Web/desktop-started runs
-intentionally schedule no alarms in v1 until ownership moves to a native
-device, and there is no automatic “primary device adopts the run” or
-ownership-takeover mechanism. Reopening or merely viewing a run on any
-device leaves ownership untouched.
+**device-local run state**. The iOS device or web browser/profile that starts a
+new run becomes its initial alarm owner. iOS ownership uses the native
+implementation below; web ownership is an honest foreground/open-browser
+implementation with in-page timers and optional best-effort browser
+Notifications, not closed-device or asleep-device delivery. The user can
+explicitly move ownership to an open iPhone/iPad (below). There is no automatic
+“primary device adopts the run” or ownership-takeover mechanism. Reopening or
+merely viewing a run on any device leaves ownership untouched.
 
 #### Ownership and local state
 
@@ -3499,19 +3498,23 @@ device leaves ownership untouched.
   block editor and suppresses that rule across runs until re-enabled.
 - `executionOwner.alarmDelivery` is informational copy for other devices:
   `alarmkit` for authorized iOS 26+ system alarms, `notifications` for the
-  iOS 18–25 fallback, `partial` when only some desired AlarmKit alarms were
-  scheduled, `unavailable` for denied permission or when none were scheduled,
+  iOS 18–25 fallback or for a web owner whose hidden-tab Notification cue was
+  available at reconciliation, `partial` when only part of the desired
+  delivery surface was available (including web in-page alarms whose
+  hidden-tab Notification cue is undecided, denied, or unsupported),
+  `unavailable` for denied native permission or when none were scheduled,
   and `unknown` initially/legacy. The owner rechecks permission when the app
   foregrounds/reconciles, so granting permission later can recover scheduling;
   because permission can also change while the app is closed, this is still
-  not a live health guarantee. Non-owner run surfaces render this state
-  through `executionOwnerAlarmStatus` — armed/partially armed/unavailable/
-  not-yet-confirmed on the named device — qualified with an "as of" time
-  taken from `deliveryUpdatedAt`. That timestamp is when the owner last
-  published the state; the copy never implies the device is reachable right
-  now. A web owner without a published delivery state reads as nothing
-  armed in v1; once web delivery publishes real states they render through
-  the same matrix.
+  not a live health guarantee. Non-owner run surfaces render this state through
+  `executionOwnerAlarmStatus` — armed/partially armed/unavailable/not-yet-confirmed
+  on the named device — qualified with an "as of" time taken from
+  `deliveryUpdatedAt`. That timestamp is when the owner last published the state;
+  the copy never implies the device is reachable right now. Web-owner copy is
+  platform-aware: even a confirmed armed state means alarms ring only while that
+  browser remains open, and hidden/background notifications are best-effort. An
+  empty desired alarm set is not represented as actively armed merely because the
+  browser Notification capability exists.
 - When synced execution ends, the owner no longer matches, or the user signs
   out, the device clears the local record and cancels both alarm surfaces.
   On launch, cleanup waits until authentication, the authoritative execution
@@ -3527,11 +3530,13 @@ device leaves ownership untouched.
   The same path serves a transferred-in owner: once a `transfer-owner`
   commit names this device, adoption here is how the new owner reconstructs
   its local record. Otherwise this is recovery from local state loss, not
-  ownership takeover: web-owned and other-device-owned runs are never
-  adopted, and a contradicting owner or exact end still clears a surviving
-  record. If ownership cannot be proven, the run surface explicitly says
-  alarms are not armed and tells the user to end and restart the run on
-  this device to arm them here.
+  ownership takeover: adoption requires the committed synced owner to match this
+  platform/device identity. A browser/profile adopts a web-owned run only when
+  the synced owner platform is web and its browser-local device id matches; runs
+  owned by another device or browser/profile are never adopted, and a
+  contradicting owner or exact end still clears a surviving record. If ownership
+  cannot be proven, the run surface explicitly says alarms are not armed and
+  tells the user to end and restart the run on this device to arm them here.
 - **Explicit ownership transfer** ("Move alarms to this iPhone/iPad") is a
   user-initiated action on the open target device, offered in the run's
   alarm surfaces (the collapsed run-tray alarm list and the expanded run
@@ -3551,9 +3556,8 @@ device leaves ownership untouched.
   **A queued transfer is display-only pending state, never ownership.**
   Unlike starts, ends, and the owner's own patches, the transfer
   transition is not projected into the execution-owner state that keys
-  the scheduler and every other ownership-authorized side effect (auto-end
-  validation is deliberately not ownership-gated — any client may queue a
-  notice): the target must not adopt, arm, or publish owner delivery
+  the scheduler and every other ownership-authorized side effect: the
+  target must not adopt, arm, or publish owner delivery
   state for a transfer that is still offline-queued or about to conflict.
   Ownership changes only when the committed sync snapshot says so — the
   previous owner keeps its alarms armed through the queueing window,
@@ -3572,21 +3576,22 @@ device leaves ownership untouched.
 #### Scheduling lifecycle
 
 `src/lib/blockAlarms.ts` resolves configured rules into absolute future
-alarm instances. It also applies the shared auto-end deadline: instances
-strictly beyond that deadline never enter the native desired set or the
-in-app fire timer, while the UI can request them with their stable
-`after-auto-end` suppression reason. `src/lib/runAlarmScheduler.ts` owns the
-device-local scheduling state machine: it recomputes the desired set when
-tasks, ordering, durations, anchor, done/disabled state, alarm definitions,
-default sound, auto-end delay, or run-only disables change, debounces that
-input, and serializes native schedule/cancel operations so overlapping
-writes cannot interleave.
+alarm instances. It also applies the shared auto-end deadline through
+`executionAutoEndSuppressesFireAt`: an instance strictly after that deadline
+never enters the delivery desired set or the in-app fire timer, while an
+instance exactly at the deadline remains armable. The UI can request those
+instances with their stable `after-auto-end` suppression reason.
+`src/lib/runAlarmScheduler.ts` owns the device-local scheduling state machine:
+it recomputes the desired set when tasks, ordering, durations, anchor,
+done/disabled state, alarm definitions, default sound, auto-end delay, or
+run-only disables change, debounces that input, and serializes delivery
+schedule/cancel operations so overlapping writes cannot interleave.
 Ownership and adoption decisions are platform-neutral in
 `src/lib/runAlarmOwnership.ts`; platform storage, identity requirements, and
 delivery sit behind `src/lib/runAlarmPlatform.ts` and the
 `RunAlarmDeliveryAdapter` seam in `src/lib/runAlarmDelivery.ts`. The current
-app composition still uses the native iOS/iPadOS adapter on iOS and the inert
-platform on web, so this seam does not change web alarm behavior.
+app composition uses the native iOS/iPadOS adapter on iOS and the real web
+platform elsewhere, while keeping ownership/adoption decisions generic.
 `src/hooks/useRunAlarms.ts` is only the thin React binding that publishes
 inputs and subscribes to scheduler state. The scheduler instance lives in a
 ref and is destroyed on unmount; a React StrictMode remount recreates a
@@ -3603,9 +3608,10 @@ alarms rather than leaving stale times. When a run begins, alarms that
 resolve into the past on the prepared stack are never armed. The app does
 not confirm alarms that will play normally. If upcoming configured alarms
 cannot play on the current device, it shows a simple warning instead:
-"Alarms won’t run on this device." on the web, where started runs arm none
-in v1; on iOS, a permission warning when alarm delivery is unavailable or
-denied.
+a permission warning on iOS when alarm delivery is unavailable or denied. Web
+copy instead explains that alarms ring only while that browser/profile stays
+open; hidden-tab browser Notifications, when available, are best-effort cues
+rather than closed-device delivery.
 
 - **iOS 26+:** use AlarmKit, exposed through the bridge methods
   `getAlarmCapabilities()`, `requestAlarmAuthorization()`,
@@ -3675,9 +3681,10 @@ denied.
   AlarmKit's transition into `alerting` and cancel the one-shot registration,
   preventing an invisible still-ringing alarm from overlapping or degrading
   the next alarm when the in-app button wins the fire-time race. Delay 5 min
-  applies the same block-extension behavior as native alarm actions. This in-app surface
-  is only a foreground supplement — background, locked, force-quit, and reboot
-  delivery remain the job of AlarmKit or the notification fallback.
+  applies the same block-extension behavior as native alarm actions. On iOS
+  this in-app surface is only a foreground supplement — background, locked,
+  force-quit, and reboot delivery remain the job of AlarmKit or the
+  notification fallback.
 - **iOS 18–25:** schedule the same future instances as ordinary local
   notifications with the selected bundled sound, `timeSensitive`
   interruption level (`App.entitlements` declares
@@ -3701,6 +3708,38 @@ denied.
   the fallback clamps the desired set to the budget left — keeping the
   soonest alarms — and reports `partial`/`unavailable` delivery plus a
   scheduling warning rather than letting the overflow silently never fire.
+
+- **Web ownership and tab leadership:** the browser that starts a run writes
+  the same browser-local ownership substrate record as a native owner, with
+  web platform/device identity. Reloading the same browser/profile therefore
+  recovers future alarms for that run. This ownership is not synced transfer
+  ownership: another browser/profile never adopts the run merely because it
+  can see the execution state. Within a browser/profile, multiple tabs share
+  the owner device id, so the scheduler also acquires browser-local delivery
+  leadership before reconciling or presenting alarms. Leadership prefers the
+  Web Locks API when available and otherwise uses a localStorage heartbeat
+  with session-scoped tab identity and instance contention resolution; it can
+  move promptly when the leader closes. It is a duplication-prevention
+  primitive only, not a synced ownership record.
+- **Web delivery:** the leader tab uses ordinary page timers plus clock
+  reconciliation. The in-page `ForegroundAlarmAlert` is the primary web
+  alarm surface: it loops the resolved selected sound and provides Stop and
+  Delay 5 min. Web Stop/Delay never call the absent native bridge; Delay 5
+  applies the same block-extension behavior through the shared foreground
+  alarm path. The owner optionally creates one-off browser `Notification`
+  cues for future alarms when the Notification API exists and permission is
+  already granted; those cues fire only while the leader tab is hidden or
+  unfocused, cannot outlive the page/browser, and are never represented as a
+  guarantee. Clicking one focuses the app where supported and reopens the
+  matching in-page alarm occurrence. Permission is requested only from an
+  alarm-specific control in the run-alarm surface, never automatically at
+  sign-in or page load. No service worker, Web Push endpoint, or server
+  scheduler exists in v1.
+- **Auto-end suppression:** alarms whose fire time is strictly after the run's
+  auto-end deadline are excluded from the armed set on every platform and are
+  shown in the run-alarm surfaces with the reason “Won’t ring — auto-end
+  first”. Their run toggles are disabled because enabling them cannot make a
+  post-deadline alarm ring.
 
 #### Diagnostics
 
@@ -3767,9 +3806,12 @@ than a guarantee: once an alarm is handed to AlarmKit or local notifications,
 delivery belongs to the OS, and a process that never runs cannot journal.
 
 Already-scheduled native alarms belong to the OS once armed. That means
-they still fire after the app is force-quit, closed, offline, or rebooted —
-good for reliability — but edits or run-end performed on another device
-cannot reach the iPhone during that time. Cancellation/rescheduling is
+iOS alarms still fire after the app is force-quit, closed, offline, or
+rebooted — good for reliability — but edits or run-end performed on another
+device cannot reach the iPhone during that time. Web alarms have the inverse
+honest constraint: they exist only while the owning browser/profile and
+leader page remain alive, and no reload, notification permission, or sync
+state can make a closed browser ring. Cancellation/rescheduling is
 best-effort and happens when the owner app next becomes active and
 reconciles; there is no APNs/cloud cancellation path in v1.
 

@@ -58,7 +58,7 @@ export type ExecutionOwner = {
   /**
    * Run-level alarm switches, mirrored by the owning device so other
    * devices can render the true armed set. Absent until the owner first
-   * publishes them (or on web-owned runs that never schedule alarms).
+   * publishes them.
    */
   disabledAlarmKeys?: string[]
   /** Run-level blanket mute; covers alarms resolved after it was set. */

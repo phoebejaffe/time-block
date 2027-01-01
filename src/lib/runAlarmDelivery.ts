@@ -26,9 +26,8 @@ export type RunAlarmDeliveryResult = RunAlarmDeliveryPreparation & {
 
 /**
  * Delivery seam owned by the platform adapter. Ownership and adoption live
- * in the scheduler-independent ownership module; a future web adapter only
- * needs to implement these operations, not reinterpret native AlarmKit or
- * local-notification policy.
+ * in the scheduler-independent ownership module; platform adapters implement
+ * these operations without reinterpreting each other's delivery policy.
  */
 export type RunAlarmDeliveryAdapter = {
   prepareDelivery(
@@ -36,6 +35,13 @@ export type RunAlarmDeliveryAdapter = {
     markAuthorizationRequested: () => void,
   ): Promise<RunAlarmDeliveryPreparation>
   syncEmpty(): Promise<void>
+  /**
+   * Optional declarative state to publish after an empty reconciliation.
+   * Native delivery intentionally omits this because bare/empty runs preserve
+   * legacy unknown delivery; browser ownership uses it to acknowledge that
+   * web scheduling was evaluated even when no future instance is armed.
+   */
+  emptyDeliveryResult?(): Promise<RunAlarmDeliveryResult>
   sync(
     alarms: RunAlarmView[],
     preparation: RunAlarmDeliveryPreparation,

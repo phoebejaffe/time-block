@@ -54,6 +54,7 @@ export function RunSheetContent({
   clockFormat,
   alarms = [],
   disabledAlarmKeys = [],
+  autoEndSuppressedAlarmKeys = [],
   alarmControls,
   alarmNotice = null,
   moveAlarms = null,
@@ -70,6 +71,8 @@ export function RunSheetContent({
   alarms?: RunAlarmView[]
   /** Alarm keys muted for this run on the owner device. */
   disabledAlarmKeys?: string[]
+  /** Alarm keys never armed because they are after the auto-end deadline. */
+  autoEndSuppressedAlarmKeys?: string[]
   /** Owner-device run alarm controls; omitted on read-only devices. */
   alarmControls?: {
     onSetAlarmDisabled: (key: string, disabled: boolean) => void
@@ -157,7 +160,10 @@ export function RunSheetContent({
         ? run.active.slice(0, upcomingCount)
         : run.active.slice(currentIndex + 1, currentIndex + 1 + upcomingCount)
       : []
-  const armableAlarms = alarms.filter((alarm) => alarm.suppressedReason == null)
+  const isAutoEndSuppressed = (alarm: RunAlarmView) =>
+    alarm.suppressedReason === 'after-auto-end' ||
+    autoEndSuppressedAlarmKeys.includes(alarm.key)
+  const armableAlarms = alarms.filter((alarm) => !isAutoEndSuppressed(alarm))
   const enabledAlarmCount = armableAlarms.filter(
     (alarm) => !disabledAlarmKeys.includes(alarm.key),
   ).length
@@ -264,7 +270,7 @@ export function RunSheetContent({
           {alarms.length > 0 && (
           <ul className="run-sheet-alarms-list">
             {alarms.map((alarm) => {
-              const autoEndSuppressed = alarm.suppressedReason === 'after-auto-end'
+              const autoEndSuppressed = isAutoEndSuppressed(alarm)
               const muted = disabledAlarmKeys.includes(alarm.key)
               const alarmTitle = alarm.name || taskTitleLabel(alarm.taskTitle)
               return (
@@ -319,7 +325,7 @@ export function RunSheetContent({
                         alarmControls.onSetAlarmDisabled(alarm.key, !muted)
                       }
                     >
-                      <DisableBlockIcon crossedOut={muted} />
+                      <DisableBlockIcon crossedOut={muted || autoEndSuppressed} />
                     </button>
                   )}
                 </li>
