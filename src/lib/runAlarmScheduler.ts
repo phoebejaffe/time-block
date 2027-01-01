@@ -33,6 +33,8 @@ export type RunAlarmSchedulerInput = {
   group: BlockGroup | undefined
   executingGroupId: string | null
   executionOwner: ExecutionOwner | null
+  /** Immutable execution id when the input represents one synced run. */
+  executionRunId?: string | null
   signedIn: boolean
   syncLoading: boolean
   ownershipReady: boolean
@@ -128,6 +130,7 @@ function inputFingerprint(input: RunAlarmSchedulerInput): string {
     group: input.group,
     executingGroupId: input.executingGroupId,
     executionOwner: schedulingOwner(input.executionOwner),
+    executionRunId: input.executionRunId ?? null,
     signedIn: input.signedIn,
     syncLoading: input.syncLoading,
     ownershipReady: input.ownershipReady,
@@ -276,6 +279,11 @@ export class RunAlarmScheduler {
 
   getSnapshot = (): RunAlarmSchedulerSnapshot => this.snapshot
 
+  /** Test/pool seam: resolves after currently enqueued native work settles. */
+  whenIdle(): Promise<void> {
+    return this.operationQueue
+  }
+
   setInput(input: RunAlarmSchedulerInput): void {
     const nextSignature = inputFingerprint(input)
     this.input = input
@@ -295,6 +303,7 @@ export class RunAlarmScheduler {
     groupId: string,
     owner: ExecutionOwner,
     initialGroup?: BlockGroup,
+    executionRunId?: string,
   ): void {
     if (
       !this.platform.canOwn ||
@@ -329,6 +338,7 @@ export class RunAlarmScheduler {
       group: initialGroup,
       executingGroupId: groupId,
       executionOwner: owner,
+      executionRunId: executionRunId ?? null,
     }
     this.inputSignature = inputFingerprint(this.input)
     this.nowMs = Date.now()

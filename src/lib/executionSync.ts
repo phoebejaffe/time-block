@@ -6,7 +6,12 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore'
 import { getFirestoreDb } from './firebase'
-import { executionAutoEndAt, migratePlan } from './tasks'
+import {
+  executionActiveSpan,
+  executionAutoEndAt,
+  executionSpansOverlap,
+  migratePlan,
+} from './tasks'
 import {
   executionAutoEndAfterMs,
   normalizeUserSettings,
@@ -441,6 +446,7 @@ export function validateExecutionAutoEnd(
   userDoc: unknown,
   target: ExecutionRunRef,
   nowMs: number,
+  otherActiveRuns: Array<Pick<ExecutionActiveRun, 'groupId'>> = [],
 ): AutoEndValidation {
   if (!userDoc || typeof userDoc !== 'object') {
     return { ok: false, reason: 'auto-end-user-document-missing' }
@@ -457,10 +463,38 @@ export function validateExecutionAutoEnd(
   if (deadlineAt == null) {
     return { ok: false, reason: 'auto-end-no-active-blocks' }
   }
-  if (nowMs < deadlineAt) {
-    return { ok: false, reason: 'auto-end-not-due' }
+  if (nowMs >= deadlineAt) {
+    return { ok: true, deadlineAt }
   }
-  return { ok: true, deadlineAt }
+
+  // TB-40 overlap rule: when a completed run's blocks overlap another
+  // active run, it may linger only fifteen minutes past completion. The
+  // transaction validates against the currently active collection rather
+  // than trusting the observer that queued the notice.
+  const completedAt = executionAutoEndAt(group, 0)
+  const overlapDeadlineAt =
+    completedAt == null ? null : completedAt + 15 * 60_000
+  if (overlapDeadlineAt != null && nowMs >= overlapDeadlineAt) {
+    const targetSpan = executionActiveSpan(group)
+    const overlapsActiveRun = Boolean(
+      targetSpan &&
+        otherActiveRuns.some((run) => {
+          if (run.groupId === target.groupId) return false
+          const otherGroup = plan.groups.find(
+            (candidate) => candidate.id === run.groupId,
+          )
+          if (!otherGroup) return false
+          const otherSpan = executionActiveSpan(otherGroup)
+          return Boolean(
+            otherSpan && executionSpansOverlap(targetSpan, otherSpan),
+          )
+        }),
+    )
+    if (overlapsActiveRun) {
+      return { ok: true, deadlineAt: overlapDeadlineAt }
+    }
+  }
+  return { ok: false, reason: 'auto-end-not-due' }
 }
 
 /**
@@ -605,6 +639,9 @@ export async function commitExecutionTransition(
           userData,
           transition.target,
           Date.now(),
+          activeRuns.filter(
+            (run) => !sameExecutionRun(run, transition.target),
+          ),
         )
         if (!validation.ok) {
           conflict = validation.reason

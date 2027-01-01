@@ -515,6 +515,108 @@ describe('execution sync transitions', () => {
     expect(legacyPlan.groups[0]).toMatchObject({ enabled: false })
   })
 
+  it('auto-ends a completed overlapping run fifteen minutes after completion', async () => {
+    const target = run('run-a', 'group-1', '2026-10-01T10:00:00.000Z')
+    const overlapping = run('run-b', 'group-2', '2026-10-01T10:10:00.000Z')
+    firestoreFake.docs.set('users/u1/fragments/execution', {
+      revision: 2,
+      activeRuns: [target, overlapping],
+      active: target,
+      endFacts: [],
+    })
+    firestoreFake.docs.set('users/u1', {
+      plan: {
+        groups: [
+          {
+            id: 'group-1',
+            tasks: [{ id: 'task-1', title: 'Work', durationMinutes: 30 }],
+            anchor: { kind: 'start', at: '2026-10-01T10:00:00.000Z', pinned: true },
+          },
+          {
+            id: 'group-2',
+            tasks: [{ id: 'task-2', title: 'Overlap', durationMinutes: 60 }],
+            anchor: { kind: 'start', at: '2026-10-01T10:15:00.000Z', pinned: true },
+          },
+        ],
+      },
+      settings: { executionAutoEndHours: 2 },
+    })
+
+    const result = await commitExecutionTransition('u1', autoEndTransition(target))
+
+    // Completion is 10:30; the overlap deadline is 10:45, long past at the
+    // frozen noon transaction time even though the 2h backstop is not due.
+    expect(result.outcome).toBe('committed')
+    expect(fragment()?.activeRuns).toEqual([overlapping])
+  })
+
+  it('does not apply the fifteen-minute rule once the overlapping run already ended', async () => {
+    const target = run('run-a', 'group-1', '2026-10-01T10:00:00.000Z')
+    firestoreFake.docs.set('users/u1/fragments/execution', {
+      revision: 2,
+      activeRuns: [target],
+      active: target,
+      endFacts: [],
+    })
+    firestoreFake.docs.set('users/u1', {
+      plan: {
+        groups: [
+          {
+            id: 'group-1',
+            tasks: [{ id: 'task-1', title: 'Work', durationMinutes: 30 }],
+            anchor: { kind: 'start', at: '2026-10-01T10:00:00.000Z', pinned: true },
+          },
+          {
+            id: 'group-2',
+            tasks: [{ id: 'task-2', title: 'Overlap', durationMinutes: 60 }],
+            anchor: { kind: 'start', at: '2026-10-01T10:15:00.000Z', pinned: true },
+          },
+        ],
+      },
+      settings: { executionAutoEndHours: 2 },
+    })
+
+    const result = await commitExecutionTransition('u1', autoEndTransition(target))
+
+    expect(result.outcome).toBe('conflict')
+    expect(result.reason).toBe('auto-end-not-due')
+    expect(fragment()?.activeRuns).toEqual([target])
+  })
+
+  it('does not apply the fifteen-minute rule to runs whose blocks only touch', async () => {
+    const target = run('run-a', 'group-1', '2026-10-01T10:00:00.000Z')
+    const adjacent = run('run-b', 'group-2', '2026-10-01T10:30:00.000Z')
+    firestoreFake.docs.set('users/u1/fragments/execution', {
+      revision: 2,
+      activeRuns: [target, adjacent],
+      active: target,
+      endFacts: [],
+    })
+    firestoreFake.docs.set('users/u1', {
+      plan: {
+        groups: [
+          {
+            id: 'group-1',
+            tasks: [{ id: 'task-1', title: 'Work', durationMinutes: 30 }],
+            anchor: { kind: 'start', at: '2026-10-01T10:00:00.000Z', pinned: true },
+          },
+          {
+            id: 'group-2',
+            tasks: [{ id: 'task-2', title: 'Adjacent', durationMinutes: 60 }],
+            anchor: { kind: 'start', at: '2026-10-01T10:30:00.000Z', pinned: true },
+          },
+        ],
+      },
+      settings: { executionAutoEndHours: 2 },
+    })
+
+    const result = await commitExecutionTransition('u1', autoEndTransition(target))
+
+    expect(result.outcome).toBe('conflict')
+    expect(result.reason).toBe('auto-end-not-due')
+    expect(fragment()?.activeRuns).toEqual([target, adjacent])
+  })
+
   it('makes simultaneous auto-end observers idempotent through one end fact', async () => {
     const activeRun = seedDueRun()
 

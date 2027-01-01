@@ -1633,6 +1633,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       stateRef.current.executionRuns = nextRuns
       setExecutionRunsState(nextRuns)
       drainExecutionOutbox('execution-start')
+      return runId
     },
     [
       drainExecutionOutbox,

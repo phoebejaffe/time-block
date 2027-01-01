@@ -15,6 +15,10 @@ export type RunAlarmRecord = {
 
 const STORAGE_KEY = 'time-block:run-alarms:v1'
 
+function storageKey(scope?: string): string {
+  return scope ? `${STORAGE_KEY}:${scope}` : STORAGE_KEY
+}
+
 export function normalizeRunAlarmRecord(raw: unknown): RunAlarmRecord | null {
   if (!raw || typeof raw !== 'object') return null
   const value = raw as Partial<RunAlarmRecord>
@@ -47,9 +51,9 @@ export function normalizeRunAlarmRecord(raw: unknown): RunAlarmRecord | null {
   }
 }
 
-export function loadRunAlarmRecord(): RunAlarmRecord | null {
+export function loadRunAlarmRecord(scope?: string): RunAlarmRecord | null {
   try {
-    const raw = window.localStorage.getItem(STORAGE_KEY)
+    const raw = window.localStorage.getItem(storageKey(scope))
     if (!raw) return null
     return normalizeRunAlarmRecord(JSON.parse(raw))
   } catch {
@@ -57,18 +61,54 @@ export function loadRunAlarmRecord(): RunAlarmRecord | null {
   }
 }
 
-export function saveRunAlarmRecord(record: RunAlarmRecord): void {
+export function saveRunAlarmRecord(
+  record: RunAlarmRecord,
+  scope?: string,
+): void {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(record))
+    window.localStorage.setItem(storageKey(scope), JSON.stringify(record))
   } catch {
     // Local run-only controls are best-effort when storage is unavailable.
   }
 }
 
-export function clearRunAlarmRecord(): void {
+export function clearRunAlarmRecord(scope?: string): void {
   try {
-    window.localStorage.removeItem(STORAGE_KEY)
+    window.localStorage.removeItem(storageKey(scope))
   } catch {
     // ignore private-mode storage failures
+  }
+}
+
+/**
+ * Ownership storage for one run in a multi-run scheduler pool. The first
+ * multi-run build may inherit a pre-multi-run unscoped record, but only when
+ * it exactly matches this run identity; unrelated legacy records must not be
+ * adopted by every scoped store.
+ */
+export function createScopedRunAlarmOwnershipStore(options: {
+  scope: string
+  legacyMatch?: (record: RunAlarmRecord) => boolean
+}): {
+  load(): RunAlarmRecord | null
+  save(record: RunAlarmRecord): void
+  clear(): void
+} {
+  return {
+    load() {
+      const scoped = loadRunAlarmRecord(options.scope)
+      if (scoped) return scoped
+      const legacy = loadRunAlarmRecord()
+      if (!legacy || options.legacyMatch?.(legacy) !== true) return null
+      saveRunAlarmRecord(legacy, options.scope)
+      clearRunAlarmRecord()
+      return legacy
+    },
+    save(record) {
+      saveRunAlarmRecord(record, options.scope)
+    },
+    clear() {
+      clearRunAlarmRecord(options.scope)
+    },
   }
 }

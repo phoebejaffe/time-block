@@ -55,6 +55,9 @@ import {
   pinAnchorOnDay,
   unpinAnchor,
   executionAutoEndSuppressesFireAt,
+  executionActiveSpan,
+  executionGroupsOverlap,
+  executionSpansOverlap,
   shouldAutoEndExecution,
   getStackDelayOverrun,
   getStackEndStatus,
@@ -1666,6 +1669,46 @@ describe('execution helpers', () => {
     expect(
       shouldAutoEndExecution(group, new Date('2026-07-18T13:29:59.000Z')),
     ).toBe(true)
+  })
+
+  it('execution span helpers treat touching endpoints as non-overlapping', () => {
+    const first = {
+      tasks: [{ id: 'a', title: 'A', durationMinutes: 30 }],
+      anchor: {
+        kind: 'start' as const,
+        at: '2026-07-18T09:00:00.000Z',
+        pinned: true,
+      },
+    }
+    const touching = {
+      tasks: [{ id: 'b', title: 'B', durationMinutes: 30 }],
+      anchor: {
+        kind: 'start' as const,
+        at: '2026-07-18T09:30:00.000Z',
+        pinned: true,
+      },
+    }
+    const overlapping = {
+      tasks: [{ id: 'c', title: 'C', durationMinutes: 30 }],
+      anchor: {
+        kind: 'start' as const,
+        at: '2026-07-18T09:29:00.000Z',
+        pinned: true,
+      },
+    }
+
+    expect(executionActiveSpan(first)).toEqual({
+      startMs: Date.parse('2026-07-18T09:00:00.000Z'),
+      endMs: Date.parse('2026-07-18T09:30:00.000Z'),
+    })
+    expect(executionGroupsOverlap(first, touching)).toBe(false)
+    expect(executionGroupsOverlap(first, overlapping)).toBe(true)
+    expect(
+      executionSpansOverlap(
+        { startMs: 0, endMs: 10 },
+        { startMs: 10, endMs: 20 },
+      ),
+    ).toBe(false)
   })
 
   it('executionAutoEndSuppressesFireAt keeps the exact deadline armable', () => {

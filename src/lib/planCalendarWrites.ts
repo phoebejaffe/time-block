@@ -33,6 +33,7 @@ import {
 } from './pushedEvents'
 import {
   resolveCalendarActionTarget,
+  type ExecutingGroupSelection,
   resolveStack,
   type BlockGroup,
   type CalendarGuest,
@@ -48,7 +49,7 @@ export type PlanCalendarWriteContext = {
   pushedEvents: PushedEvent[]
   pushSnapshots: PushSnapshot[]
   calendarAutoSyncs: CalendarAutoSync[]
-  executingGroupId: string | null
+  executingGroupId: ExecutingGroupSelection
   firebaseUid: string | null
   signedIn: boolean
   offline: boolean

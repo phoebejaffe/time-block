@@ -85,6 +85,11 @@ import {
 } from './lib/accountDeletion'
 import { setCustomSoundRegistry } from './lib/customSounds'
 import {
+  completedNonOverlappingEndTargets,
+  executionAutoEndDeadlineAt,
+} from './lib/executionAutoEndRules'
+import { executionRefForRun } from './lib/executionSync'
+import {
   applyFontScale,
   applyThemePreference,
   getThemePreference,
@@ -106,7 +111,6 @@ import {
 import {
   applyTaskEditPreview,
   endRunAlarmNotice,
-  executionAutoEndAt,
   isGroupEnabled,
   isTaskDelay,
   localDateKey,
@@ -392,6 +396,10 @@ export default function App() {
   const busy =
     session.busy || calendars.busy || commitBusy || accountDeletionBusy
   const executingGroupId = userData.executingGroupId
+  const executingGroupIds = useMemo(
+    () => userData.executionRuns.map((run) => run.groupId),
+    [userData.executionRuns],
+  )
   const calendarAutoSync = useCalendarAutoSync({
     plan: plan.plan,
     localEditRevision: plan.localEditRevision,
@@ -399,7 +407,7 @@ export default function App() {
     pushedEvents: userData.pushedEvents,
     pushSnapshots: userData.pushSnapshots,
     calendarAutoSyncs: userData.calendarAutoSyncs,
-    executingGroupId,
+    executingGroupId: executingGroupIds,
     firebaseUid: userData.firebaseUser?.uid ?? null,
     signedIn: session.signedIn,
     offline: session.offline,
@@ -419,9 +427,9 @@ export default function App() {
       projectGroupsForCurrentOccurrence(
         plan.plan.groups,
         new Date(occurrenceNowMs),
-        executingGroupId,
+        executingGroupIds,
       ),
-    [plan.plan.groups, executingGroupId, occurrenceNowMs],
+    [plan.plan.groups, executingGroupIds, occurrenceNowMs],
   )
 
   /** Sidebar + task-edit preview (includes live stack drag). */
@@ -475,18 +483,32 @@ export default function App() {
     setCalendarOpen(false)
   }, [setCalendarOpen])
 
+  const executionAlarmRuns = useMemo(
+    () =>
+      userData.executionRuns.map((run) => ({
+        target: executionRefForRun(run),
+        owner: run.owner,
+        group: plan.plan.groups.find((group) => group.id === run.groupId),
+      })),
+    [userData.executionRuns, plan.plan.groups],
+  )
   const runAlarms = useRunAlarms({
-    group: executingGroup,
-    executingGroupId,
-    executionOwner: userData.executionOwner,
+    runs: executionAlarmRuns,
     signedIn: syncSignedIn,
     syncLoading: userData.loading,
     ownershipReady:
       session.ready && (!syncSignedIn || !userData.loading),
     defaultSoundId: userData.settings.defaultAlarmSoundId,
     autoEndAfterMs: executionAutoEndAfterMs(userData.settings),
-    onDeliveryChange: userData.setExecutionAlarmDelivery,
-    onRunControlsChange: userData.setExecutionRunControls,
+    onDeliveryChange: (target, deviceId, delivery) =>
+      userData.setExecutionAlarmDelivery(deviceId, delivery, target),
+    onRunControlsChange: (target, deviceId, disabledAlarmKeys, muteAllForRun) =>
+      userData.setExecutionRunControls(
+        deviceId,
+        disabledAlarmKeys,
+        muteAllForRun,
+        target,
+      ),
   })
   const canControlRunAlarms =
     runAlarms.isOwner && runAlarms.isDeliveryLeader
@@ -1092,36 +1114,12 @@ export default function App() {
 
   async function handleBeginExecution(groupId: string): Promise<boolean> {
     const group = plan.plan.groups.find((g) => g.id === groupId)
-    if (executingGroupId === groupId) {
+    if (userData.executionRuns.some((run) => run.groupId === groupId)) {
       if (group && !isGroupEnabled(group)) {
         plan.setGroupEnabled(groupId, true)
       }
       clear()
       return false
-    }
-
-    if (executingGroupId) {
-      const runningGroup = plan.plan.groups.find(
-        (g) => g.id === executingGroupId,
-      )
-      const runningLabel = runningGroup?.name?.trim() || 'Untitled plan'
-      const alarmNote = endRunAlarmNotice({
-        isOwner: runAlarms.isOwner,
-        ownerPlatform: userData.executionOwner?.platform,
-        ownerLabel: userData.executionOwner?.label,
-        enabledUpcomingCount: runAlarms.enabledUpcomingAlarms.length,
-        upcomingCount: armableUpcomingAlarmCount,
-      })
-      const alarmSuffix = alarmNote
-        ? ` ${alarmNote.replace(/^End this run\?\s*/, '')}`
-        : ''
-      if (
-        !window.confirm(
-          `The “${runningLabel}” run is currently running. End it and start this plan instead?${alarmSuffix}`,
-        )
-      ) {
-        return false
-      }
     }
 
     // Everything fallible happens before the old run is torn down — if
@@ -1175,20 +1173,39 @@ export default function App() {
       alarmDelivery: 'unknown' as const,
     }
 
-    if (executingGroupId) {
-      plan.clearIntendedEndAt(executingGroupId)
-    }
-
     if (group && !isGroupEnabled(group)) {
       plan.setGroupEnabled(groupId, true)
     }
 
-    const replacedRunId = executingGroupId ? userData.executionRunId : null
+    // TB-40: starts are additive. The only runs a start retires are already
+    // completed runs whose blocks do not overlap this concrete occurrence.
+    const endTargets = preparedRunGroup
+      ? completedNonOverlappingEndTargets({
+          activeRuns: userData.executionRuns,
+          groups: plan.plan.groups,
+          startingGroup: preparedRunGroup,
+          nowMs: now.getTime(),
+        })
+      : []
+    for (const target of endTargets) {
+      plan.clearIntendedEndAt(target.groupId)
+      nativeBridge.endLiveActivityForRun(target.runId)
+    }
+
     plan.beginExecution(groupId, now)
-    if (replacedRunId) nativeBridge.endLiveActivityForRun(replacedRunId)
-    userData.setExecution(groupId, owner)
-    if (executingGroupId) runAlarms.cancelNow()
-    runAlarms.armRun(groupId, owner, preparedRunGroup)
+    const startedRunId = userData.setExecution(groupId, owner, { endTargets })
+    if (startedRunId) {
+      runAlarms.armRun(
+        {
+          runId: startedRunId,
+          groupId,
+          ownerDeviceId: owner.deviceId,
+          startedAt: owner.startedAt,
+        },
+        owner,
+        preparedRunGroup,
+      )
+    }
     userData.recordRun()
     clear()
     const alarmNotes: string[] = []
@@ -1351,31 +1368,64 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    if (!executingGroup) return
+    if (userData.executionRuns.length === 0) return
 
     const afterMs = executionAutoEndAfterMs(userData.settings)
-    const endIfStale = () => {
-      if (shouldAutoEndExecution(executingGroup, new Date(), afterMs)) {
-        autoEndExecution()
+    const deadlines: number[] = []
+    const endDueRuns = () => {
+      deadlines.length = 0
+      for (const run of userData.executionRuns) {
+        const group = plan.plan.groups.find(
+          (candidate) => candidate.id === run.groupId,
+        )
+        if (!group) continue
+        const otherGroups = userData.executionRuns.flatMap((otherRun) => {
+          if (otherRun.runId === run.runId) return []
+          const otherGroup = plan.plan.groups.find(
+            (candidate) => candidate.id === otherRun.groupId,
+          )
+          return otherGroup ? [otherGroup] : []
+        })
+        const deadlineAt = executionAutoEndDeadlineAt({
+          group,
+          otherGroups,
+          autoEndAfterMs: afterMs,
+        })
+        if (deadlineAt == null) continue
+        deadlines.push(deadlineAt)
+        if (Date.now() >= deadlineAt) {
+          autoEndExecution(executionRefForRun(run))
+        }
       }
     }
 
-    endIfStale()
-    const autoEndAt = executionAutoEndAt(executingGroup, afterMs)
-    if (autoEndAt == null) return
-    const remaining = autoEndAt - Date.now()
-    if (remaining <= 0) return
-
-    const id = window.setTimeout(endIfStale, remaining)
-    const onResume = () => endIfStale()
+    let timer: number | null = null
+    const checkAndSchedule = () => {
+      timer = null
+      endDueRuns()
+      const now = Date.now()
+      const futureDeadlines = deadlines.filter((deadline) => deadline > now)
+      if (futureDeadlines.length === 0) return
+      timer = window.setTimeout(
+        checkAndSchedule,
+        Math.min(...futureDeadlines) - now,
+      )
+    }
+    checkAndSchedule()
+    const onResume = () => endDueRuns()
     document.addEventListener('visibilitychange', onResume)
     window.addEventListener('focus', onResume)
     return () => {
-      window.clearTimeout(id)
+      if (timer != null) window.clearTimeout(timer)
       document.removeEventListener('visibilitychange', onResume)
       window.removeEventListener('focus', onResume)
     }
-  }, [executingGroup, userData.settings, autoEndExecution])
+  }, [
+    userData.executionRuns,
+    plan.plan.groups,
+    userData.settings,
+    autoEndExecution,
+  ])
 
   function handleRemoveTask(groupId: string, taskId: string) {
     const group = plan.plan.groups.find((g) => g.id === groupId)
