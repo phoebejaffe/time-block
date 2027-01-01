@@ -49,13 +49,16 @@ export function RunAlarmsPeek({
   } | null
 }) {
   const owner = runAlarms.isOwner
+  const canControl = owner && runAlarms.isDeliveryLeader
   const ownershipState = runAlarms.ownershipState
-  const showAlarmTimes = owner || ownershipState === 'other-ios-device'
+  const showAlarmTimes =
+    owner || ownershipState === 'other-ios-device' || ownershipState === 'web'
   const alarmsShown = showAlarmTimes ? runAlarms.upcomingAlarms : []
-  const suppressedCount = alarmsShown.filter(
-    (alarm) => alarm.suppressedReason === 'after-auto-end',
-  ).length
-  const armableShown = alarmsShown.filter((alarm) => alarm.suppressedReason == null)
+  const isAutoEndSuppressed = (alarm: RunAlarmView) =>
+    alarm.suppressedReason === 'after-auto-end' ||
+    runAlarms.autoEndSuppressedAlarmKeys.includes(alarm.key)
+  const suppressedCount = alarmsShown.filter(isAutoEndSuppressed).length
+  const armableShown = alarmsShown.filter((alarm) => !isAutoEndSuppressed(alarm))
   const enabledShown = armableShown.filter(
     (alarm) => !runAlarms.disabledAlarmKeys.includes(alarm.key),
   )
@@ -68,6 +71,17 @@ export function RunAlarmsPeek({
     executionOwner,
     { thisDevice, clockFormat, transferPending },
   )
+  const webOwnerNotice =
+    owner && executionOwner?.platform === 'web'
+      ? runAlarms.isDeliveryLeader
+        ? 'Alarms ring in this browser while it stays open. Hidden-tab notifications are best-effort.'
+        : 'Alarms are coordinated so only one Time Block tab rings them in this browser.'
+      : null
+  const canRequestWebNotifications =
+    canControl &&
+    executionOwner?.platform === 'web' &&
+    runAlarms.capabilities?.supported === true &&
+    runAlarms.capabilities.authorization === 'default'
 
   if (runAlarms.upcomingAlarms.length === 0 || keyboardOpen) return null
 
@@ -97,6 +111,23 @@ export function RunAlarmsPeek({
         >
           {ownershipNotice && (
             <p className="run-alarms-warning">{ownershipNotice}</p>
+          )}
+          {webOwnerNotice && (
+            <p className="run-alarms-warning">{webOwnerNotice}</p>
+          )}
+          {canRequestWebNotifications && (
+            <p className="run-alarms-actions">
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  void runAlarms.requestDeliveryPermission()
+                }}
+              >
+                Enable hidden-tab notifications
+              </button>
+            </p>
           )}
           {!owner && !transferPending && moveAlarms && (
             <p className="run-alarms-actions">
@@ -134,7 +165,7 @@ export function RunAlarmsPeek({
                 </button>
               </p>
             )}
-          {owner && armableShown.length > 0 && (
+          {canControl && armableShown.length > 0 && (
             <div className="run-alarm-row run-alarms-mute-all">
               <button
                 type="button"
@@ -176,13 +207,13 @@ export function RunAlarmsPeek({
           <ul className="run-alarms-list">
             {alarmsShown.map((alarm: RunAlarmView) => {
               const disabled = runAlarms.disabledAlarmKeys.includes(alarm.key)
-              const autoEndSuppressed = alarm.suppressedReason === 'after-auto-end'
+              const autoEndSuppressed = isAutoEndSuppressed(alarm)
               const content = (
                 <span className="run-alarm-text">
                   <span className="run-alarm-time">
                     {formatAlarmTime(alarm.fireAt, clockFormat)}
                   </span>
-                  <span className={disabled ? 'run-alarm-title is-disabled' : 'run-alarm-title'}>
+                  <span className={disabled || autoEndSuppressed ? 'run-alarm-title is-disabled' : 'run-alarm-title'}>
                     {alarm.name ? alarm.name : <TaskTitle title={alarm.taskTitle} />}
                   </span>
                   <span className="run-alarm-meta-inline">
@@ -201,7 +232,7 @@ export function RunAlarmsPeek({
               )
               return (
                 <li key={alarm.key}>
-                  {owner ? (
+                  {canControl ? (
                     <div className="run-alarm-row">
                       <button
                         type="button"
@@ -235,7 +266,7 @@ export function RunAlarmsPeek({
                           }
                         }}
                       >
-                        <DisableBlockIcon crossedOut={disabled} />
+                        <DisableBlockIcon crossedOut={disabled || autoEndSuppressed} />
                       </button>
                       {content}
                     </div>

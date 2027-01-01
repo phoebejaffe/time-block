@@ -28,8 +28,10 @@ import { usePlan } from './hooks/usePlan'
 import { useSidebarWidth } from './hooks/useSidebarWidth'
 import { useUserData } from './hooks/useUserData'
 import { useRunAlarms } from './hooks/useRunAlarms'
+import { useForegroundRunAlarm } from './hooks/useForegroundRunAlarm'
 import { useRunDockMetrics } from './hooks/useRunDockMetrics'
 import { calendarNamesForPushedGroupDay, type SyncProgress } from './lib/calendarApi'
+import { stopForegroundSystemAlarm } from './lib/foregroundAlarmStop'
 import {
   getDeviceIdentity,
   getLocalDeviceIdentity,
@@ -38,14 +40,10 @@ import {
 } from './lib/deviceIdentity'
 import {
   DELAY5_GRACE_MS,
-  RECENTLY_DUE_ALARM_GRACE_MS,
   selectDelay5TargetId,
 } from './lib/iosAlarms'
 import { logDiagnostic } from './lib/appDiagnostics'
-import {
-  foregroundAlarmOccurrenceKey,
-  resolveBlockAlarms,
-} from './lib/blockAlarms'
+import { resolveBlockAlarms } from './lib/blockAlarms'
 import {
   isPendingActionStale,
   TimeBlockBridge,
@@ -489,11 +487,16 @@ export default function App() {
     onDeliveryChange: userData.setExecutionAlarmDelivery,
     onRunControlsChange: userData.setExecutionRunControls,
   })
+  const canControlRunAlarms =
+    runAlarms.isOwner && runAlarms.isDeliveryLeader
   const armableUpcomingAlarmCount = useMemo(
     () =>
-      runAlarms.upcomingAlarms.filter((alarm) => alarm.suppressedReason == null)
-        .length,
-    [runAlarms.upcomingAlarms],
+      runAlarms.upcomingAlarms.filter(
+        (alarm) =>
+          alarm.suppressedReason == null &&
+          !runAlarms.autoEndSuppressedAlarmKeys.includes(alarm.key),
+      ).length,
+    [runAlarms.upcomingAlarms, runAlarms.autoEndSuppressedAlarmKeys],
   )
   const executionLiveActivityEnabled =
     userData.settings.executionLiveActivityEnabled
@@ -516,106 +519,26 @@ export default function App() {
       executingGroupId
         ? {
             groupId: executingGroupId,
-            disabledAlarmKeys: runAlarms.disabledAlarmKeys,
+            disabledAlarmKeys: [
+              ...runAlarms.disabledAlarmKeys,
+              ...runAlarms.autoEndSuppressedAlarmKeys,
+            ],
           }
         : undefined,
-    [executingGroupId, runAlarms.disabledAlarmKeys],
+    [
+      executingGroupId,
+      runAlarms.disabledAlarmKeys,
+      runAlarms.autoEndSuppressedAlarmKeys,
+    ],
   )
 
   // AlarmKit does not present its system alert while the host app is
-  // foreground. Detect the fire-time crossing in the owner scheduler's clock
-  // and cover that case with an app-owned alert; background/locked delivery
-  // remains AlarmKit's job.
-  const [activeForegroundAlarmKeys, setActiveForegroundAlarmKeys] = useState<string[]>([])
-  const [dismissedForegroundAlarmKeys, setDismissedForegroundAlarmKeys] = useState<string[]>([])
-  const visibleSinceRef = useRef<number | null>(
-    document.visibilityState === 'visible' ? Date.now() : null,
-  )
-
-  useEffect(() => {
-    function trackVisibility() {
-      visibleSinceRef.current =
-        document.visibilityState === 'visible' ? Date.now() : null
-    }
-    document.addEventListener('visibilitychange', trackVisibility)
-    return () => document.removeEventListener('visibilitychange', trackVisibility)
-  }, [])
-
-  useEffect(() => {
-    setActiveForegroundAlarmKeys([])
-    setDismissedForegroundAlarmKeys([])
-  }, [executingGroupId, userData.executionOwner?.startedAt])
-
-  useEffect(() => {
-    const visibleSince = visibleSinceRef.current
-    if (!runAlarms.isOwner || visibleSince == null) return
-    const now = Date.now()
-    const disabled = new Set(runAlarms.disabledAlarmKeys)
-    const runStartedAtMs = Date.parse(userData.executionOwner?.startedAt ?? '')
-    const newlyDue = runAlarms.allAlarms.filter((alarm) => {
-      const age = now - alarm.fireAt
-      return (
-        age >= 0 &&
-        // Match the native/fallback recently-due grace so an alarm whose
-        // fire timer ran late in a throttled-but-visible webview still
-        // alerts in-app.
-        age <= RECENTLY_DUE_ALARM_GRACE_MS &&
-        // An alarm already in the past when the run began never alerts —
-        // the start prompt reports it instead.
-        (!Number.isFinite(runStartedAtMs) ||
-          alarm.fireAt > runStartedAtMs) &&
-        alarm.fireAt >= visibleSince - 1_000 &&
-        !disabled.has(alarm.key) &&
-        !dismissedForegroundAlarmKeys.includes(foregroundAlarmOccurrenceKey(alarm))
-      )
-    })
-    if (newlyDue.length === 0) return
-    for (const alarm of newlyDue) {
-      logDiagnostic('alarm', 'foreground-alert-shown', {
-        key: alarm.key,
-        fireAt: new Date(alarm.fireAt).toISOString(),
-        title: alarm.taskTitle,
-      })
-    }
-    const occurrenceKeys = newlyDue.map(foregroundAlarmOccurrenceKey)
-    setActiveForegroundAlarmKeys((current) => [
-      ...current,
-      ...occurrenceKeys.filter((key) => !current.includes(key)),
-    ])
-  }, [
-    runAlarms.isOwner,
-    runAlarms.allAlarms,
-    runAlarms.disabledAlarmKeys,
-    dismissedForegroundAlarmKeys,
-    userData.executionOwner?.startedAt,
-  ])
-
-  const foregroundAlarm = useMemo(() => {
-    const disabled = new Set(runAlarms.disabledAlarmKeys)
-    const dismissed = new Set(dismissedForegroundAlarmKeys)
-    for (const alarm of runAlarms.allAlarms) {
-      const occurrenceKey = foregroundAlarmOccurrenceKey(alarm)
-      if (
-        activeForegroundAlarmKeys.includes(occurrenceKey) &&
-        !disabled.has(alarm.key) &&
-        !dismissed.has(occurrenceKey)
-      ) {
-        return { alarm, occurrenceKey }
-      }
-    }
-    return null
-  }, [
-    runAlarms.allAlarms,
-    runAlarms.disabledAlarmKeys,
-    activeForegroundAlarmKeys,
-    dismissedForegroundAlarmKeys,
-  ])
-
-  function dismissForegroundAlarm(occurrenceKey: string) {
-    setDismissedForegroundAlarmKeys((current) =>
-      current.includes(occurrenceKey) ? current : [...current, occurrenceKey],
-    )
-  }
+  // foreground; web alarms use the same in-page surface as primary delivery.
+  const { foregroundAlarm, dismissForegroundAlarm } = useForegroundRunAlarm({
+    runAlarms,
+    runStartedAt: userData.executionOwner?.startedAt,
+    resetKey: `${executingGroupId ?? 'inactive'}:${userData.executionOwner?.startedAt ?? ''}`,
+  })
 
   // Native bridge: widget snapshot, block notifications, Live Activity, and
   // actions queued by native surfaces. No-op off iOS.
@@ -1248,9 +1171,7 @@ export default function App() {
       platform: identity.platform,
       label: identity.label,
       startedAt: now.toISOString(),
-      ...(identity.platform === 'ios'
-        ? { alarmDelivery: 'unknown' as const }
-        : {}),
+      alarmDelivery: 'unknown' as const,
     }
 
     if (executingGroupId) {
@@ -1285,7 +1206,9 @@ export default function App() {
           )
         }
       } else {
-        alarmNotes.push('Alarms won’t run on this device.')
+        alarmNotes.push(
+          'Alarms ring in this browser while it stays open; hidden-tab notifications are best-effort.',
+        )
       }
     }
     if (alarmNotes.length > 0) {
@@ -1924,12 +1847,9 @@ export default function App() {
       <RunSheetContent
         group={executingGroup}
         clockFormat={userData.settings.clockFormat}
-        alarms={
-          !runAlarms.isOwner && userData.executionOwner?.platform === 'web'
-            ? []
-            : runAlarms.upcomingAlarms
-        }
+        alarms={runAlarms.upcomingAlarms}
         disabledAlarmKeys={runAlarms.disabledAlarmKeys}
+        autoEndSuppressedAlarmKeys={runAlarms.autoEndSuppressedAlarmKeys}
         alarmNotice={
           runAlarms.isOwner
             ? null
@@ -1945,7 +1865,7 @@ export default function App() {
         }
         moveAlarms={moveAlarmsAction}
         alarmControls={
-          runAlarms.isOwner
+          canControlRunAlarms
             ? {
                 onSetAlarmDisabled: runAlarms.setDisabledForRun,
                 onSetAllAlarmsMuted: runAlarms.setMutedForRun,
@@ -2280,28 +2200,14 @@ export default function App() {
             logDiagnostic('alarm', 'foreground-alert-stopped', {
               key: foregroundAlarm.alarm.key,
             })
-            void TimeBlockBridge.stopAlarm({
-              key: foregroundAlarm.alarm.key,
-            }).catch((err) => {
-              logDiagnostic('alarm', 'foreground-stop-native-error', {
-                key: foregroundAlarm.alarm.key,
-                message: err instanceof Error ? err.message : String(err),
-              })
-            })
+            stopForegroundSystemAlarm(foregroundAlarm.alarm.key)
             dismissForegroundAlarm(foregroundAlarm.occurrenceKey)
           }}
           onDelay5={() => {
             logDiagnostic('alarm', 'foreground-alert-delay5', {
               key: foregroundAlarm.alarm.key,
             })
-            void TimeBlockBridge.stopAlarm({
-              key: foregroundAlarm.alarm.key,
-            }).catch((err) => {
-              logDiagnostic('alarm', 'foreground-stop-native-error', {
-                key: foregroundAlarm.alarm.key,
-                message: err instanceof Error ? err.message : String(err),
-              })
-            })
+            stopForegroundSystemAlarm(foregroundAlarm.alarm.key)
             dismissForegroundAlarm(foregroundAlarm.occurrenceKey)
             handleDelay5(
               foregroundAlarm.alarm.groupId,

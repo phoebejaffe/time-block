@@ -18,7 +18,7 @@ import {
 } from './runAlarmOwnership'
 import {
   createIOSRunAlarmPlatform,
-  createInactiveRunAlarmPlatform,
+  createWebRunAlarmPlatform,
   type RunAlarmSchedulerPlatform,
 } from './runAlarmPlatform'
 import type { BlockGroup } from './tasks'
@@ -37,7 +37,7 @@ export type RunAlarmSchedulerInput = {
   syncLoading: boolean
   ownershipReady: boolean
   defaultSoundId: string
-  /** Same lazy auto-end delay used by lifecycle validation, when known. */
+  /** Settings-derived lazy auto-end horizon shared with lifecycle validation; alarms strictly after the deadline are suppressed. */
   autoEndAfterMs?: number
   onDeliveryChange?: (
     deviceId: string,
@@ -64,6 +64,8 @@ export type RunAlarmOwnershipState =
 
 export type RunAlarmSchedulerSnapshot = {
   isOwner: boolean
+  /** Whether this app instance may create device-local alarm effects. */
+  isDeliveryLeader: boolean
   ownershipState: RunAlarmOwnershipState
   delivery: AlarmDelivery
   capabilities: AlarmCapabilities | null
@@ -73,6 +75,8 @@ export type RunAlarmSchedulerSnapshot = {
   allAlarms: RunAlarmView[]
   enabledAllAlarms: RunAlarmView[]
   disabledAlarmKeys: string[]
+  /** Upcoming/all alarm keys never armed because they land after auto-end. */
+  autoEndSuppressedAlarmKeys: string[]
 }
 
 function alarmLogDetails(alarm: RunAlarmView) {
@@ -187,12 +191,13 @@ export class RunAlarmScheduler {
   }
 
   private readonly platform: RunAlarmSchedulerPlatform
+  private unsubscribeLeadership: (() => void) | null = null
 
   /**
    * The boolean argument preserves the original app/test constructor: true
-   * selects the native iOS platform, false the inert platform. An explicit
-   * platform may be supplied instead (or as the second argument); that is
-   * the seam a future web delivery adapter uses without changing ownership logic.
+   * selects the native iOS platform, false the web platform. An explicit
+   * platform may be supplied instead (or as the second argument); that seam
+   * keeps ownership logic independent of native or browser delivery.
    */
   constructor(nativeIOS: boolean, platform?: RunAlarmSchedulerPlatform)
   constructor(platform: RunAlarmSchedulerPlatform)
@@ -205,7 +210,7 @@ export class RunAlarmScheduler {
         ? platform ??
           (nativeIOSOrPlatform
             ? createIOSRunAlarmPlatform()
-            : createInactiveRunAlarmPlatform())
+            : createWebRunAlarmPlatform())
         : nativeIOSOrPlatform
     this.localIdentity = getLocalDeviceIdentity()
     this.identity = this.localIdentity
@@ -225,6 +230,43 @@ export class RunAlarmScheduler {
         this.emit()
       })
     }
+
+    this.unsubscribeLeadership =
+      this.platform.leadership?.subscribe(() => this.onLeadershipChange()) ?? null
+  }
+
+  private isDeliveryLeader(): boolean {
+    return this.platform.leadership?.isLeader() ?? true
+  }
+
+  /** Leadership only arbitrates local effects; synced ownership is unchanged. */
+  private onLeadershipChange(): void {
+    if (this.destroyed) return
+    const leader = this.isDeliveryLeader()
+    logDiagnostic('alarm', leader ? 'delivery-leadership-acquired' : 'delivery-leadership-lost')
+    this.operationGeneration += 1
+    if (!leader) {
+      if (this.reconcileTimer) clearTimeout(this.reconcileTimer)
+      this.reconcileTimer = null
+      this.enqueueOperation(async () => {
+        await this.platform.delivery.cancelAll()
+      })
+    } else {
+      this.reconcileOwnership()
+    }
+    this.emit()
+  }
+
+  async requestDeliveryPermission(): Promise<boolean> {
+    if (!this.platform.requestDeliveryPermission) return false
+    const granted = await this.platform.requestDeliveryPermission()
+    if (this.destroyed) return granted
+    // Permission is part of delivery preparation, so a grant/denial is a new
+    // scheduling intent even when the desired alarm set itself did not change.
+    this.operationGeneration += 1
+    this.reconcileOwnership()
+    this.emit()
+    return granted
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -365,6 +407,8 @@ export class RunAlarmScheduler {
 
   destroy(): void {
     this.destroyed = true
+    this.unsubscribeLeadership?.()
+    this.platform.leadership?.stop()
     this.operationGeneration += 1
     if (this.reconcileTimer) clearTimeout(this.reconcileTimer)
     this.clearSyncRetryTimer()
@@ -546,6 +590,14 @@ export class RunAlarmScheduler {
     return 'other-ios-device'
   }
 
+  private autoEndSuppressedKeys(allAlarms: RunAlarmView[]): Set<string> {
+    return new Set(
+      allAlarms
+        .filter((alarm) => alarm.suppressedReason === 'after-auto-end')
+        .map((alarm) => alarm.key),
+    )
+  }
+
   private computeSnapshot(): RunAlarmSchedulerSnapshot {
     const isOwner = this.computeIsOwner()
     const group = this.input.group
@@ -556,6 +608,7 @@ export class RunAlarmScheduler {
             nowMs: this.nowMs,
             defaultSoundId: this.input.defaultSoundId,
             autoEndAfterMs: this.input.autoEndAfterMs,
+            includeAutoEndSuppressed: true,
           })
         : []
     const upcomingAlarms =
@@ -571,15 +624,17 @@ export class RunAlarmScheduler {
     const disabledAlarmKeys = isOwner
       ? [...this.effectiveDisabledKeys()]
       : this.syncedDisabledKeys(allAlarms)
+    const autoEndSuppressed = this.autoEndSuppressedKeys(allAlarms)
     const disabled = new Set(disabledAlarmKeys)
     const enabledUpcomingAlarms = upcomingAlarms.filter(
-      (alarm) => !disabled.has(alarm.key) && alarm.suppressedReason == null,
+      (alarm) => !disabled.has(alarm.key) && !autoEndSuppressed.has(alarm.key),
     )
     const enabledAllAlarms = allAlarms.filter(
-      (alarm) => !disabled.has(alarm.key),
+      (alarm) => !disabled.has(alarm.key) && !autoEndSuppressed.has(alarm.key),
     )
     return {
       isOwner,
+      isDeliveryLeader: this.isDeliveryLeader(),
       ownershipState: this.computeOwnershipState(isOwner),
       delivery: this.delivery,
       capabilities: this.capabilities,
@@ -589,6 +644,7 @@ export class RunAlarmScheduler {
       allAlarms,
       enabledAllAlarms,
       disabledAlarmKeys,
+      autoEndSuppressedAlarmKeys: [...autoEndSuppressed],
     }
   }
 
@@ -706,7 +762,7 @@ export class RunAlarmScheduler {
     this.logNonOwnerExecution('reconcile')
 
     const { group, signedIn, syncLoading } = this.input
-    if (!this.computeIsOwner() || !group || !signedIn || syncLoading) return
+    if (!this.computeIsOwner() || !this.isDeliveryLeader() || !group || !signedIn || syncLoading) return
     if (!groupHasAlarmRules(group)) {
       if (this.reconcileTimer) clearTimeout(this.reconcileTimer)
       this.enqueueOperation(() => this.reconcileNow())
@@ -716,7 +772,7 @@ export class RunAlarmScheduler {
   }
 
   private scheduleReconcile(): void {
-    if (!this.computeIsOwner() || this.destroyed) return
+    if (!this.computeIsOwner() || !this.isDeliveryLeader() || this.destroyed) return
     if (this.reconcileTimer) clearTimeout(this.reconcileTimer)
     const delayMs = this.immediateReconcileRequested ? 0 : RECONCILE_DEBOUNCE_MS
     this.reconcileTimer = setTimeout(() => {
@@ -823,8 +879,26 @@ export class RunAlarmScheduler {
       !this.destroyed &&
       generation === this.operationGeneration &&
       this.computeIsOwner() &&
+      this.isDeliveryLeader() &&
       Boolean(this.record)
     )
+  }
+
+  /** Clear device-local alarms, then let platforms that can honestly
+   * evaluate an empty desired set publish their declarative capability. */
+  private async reconcileEmpty(generation: number): Promise<void> {
+    await this.platform.delivery.syncEmpty()
+    if (!this.operationIsCurrent(generation)) return
+    const emptyResult = await this.platform.delivery.emptyDeliveryResult?.()
+    if (!this.operationIsCurrent(generation)) return
+    this.syncRetryAttempts = 0
+    if (emptyResult) {
+      this.schedulingWarning = emptyResult.warning
+      this.publishDelivery(emptyResult.delivery, emptyResult.capabilities)
+    } else {
+      this.schedulingWarning = null
+      this.emit()
+    }
   }
 
   private async reconcileNow(): Promise<void> {
@@ -833,17 +907,12 @@ export class RunAlarmScheduler {
     if (!this.computeIsOwner() || !group || !signedIn || syncLoading) return
     try {
       if (!groupHasAlarmRules(group)) {
-        await this.platform.delivery.syncEmpty()
-        if (this.operationIsCurrent(generation)) {
-          this.syncRetryAttempts = 0
-          this.schedulingWarning = null
-          this.emit()
-        }
+        await this.reconcileEmpty(generation)
         return
       }
 
       const resolveNowMs = Date.now()
-      const desired = resolveBlockAlarms(group, {
+      const desiredBeforeAutoEnd = resolveBlockAlarms(group, {
         nowMs: resolveNowMs,
         includePast: false,
         disabledAlarmKeys: [...this.effectiveDisabledKeys()],
@@ -856,12 +925,18 @@ export class RunAlarmScheduler {
         disabledAlarmKeys: [...this.effectiveDisabledKeys()],
         defaultSoundId,
         autoEndAfterMs: this.input.autoEndAfterMs,
+        includeAutoEndSuppressed: true,
       })
+      const autoEndSuppressed = this.autoEndSuppressedKeys(allForSummary)
+      const desired = desiredBeforeAutoEnd.filter(
+        (alarm) => !autoEndSuppressed.has(alarm.key),
+      )
       const configuredCount = resolveBlockAlarms(group, {
         nowMs: resolveNowMs,
         includePast: true,
         defaultSoundId,
         autoEndAfterMs: this.input.autoEndAfterMs,
+        includeAutoEndSuppressed: true,
       }).length
       const anomalous = desired.filter(
         (alarm) => alarm.fireAt - resolveNowMs > 30 * 24 * 60 * 60 * 1000,
@@ -878,12 +953,7 @@ export class RunAlarmScheduler {
         )
       }
       if (desired.length === 0) {
-        await this.platform.delivery.syncEmpty()
-        if (this.operationIsCurrent(generation)) {
-          this.syncRetryAttempts = 0
-          this.schedulingWarning = null
-          this.emit()
-        }
+        await this.reconcileEmpty(generation)
         return
       }
 
@@ -892,6 +962,7 @@ export class RunAlarmScheduler {
         configuredCount,
         omittedPastCount: allForSummary.length - desired.length,
         disabledForRunCount: this.effectiveDisabledKeys().size,
+        autoEndSuppressedCount: autoEndSuppressed.size,
         firstFireAt: desired[0] ? new Date(desired[0].fireAt).toISOString() : null,
         lastFireAt: desired.at(-1)
           ? new Date(desired.at(-1)!.fireAt).toISOString()

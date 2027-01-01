@@ -19,6 +19,7 @@ export type RunAlarmsController = RunAlarmSchedulerSnapshot & {
   setDisabledForRun: (key: string, disabled: boolean) => void
   setMutedForRun: (muted: boolean) => void
   cancelNow: () => void
+  requestDeliveryPermission: () => Promise<boolean>
 }
 
 type UseRunAlarmsOptions = {
@@ -48,6 +49,21 @@ type UseRunAlarmsOptions = {
  * timers, ownership, and native side effects; these two effects only publish
  * inputs and destroy the controller when the app composition unmounts.
  */
+const INITIAL_SNAPSHOT: RunAlarmSchedulerSnapshot = {
+  isOwner: false,
+  isDeliveryLeader: false,
+  ownershipState: 'inactive',
+  delivery: 'unknown',
+  capabilities: null,
+  schedulingWarning: null,
+  upcomingAlarms: [],
+  enabledUpcomingAlarms: [],
+  allAlarms: [],
+  enabledAllAlarms: [],
+  disabledAlarmKeys: [],
+  autoEndSuppressedAlarmKeys: [],
+}
+
 export function useRunAlarms({
   group,
   executingGroupId,
@@ -61,23 +77,23 @@ export function useRunAlarms({
   onRunControlsChange,
 }: UseRunAlarmsOptions): RunAlarmsController {
   const schedulerRef = useRef<RunAlarmScheduler | null>(null)
-  if (!schedulerRef.current) {
-    schedulerRef.current = new RunAlarmScheduler(isIOS())
-  }
 
-  // StrictMode's simulated unmount destroys the ref-held scheduler without
-  // re-rendering; recreate it before inputs are republished on the remount
-  // pass so the ref always holds a live instance.
+  // Constructing a scheduler starts locks, timers, and platform listeners, so
+  // it must happen in an effect rather than during render. StrictMode may
+  // discard render-pass objects without ever cleaning them up; an effect-owned
+  // instance cannot leak a competing Web Lock request that way. Its simulated
+  // remount destroys and recreates the effect-owned instance before inputs are
+  // republished.
   useEffect(() => {
-    if (schedulerRef.current!.destroyed) {
+    if (!schedulerRef.current || schedulerRef.current.destroyed) {
       schedulerRef.current = new RunAlarmScheduler(isIOS())
     }
-    const scheduler = schedulerRef.current!
+    const scheduler = schedulerRef.current
     return () => scheduler.destroy()
   }, [])
 
   useEffect(() => {
-    schedulerRef.current!.setInput({
+    schedulerRef.current?.setInput({
       group,
       executingGroupId,
       executionOwner,
@@ -109,7 +125,7 @@ export function useRunAlarms({
     [],
   )
   const getSnapshot = useCallback(
-    () => schedulerRef.current!.getSnapshot(),
+    () => schedulerRef.current?.getSnapshot() ?? INITIAL_SNAPSHOT,
     [],
   )
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
@@ -127,6 +143,8 @@ export function useRunAlarms({
       setMutedForRun: (muted: boolean) =>
         schedulerRef.current?.setMutedForRun(muted),
       cancelNow: () => schedulerRef.current?.cancelNow(),
+      requestDeliveryPermission: () =>
+        schedulerRef.current?.requestDeliveryPermission() ?? Promise.resolve(false),
     }),
     [snapshot],
   )

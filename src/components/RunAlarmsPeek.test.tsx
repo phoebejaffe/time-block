@@ -31,6 +31,7 @@ function controller({
 } & Partial<RunAlarmsController>): RunAlarmsController {
   return {
     isOwner: true,
+    isDeliveryLeader: true,
     ownershipState: 'owner',
     delivery: 'alarmkit',
     capabilities: null,
@@ -40,10 +41,12 @@ function controller({
     allAlarms,
     enabledAllAlarms: allAlarms,
     disabledAlarmKeys: [],
+    autoEndSuppressedAlarmKeys: [],
     armRun: () => {},
     setDisabledForRun: () => {},
     setMutedForRun: () => {},
     cancelNow: () => {},
+    requestDeliveryPermission: async () => false,
     ...overrides,
   }
 }
@@ -133,6 +136,78 @@ describe('RunAlarmsPeek visibility', () => {
     try {
       expect(container.textContent).toContain('1 alarm set:')
       expect(container.querySelector('.run-alarms-peek')).not.toBeNull()
+    } finally {
+      cleanup()
+    }
+  })
+
+
+  it('shows honest open-browser copy and a contextual notification action for the web owner', () => {
+    const future = alarm('future', Date.now() + 60_000)
+    const requestPermission = vi.fn(async () => true)
+    const { container, cleanup } = renderPeek(
+      controller({
+        allAlarms: [future],
+        upcomingAlarms: [future],
+        delivery: 'partial',
+        capabilities: {
+          supported: true,
+          authorization: 'default',
+          delivery: 'notifications',
+          osVersion: 'web',
+        },
+        requestDeliveryPermission: requestPermission,
+      }),
+      {
+        executionOwner: {
+          deviceId: 'web-device',
+          platform: 'web',
+          label: 'Web browser',
+          startedAt: '2026-10-01T09:00:00.000Z',
+        },
+      },
+    )
+    try {
+      const peek = container.querySelector<HTMLButtonElement>('.run-alarms-peek')!
+      act(() => {
+        peek.click()
+      })
+      expect(container.textContent).toContain(
+        'Alarms ring in this browser while it stays open. Hidden-tab notifications are best-effort.',
+      )
+      const enable = [...container.querySelectorAll('button')].find(
+        (button) => button.textContent === 'Enable hidden-tab notifications',
+      )
+      expect(enable).toBeDefined()
+      act(() => {
+        enable!.click()
+      })
+      expect(requestPermission).toHaveBeenCalledTimes(1)
+    } finally {
+      cleanup()
+    }
+  })
+
+  it('marks auto-end-suppressed alarms as not armed with a reason', () => {
+    const future = alarm('future', Date.now() + 60_000)
+    const { container, cleanup } = renderPeek(
+      controller({
+        allAlarms: [future],
+        upcomingAlarms: [future],
+        enabledUpcomingAlarms: [],
+        enabledAllAlarms: [],
+        autoEndSuppressedAlarmKeys: [future.key],
+      }),
+    )
+    try {
+      const peek = container.querySelector<HTMLButtonElement>('.run-alarms-peek')!
+      expect(peek.textContent).toContain('1 alarm won’t ring — auto-end first')
+      act(() => {
+        peek.click()
+      })
+      expect(container.textContent).toContain('Won’t ring — auto-end first')
+      const toggle = container.querySelector<HTMLButtonElement>('.run-alarms-list .run-alarm-disable')
+      expect(toggle?.disabled).toBe(true)
     } finally {
       cleanup()
     }

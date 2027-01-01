@@ -3,6 +3,7 @@ import { ArchivedPlansModal } from './components/ArchivedPlansModal'
 import { BlockLibraryModal } from './components/BlockLibraryModal'
 import { AddToLibraryModal } from './components/AddToLibraryModal'
 import { CalendarView } from './components/CalendarView'
+import { ForegroundAlarmAlert } from './components/ForegroundAlarmAlert'
 import { HowItWorksModal } from './components/HowItWorksModal'
 import { MobileCalendarOpenButton } from './components/MobileCalendarOpenButton'
 import { MobileRunBar } from './components/MobileRunBar'
@@ -29,11 +30,17 @@ import {
 } from './lib/userSettings'
 import type { CalendarEvent, GoogleCalendar } from './lib/calendarApi'
 import type { PushedEvent } from './lib/pushedEvents'
+import { getLocalDeviceIdentity } from './lib/deviceIdentity'
+import { stopForegroundSystemAlarm } from './lib/foregroundAlarmStop'
+import { selectDelay5TargetId } from './lib/iosAlarms'
+import type { ExecutionOwner } from './lib/userDataSync'
 import { useAppOpenRevision } from './hooks/useAppOpenRevision'
 import { useMobileCalendarEntryAnimation } from './hooks/useMobileCalendarEntryAnimation'
 import { useMobileSplit } from './hooks/useMobileSplit'
 import { usePlan } from './hooks/usePlan'
 import { useRunDockMetrics } from './hooks/useRunDockMetrics'
+import { useForegroundRunAlarm } from './hooks/useForegroundRunAlarm'
+import { useRunAlarms } from './hooks/useRunAlarms'
 import {
   applyGotDelayed,
   createBlockGroup,
@@ -981,8 +988,243 @@ function DesktopRunLayoutHarness() {
   )
 }
 
+const WEB_ALARM_E2E_STORAGE_KEY = 'time-block:e2e-web-alarm-run:v1'
+
+type WebAlarmE2EStoredRun = {
+  group: BlockGroup
+  owner: ExecutionOwner
+}
+
+function makeWebAlarmE2EGroup(anchorAt: string): BlockGroup {
+  return createBlockGroup({
+    id: 'e2e-web-alarm-group',
+    name: 'Web alarm plan',
+    anchor: { kind: 'start', at: anchorAt },
+    tasks: [
+      createTask({
+        id: 'e2e-web-alarm-task',
+        title: 'Deep work',
+        durationMinutes: 2,
+        alarms: [
+          {
+            id: 'e2e-web-alarm',
+            pin: 'middle',
+            offsetMinutes: 0,
+            soundId: 'chime',
+          },
+        ],
+      }),
+    ],
+  })
+}
+
+function loadWebAlarmE2EStoredRun(): WebAlarmE2EStoredRun | null {
+  try {
+    const raw = localStorage.getItem(WEB_ALARM_E2E_STORAGE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as WebAlarmE2EStoredRun
+    if (!parsed.group?.id || !parsed.owner?.deviceId) return null
+    return parsed
+  } catch {
+    return null
+  }
+}
+
+/** Browser-path harness using the real web scheduler, ownership store,
+ * leadership, foreground presentation hook, and ForegroundAlarmAlert. */
+function WebRunAlarmsHarness() {
+  const [stored, setStored] = useState<WebAlarmE2EStoredRun | null>(() =>
+    loadWebAlarmE2EStoredRun(),
+  )
+
+  function saveStored(next: WebAlarmE2EStoredRun | null) {
+    if (next) {
+      localStorage.setItem(WEB_ALARM_E2E_STORAGE_KEY, JSON.stringify(next))
+    } else {
+      localStorage.removeItem(WEB_ALARM_E2E_STORAGE_KEY)
+    }
+    setStored(next)
+  }
+
+  useEffect(() => {
+    function onStorage(event: StorageEvent) {
+      if (event.key !== WEB_ALARM_E2E_STORAGE_KEY) return
+      setStored(loadWebAlarmE2EStoredRun())
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
+
+  const storedRef = useRef(stored)
+  storedRef.current = stored
+  const patchOwner = useCallback(
+    (patch: (owner: ExecutionOwner) => ExecutionOwner) => {
+      const current = storedRef.current
+      if (!current) return
+      saveStored({ ...current, owner: patch(current.owner) })
+    },
+    [],
+  )
+
+  const handleDeliveryChange = useCallback(
+    (
+      deviceId: string,
+      alarmDelivery: NonNullable<ExecutionOwner['alarmDelivery']>,
+    ) =>
+      patchOwner((owner) =>
+        owner.deviceId === deviceId
+          ? {
+              ...owner,
+              alarmDelivery,
+              deliveryUpdatedAt: new Date().toISOString(),
+            }
+          : owner,
+      ),
+    [patchOwner],
+  )
+  const handleRunControlsChange = useCallback(
+    (deviceId: string, disabledAlarmKeys: string[], muteAllForRun: boolean) =>
+      patchOwner((owner) => {
+        if (owner.deviceId !== deviceId) return owner
+        const next: ExecutionOwner = { ...owner }
+        if (disabledAlarmKeys.length) next.disabledAlarmKeys = [...disabledAlarmKeys]
+        else delete next.disabledAlarmKeys
+        if (muteAllForRun) next.muteAllForRun = true
+        else delete next.muteAllForRun
+        return next
+      }),
+    [patchOwner],
+  )
+
+  const runAlarms = useRunAlarms({
+    group: stored?.group,
+    executingGroupId: stored ? stored.group.id : null,
+    executionOwner: stored?.owner ?? null,
+    signedIn: true,
+    syncLoading: false,
+    ownershipReady: true,
+    defaultSoundId: 'chime',
+    autoEndAfterMs: 2 * 60 * 60 * 1000,
+    onDeliveryChange: handleDeliveryChange,
+    onRunControlsChange: handleRunControlsChange,
+  })
+  const { foregroundAlarm, dismissForegroundAlarm } = useForegroundRunAlarm({
+    runAlarms,
+    runStartedAt: stored?.owner.startedAt,
+    resetKey: `${stored?.group.id ?? 'inactive'}:${stored?.owner.startedAt ?? ''}`,
+  })
+
+  function startRun() {
+    const now = new Date()
+    // Midpoint of the two-minute block is initially ten minutes out, so the
+    // test controls when it becomes due instead of waiting for it.
+    const group = makeWebAlarmE2EGroup(
+      new Date(now.getTime() + 9 * 60_000).toISOString(),
+    )
+    const identity = getLocalDeviceIdentity()
+    const owner: ExecutionOwner = {
+      deviceId: identity.deviceId,
+      platform: identity.platform,
+      label: identity.label,
+      startedAt: now.toISOString(),
+      alarmDelivery: 'unknown',
+    }
+    const next = { group, owner }
+    saveStored(next)
+    runAlarms.armRun(group.id, owner, group)
+  }
+
+  function makeAlarmDueSoon() {
+    if (!stored) return
+    const task = stored.group.tasks[0]!
+    // The sole rule is pinned to the block midpoint; choose one shared
+    // absolute anchor so every open tab resolves the identical occurrence.
+    const midpointMs = task.durationMinutes * 30_000
+    const dueAt = Date.now() + 700
+    const nextGroup: BlockGroup = {
+      ...stored.group,
+      anchor: {
+        ...stored.group.anchor,
+        at: new Date(dueAt - midpointMs).toISOString(),
+      },
+    }
+    saveStored({ ...stored, group: nextGroup })
+  }
+
+  function delayForegroundAlarm(fireAt: number) {
+    if (!stored) return
+    const targetId = selectDelay5TargetId(
+      stored.group,
+      new Date(),
+      undefined,
+      new Date(fireAt),
+    )
+    const task = stored.group.tasks.find((candidate) => candidate.id === targetId)
+    if (!task) return
+    const nextGroup: BlockGroup = {
+      ...stored.group,
+      tasks: stored.group.tasks.map((candidate) =>
+        candidate.id === task.id
+          ? { ...candidate, durationMinutes: candidate.durationMinutes + 5 }
+          : candidate,
+      ),
+    }
+    saveStored({ ...stored, group: nextGroup })
+  }
+
+  return (
+    <div className="e2e-harness">
+      <div className="e2e-harness-toolbar">
+        <button type="button" onClick={startRun}>
+          Start web alarm run
+        </button>
+        <button type="button" disabled={!stored} onClick={makeAlarmDueSoon}>
+          Make alarm due soon
+        </button>
+        <button
+          type="button"
+          disabled={!stored}
+          onClick={() => {
+            runAlarms.cancelNow()
+            saveStored(null)
+          }}
+        >
+          End web alarm run
+        </button>
+      </div>
+      <div data-testid="web-alarm-owner">{String(runAlarms.isOwner)}</div>
+      <div data-testid="web-alarm-leader">{String(runAlarms.isDeliveryLeader)}</div>
+      <div data-testid="web-alarm-upcoming-count">
+        {runAlarms.enabledUpcomingAlarms.length}
+      </div>
+      <div data-testid="web-alarm-delivery">{runAlarms.delivery}</div>
+      <div data-testid="web-alarm-started-at">{stored?.owner.startedAt ?? ''}</div>
+      <div data-testid="web-alarm-block-duration">
+        {stored?.group.tasks[0]?.durationMinutes ?? 0}
+      </div>
+      {foregroundAlarm && (
+        <ForegroundAlarmAlert
+          occurrence={foregroundAlarm}
+          onStop={() => {
+            stopForegroundSystemAlarm(foregroundAlarm.alarm.key)
+            dismissForegroundAlarm(foregroundAlarm.occurrenceKey)
+          }}
+          onDelay5={() => {
+            stopForegroundSystemAlarm(foregroundAlarm.alarm.key)
+            dismissForegroundAlarm(foregroundAlarm.occurrenceKey)
+            delayForegroundAlarm(foregroundAlarm.alarm.fireAt)
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
 export function E2eHarness() {
   const scenario = new URLSearchParams(window.location.search).get('e2e')
+  if (scenario === 'web-run-alarms') {
+    return <WebRunAlarmsHarness />
+  }
   if (scenario === 'overnight-run') {
     return <OvernightRunHarness />
   }

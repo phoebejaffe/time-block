@@ -20,10 +20,11 @@ export type OwnerAlarmStatus = {
  * publication time (deliveryUpdatedAt) — it says when the state was last
  * written, never whether the device is reachable right now.
  *
- * Platform-neutral by construction: any owner that publishes alarmDelivery
- * gets the same matrix. A web owner with no published delivery is the v1
- * "nothing armed" case — the browser-delivery layer replaces that branch
- * when web owners start publishing real delivery states.
+ * Native owners use the platform-neutral matrix. Web owners use the same
+ * declarative states but with browser-specific honesty: an armed state is
+ * still only an open-browser/in-page state, hidden-tab notifications are
+ * best-effort, and an empty desired set is never upgraded to armed merely
+ * because browser Notification capability exists.
  */
 export function executionOwnerAlarmStatus(
   owner: ExecutionOwner,
@@ -39,6 +40,40 @@ export function executionOwnerAlarmStatus(
         resolveClockFormat(options.clockFormat),
       )}`
     : ''
+
+  if (owner.platform === 'web') {
+    const openBrowserConstraint =
+      'Web alarms ring only while that browser stays open; hidden-tab notifications are best-effort.'
+    switch (owner.alarmDelivery) {
+      case 'notifications':
+        return {
+          tone: 'armed',
+          copy: `Alarms are armed on ${label} while that browser stays open${asOf}. Hidden-tab notifications are best-effort.`,
+        }
+      case 'partial':
+        return {
+          tone: 'partial',
+          copy: `Alarms are partially armed on ${label} while that browser stays open${asOf}. Hidden-tab notifications are best-effort and may be unavailable.`,
+        }
+      case 'unavailable':
+        return {
+          tone: 'unavailable',
+          copy: `No alarms are currently armed on ${label}${asOf}. ${openBrowserConstraint}`,
+        }
+      case 'unknown':
+        return {
+          tone: 'pending',
+          copy: `${label} has not confirmed its alarms yet${asOf}. ${openBrowserConstraint}`,
+        }
+      default:
+        // Web owners created before delivery publication have no declarative
+        // state to interpret. Do not upgrade that absence into an armed state.
+        return {
+          tone: 'unarmed',
+          copy: `Alarms are not confirmed — this run started on the web. ${openBrowserConstraint}`,
+        }
+    }
+  }
 
   switch (owner.alarmDelivery) {
     case 'alarmkit':
@@ -63,16 +98,6 @@ export function executionOwnerAlarmStatus(
         copy: `${label} has not confirmed its alarms yet${asOf}.`,
       }
     default:
-      if (owner.platform === 'web') {
-        // v1: web owners publish no delivery state, so nothing is armed.
-        // Once web delivery lands it publishes like any other owner and
-        // this branch stops applying — the browser-open constraint copy
-        // belongs to that layer, not here.
-        return {
-          tone: 'unarmed',
-          copy: 'Alarms are not armed — this run started on the web.',
-        }
-      }
       // Legacy iOS owner records predate delivery publication entirely.
       return {
         tone: 'pending',

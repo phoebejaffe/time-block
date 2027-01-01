@@ -80,17 +80,17 @@ describe('executionOwnerAlarmStatus', () => {
     expect(status.tone).toBe('pending')
   })
 
-  it('keeps the v1 nothing-armed copy for web owners without delivery state', () => {
+  it('keeps web owners without delivery state unconfirmed and browser-honest', () => {
     const status = executionOwnerAlarmStatus(
       owner({ platform: 'web', label: 'Web browser' }),
     )
     expect(status.tone).toBe('unarmed')
     expect(status.copy).toBe(
-      'Alarms are not armed — this run started on the web.',
+      'Alarms are not confirmed — this run started on the web. Web alarms ring only while that browser stays open; hidden-tab notifications are best-effort.',
     )
   })
 
-  it('renders published web delivery through the same matrix once present', () => {
+  it('qualifies armed web delivery with the open-browser constraint and declarative time', () => {
     const status = executionOwnerAlarmStatus(
       owner({
         platform: 'web',
@@ -101,7 +101,41 @@ describe('executionOwnerAlarmStatus', () => {
       { clockFormat: '24h' },
     )
     expect(status.tone).toBe('armed')
-    expect(status.copy).toContain('Web browser')
+    expect(status.copy).toBe(
+      'Alarms are armed on Web browser while that browser stays open · as of 09:05. Hidden-tab notifications are best-effort.',
+    )
+    expect(status.copy).not.toContain('reachable')
+  })
+
+  it('does not call an empty web schedule armed when notification capability exists', () => {
+    const status = executionOwnerAlarmStatus(
+      owner({
+        platform: 'web',
+        label: 'Web browser',
+        alarmDelivery: 'unavailable',
+        deliveryUpdatedAt: '2026-10-01T11:00:00.000Z',
+      }),
+      { clockFormat: '24h' },
+    )
+    expect(status.tone).toBe('unavailable')
+    expect(status.copy).toBe(
+      'No alarms are currently armed on Web browser · as of 11:00. Web alarms ring only while that browser stays open; hidden-tab notifications are best-effort.',
+    )
+  })
+
+  it('qualifies partial and unconfirmed web states without promising reachability', () => {
+    const partial = executionOwnerAlarmStatus(
+      owner({ platform: 'web', label: 'Web browser', alarmDelivery: 'partial' }),
+    )
+    expect(partial.copy).toContain('while that browser stays open')
+    expect(partial.copy).toContain('best-effort')
+
+    const unknown = executionOwnerAlarmStatus(
+      owner({ platform: 'web', label: 'Web browser', alarmDelivery: 'unknown' }),
+    )
+    expect(unknown.copy).toContain('has not confirmed')
+    expect(unknown.copy).toContain('while that browser stays open')
+    expect(unknown.copy).not.toContain('reachable')
   })
 })
 

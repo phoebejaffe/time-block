@@ -8,7 +8,13 @@ import {
   iosRunAlarmDeliveryAdapter,
   type RunAlarmDeliveryAdapter,
 } from './runAlarmDelivery'
+import {
+  createWebAlarmLeadership,
+  type RunAlarmDeliveryLeadership,
+} from './runAlarmLeadership'
+import { createWebRunAlarmDeliveryAdapter } from './webRunAlarmDelivery'
 import type { ExecutionOwner } from './userDataSync'
+import { getLocalDeviceIdentity } from './deviceIdentity'
 
 export type RunAlarmOwnershipStore = {
   load(): RunAlarmRecord | null
@@ -18,8 +24,8 @@ export type RunAlarmOwnershipStore = {
 
 /**
  * Platform capabilities needed by the ownership state machine. The default
- * native platform is iOS/iPadOS; tests or a future web adapter can supply a
- * different owner platform and delivery implementation without changing the
+ * native platform is iOS/iPadOS; the web platform supplies browser ownership,
+ * tab leadership, and delivery through the same seam without changing the
  * ownership/adoption logic.
  */
 export type RunAlarmSchedulerPlatform = {
@@ -28,9 +34,15 @@ export type RunAlarmSchedulerPlatform = {
   requiresResolvedDeviceIdentity: boolean
   ownershipStore: RunAlarmOwnershipStore
   delivery: RunAlarmDeliveryAdapter
+  /**
+   * Device-local arbitration for platforms where several app instances share
+   * one synced device identity (browser tabs). Native single-process platforms
+   * omit it and are always delivery leaders.
+   */
+  leadership?: RunAlarmDeliveryLeadership
+  /** Contextual, user-initiated delivery-permission request when one exists. */
+  requestDeliveryPermission?: () => Promise<boolean>
 }
-
-const noopAsync = async () => {}
 
 export function createIOSRunAlarmPlatform(): RunAlarmSchedulerPlatform {
   return {
@@ -46,26 +58,19 @@ export function createIOSRunAlarmPlatform(): RunAlarmSchedulerPlatform {
   }
 }
 
-export function createInactiveRunAlarmPlatform(): RunAlarmSchedulerPlatform {
-  const store: RunAlarmOwnershipStore = {
-    load: () => null,
-    save: () => {},
-    clear: () => {},
-  }
+export function createWebRunAlarmPlatform(): RunAlarmSchedulerPlatform {
+  const delivery = createWebRunAlarmDeliveryAdapter()
   return {
     ownerPlatform: 'web',
-    canOwn: false,
+    canOwn: true,
     requiresResolvedDeviceIdentity: false,
-    ownershipStore: store,
-    delivery: {
-      prepareDelivery: async () => ({ delivery: 'unavailable', capabilities: null }),
-      syncEmpty: noopAsync,
-      sync: async (_alarms, preparation) => ({
-        delivery: preparation.delivery,
-        capabilities: preparation.capabilities,
-        warning: null,
-      }),
-      cancelAll: noopAsync,
+    ownershipStore: {
+      load: loadRunAlarmRecord,
+      save: saveRunAlarmRecord,
+      clear: clearRunAlarmRecord,
     },
+    delivery,
+    leadership: createWebAlarmLeadership(getLocalDeviceIdentity().deviceId),
+    requestDeliveryPermission: () => delivery.requestPermission(),
   }
 }

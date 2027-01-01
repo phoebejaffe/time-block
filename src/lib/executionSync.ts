@@ -6,10 +6,7 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore'
 import { getFirestoreDb } from './firebase'
-import {
-  executionAutoEndAt,
-  migratePlan,
-} from './tasks'
+import { executionAutoEndAt, migratePlan } from './tasks'
 import {
   executionAutoEndAfterMs,
   normalizeUserSettings,

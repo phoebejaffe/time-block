@@ -1499,6 +1499,18 @@ export function executionAutoEndAt(
   return last.end.getTime() + afterMs
 }
 
+/**
+ * Whether an alarm fire time is suppressed by the run auto-end deadline.
+ * The deadline itself remains armable; only a fire time strictly after it is
+ * suppressed. (`shouldAutoEndExecution` still ends the run at the deadline.)
+ */
+export function executionAutoEndSuppressesFireAt(
+  fireAtMs: number,
+  autoEndAtMs: number | null,
+): boolean {
+  return autoEndAtMs != null && fireAtMs > autoEndAtMs
+}
+
 export function shouldAutoEndExecution(
   group: Pick<BlockGroup, 'tasks' | 'anchor'>,
   now: Date = new Date(),
@@ -1512,8 +1524,9 @@ export function shouldAutoEndExecution(
  * The confirmation message for ending a run, or null when ending cannot
  * interrupt alarms. The owner warns only while enabled alarms still lie
  * ahead; any other device warns when ending could kill alarms scheduled
- * on the iOS owner (or on an unknown owner device). Web-owned runs
- * schedule no alarms, so they never warn.
+ * on the iOS owner (or on an unknown owner device). Web-owned runs warn
+ * with the honest constraint that browser alarms exist only while that
+ * browser remains open.
  */
 export function endRunAlarmNotice(options: {
   isOwner: boolean
@@ -1538,6 +1551,10 @@ export function endRunAlarmNotice(options: {
     const device =
       options.ownerLabel?.trim() || 'the device that started this run'
     return `End this run? Alarms may still be scheduled on ${device}.`
+  }
+  if (options.ownerPlatform === 'web') {
+    const device = options.ownerLabel?.trim() || 'the browser that started this run'
+    return `End this run? Alarms may still ring in ${device} while it remains open.`
   }
   if (options.ownerPlatform == null) {
     return 'End this run? Alarms may still be scheduled on the device that started this run.'
