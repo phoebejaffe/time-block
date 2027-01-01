@@ -75,6 +75,7 @@ import { changelogFingerprint } from '../lib/changelog'
 import { logDiagnostic } from '../lib/appDiagnostics'
 import {
   commitExecutionTransition,
+  executionOwnerAfterTransfer,
   executionRefForRun,
   legacyExecutionFromUserDoc,
   legacyExecutionRunId,
@@ -517,10 +518,29 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
           // Auto-end is deliberately not optimistic: the transaction may
           // reject it against a newer synced plan, so the visible run and
           // owner-device alarms stay alive until validation commits.
-        } else if (effective && sameExecutionRun(effective, entry.target)) {
+        } else if (
+          entry.type === 'owner-patch' &&
+          effective &&
+          sameExecutionRun(effective, entry.target)
+        ) {
           effective = {
             ...effective,
             owner: patchExecutionOwner(effective.owner, entry.patch),
+          }
+        } else if (
+          entry.type === 'transfer-owner' &&
+          effective &&
+          sameExecutionRun(effective, entry.target) &&
+          entry.target.groupId === effective.groupId &&
+          entry.target.startedAt === effective.owner.startedAt
+        ) {
+          effective = {
+            ...effective,
+            owner: executionOwnerAfterTransfer(
+              effective.owner,
+              entry.owner,
+              entry,
+            ),
           }
         }
       }
@@ -1670,14 +1690,15 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
         !stateRef.current.executingGroupId ||
         !owner ||
         owner.deviceId !== deviceId ||
-        owner.alarmDelivery === alarmDelivery
+        (owner.alarmDelivery === alarmDelivery && owner.deliveryUpdatedAt)
       ) {
         return
       }
+      const deliveryUpdatedAt = new Date().toISOString()
       queueExecutionOwnerPatch(
         deviceId,
-        { alarmDelivery },
-        { ...owner, alarmDelivery },
+        { alarmDelivery, deliveryUpdatedAt },
+        { ...owner, alarmDelivery, deliveryUpdatedAt },
       )
     },
     [queueExecutionOwnerPatch],

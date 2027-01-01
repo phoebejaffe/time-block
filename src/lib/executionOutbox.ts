@@ -2,6 +2,7 @@ import type {
   ExecutionActiveRun,
   ExecutionOwnerPatch,
   ExecutionRunRef,
+  ExecutionTransferOwner,
   ExecutionTransition,
 } from './executionSync'
 import { normalizeExecutionOwner } from './userDataSync'
@@ -59,6 +60,12 @@ function validPatch(raw: unknown): ExecutionOwnerPatch | null {
   const value = raw as ExecutionOwnerPatch
   const patch: ExecutionOwnerPatch = {}
   if (value.alarmDelivery) patch.alarmDelivery = value.alarmDelivery
+  if (
+    typeof value.deliveryUpdatedAt === 'string' &&
+    !Number.isNaN(Date.parse(value.deliveryUpdatedAt))
+  ) {
+    patch.deliveryUpdatedAt = value.deliveryUpdatedAt
+  }
   if (Array.isArray(value.disabledAlarmKeys)) {
     patch.disabledAlarmKeys = value.disabledAlarmKeys.filter(
       (key): key is string => typeof key === 'string' && key.length > 0,
@@ -68,6 +75,26 @@ function validPatch(raw: unknown): ExecutionOwnerPatch | null {
     patch.muteAllForRun = value.muteAllForRun
   }
   return patch
+}
+
+
+function validTransferOwner(raw: unknown): ExecutionTransferOwner | null {
+  if (!raw || typeof raw !== 'object') return null
+  const value = raw as Partial<ExecutionTransferOwner>
+  if (
+    typeof value.deviceId !== 'string' ||
+    !value.deviceId ||
+    (value.platform !== 'ios' && value.platform !== 'web') ||
+    typeof value.label !== 'string' ||
+    !value.label
+  ) {
+    return null
+  }
+  return {
+    deviceId: value.deviceId,
+    platform: value.platform,
+    label: value.label,
+  }
 }
 
 function validEntry(raw: unknown): ExecutionOutboxEntry | null {
@@ -141,6 +168,33 @@ function validEntry(raw: unknown): ExecutionOutboxEntry | null {
     const patch = validPatch((value as { patch?: unknown }).patch)
     if (!target || !patch) return null
     return { ...base, type: 'owner-patch', target, patch }
+  }
+  if (value.type === 'transfer-owner') {
+    const target = validRef((value as { target?: unknown }).target)
+    const transferOwner = validTransferOwner((value as { owner?: unknown }).owner)
+    if (!target || !transferOwner) return null
+    const rawDisabledKeys = (value as { disabledAlarmKeys?: unknown })
+      .disabledAlarmKeys
+    const rawMuteAll = (value as { muteAllForRun?: unknown }).muteAllForRun
+    if (
+      (rawDisabledKeys !== undefined && !Array.isArray(rawDisabledKeys)) ||
+      (rawMuteAll !== undefined && typeof rawMuteAll !== 'boolean')
+    ) {
+      return null
+    }
+    const disabledAlarmKeys = Array.isArray(rawDisabledKeys)
+      ? rawDisabledKeys.filter(
+          (key): key is string => typeof key === 'string' && key.length > 0,
+        )
+      : undefined
+    return {
+      ...base,
+      type: 'transfer-owner',
+      target,
+      owner: transferOwner,
+      ...(disabledAlarmKeys !== undefined ? { disabledAlarmKeys } : {}),
+      ...(rawMuteAll !== undefined ? { muteAllForRun: rawMuteAll } : {}),
+    }
   }
   return null
 }

@@ -5,26 +5,22 @@ import {
   getLocalDeviceIdentity,
   type DeviceIdentity,
 } from './deviceIdentity'
+import type { RunAlarmView } from './iosAlarms'
+import type { RunAlarmRecord } from './alarmRunStorage'
+import type { AlarmCapabilities, AlarmDelivery } from './nativeBridge'
 import {
-  cancelAllRunAlarms,
-  checkFallbackAlarmPermission,
-  requestFallbackAlarmPermission,
-  syncEmptyRunAlarmSurfaces,
-  syncFallbackAlarmNotifications,
-  syncNativeRunAlarms,
-  type RunAlarmView,
-} from './iosAlarms'
+  adoptedRunAlarmRecord,
+  canAdoptRunAlarmOwnership,
+  executionOwnerMatchesDevice,
+  runAlarmOwnershipMatches,
+  runAlarmOwnershipSkipReasons,
+  type RunAlarmOwnershipContext,
+} from './runAlarmOwnership'
 import {
-  clearRunAlarmRecord,
-  loadRunAlarmRecord,
-  saveRunAlarmRecord,
-  type RunAlarmRecord,
-} from './alarmRunStorage'
-import {
-  TimeBlockBridge,
-  type AlarmCapabilities,
-  type AlarmDelivery,
-} from './nativeBridge'
+  createIOSRunAlarmPlatform,
+  createInactiveRunAlarmPlatform,
+  type RunAlarmSchedulerPlatform,
+} from './runAlarmPlatform'
 import type { BlockGroup } from './tasks'
 import type { ExecutionOwner } from './userDataSync'
 
@@ -97,24 +93,6 @@ export function groupHasAlarmRules(group: BlockGroup): boolean {
   return group.tasks.some(
     (task) => task.alarms?.some((alarm) => alarm.disabled !== true) ?? false,
   )
-}
-
-function authorizationGranted(value: string | undefined): boolean {
-  const normalized = value?.toLowerCase() ?? ''
-  return ['authorized', 'granted', 'provisional', 'ephemeral'].includes(normalized)
-}
-
-function authorizationDenied(value: string | undefined): boolean {
-  const normalized = value?.toLowerCase() ?? ''
-  return ['denied', 'rejected'].includes(normalized)
-}
-
-function deliveryFromCapabilities(capabilities: AlarmCapabilities): AlarmDelivery {
-  if (capabilities.delivery !== 'unknown') return capabilities.delivery
-  if (capabilities.supported) return 'alarmkit'
-  const major = Number.parseInt(capabilities.osVersion.split('.')[0] ?? '', 10)
-  if (Number.isFinite(major) && major >= 18 && major < 26) return 'notifications'
-  return 'unavailable'
 }
 
 function schedulingOwner(owner: ExecutionOwner | null) {
@@ -208,18 +186,37 @@ export class RunAlarmScheduler {
     }
   }
 
-  private readonly nativeIOS: boolean
+  private readonly platform: RunAlarmSchedulerPlatform
 
-  constructor(nativeIOS: boolean) {
-    this.nativeIOS = nativeIOS
+  /**
+   * The boolean argument preserves the original app/test constructor: true
+   * selects the native iOS platform, false the inert platform. An explicit
+   * platform may be supplied instead (or as the second argument); that is
+   * the seam a future web delivery adapter uses without changing ownership logic.
+   */
+  constructor(nativeIOS: boolean, platform?: RunAlarmSchedulerPlatform)
+  constructor(platform: RunAlarmSchedulerPlatform)
+  constructor(
+    nativeIOSOrPlatform: boolean | RunAlarmSchedulerPlatform,
+    platform?: RunAlarmSchedulerPlatform,
+  ) {
+    this.platform =
+      typeof nativeIOSOrPlatform === 'boolean'
+        ? platform ??
+          (nativeIOSOrPlatform
+            ? createIOSRunAlarmPlatform()
+            : createInactiveRunAlarmPlatform())
+        : nativeIOSOrPlatform
     this.localIdentity = getLocalDeviceIdentity()
     this.identity = this.localIdentity
-    this.identityReady = !nativeIOS
-    this.record = nativeIOS ? loadRunAlarmRecord() : null
+    this.identityReady = !this.platform.requiresResolvedDeviceIdentity
+    this.record = this.platform.canOwn
+      ? this.platform.ownershipStore.load()
+      : null
     this.snapshot = this.computeSnapshot()
     this.installClock()
 
-    if (nativeIOS) {
+    if (this.platform.requiresResolvedDeviceIdentity) {
       void getDeviceIdentity().then((identity) => {
         if (this.destroyed) return
         this.identity = identity
@@ -257,7 +254,13 @@ export class RunAlarmScheduler {
     owner: ExecutionOwner,
     initialGroup?: BlockGroup,
   ): void {
-    if (!this.nativeIOS || owner.platform !== 'ios' || !groupId) return
+    if (
+      !this.platform.canOwn ||
+      owner.platform !== this.platform.ownerPlatform ||
+      !groupId
+    ) {
+      return
+    }
     this.record = {
       groupId,
       startedAt: owner.startedAt,
@@ -265,7 +268,7 @@ export class RunAlarmScheduler {
       ...(owner.label ? { ownerLabel: owner.label } : {}),
       disabledAlarmKeys: [],
     }
-    saveRunAlarmRecord(this.record)
+    this.platform.ownershipStore.save(this.record)
     // A fresh run gets a fresh sync-retry budget — a previous run's spent
     // retries must not carry over.
     this.clearSyncRetryTimer()
@@ -320,7 +323,7 @@ export class RunAlarmScheduler {
       else keys.delete(key)
       this.record = { ...this.record, disabledAlarmKeys: [...keys] }
     }
-    saveRunAlarmRecord(this.record)
+    this.platform.ownershipStore.save(this.record)
     logDiagnostic('alarm', disabled ? 'run-alarm-disabled' : 'run-alarm-enabled', {
       key: key.split(':').at(-1) ?? key,
     })
@@ -338,7 +341,7 @@ export class RunAlarmScheduler {
     if (!this.computeIsOwner() || !this.record) return
     const { muteAllForRun: _muted, ...rest } = this.record
     this.record = muted ? { ...rest, muteAllForRun: true } : rest
-    saveRunAlarmRecord(this.record)
+    this.platform.ownershipStore.save(this.record)
     logDiagnostic(
       'alarm',
       muted ? 'run-alarms-muted-all' : 'run-alarms-unmuted-all',
@@ -438,56 +441,37 @@ export class RunAlarmScheduler {
     return this.input.executionOwner
   }
 
+  private ownershipContext(): RunAlarmOwnershipContext {
+    return {
+      canOwn: this.platform.canOwn,
+      ownerPlatform: this.platform.ownerPlatform,
+      requiresResolvedDeviceIdentity:
+        this.platform.requiresResolvedDeviceIdentity,
+      identityReady: this.identityReady,
+      ownershipReady: this.input.ownershipReady,
+      signedIn: this.input.signedIn,
+      syncLoading: this.input.syncLoading,
+      groupId: this.input.group?.id ?? null,
+      executingGroupId: this.input.executingGroupId,
+      executionOwner: this.effectiveExecutionOwner(),
+      localDeviceIds: [this.identity.deviceId, this.localIdentity.deviceId],
+      record: this.record,
+    }
+  }
+
   private ownerDeviceMatches(): boolean {
-    const owner = this.effectiveExecutionOwner()
-    return Boolean(
-      owner &&
-        (owner.deviceId === this.identity.deviceId ||
-          owner.deviceId === this.localIdentity.deviceId),
-    )
+    return executionOwnerMatchesDevice(this.effectiveExecutionOwner(), [
+      this.identity.deviceId,
+      this.localIdentity.deviceId,
+    ])
   }
 
   private computeIsOwner(): boolean {
-    const { executingGroupId, signedIn } = this.input
-    const executionOwner = this.effectiveExecutionOwner()
-    return Boolean(
-      this.nativeIOS &&
-        signedIn &&
-        executingGroupId &&
-        executionOwner?.platform === 'ios' &&
-        this.record?.groupId === executingGroupId &&
-        this.record.ownerDeviceId === executionOwner.deviceId &&
-        this.record.startedAt === executionOwner.startedAt &&
-        this.ownerDeviceMatches(),
-    )
+    return runAlarmOwnershipMatches(this.ownershipContext())
   }
 
   private ownershipSkipReasons(): string[] {
-    const reasons: string[] = []
-    const owner = this.effectiveExecutionOwner()
-    const record = this.record
-    if (!this.nativeIOS) reasons.push('not-native-ios')
-    if (this.nativeIOS && !this.identityReady) reasons.push('identity-not-ready')
-    if (!this.input.ownershipReady) reasons.push('ownership-not-ready')
-    if (!this.input.signedIn) reasons.push('not-signed-in')
-    if (this.input.syncLoading) reasons.push('sync-loading')
-    if (!this.input.executingGroupId) reasons.push('no-executing-group')
-    if (this.input.executingGroupId && !owner) reasons.push('missing-owner')
-    if (this.input.executingGroupId && owner) {
-      if (!record) reasons.push('missing-local-record')
-      if (record && record.groupId !== this.input.executingGroupId) {
-        reasons.push('group-mismatch')
-      }
-      if (record && record.ownerDeviceId !== owner.deviceId) {
-        reasons.push('owner-device-mismatch')
-      }
-      if (record && record.startedAt !== owner.startedAt) {
-        reasons.push('startedAt-mismatch')
-      }
-      if (owner.platform !== 'ios') reasons.push('owner-platform-not-ios')
-      if (!this.ownerDeviceMatches()) reasons.push('owner-device-not-local')
-    }
-    return reasons
+    return runAlarmOwnershipSkipReasons(this.ownershipContext())
   }
 
   private logDiagnosticOnce(
@@ -640,14 +624,14 @@ export class RunAlarmScheduler {
     this.cancelGeneration += 1
     const cancelGeneration = this.cancelGeneration
     this.operationGeneration += 1
-    clearRunAlarmRecord()
+    this.platform.ownershipStore.clear()
     this.record = null
     this.capabilities = null
     this.delivery = 'unknown'
     this.schedulingWarning = null
     this.enqueueOperation(async () => {
       try {
-        await cancelAllRunAlarms()
+        await this.platform.delivery.cancelAll()
         this.cancelRetryAttempts = 0
       } catch (err) {
         logDiagnostic('alarm', 'cancel-error', {
@@ -663,35 +647,21 @@ export class RunAlarmScheduler {
   }
 
   private recoverOwnershipRecord(): void {
-    if (this.record || !this.nativeIOS || !this.identityReady) return
-    const { group, executingGroupId, signedIn, syncLoading, ownershipReady } =
-      this.input
-    const owner = this.effectiveExecutionOwner()
+    const context = this.ownershipContext()
+    const owner = context.executionOwner
     if (
-      !ownershipReady ||
-      !signedIn ||
-      syncLoading ||
-      !group ||
-      !executingGroupId ||
-      group.id !== executingGroupId ||
-      owner?.platform !== 'ios' ||
-      !this.ownerDeviceMatches()
+      !canAdoptRunAlarmOwnership(context) ||
+      !owner ||
+      !context.executingGroupId
     ) {
       return
     }
     this.cancelGeneration += 1
     this.clearCancelRetryTimer()
-    this.record = {
-      groupId: executingGroupId,
-      startedAt: owner.startedAt,
-      ownerDeviceId: owner.deviceId,
-      ...(owner.label ? { ownerLabel: owner.label } : {}),
-      disabledAlarmKeys: [...(owner.disabledAlarmKeys ?? [])],
-      ...(owner.muteAllForRun === true ? { muteAllForRun: true } : {}),
-    }
-    saveRunAlarmRecord(this.record)
+    this.record = adoptedRunAlarmRecord(context.executingGroupId, owner)
+    this.platform.ownershipStore.save(this.record)
     logDiagnostic('alarm', 'ownership-recovered', {
-      groupId: executingGroupId,
+      groupId: context.executingGroupId,
       startedAt: owner.startedAt,
       ownerDeviceId: shortLogId(owner.deviceId),
       disabledAlarmKeyCount: this.record.disabledAlarmKeys.length,
@@ -702,7 +672,7 @@ export class RunAlarmScheduler {
   private reconcileOwnership(): void {
     this.recoverOwnershipRecord()
     if (this.record && !this.computeIsOwner()) {
-      if (this.nativeIOS && !this.identityReady) return
+      if (this.platform.requiresResolvedDeviceIdentity && !this.identityReady) return
       if (!this.input.ownershipReady) return
       {
         const record = this.record
@@ -807,7 +777,7 @@ export class RunAlarmScheduler {
       this.enqueueOperation(async () => {
         if (cancelGeneration !== this.cancelGeneration) return
         try {
-          await cancelAllRunAlarms()
+          await this.platform.delivery.cancelAll()
           this.cancelRetryAttempts = 0
           logDiagnostic('alarm', 'cancel-retry-success')
         } catch (err) {
@@ -830,7 +800,7 @@ export class RunAlarmScheduler {
   private markAuthorizationRequested(): void {
     if (!this.record) return
     this.record = { ...this.record, authorizationRequested: true }
-    saveRunAlarmRecord(this.record)
+    this.platform.ownershipStore.save(this.record)
   }
 
   private publishDelivery(next: AlarmDelivery, caps: AlarmCapabilities | null): void {
@@ -839,62 +809,13 @@ export class RunAlarmScheduler {
     const owner = this.effectiveExecutionOwner()
     if (
       next !== 'unknown' &&
-      owner?.platform === 'ios' &&
+      owner?.platform === this.platform.ownerPlatform &&
       owner.alarmDelivery !== next &&
       this.ownerDeviceMatches()
     ) {
       this.input.onDeliveryChange?.(owner.deviceId, next)
     }
     this.emit()
-  }
-
-  private async prepareCapabilities(): Promise<AlarmDelivery> {
-    const currentRecord = this.record
-    if (!currentRecord || !this.effectiveExecutionOwner()) return 'unavailable'
-
-    let caps: AlarmCapabilities | null = null
-    try {
-      caps = await TimeBlockBridge.getAlarmCapabilities()
-    } catch {
-      caps = null
-    }
-
-    let nextDelivery: AlarmDelivery = caps
-      ? deliveryFromCapabilities(caps)
-      : 'notifications'
-
-    if (nextDelivery === 'alarmkit' && caps) {
-      if (!authorizationGranted(caps.authorization)) {
-        if (!currentRecord.authorizationRequested && !authorizationDenied(caps.authorization)) {
-          this.markAuthorizationRequested()
-          try {
-            caps = await TimeBlockBridge.requestAlarmAuthorization()
-          } catch {
-            caps = null
-          }
-        }
-      }
-      if (!caps || !authorizationGranted(caps.authorization)) {
-        nextDelivery = 'unavailable'
-      }
-    } else if (nextDelivery === 'notifications') {
-      let permission = await checkFallbackAlarmPermission().catch(() => 'denied' as const)
-      if (permission === 'prompt' && !currentRecord.authorizationRequested) {
-        this.markAuthorizationRequested()
-        const granted = await requestFallbackAlarmPermission().catch(() => false)
-        permission = granted ? 'granted' : 'denied'
-      }
-      if (permission !== 'granted') nextDelivery = 'unavailable'
-    }
-
-    this.capabilities = caps
-    logDiagnostic('alarm', 'capabilities', {
-      delivery: nextDelivery,
-      supported: caps?.supported,
-      authorization: caps?.authorization,
-      osVersion: caps?.osVersion,
-    })
-    return nextDelivery
   }
 
   private operationIsCurrent(generation: number): boolean {
@@ -912,7 +833,7 @@ export class RunAlarmScheduler {
     if (!this.computeIsOwner() || !group || !signedIn || syncLoading) return
     try {
       if (!groupHasAlarmRules(group)) {
-        await syncEmptyRunAlarmSurfaces()
+        await this.platform.delivery.syncEmpty()
         if (this.operationIsCurrent(generation)) {
           this.syncRetryAttempts = 0
           this.schedulingWarning = null
@@ -957,7 +878,7 @@ export class RunAlarmScheduler {
         )
       }
       if (desired.length === 0) {
-        await syncEmptyRunAlarmSurfaces()
+        await this.platform.delivery.syncEmpty()
         if (this.operationIsCurrent(generation)) {
           this.syncRetryAttempts = 0
           this.schedulingWarning = null
@@ -977,51 +898,19 @@ export class RunAlarmScheduler {
           : null,
         desired: alarmListLogDetails(desired),
       })
-      const nextDelivery = await this.prepareCapabilities()
+      const currentRecord = this.record
+      if (!currentRecord) return
+      const preparation = await this.platform.delivery.prepareDelivery(
+        currentRecord,
+        () => this.markAuthorizationRequested(),
+      )
+      this.capabilities = preparation.capabilities
       if (!this.operationIsCurrent(generation)) return
 
-      if (nextDelivery === 'alarmkit') {
-        const result = await syncNativeRunAlarms(desired)
-        if (!this.operationIsCurrent(generation)) return
-        const warning =
-          typeof result?.warning === 'string' ? result.warning : null
-        this.schedulingWarning = warning
-        logDiagnostic('alarm', 'alarmkit-sync-result', {
-          result: result && typeof result === 'object' ? result : null,
-        })
-        if (warning) {
-          this.publishDelivery(
-            typeof result?.scheduled === 'number' && result.scheduled > 0
-              ? 'partial'
-              : 'unavailable',
-            this.capabilities,
-          )
-        } else {
-          this.publishDelivery('alarmkit', this.capabilities)
-        }
-      } else if (nextDelivery === 'notifications') {
-        const result = await syncFallbackAlarmNotifications(desired)
-        logDiagnostic('alarm', 'fallback-sync-complete', {
-          desiredCount: desired.length,
-          warning: result.warning,
-        })
-        if (!this.operationIsCurrent(generation)) return
-        this.schedulingWarning = result.warning
-        this.publishDelivery(
-          result.warning
-            ? result.scheduled > 0
-              ? 'partial'
-              : 'unavailable'
-            : 'notifications',
-          this.capabilities,
-        )
-      } else {
-        await cancelAllRunAlarms()
-        logDiagnostic('alarm', 'alarms-unavailable-cancelled')
-        if (!this.operationIsCurrent(generation)) return
-        this.schedulingWarning = 'Alarms are unavailable on this device.'
-        this.publishDelivery('unavailable', this.capabilities)
-      }
+      const result = await this.platform.delivery.sync(desired, preparation)
+      if (!this.operationIsCurrent(generation)) return
+      this.schedulingWarning = result.warning
+      this.publishDelivery(result.delivery, result.capabilities)
       this.syncRetryAttempts = 0
       this.emit()
     } catch (err) {

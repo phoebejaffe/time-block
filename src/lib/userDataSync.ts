@@ -53,6 +53,8 @@ export type ExecutionOwner = {
     | 'notifications'
     | 'partial'
     | 'unavailable'
+  /** ISO time when the current declarative alarm-delivery state was published. */
+  deliveryUpdatedAt?: string
   /**
    * Run-level alarm switches, mirrored by the owning device so other
    * devices can render the true armed set. Absent until the owner first
@@ -96,17 +98,21 @@ export function normalizeExecutionOwner(raw: unknown): ExecutionOwner | null {
         (key): key is string => typeof key === 'string' && key.length > 0,
       )
     : []
+  const alarmDelivery =
+    typeof value.alarmDelivery === 'string' &&
+    ALARM_DELIVERIES.has(value.alarmDelivery as NonNullable<ExecutionOwner['alarmDelivery']>)
+      ? (value.alarmDelivery as NonNullable<ExecutionOwner['alarmDelivery']>)
+      : undefined
   return {
     deviceId: value.deviceId,
     platform: value.platform,
     label,
     startedAt: value.startedAt,
-    ...(typeof value.alarmDelivery === 'string' &&
-    ALARM_DELIVERIES.has(value.alarmDelivery as NonNullable<ExecutionOwner['alarmDelivery']>)
-      ? {
-          alarmDelivery:
-            value.alarmDelivery as NonNullable<ExecutionOwner['alarmDelivery']>,
-        }
+    ...(alarmDelivery ? { alarmDelivery } : {}),
+    ...(alarmDelivery &&
+    typeof value.deliveryUpdatedAt === 'string' &&
+    !Number.isNaN(Date.parse(value.deliveryUpdatedAt))
+      ? { deliveryUpdatedAt: value.deliveryUpdatedAt }
       : {}),
     ...(disabledAlarmKeys.length ? { disabledAlarmKeys } : {}),
     ...(value.muteAllForRun === true ? { muteAllForRun: true } : {}),

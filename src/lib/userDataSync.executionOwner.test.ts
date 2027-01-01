@@ -25,6 +25,28 @@ describe('normalizeExecutionOwner', () => {
     ).toEqual({ ...valid, alarmDelivery: 'partial' })
   })
 
+  it('preserves a valid delivery-updated timestamp and drops a malformed one', () => {
+    expect(
+      normalizeExecutionOwner({
+        ...valid,
+        deliveryUpdatedAt: '2026-10-01T09:05:00.000Z',
+      }),
+    ).toEqual({
+      ...valid,
+      deliveryUpdatedAt: '2026-10-01T09:05:00.000Z',
+    })
+    expect(
+      normalizeExecutionOwner({ ...valid, deliveryUpdatedAt: 'not a date' }),
+    ).toEqual(valid)
+    const { alarmDelivery: _drop, ...withoutDelivery } = valid
+    expect(
+      normalizeExecutionOwner({
+        ...withoutDelivery,
+        deliveryUpdatedAt: '2026-10-01T09:05:00.000Z',
+      }),
+    ).toEqual(withoutDelivery)
+  })
+
   it('preserves synced run-level alarm controls', () => {
     expect(
       normalizeExecutionOwner({

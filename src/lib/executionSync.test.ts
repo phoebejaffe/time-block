@@ -358,13 +358,21 @@ describe('execution sync transitions', () => {
     const applied = await commitExecutionTransition('u1', {
       type: 'owner-patch',
       target: executionRefForRun(a),
-      patch: { alarmDelivery: 'alarmkit', muteAllForRun: true },
+      patch: {
+        alarmDelivery: 'alarmkit',
+        deliveryUpdatedAt: '2026-10-01T10:30:00.000Z',
+        muteAllForRun: true,
+      },
     })
     expect(applied.outcome).toBe('committed')
     expect(fragment()?.active?.owner.alarmDelivery).toBe('alarmkit')
+    expect(fragment()?.active?.owner.deliveryUpdatedAt).toBe(
+      '2026-10-01T10:30:00.000Z',
+    )
     expect(fragment()?.active?.owner.muteAllForRun).toBe(true)
     expect(userDoc()?.executionOwner).toMatchObject({
       alarmDelivery: 'alarmkit',
+      deliveryUpdatedAt: '2026-10-01T10:30:00.000Z',
       muteAllForRun: true,
     })
   })
@@ -558,4 +566,186 @@ describe('execution sync transitions', () => {
     expect(fragment()?.endFacts).toEqual([])
   })
 
+})
+
+
+describe('same-run ownership transfer', () => {
+  beforeEach(() => {
+    firestoreFake.docs.clear()
+    vi.clearAllMocks()
+  })
+
+  function controlledRun(): ExecutionActiveRun {
+    return {
+      runId: 'run-a',
+      groupId: 'group-1',
+      owner: {
+        ...owner('device-1'),
+        alarmDelivery: 'alarmkit',
+        deliveryUpdatedAt: '2026-10-01T09:05:00.000Z',
+        disabledAlarmKeys: ['group-1:task-1:alarm-1'],
+        muteAllForRun: true,
+      },
+    }
+  }
+
+  it('preserves run identity and carries run-only controls while resetting delivery', async () => {
+    const a = controlledRun()
+    firestoreFake.docs.set('users/u1/fragments/execution', {
+      revision: 4,
+      active: a,
+      endFacts: [],
+    })
+
+    const result = await commitExecutionTransition('u1', {
+      type: 'transfer-owner',
+      target: executionRefForRun(a),
+      owner: {
+        deviceId: 'device-2',
+        platform: 'ios',
+        label: 'Test iPad',
+      },
+    })
+
+    expect(result.outcome).toBe('committed')
+    expect(fragment()?.revision).toBe(5)
+    expect(fragment()?.active?.runId).toBe('run-a')
+    expect(fragment()?.active?.groupId).toBe('group-1')
+    expect(fragment()?.active?.owner).toEqual({
+      deviceId: 'device-2',
+      platform: 'ios',
+      label: 'Test iPad',
+      startedAt: a.owner.startedAt,
+      alarmDelivery: 'unknown',
+      disabledAlarmKeys: ['group-1:task-1:alarm-1'],
+      muteAllForRun: true,
+    })
+    expect(userDoc()?.executionOwner).toEqual(fragment()?.active?.owner)
+    expect(userDoc()?.executionRunId).toBe('run-a')
+  })
+
+  it('honors explicit run-control overrides instead of carrying them', async () => {
+    const a = controlledRun()
+    firestoreFake.docs.set('users/u1/fragments/execution', {
+      revision: 1,
+      active: a,
+      endFacts: [],
+    })
+
+    const result = await commitExecutionTransition('u1', {
+      type: 'transfer-owner',
+      target: executionRefForRun(a),
+      owner: {
+        deviceId: 'device-2',
+        platform: 'web',
+        label: 'Second browser',
+      },
+      disabledAlarmKeys: [],
+      muteAllForRun: false,
+    })
+
+    expect(result.outcome).toBe('committed')
+    expect(fragment()?.active?.owner).toMatchObject({
+      deviceId: 'device-2',
+      platform: 'web',
+      alarmDelivery: 'unknown',
+    })
+    expect(fragment()?.active?.owner).not.toHaveProperty('disabledAlarmKeys')
+    expect(fragment()?.active?.owner).not.toHaveProperty('muteAllForRun')
+  })
+
+  it('conflicts when the active run does not match the target run', async () => {
+    const a = controlledRun()
+    firestoreFake.docs.set('users/u1/fragments/execution', {
+      revision: 3,
+      active: a,
+      endFacts: [],
+    })
+
+    const result = await commitExecutionTransition('u1', {
+      type: 'transfer-owner',
+      target: { ...executionRefForRun(a), runId: 'run-other' },
+      owner: {
+        deviceId: 'device-2',
+        platform: 'ios',
+        label: 'Test iPad',
+      },
+    })
+
+    expect(result.outcome).toBe('conflict')
+    expect(result.reason).toBe('execution-run-mismatch')
+    expect(fragment()?.active).toEqual(a)
+    expect(fragment()?.revision).toBe(3)
+  })
+
+  it('conflicts instead of overtaking the run after another owner transferred it', async () => {
+    const a = controlledRun()
+    const current: ExecutionActiveRun = {
+      ...a,
+      owner: {
+        ...a.owner,
+        deviceId: 'device-2',
+        label: 'Current iPad',
+      },
+    }
+    firestoreFake.docs.set('users/u1/fragments/execution', {
+      revision: 6,
+      active: current,
+      endFacts: [],
+    })
+
+    const result = await commitExecutionTransition('u1', {
+      type: 'transfer-owner',
+      target: executionRefForRun(a),
+      owner: {
+        deviceId: 'device-3',
+        platform: 'ios',
+        label: 'Third iPhone',
+      },
+    })
+
+    expect(result.outcome).toBe('conflict')
+    expect(result.reason).toBe('execution-owner-conflict')
+    expect(fragment()?.active).toEqual(current)
+    expect(fragment()?.revision).toBe(6)
+  })
+
+  it('treats a retried transfer as applied without rewinding confirmed delivery', async () => {
+    const a = controlledRun()
+    firestoreFake.docs.set('users/u1/fragments/execution', {
+      revision: 1,
+      active: a,
+      endFacts: [],
+    })
+    const transfer = {
+      type: 'transfer-owner' as const,
+      target: executionRefForRun(a),
+      owner: {
+        deviceId: 'device-2',
+        platform: 'ios' as const,
+        label: 'Test iPad',
+      },
+    }
+    const first = await commitExecutionTransition('u1', transfer)
+    expect(first.outcome).toBe('committed')
+
+    await commitExecutionTransition('u1', {
+      type: 'owner-patch',
+      target: executionRefForRun(first.state.active!),
+      patch: {
+        alarmDelivery: 'notifications',
+        deliveryUpdatedAt: '2026-10-01T09:10:00.000Z',
+      },
+    })
+    const revisionAfterPatch = fragment()?.revision
+    const retry = await commitExecutionTransition('u1', transfer)
+
+    expect(retry.outcome).toBe('noop')
+    expect(fragment()?.revision).toBe(revisionAfterPatch)
+    expect(fragment()?.active?.owner).toMatchObject({
+      deviceId: 'device-2',
+      alarmDelivery: 'notifications',
+      deliveryUpdatedAt: '2026-10-01T09:10:00.000Z',
+    })
+  })
 })

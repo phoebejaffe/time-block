@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RunAlarmScheduler } from './runAlarmScheduler'
+import { getLocalDeviceIdentity } from './deviceIdentity'
+import type { RunAlarmRecord } from './alarmRunStorage'
+import type { RunAlarmSchedulerPlatform } from './runAlarmPlatform'
 import type { BlockGroup } from './tasks'
 import type { ExecutionOwner } from './userDataSync'
 
@@ -968,6 +971,110 @@ describe('RunAlarmScheduler', () => {
       ])
       scheduler.destroy()
     })
+  })
+
+  it('adopts a transferred-in owner and reconstructs its local run controls', async () => {
+    const scheduler = new RunAlarmScheduler(true)
+    const transferredOwner: ExecutionOwner = {
+      ...owner('native-device'),
+      alarmDelivery: 'unknown',
+      disabledAlarmKeys: ['group-1:task-1:alarm-1'],
+    }
+    const group = groupWithTwoFutureAlarms()
+
+    scheduler.setInput({
+      group,
+      executingGroupId: group.id,
+      executionOwner: transferredOwner,
+      signedIn: true,
+      syncLoading: false,
+      ownershipReady: true,
+      defaultSoundId: 'chime',
+    })
+    await flushOperations()
+    await vi.advanceTimersByTimeAsync(350)
+    await flushOperations()
+
+    expect(alarmStorage.record).toMatchObject({
+      groupId: group.id,
+      ownerDeviceId: 'native-device',
+      startedAt: transferredOwner.startedAt,
+      disabledAlarmKeys: ['group-1:task-1:alarm-1'],
+    })
+    expect(scheduler.getSnapshot().isOwner).toBe(true)
+    const payload = JSON.parse(
+      bridge.syncAlarms.mock.calls.at(-1)![0].alarms,
+    ) as Array<{ key: string }>
+    expect(payload.map((alarm) => alarm.key)).toEqual([
+      'group-1:task-1:alarm-2',
+    ])
+    scheduler.destroy()
+  })
+
+  it('routes ownership and delivery through an injected platform adapter', async () => {
+    let stored: RunAlarmRecord | null = null
+    const prepareDelivery = vi.fn(async () => ({
+      delivery: 'notifications' as const,
+      capabilities: null,
+    }))
+    const sync = vi.fn(async () => ({
+      delivery: 'notifications' as const,
+      capabilities: null,
+      warning: null,
+    }))
+    const platform: RunAlarmSchedulerPlatform = {
+      ownerPlatform: 'web',
+      canOwn: true,
+      requiresResolvedDeviceIdentity: false,
+      ownershipStore: {
+        load: () => stored,
+        save: (record) => {
+          stored = record
+        },
+        clear: () => {
+          stored = null
+        },
+      },
+      delivery: {
+        prepareDelivery,
+        syncEmpty: vi.fn(async () => {}),
+        sync,
+        cancelAll: vi.fn(async () => {}),
+      },
+    }
+    const scheduler = new RunAlarmScheduler(platform)
+    const group = groupWithFutureAlarm()
+    const webOwner: ExecutionOwner = {
+      deviceId: getLocalDeviceIdentity().deviceId,
+      platform: 'web',
+      label: 'Web browser',
+      startedAt: '2026-10-01T09:59:00.000Z',
+      alarmDelivery: 'unknown',
+    }
+
+    scheduler.armRun(group.id, webOwner, group)
+    scheduler.setInput({
+      group,
+      executingGroupId: group.id,
+      executionOwner: webOwner,
+      signedIn: true,
+      syncLoading: false,
+      ownershipReady: true,
+      defaultSoundId: 'chime',
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    await flushOperations()
+
+    expect(stored).toMatchObject({
+      groupId: group.id,
+      ownerDeviceId: webOwner.deviceId,
+      startedAt: webOwner.startedAt,
+    })
+    expect(prepareDelivery).toHaveBeenCalled()
+    expect(sync).toHaveBeenCalled()
+    expect(bridge.syncAlarms).not.toHaveBeenCalled()
+    expect(scheduler.getSnapshot().isOwner).toBe(true)
+    scheduler.destroy()
   })
 
   describe('synced run controls', () => {

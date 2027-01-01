@@ -48,8 +48,56 @@ export type ExecutionStateSnapshot = {
 
 export type ExecutionOwnerPatch = {
   alarmDelivery?: ExecutionOwner['alarmDelivery']
+  /** ISO time associated with an alarmDelivery update. */
+  deliveryUpdatedAt?: string
   disabledAlarmKeys?: string[]
   muteAllForRun?: boolean
+}
+
+/** Device-generic identity metadata for the next owner of an existing run. */
+export type ExecutionTransferOwner = Pick<
+  ExecutionOwner,
+  'deviceId' | 'platform' | 'label'
+>
+
+export type ExecutionOwnershipTransferControls = {
+  /**
+   * Undefined carries the current run-only switches. An explicit array
+   * (including []) or boolean overrides them for the transferred owner.
+   */
+  disabledAlarmKeys?: string[]
+  muteAllForRun?: boolean
+}
+
+/**
+ * Build the owner record for a same-run ownership transfer. The run's
+ * startedAt is part of run identity and never changes; delivery resets to
+ * unknown because the new owner has not yet confirmed what it scheduled.
+ */
+export function executionOwnerAfterTransfer(
+  currentOwner: ExecutionOwner,
+  nextOwner: ExecutionTransferOwner,
+  controls: ExecutionOwnershipTransferControls = {},
+): ExecutionOwner {
+  const disabledAlarmKeys =
+    controls.disabledAlarmKeys === undefined
+      ? currentOwner.disabledAlarmKeys
+      : controls.disabledAlarmKeys
+  const muteAllForRun =
+    controls.muteAllForRun === undefined
+      ? currentOwner.muteAllForRun === true
+      : controls.muteAllForRun
+  return {
+    deviceId: nextOwner.deviceId,
+    platform: nextOwner.platform,
+    label: nextOwner.label,
+    startedAt: currentOwner.startedAt,
+    alarmDelivery: 'unknown',
+    ...(disabledAlarmKeys?.length
+      ? { disabledAlarmKeys: [...disabledAlarmKeys] }
+      : {}),
+    ...(muteAllForRun ? { muteAllForRun: true } : {}),
+  }
 }
 
 export type ExecutionTransition =
@@ -74,6 +122,13 @@ export type ExecutionTransition =
       type: 'owner-patch'
       target: ExecutionRunRef
       patch: ExecutionOwnerPatch
+    }
+  | {
+      type: 'transfer-owner'
+      target: ExecutionRunRef
+      owner: ExecutionTransferOwner
+      disabledAlarmKeys?: string[]
+      muteAllForRun?: boolean
     }
 
 export type ExecutionTransitionResult = {
@@ -268,7 +323,11 @@ export function patchExecutionOwner(
   patch: ExecutionOwnerPatch,
 ): ExecutionOwner {
   const next: ExecutionOwner = { ...owner }
-  if (patch.alarmDelivery) next.alarmDelivery = patch.alarmDelivery
+  if (patch.alarmDelivery) {
+    next.alarmDelivery = patch.alarmDelivery
+    next.deliveryUpdatedAt =
+      patch.deliveryUpdatedAt ?? new Date().toISOString()
+  }
   if (patch.disabledAlarmKeys) {
     if (patch.disabledAlarmKeys.length > 0) {
       next.disabledAlarmKeys = [...patch.disabledAlarmKeys]
@@ -279,13 +338,6 @@ export function patchExecutionOwner(
   if (patch.muteAllForRun === true) next.muteAllForRun = true
   if (patch.muteAllForRun === false) delete next.muteAllForRun
   return next
-}
-
-function ownerPatchChanges(
-  owner: ExecutionOwner,
-  patch: ExecutionOwnerPatch,
-): boolean {
-  return JSON.stringify(patchExecutionOwner(owner, patch)) !== JSON.stringify(owner)
 }
 
 function serializeState(state: ExecutionStateSnapshot, updatedAt: string) {
@@ -501,10 +553,39 @@ export async function commitExecutionTransition(
         active = transition.run
         semanticChanged = true
       }
+    } else if (transition.type === 'transfer-owner') {
+      const activeMatchesTarget = Boolean(
+        active &&
+          sameExecutionRun(active, transition.target) &&
+          active.groupId === transition.target.groupId &&
+          active.owner.startedAt === transition.target.startedAt,
+      )
+      if (!active || !activeMatchesTarget) {
+        conflict = 'execution-run-mismatch'
+      } else {
+        const nextOwner = executionOwnerAfterTransfer(
+          active.owner,
+          transition.owner,
+          transition,
+        )
+        const transferAlreadyApplied =
+          active.owner.deviceId === nextOwner.deviceId &&
+          active.owner.platform === nextOwner.platform &&
+          active.owner.startedAt === nextOwner.startedAt
+        if (transferAlreadyApplied) {
+          // Retried after the commit but possibly after the new owner already
+          // published delivery/control state: do not rewind that state.
+        } else if (active.owner.deviceId !== transition.target.ownerDeviceId) {
+          conflict = 'execution-owner-conflict'
+        } else {
+          active = { ...active, owner: nextOwner }
+          semanticChanged = true
+        }
+      }
     } else {
       if (active && sameExecutionRun(active, transition.target)) {
         const nextOwner = patchExecutionOwner(active.owner, transition.patch)
-        if (ownerPatchChanges(active.owner, transition.patch)) {
+        if (JSON.stringify(nextOwner) !== JSON.stringify(active.owner)) {
           active = { ...active, owner: nextOwner }
           semanticChanged = true
         }

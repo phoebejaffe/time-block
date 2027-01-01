@@ -2304,6 +2304,9 @@ whenever the calendar's visible date range changes.
       | 'notifications'
       | 'partial'
       | 'unavailable'
+    deliveryUpdatedAt?: string // ISO; when alarmDelivery was last published
+    disabledAlarmKeys?: string[]
+    muteAllForRun?: boolean
   }
   ```
 
@@ -2313,7 +2316,10 @@ whenever the calendar's visible date range changes.
   deliberately record `platform: 'web'` so other devices can distinguish
   “started on web, no alarms in v1” from missing legacy ownership metadata.
   An iOS owner updates `alarmDelivery` after capability/permission/
-  scheduling is known. Malformed or absent owner data is treated as unknown;
+  scheduling is known, stamping `deliveryUpdatedAt` in the same owner patch.
+  The timestamp is declarative evidence of when that scheduling state was
+  last published — not a heartbeat, reachability probe, or proof that the
+  device is currently open. Malformed or absent owner data is treated as unknown;
   it never proves that alarms are or are not active. Run-only alarm disables
   and the native schedules themselves are **not** synced as alarm schedules
   (§10, §12.7), though the owner mirrors the run-only disabled/mute switches
@@ -2343,35 +2349,54 @@ whenever the calendar's visible date range changes.
   }
   ```
 
-  Every start, exact end, validated auto-end, replacement, and
-  owner-metadata patch is committed with a Firestore transaction that
-  updates the fragment and the legacy mirror atomically. A start carries
-  the revision it was causally based on; a mismatched revision or an
-  already-ended run conflicts instead of overwriting newer state. A
-  replacement writes the old run's exact end fact and the new active run
-  in that same transaction, so an old end cannot clear the new run and an
-  old start cannot reactivate the old run. End facts exactly identify a
-  run by `runId` plus the legacy group/device/start triple; they suppress
-  stale mirrored or reopened state before ownership reconciliation. Before
-  mutating visible local state, the client appends the same transition to
-  a bounded device-local execution outbox in `localStorage`. Auto-end is
-  the exception: because it is only a notice that may fail validation, the
-  outbox deduplicates it by run and does not project the run away before
-  commit. The outbox is drained immediately and retried with backoff,
+  Every start, exact end, validated auto-end, replacement, owner-metadata
+  patch, and same-run ownership transfer is committed with a Firestore
+  transaction that updates the fragment and the legacy mirror atomically. A
+  start carries the revision it was causally based on; a mismatched revision
+  or an already-ended run conflicts instead of overwriting newer state. A
+  replacement writes the old run's exact end fact and the new active run in
+  that same transaction, so an old end cannot clear the new run and an old
+  start cannot reactivate the old run. End facts exactly identify a run by
+  `runId` plus the legacy group/device/start triple; they suppress stale
+  mirrored or reopened state before ownership reconciliation. Before mutating
+  visible local state, the client appends the same transition to a bounded
+  device-local execution outbox in `localStorage`. Auto-end is the exception:
+  because it is only a notice that may fail validation, the outbox
+  deduplicates it by run and does not project the run away before commit.
+  The outbox is drained immediately and retried with backoff,
   foreground/online recovery, and serialized ordering, so an end or
   replacement survives the app being backgrounded or relaunched during the
-  old debounce window. Ordinary debounced user-document sync no longer
-  writes execution fields at all, preventing an unrelated stale
-  merge-write from bypassing the execution fence. A validated auto-end
-  transaction also cleans run-only `intendedEndAt`/`done` state from the
-  plan read inside that transaction and collapses the group. The mirror
-  also carries
+  old debounce window. Ordinary debounced user-document sync no longer writes
+  execution fields at all, preventing an unrelated stale merge-write from
+  bypassing the execution fence. A validated auto-end transaction also cleans
+  run-only `intendedEndAt`/`done` state from the plan read inside that
+  transaction and collapses the group. The mirror also carries
   `executionMirrorRevision`, written in the same transaction as the
   fragment. During the mixed-version rollout, matching revisions with
   diverging execution contents identify a legacy client that wrote only the
   mirror; the new client imports that end/start as a corrective transition
   instead of trusting the stale fragment forever. A mismatched revision is
   treated as ordinary independent-listener ordering and is not imported.
+  `executionMirrorRevision`, written in the same transaction as the
+  fragment. During the mixed-version rollout, matching revisions with
+  diverging execution contents identify a legacy client that wrote only the
+  mirror; the new client imports that end/start as a corrective transition
+  instead of trusting the stale fragment forever. A mismatched revision is
+  treated as ordinary independent-listener ordering and is not imported.
+
+  The transition layer also has a device-generic `transfer-owner` primitive
+  for explicit same-run ownership transfer. It targets the active run by its
+  stable `runId`, group, original run `startedAt`, and the owner device the
+  writer observed. The transaction preserves `runId` and `startedAt`,
+  replaces only the owner device/platform/label metadata, resets
+  `alarmDelivery` to `unknown`, drops the prior `deliveryUpdatedAt`, and
+  carries run-only disabled alarms plus blanket mute unless the transition
+  explicitly overrides either one. If the active run no longer matches the
+  target, or another transfer already changed the owner, the transition
+  conflicts rather than overtaking the run; a retry
+  that lands after its own target owner is active is a no-op, so confirmed
+  delivery state is not rewound. No visible client action writes this
+  transition yet.
 - **Archived plans** sync separately at
   `users/{uid}/fragments/planArchive` (`updatedAt` + `planArchive`). Lazy-loaded
   on first open of the Archived plans modal (or before the first Archive action
@@ -3466,9 +3491,12 @@ mechanism. Reopening a run on any device leaves ownership untouched.
   state names this iPhone as owner and the executing group is present, the
   device recreates an absent local record from the synced owner, including
   mirrored run-disabled keys and blanket mute, then reschedules alarms.
-  This is recovery from local state loss, not ownership takeover: web-owned
-  and other-device-owned runs are never adopted, and a contradicting owner
-  or exact end still clears a surviving record. If ownership cannot be
+  The same path serves a transferred-in owner: once a `transfer-owner`
+  commit names this device, adoption here is how the new owner reconstructs
+  its local record. Otherwise this is recovery from local state loss, not
+  ownership takeover: web-owned and other-device-owned runs are never
+  adopted, and a contradicting owner or exact end still clears a surviving
+  record. If ownership cannot be
   proven, the run surface explicitly says alarms are not armed and tells the
   user to end and restart the run on this iPhone to arm them here.
 
@@ -3484,6 +3512,12 @@ tasks, ordering, durations, anchor, done/disabled state, alarm definitions,
 default sound, auto-end delay, or run-only disables change, debounces that
 input, and serializes native schedule/cancel operations so overlapping
 writes cannot interleave.
+Ownership and adoption decisions are platform-neutral in
+`src/lib/runAlarmOwnership.ts`; platform storage, identity requirements, and
+delivery sit behind `src/lib/runAlarmPlatform.ts` and the
+`RunAlarmDeliveryAdapter` seam in `src/lib/runAlarmDelivery.ts`. The current
+app composition still uses the native iOS/iPadOS adapter on iOS and the inert
+platform on web, so this seam does not change web alarm behavior.
 `src/hooks/useRunAlarms.ts` is only the thin React binding that publishes
 inputs and subscribes to scheduler state. The scheduler instance lives in a
 ref and is destroyed on unmount; a React StrictMode remount recreates a
