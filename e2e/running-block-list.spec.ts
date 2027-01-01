@@ -203,6 +203,22 @@ test('running schedule separates target controls from status and delay', async (
   await expect(page.locator('.task-card', { hasText: 'Delay' })).toHaveCount(1)
 })
 
+test('early end status does not repeat early before the end time', async ({
+  page,
+}) => {
+  await page.goto('/?e2e=running-block-list')
+  await page.getByRole('button', { name: 'Start run' }).click()
+
+  await page
+    .getByRole('button', { name: 'Move Goal five minutes later' })
+    .click()
+
+  const endStatus = page.locator('.execution-end-row-ok')
+  await expect(endStatus).toContainText('Ending at')
+  await expect(endStatus).toContainText('(5m early)')
+  await expect(endStatus).not.toContainText('early at')
+})
+
 test('running Goal shows a small offset instead of a weekday for another day', async ({
   page,
 }) => {

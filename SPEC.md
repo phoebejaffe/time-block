@@ -1984,7 +1984,7 @@ much larger rather than repeating the plan sidebar's editable block list:
    compact quiet grey **I'm delayed** chip on the right; its contents may wrap
    on narrow screens. On-time/early status uses green text without a
    surrounding panel, while late status uses red text without a panel. Status
-   copy shows green **✅ Ending on time**, green **🎉 Ending early at … (Xm
+   copy shows green **✅ Ending on time**, green **🎉 Ending at … (Xm
    early)**, or red **Ending late at … (Xm late)** — switching **Ending** →
    **Ended**
    once wall-clock now is at or past the stack's actual end. If the mobile
