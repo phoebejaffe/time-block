@@ -77,6 +77,7 @@ import { logDiagnostic } from '../lib/appDiagnostics'
 import {
   commitExecutionTransition,
   executionRefForRun,
+  executionRunSortKey,
   legacyExecutionFromUserDoc,
   legacyExecutionRunId,
   newExecutionRunId,
@@ -207,15 +208,10 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
   const [pushedEvents, setPushedEvents] = useState<PushedEvent[]>([])
   const [pushSnapshots, setPushSnapshots] = useState<PushSnapshot[]>([])
   const [calendarAutoSyncs, setCalendarAutoSyncs] = useState<CalendarAutoSync[]>([])
-  const [executingGroupId, setExecutingGroupIdState] = useState<string | null>(
-    null,
-  )
-  const [executionOwner, setExecutionOwnerState] = useState<ExecutionOwner | null>(
-    null,
-  )
-  const [executionRunId, setExecutionRunIdState] = useState<string | null>(null)
-  const [executionTransferPending, setExecutionTransferPendingState] =
-    useState<ExecutionTransferPending | null>(null)
+  const [executionRuns, setExecutionRunsState] = useState<ExecutionActiveRun[]>([])
+  const [executionTransfersPending, setExecutionTransfersPendingState] = useState<
+    ExecutionTransferPending[]
+  >([])
   const [savedCalendarUsers, setSavedCalendarUsers] = useState<
     SavedCalendarUser[]
   >([])
@@ -261,10 +257,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
   const mainExecutionMirrorRevisionRef = useRef<number | null>(null)
   const mainUserDocResolvedRef = useRef(false)
   const executionRevisionRef = useRef(0)
-  const executionRunIdRef = useRef<string | null>(null)
-  const executionTransferPendingRef = useRef<ExecutionTransferPending | null>(
-    null,
-  )
+  const executionTransfersPendingRef = useRef<ExecutionTransferPending[]>([])
   const executionRepairLogKeysRef = useRef(new Set<string>())
   const legacyMirrorRepairKeysRef = useRef(new Set<string>())
   const userUnsubRef = useRef<(() => void) | null>(null)
@@ -312,8 +305,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     pushedEvents,
     pushSnapshots,
     calendarAutoSyncs,
-    executingGroupId,
-    executionOwner,
+    executionRuns,
     savedCalendarUsers,
     settings,
     usage,
@@ -329,8 +321,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     pushedEvents,
     pushSnapshots,
     calendarAutoSyncs,
-    executingGroupId,
-    executionOwner,
+    executionRuns,
     savedCalendarUsers,
     settings,
     usage,
@@ -356,19 +347,26 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     [],
   )
 
-  const currentExecutionRunRef = useCallback((): ExecutionRunRef | null => {
-    const groupId = stateRef.current.executingGroupId
-    const owner = stateRef.current.executionOwner
-    if (!groupId || !owner) return null
-    return {
-      runId:
-        executionRunIdRef.current ??
-        legacyExecutionRunId(groupId, owner.deviceId, owner.startedAt),
-      groupId,
-      ownerDeviceId: owner.deviceId,
-      startedAt: owner.startedAt,
-    }
-  }, [])
+  const visibleExecutionRun = useCallback(
+    (target?: ExecutionRunRef): ExecutionActiveRun | null => {
+      const runs = stateRef.current.executionRuns
+      if (target) {
+        return runs.find((run) => sameExecutionRun(run, target)) ?? null
+      }
+      // Optional-target compatibility is only unambiguous for the legacy
+      // single-run case. Multi-run callers pass the run they mean.
+      return runs.length === 1 ? runs[0]! : null
+    },
+    [],
+  )
+
+  const currentExecutionRunRef = useCallback(
+    (target?: ExecutionRunRef): ExecutionRunRef | null => {
+      const run = visibleExecutionRun(target)
+      return run ? executionRefForRun(run) : null
+    },
+    [visibleExecutionRun],
+  )
 
   // A divergent mirror is by definition a legacy-client write. Old clients
   // do not know executionRunId and can leave a stale generated id beside the
@@ -404,18 +402,24 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       if (syncSuspendedRef.current) return
       const uid = firebaseUser?.uid
       const snapshot = executionSnapshotRef.current
-      const authoritative = snapshot?.exists
-        ? snapshot.active
+      const authoritativeRuns = snapshot?.exists
+        ? // Test doubles and pre-migration snapshots may carry only the
+          // legacy mirror slot; production normalization always supplies
+          // activeRuns, but reconcile should degrade rather than crash.
+          (snapshot.activeRuns ?? (snapshot.active ? [snapshot.active] : []))
         : mainExecutionRef.current
-      let effective = authoritative
+          ? [mainExecutionRef.current]
+          : []
+      const effective = new Map<string, ExecutionActiveRun>()
+      for (const run of authoritativeRuns) effective.set(run.runId, run)
       const outbox = uid ? executionOutboxForUid(uid) : []
 
-      // Mixed-version reconciliation: new clients keep the fragment and the
-      // compatibility mirror atomically identical, so a divergence means an
-      // old client wrote the mirror directly. Treat that mirror write as the
-      // newer user intent and import it into the transition log exactly once
-      // per fragment revision/run pair. Without this, an old client's end
-      // would leave the fragment active forever for new clients.
+      // Mixed-version reconciliation: new clients keep the fragment mirror
+      // (the earliest-started active run) and the compatibility mirror
+      // atomically identical, so a divergence means an old client wrote the
+      // mirror directly. Legacy clients only know that one run; importing
+      // their write therefore starts/ends/replaces the mirror run without
+      // disturbing additional concurrent runs they could not see.
       if (uid && snapshot?.exists && mainUserDocResolvedRef.current) {
         const fragmentRun = snapshot.active
         const mirrorRun = mainExecutionRef.current
@@ -515,7 +519,10 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       const projectedOutbox = uid ? executionOutboxForUid(uid) : []
       for (const entry of projectedOutbox) {
         if (entry.type === 'end') {
-          if (effective && sameExecutionRun(effective, entry.target)) {
+          const matched = [...effective.values()].find((run) =>
+            sameExecutionRun(run, entry.target),
+          )
+          if (matched) {
             // A pending end hides the run locally before it commits — the
             // intended design for in-flight ends, but also the prime suspect
             // when a run "vanishes" with no server trace, so log it.
@@ -526,42 +533,45 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
               runId: entry.target.runId,
               groupId: entry.target.groupId,
             })
-            effective = null
+            effective.delete(matched.runId)
           }
         } else if (entry.type === 'start') {
-          if (
-            effective &&
-            entry.endTarget &&
-            sameExecutionRun(effective, entry.endTarget)
-          ) {
-            effective = null
+          const endTargets = [
+            ...(entry.endTarget ? [entry.endTarget] : []),
+            ...(entry.endTargets ?? []),
+          ]
+          for (const target of endTargets) {
+            const matched = [...effective.values()].find((run) =>
+              sameExecutionRun(run, target),
+            )
+            if (matched) effective.delete(matched.runId)
           }
-          effective = entry.run
+          effective.set(entry.run.runId, entry.run)
         } else if (entry.type === 'auto-end') {
           // Auto-end is deliberately not optimistic: the transaction may
           // reject it against a newer synced plan, so the visible run and
           // owner-device alarms stay alive until validation commits.
-        } else if (
-          entry.type === 'owner-patch' &&
-          effective &&
-          sameExecutionRun(effective, entry.target)
-        ) {
-          effective = {
-            ...effective,
-            owner: patchExecutionOwner(effective.owner, entry.patch),
+        } else if (entry.type === 'owner-patch') {
+          const matched = [...effective.values()].find((run) =>
+            sameExecutionRun(run, entry.target),
+          )
+          if (matched) {
+            effective.set(matched.runId, {
+              ...matched,
+              owner: patchExecutionOwner(matched.owner, entry.patch),
+            })
           }
         }
         // transfer-owner entries are deliberately NOT projected here. A
         // queued/offline or soon-to-conflict transfer must never read as
         // ownership: the scheduler and every other ownership-authorized
-        // side effect key off this state, so ownership
-        // only changes when the committed sync snapshot says so. The entries
-        // still surface separately as executionTransferPending for copy.
+        // side effect key off this state, so ownership only changes when
+        // the committed sync snapshot says so. The entries still surface
+        // separately as executionTransfersPending for copy.
       }
 
-      if (effective) {
-        const effectiveRun = effective
-        const ref = executionRefForRun(effectiveRun)
+      for (const run of [...effective.values()]) {
+        const ref = executionRefForRun(run)
         // End facts are the only terminal truth: a run the fragment says
         // ended must never reappear, even if a stale mirror or legacy
         // import still shows it active. Pending outbox ends already
@@ -595,88 +605,88 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
               ownerDeviceId: shortLogId(ref.ownerDeviceId),
             })
           }
-          effective = null
+          effective.delete(run.runId)
         }
       }
 
       const planForValidation = planOverride ?? stateRef.current.plan
       const planValidationReady =
         planOverride != null || mainUserDocResolvedRef.current
-      const visible =
-        effective &&
-        (!planValidationReady ||
-          planForValidation.groups.some((group) => group.id === effective.groupId))
-          ? effective
-          : null
-      if (effective && !visible) {
-        // The run is live per execution state but its group is absent from
-        // the loaded plan — hidden by the visible filter, indistinguishable
-        // from "not running" in the UI. Log it: run-disappearance forensics
-        // depend on knowing which suppression path fired.
-        logDiagnostic('sync', 'execution-group-missing', {
-          reason,
-          runId: effective.runId,
-          groupId: effective.groupId,
-          planGroupCount: planForValidation.groups.length,
+      const visibleRuns = [...effective.values()]
+        .filter((run) => {
+          const visible =
+            !planValidationReady ||
+            planForValidation.groups.some((group) => group.id === run.groupId)
+          if (!visible) {
+            // The run is live per execution state but its group is absent
+            // from the loaded plan — hidden by the visible filter,
+            // indistinguishable from "not running" in the UI. Log it:
+            // run-disappearance forensics depend on knowing which
+            // suppression path fired.
+            logDiagnostic('sync', 'execution-group-missing', {
+              reason,
+              runId: run.runId,
+              groupId: run.groupId,
+              planGroupCount: planForValidation.groups.length,
+            })
+          }
+          return visible
         })
+        .sort((a, b) =>
+          executionRunSortKey(a) < executionRunSortKey(b) ? -1 : 1,
+        )
+
+      // Display-only pending transfer state, keyed by run. Transfers are
+      // initiated on the target device, so a pending entry here always means
+      // "moving to this device" — but ownership itself stays with the
+      // committed owner until the fragment snapshot says otherwise.
+      const nextTransfers: ExecutionTransferPending[] = []
+      for (const run of visibleRuns) {
+        const pendingEntry = projectedOutbox.find(
+          (entry) =>
+            entry.type === 'transfer-owner' &&
+            sameExecutionRun(run, entry.target) &&
+            entry.target.groupId === run.groupId &&
+            entry.target.startedAt === run.owner.startedAt,
+        )
+        if (pendingEntry?.type === 'transfer-owner') {
+          nextTransfers.push({
+            runId: pendingEntry.target.runId,
+            owner: {
+              deviceId: pendingEntry.owner.deviceId,
+              platform: pendingEntry.owner.platform,
+              label: pendingEntry.owner.label,
+            },
+          })
+        }
       }
-      // Display-only pending transfer state: the first queued transfer
-      // targeting the visible run. Transfers are initiated on the target
-      // device, so a pending entry here always means "moving to this
-      // device" — but ownership itself stays with the committed owner
-      // until the fragment snapshot says otherwise.
-      const pendingEntry = visible
-        ? projectedOutbox.find(
-            (entry) =>
-              entry.type === 'transfer-owner' &&
-              sameExecutionRun(visible, entry.target) &&
-              entry.target.groupId === visible.groupId &&
-              entry.target.startedAt === visible.owner.startedAt,
-          )
-        : undefined
-      const nextPending: ExecutionTransferPending | null =
-        pendingEntry && pendingEntry.type === 'transfer-owner'
-          ? {
-              runId: pendingEntry.target.runId,
-              owner: {
-                deviceId: pendingEntry.owner.deviceId,
-                platform: pendingEntry.owner.platform,
-                label: pendingEntry.owner.label,
-              },
-            }
-          : null
       if (
-        JSON.stringify(executionTransferPendingRef.current) !==
-        JSON.stringify(nextPending)
+        JSON.stringify(executionTransfersPendingRef.current) !==
+        JSON.stringify(nextTransfers)
       ) {
-        executionTransferPendingRef.current = nextPending
-        setExecutionTransferPendingState(nextPending)
+        executionTransfersPendingRef.current = nextTransfers
+        setExecutionTransfersPendingState(nextTransfers)
       }
-      const previous = {
-        groupId: stateRef.current.executingGroupId,
-        owner: stateRef.current.executionOwner,
-        runId: executionRunIdRef.current,
-      }
-      const nextGroupId = visible?.groupId ?? null
-      const nextOwner = visible?.owner ?? null
-      const nextRunId = visible?.runId ?? null
-      if (
-        previous.groupId !== nextGroupId ||
-        JSON.stringify(previous.owner) !== JSON.stringify(nextOwner) ||
-        previous.runId !== nextRunId
-      ) {
+
+      const previous = stateRef.current.executionRuns
+      if (JSON.stringify(previous) !== JSON.stringify(visibleRuns)) {
+        const previousPrimary = previous[0] ?? null
+        const nextPrimary = visibleRuns[0] ?? null
         logDiagnostic('sync', 'execution-remote', {
           reason,
-          from: executionLogDetails(previous.groupId, previous.owner),
-          to: executionLogDetails(nextGroupId, nextOwner),
-          runId: nextRunId,
+          from: executionLogDetails(
+            previousPrimary?.groupId ?? null,
+            previousPrimary?.owner ?? null,
+          ),
+          to: executionLogDetails(
+            nextPrimary?.groupId ?? null,
+            nextPrimary?.owner ?? null,
+          ),
+          runId: nextPrimary?.runId ?? null,
+          runCount: visibleRuns.length,
         })
-        stateRef.current.executingGroupId = nextGroupId
-        stateRef.current.executionOwner = nextOwner
-        executionRunIdRef.current = nextRunId
-        setExecutingGroupIdState(nextGroupId)
-        setExecutionOwnerState(nextOwner)
-        setExecutionRunIdState(nextRunId)
+        stateRef.current.executionRuns = visibleRuns
+        setExecutionRunsState(visibleRuns)
       }
     },
     [firebaseUser?.uid, persistExecutionOutboxEntry, legacyImportedMirrorRun],
@@ -1349,8 +1359,8 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       mainExecutionMirrorRevisionRef.current = null
       mainUserDocResolvedRef.current = false
       executionRevisionRef.current = 0
-      executionRunIdRef.current = null
-      setExecutionRunIdState(null)
+      stateRef.current.executionRuns = []
+      setExecutionRunsState([])
       setExecutionLoading(false)
       return
     }
@@ -1486,7 +1496,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     return () => {
       if (pushTimerRef.current) clearTimeout(pushTimerRef.current)
     }
-  }, [plan, blockLibrary, targetCalendarId, pushedEvents, pushSnapshots, calendarAutoSyncs, executingGroupId, executionOwner, savedCalendarUsers, settings, usage, billing, customSounds, changelogSeen, signedIn, firebaseUser, loading, pushWithRetry])
+  }, [plan, blockLibrary, targetCalendarId, pushedEvents, pushSnapshots, calendarAutoSyncs, savedCalendarUsers, settings, usage, billing, customSounds, changelogSeen, signedIn, firebaseUser, loading, pushWithRetry])
 
   // Mirror the synced registry into the module store customSounds.ts uses.
   useEffect(() => {
@@ -1563,12 +1573,21 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     setTargetCalendarIdState(id)
   }, [])
 
-  /** Atomically start/replace the synced run state — the id and owner never drift apart. */
+  /**
+   * Atomically start a synced run. Starts are additive in the multi-run
+   * model: callers pass explicit endTargets only for runs the new start is
+   * required to retire (the completed non-overlapping auto-end rule, or a
+   * legacy-mirror replacement import).
+   */
   const setExecution = useCallback(
-    (groupId: string, owner: ExecutionOwner) => {
+    (
+      groupId: string,
+      owner: ExecutionOwner,
+      options: { endTargets?: ExecutionRunRef[]; endedAt?: string } = {},
+    ) => {
       if (syncSuspendedRef.current) return
-      const previousTarget = currentExecutionRunRef()
-      const endedAt = new Date().toISOString()
+      const endedAt = options.endedAt ?? new Date().toISOString()
+      const endTargets = options.endTargets ?? []
       const runId = newExecutionRunId()
       // New runs open at ownership epoch 1 (legacy pre-generation records
       // behave as epoch 0) so the first transfer lands on epoch 2 and every
@@ -1578,19 +1597,16 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
         generation: executionOwnerGeneration(owner) || 1,
       }
       const run: ExecutionActiveRun = { runId, groupId, owner: stampedOwner }
-      // No local tombstone for the replaced run: its end is part of the
-      // replacement transition itself (endTarget), so it only becomes
-      // terminal truth if the replacement actually commits. The queued
-      // outbox entry already projects the replacement locally — a start
-      // that loses a cross-device conflict must leave the old run alone.
+      // No local tombstone for retired runs: their end is part of the start
+      // transition itself, so it only becomes terminal truth if the start
+      // actually commits. The queued outbox entry already projects the
+      // transition locally — a start that loses a cross-device conflict must
+      // leave the existing runs alone.
       logDiagnostic('sync', 'execution-start-intent', {
         runId,
         groupId,
         owner: ownerLogDetails(owner),
-        replacing: executionLogDetails(
-          stateRef.current.executingGroupId,
-          stateRef.current.executionOwner,
-        ),
+        endTargets: endTargets.map((target) => target.runId),
       })
       const uid = firebaseUser?.uid
       if (uid) {
@@ -1601,16 +1617,73 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
           type: 'start',
           run,
           baseRevision: executionRevisionRef.current,
-          ...(previousTarget ? { endTarget: previousTarget, endedAt } : {}),
+          ...(endTargets.length ? { endTargets, endedAt } : {}),
         })
       }
-      stateRef.current.executingGroupId = groupId
-      stateRef.current.executionOwner = stampedOwner
-      executionRunIdRef.current = runId
-      setExecutingGroupIdState(groupId)
-      setExecutionOwnerState(stampedOwner)
-      setExecutionRunIdState(runId)
+      const nextRuns = [
+        ...stateRef.current.executionRuns.filter(
+          (candidate) =>
+            !sameExecutionRun(candidate, run) &&
+            !endTargets.some((target) => sameExecutionRun(candidate, target)),
+        ),
+        run,
+      ].sort((a, b) =>
+        executionRunSortKey(a) < executionRunSortKey(b) ? -1 : 1,
+      )
+      stateRef.current.executionRuns = nextRuns
+      setExecutionRunsState(nextRuns)
       drainExecutionOutbox('execution-start')
+    },
+    [
+      drainExecutionOutbox,
+      executionEntryId,
+      firebaseUser?.uid,
+      persistExecutionOutboxEntry,
+    ],
+  )
+
+  /** Atomically end one synced run. Omitting the target is only unambiguous in the legacy single-run case. */
+  const clearExecution = useCallback(
+    (targetInput?: ExecutionRunRef) => {
+      if (syncSuspendedRef.current) return
+      const target = targetInput ?? currentExecutionRunRef()
+      const endedAt = new Date().toISOString()
+      if (target) {
+        // The pending outbox end is the local suppression: it survives
+        // relaunch, projects the run away before commit, and the fragment's
+        // end facts take over once committed — no separate tombstone store.
+        const uid = firebaseUser?.uid
+        if (uid) {
+          persistExecutionOutboxEntry({
+            id: executionEntryId(),
+            uid,
+            createdAt: endedAt,
+            type: 'end',
+            target,
+            endedAt,
+          })
+        }
+      }
+      const endingRun = target
+        ? stateRef.current.executionRuns.find((run) =>
+            sameExecutionRun(run, target),
+          )
+        : null
+      logDiagnostic('sync', 'execution-end-intent', {
+        ending: executionLogDetails(
+          endingRun?.groupId ?? target?.groupId ?? null,
+          endingRun?.owner ?? null,
+        ),
+        runId: target?.runId ?? null,
+      })
+      if (target) {
+        const nextRuns = stateRef.current.executionRuns.filter(
+          (run) => !sameExecutionRun(run, target),
+        )
+        stateRef.current.executionRuns = nextRuns
+        setExecutionRunsState(nextRuns)
+      }
+      drainExecutionOutbox('execution-end')
     },
     [
       currentExecutionRunRef,
@@ -1621,101 +1694,68 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     ],
   )
 
-  /** Atomically end/clear the synced run state. */
-  const clearExecution = useCallback(() => {
-    if (syncSuspendedRef.current) return
-    const target = currentExecutionRunRef()
-    const endedAt = new Date().toISOString()
-    if (target) {
-      // The pending outbox end is the local suppression: it survives
-      // relaunch, projects the run away before commit, and the fragment's
-      // end facts take over once committed — no separate tombstone store.
-      const uid = firebaseUser?.uid
-      if (uid) {
-        persistExecutionOutboxEntry({
-          id: executionEntryId(),
-          uid,
-          createdAt: endedAt,
-          type: 'end',
-          target,
-          endedAt,
-        })
-      }
-    }
-    logDiagnostic('sync', 'execution-end-intent', {
-      ending: executionLogDetails(
-        stateRef.current.executingGroupId,
-        stateRef.current.executionOwner,
-      ),
-      runId: target?.runId ?? null,
-    })
-    stateRef.current.executingGroupId = null
-    stateRef.current.executionOwner = null
-    executionRunIdRef.current = null
-    setExecutingGroupIdState(null)
-    setExecutionOwnerState(null)
-    setExecutionRunIdState(null)
-    drainExecutionOutbox('execution-end')
-  }, [
-    currentExecutionRunRef,
-    drainExecutionOutbox,
-    executionEntryId,
-    firebaseUser?.uid,
-    persistExecutionOutboxEntry,
-  ])
-
   /**
-   * Queue a validated auto-end notice for the visible run. Unlike a user
-   * end, this is not projected locally: the execution transaction recomputes
-   * the deadline from the newest synced plan/settings and may reject it, in
+   * Queue a validated auto-end notice for one run. Unlike a user end, this
+   * is not projected locally: the execution transaction recomputes the
+   * deadline from the newest synced plan/settings and may reject it, in
    * which case the run — and its owner-device alarms — must never have been
    * torn down optimistically.
    */
-  const autoEndExecution = useCallback(() => {
-    if (syncSuspendedRef.current) return
-    const target = currentExecutionRunRef()
-    if (!target) return
-    const observedAt = new Date().toISOString()
-    const uid = firebaseUser?.uid
-    let alreadyQueued = false
-    if (uid) {
-      alreadyQueued = executionOutboxForUid(uid).some(
-        (entry) =>
-          entry.type === 'auto-end' && sameExecutionRun(entry.target, target),
-      )
+  const autoEndExecution = useCallback(
+    (targetInput?: ExecutionRunRef) => {
+      if (syncSuspendedRef.current) return
+      const target = targetInput ?? currentExecutionRunRef()
+      if (!target) return
+      const observedAt = new Date().toISOString()
+      const uid = firebaseUser?.uid
+      let alreadyQueued = false
+      if (uid) {
+        alreadyQueued = executionOutboxForUid(uid).some(
+          (entry) =>
+            entry.type === 'auto-end' && sameExecutionRun(entry.target, target),
+        )
+        if (!alreadyQueued) {
+          persistExecutionOutboxEntry({
+            id: `auto-end-${target.runId}`,
+            uid,
+            createdAt: observedAt,
+            type: 'auto-end',
+            target,
+            observedAt,
+          })
+        }
+      }
       if (!alreadyQueued) {
-        persistExecutionOutboxEntry({
-          id: `auto-end-${target.runId}`,
-          uid,
-          createdAt: observedAt,
-          type: 'auto-end',
-          target,
-          observedAt,
+        const endingRun = stateRef.current.executionRuns.find((run) =>
+          sameExecutionRun(run, target),
+        )
+        logDiagnostic('sync', 'execution-auto-end-intent', {
+          ending: executionLogDetails(
+            endingRun?.groupId ?? target.groupId,
+            endingRun?.owner ?? null,
+          ),
+          runId: target.runId,
         })
       }
-    }
-    if (!alreadyQueued) {
-      logDiagnostic('sync', 'execution-auto-end-intent', {
-        ending: executionLogDetails(
-          stateRef.current.executingGroupId,
-          stateRef.current.executionOwner,
-        ),
-        runId: target.runId,
-      })
-    }
-    drainExecutionOutbox('execution-auto-end')
-  }, [
-    currentExecutionRunRef,
-    drainExecutionOutbox,
-    firebaseUser?.uid,
-    persistExecutionOutboxEntry,
-  ])
+      drainExecutionOutbox('execution-auto-end')
+    },
+    [
+      currentExecutionRunRef,
+      drainExecutionOutbox,
+      firebaseUser?.uid,
+      persistExecutionOutboxEntry,
+    ],
+  )
 
   const queueExecutionOwnerPatch = useCallback(
-    (deviceId: string, patch: ExecutionOwnerPatch, optimisticOwner: ExecutionOwner) => {
+    (
+      target: ExecutionRunRef,
+      deviceId: string,
+      patch: ExecutionOwnerPatch,
+      optimisticOwner: ExecutionOwner,
+    ) => {
       if (syncSuspendedRef.current) return
-      const target = currentExecutionRunRef()
-      if (!target || target.ownerDeviceId !== deviceId) return
+      if (target.ownerDeviceId !== deviceId) return
       const uid = firebaseUser?.uid
       if (uid) {
         persistExecutionOutboxEntry({
@@ -1728,12 +1768,14 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
           patch,
         })
       }
-      stateRef.current.executionOwner = optimisticOwner
-      setExecutionOwnerState(optimisticOwner)
+      const nextRuns = stateRef.current.executionRuns.map((run) =>
+        sameExecutionRun(run, target) ? { ...run, owner: optimisticOwner } : run,
+      )
+      stateRef.current.executionRuns = nextRuns
+      setExecutionRunsState(nextRuns)
       drainExecutionOutbox('execution-owner-patch')
     },
     [
-      currentExecutionRunRef,
       drainExecutionOutbox,
       executionEntryId,
       firebaseUser?.uid,
@@ -1745,10 +1787,12 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     (
       deviceId: string,
       alarmDelivery: NonNullable<ExecutionOwner['alarmDelivery']>,
+      targetInput?: ExecutionRunRef,
     ) => {
-      const owner = stateRef.current.executionOwner
+      const run = visibleExecutionRun(targetInput)
+      const owner = run?.owner
       if (
-        !stateRef.current.executingGroupId ||
+        !run ||
         !owner ||
         owner.deviceId !== deviceId ||
         (owner.alarmDelivery === alarmDelivery && owner.deliveryUpdatedAt)
@@ -1757,12 +1801,13 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       }
       const deliveryUpdatedAt = new Date().toISOString()
       queueExecutionOwnerPatch(
+        executionRefForRun(run),
         deviceId,
         { alarmDelivery, deliveryUpdatedAt },
         { ...owner, alarmDelivery, deliveryUpdatedAt },
       )
     },
-    [queueExecutionOwnerPatch],
+    [queueExecutionOwnerPatch, visibleExecutionRun],
   )
 
   /**
@@ -1775,13 +1820,11 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       deviceId: string,
       disabledAlarmKeys: string[],
       muteAllForRun: boolean,
+      targetInput?: ExecutionRunRef,
     ) => {
-      const owner = stateRef.current.executionOwner
-      if (
-        !stateRef.current.executingGroupId ||
-        !owner ||
-        owner.deviceId !== deviceId
-      ) {
+      const run = visibleExecutionRun(targetInput)
+      const owner = run?.owner
+      if (!run || !owner || owner.deviceId !== deviceId) {
         return
       }
       const sameKeys =
@@ -1794,23 +1837,28 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       if (muteAllForRun) next.muteAllForRun = true
       else delete next.muteAllForRun
       queueExecutionOwnerPatch(
+        executionRefForRun(run),
         deviceId,
         { disabledAlarmKeys, muteAllForRun },
         next,
       )
     },
-    [queueExecutionOwnerPatch],
+    [queueExecutionOwnerPatch, visibleExecutionRun],
   )
 
   /**
    * User-initiated same-run ownership transfer. Validates against current
-   * local state, enqueues the device-generic substrate transition (run-only
-   * controls carry — no overrides), and projects it optimistically. Commit
-   * ordering, conflict fencing, and retry semantics live in the execution
-   * outbox/transaction layer; a conflict surfaces through syncError.
+   * local state and enqueues the device-generic substrate transition
+   * (run-only controls carry — no overrides). Commit ordering, conflict
+   * fencing, and retry semantics live in the execution outbox/transaction
+   * layer; a conflict surfaces through syncError. Ownership is deliberately
+   * not projected optimistically.
    */
   const transferExecutionOwner = useCallback(
-    (nextOwner: ExecutionTransferOwner): ExecutionTransferOutcome => {
+    (
+      nextOwner: ExecutionTransferOwner,
+      targetInput?: ExecutionRunRef,
+    ): ExecutionTransferOutcome => {
       if (
         !nextOwner ||
         typeof nextOwner.deviceId !== 'string' ||
@@ -1822,9 +1870,10 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
         return 'invalid-owner'
       }
       if (syncSuspendedRef.current) return 'no-run'
-      const owner = stateRef.current.executionOwner
-      const target = currentExecutionRunRef()
-      if (!stateRef.current.executingGroupId || !owner || !target) {
+      const run = visibleExecutionRun(targetInput)
+      const owner = run?.owner
+      const target = run ? executionRefForRun(run) : null
+      if (!run || !owner || !target) {
         return 'no-run'
       }
       if (owner.deviceId === nextOwner.deviceId) return 'already-owner'
@@ -1869,12 +1918,12 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       return 'queued'
     },
     [
-      currentExecutionRunRef,
       drainExecutionOutbox,
       executionEntryId,
       firebaseUser?.uid,
       persistExecutionOutboxEntry,
       reconcileExecutionState,
+      visibleExecutionRun,
     ],
   )
 
@@ -2045,9 +2094,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     setPushedEvents([])
     setPushSnapshots([])
     setCalendarAutoSyncs([])
-    stateRef.current.executingGroupId = null
-    stateRef.current.executionOwner = null
-    executionRunIdRef.current = null
+    stateRef.current.executionRuns = []
     executionSnapshotRef.current = null
     executionSnapshotResolvedRef.current = false
     mainExecutionRef.current = null
@@ -2060,11 +2107,9 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     executionRetryAttemptsRef.current = 0
     executionRepairLogKeysRef.current.clear()
     legacyMirrorRepairKeysRef.current.clear()
-    setExecutingGroupIdState(null)
-    setExecutionOwnerState(null)
-    setExecutionRunIdState(null)
-    executionTransferPendingRef.current = null
-    setExecutionTransferPendingState(null)
+    setExecutionRunsState([])
+    executionTransfersPendingRef.current = []
+    setExecutionTransfersPendingState([])
     setSavedCalendarUsers([])
     setSettings(defaultUserSettings())
     setUsage(emptyUsage(new Date()))
@@ -2079,6 +2124,16 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     setFirebaseUser(null)
   }, [])
 
+  // Legacy single-run view: the earliest-started run, exactly the run the
+  // compatibility mirror represents. Consumers are being migrated to
+  // executionRuns; these fields remain only so intermediate surfaces keep
+  // compiling and degrade to mirror semantics.
+  const primaryExecutionRun = executionRuns[0] ?? null
+  const executingGroupId = primaryExecutionRun?.groupId ?? null
+  const executionOwner = primaryExecutionRun?.owner ?? null
+  const executionRunId = primaryExecutionRun?.runId ?? null
+  const executionTransferPending = executionTransfersPending[0] ?? null
+
   return {
     blockLibrary,
     planArchive,
@@ -2088,6 +2143,8 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     pushedEvents,
     pushSnapshots,
     calendarAutoSyncs,
+    executionRuns,
+    executionTransfersPending,
     executingGroupId,
     executionOwner,
     executionRunId,

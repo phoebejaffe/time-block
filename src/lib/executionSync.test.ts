@@ -75,6 +75,7 @@ function fragment(uid = 'u1') {
   return firestoreFake.docs.get(`users/${uid}/fragments/execution`) as
     | {
         revision: number
+        activeRuns?: ExecutionActiveRun[]
         active: ExecutionActiveRun | null
         endFacts: Array<ExecutionRunRef & { endedAt: string }>
       }
@@ -1126,13 +1127,13 @@ describe('multi-run execution state', () => {
     const result = await commitExecutionTransition('u1', {
       type: 'owner-patch',
       target: executionRefForRun(b),
-      patch: { alarmDelivery: 'scheduled' },
+      patch: { alarmDelivery: 'alarmkit' },
     })
 
     expect(result.outcome).toBe('committed')
     const runs = fragment()?.activeRuns ?? []
     expect(runs[0]?.owner.alarmDelivery).toBeUndefined()
-    expect(runs[1]?.owner.alarmDelivery).toBe('scheduled')
+    expect(runs[1]?.owner.alarmDelivery).toBe('alarmkit')
   })
 
   it('auto-end of one run leaves concurrent runs active', async () => {

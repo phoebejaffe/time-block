@@ -152,6 +152,12 @@ function validEntry(raw: unknown): ExecutionOutboxEntry | null {
     const run = validRun((value as { run?: unknown }).run)
     const endTargetRaw = (value as { endTarget?: unknown }).endTarget
     const endTarget = endTargetRaw ? validRef(endTargetRaw) : undefined
+    const endTargetsRaw = (value as { endTargets?: unknown }).endTargets
+    const endTargets = Array.isArray(endTargetsRaw)
+      ? endTargetsRaw
+          .map(validRef)
+          .filter((target): target is ExecutionRunRef => target != null)
+      : undefined
     const baseRevision = (value as { baseRevision?: unknown }).baseRevision
     if (
       !run ||
@@ -167,6 +173,7 @@ function validEntry(raw: unknown): ExecutionOutboxEntry | null {
       run,
       baseRevision,
       ...(endTarget ? { endTarget } : {}),
+      ...(endTargets?.length ? { endTargets } : {}),
       ...(typeof (value as { endedAt?: unknown }).endedAt === 'string'
         ? { endedAt: (value as { endedAt?: string }).endedAt }
         : {}),
