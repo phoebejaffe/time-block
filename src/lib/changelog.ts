@@ -79,7 +79,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-31',
     kind: 'fix',
-    text: 'Problem reports now capture clearer evidence of what happened when an alarm did not fire.',
+    text: 'Problem reports now capture clearer evidence when an alarm does not fire, without storing the full plan payload.',
   },
   {
     date: '2026-12-30',
@@ -87,24 +87,14 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     text: 'Automatic calendar sync now resumes reliably after closing a block editor with Done.',
   },
   {
-    date: '2026-12-30',
-    kind: 'fix',
-    text: 'Problem-report diagnostics now preserve repeat counts and key Live Activity failure details without storing the full plan payload.',
-  },
-  {
     date: '2026-12-29',
     kind: 'fix',
-    text: 'Running-plan Live Activities now clean up stale duplicates more reliably and retry startup failures gradually instead of in a rapid loop.',
+    text: 'Running-plan Live Activities now start and update more reliably, clean up stale duplicates, and recover gradually after startup failures.',
   },
   {
     date: '2026-12-29',
     kind: 'fix',
     text: 'Deleting your account now also permanently removes the support tickets filed from your problem reports.',
-  },
-  {
-    date: '2026-12-29',
-    kind: 'fix',
-    text: 'Live Activity updates now arm more reliably if you leave the iPhone app right after starting a run.',
   },
   {
     date: '2026-12-29',
@@ -159,16 +149,6 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-27',
     kind: 'fix',
-    text: 'On desktop, running plans now stay visible above the bottom run bar, and the compact bar has a subtler shadow.',
-  },
-  {
-    date: '2026-12-27',
-    kind: 'fix',
-    text: 'The rename-plan check button is easier to read, and the pencil sits closer to the plan name.',
-  },
-  {
-    date: '2026-12-27',
-    kind: 'fix',
     text: 'Colors now preview as you move through the picker. Done keeps the color; Cancel restores the previous one.',
   },
   {
@@ -179,20 +159,8 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-27',
     kind: 'feature',
-    title: 'More run context on phones',
-    text: 'The expanded run view on phones now shows two previous blocks and four upcoming blocks, matching desktop. Rows fade as they move farther from the current block.',
-  },
-  {
-    date: '2026-12-27',
-    kind: 'feature',
-    title: 'Clearer run start and finish states',
-    text: 'Before the first block begins, the expanded run view shows “Plan starting in” with the time remaining. Finished runs now use consistent completion wording on desktop and mobile.',
-  },
-  {
-    date: '2026-12-27',
-    kind: 'feature',
-    title: 'Desktop runs match the phone',
-    text: 'Opening a running plan on desktop now uses the phone layout, scaled for the larger screen: a big countdown ring, nearby blocks, progress, and large controls.',
+    title: 'A clearer run view on every device',
+    text: 'Running plans now use the same expanded layout on phones and desktop, with a countdown ring, nearby blocks, progress, and easy-to-read controls. The view shows clearer start and finish states, and desktop plans stay visible above the run bar.',
   },
   {
     date: '2026-12-27',
@@ -214,14 +182,8 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-26',
     kind: 'feature',
-    title: 'Archived plans in the menu',
-    text: 'Open Menu › Archived plans to search, organize, and duplicate archived plans without scrolling to the bottom of the plan list. On the web, Reload app now sits above Sign out.',
-  },
-  {
-    date: '2026-12-25',
-    kind: 'feature',
-    title: 'Swipe plans to archive',
-    text: 'On touch screens, swipe left on a collapsed plan to reveal Archive. Tap Archive or keep swiping; Undo can bring it back. The same swipe deletes a plan inside Archived plans.',
+    title: 'Archived plans are easier to manage',
+    text: 'Open Menu › Archived plans to search, organize, and duplicate archived plans. On touch screens, swipe left on a collapsed plan to archive it, or on a plan inside Archived plans to delete it. Undo can recover the plan.',
   },
   {
     date: '2026-12-22',
@@ -274,6 +236,12 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   },
   {
     date: '2026-12-19',
+    kind: 'feature',
+    title: 'Calendar can follow plan edits automatically',
+    text: 'Turn on “Keep calendar up to date with this plan” when adding or updating a plan. Later block edits update the same calendar events automatically, even after dragging or reordering. You can make this the default in Settings › Calendars, or reopen the plan’s calendar button to retry a sync or turn it off.',
+  },
+  {
+    date: '2026-12-19',
     kind: 'fix',
     text: 'Clicking a plan time in a browser now selects the whole value, so typing a replacement like 12:15 updates it directly.',
   },
@@ -292,11 +260,6 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-19',
     kind: 'fix',
-    text: 'Automatic calendar sync now resumes after dragging or reordering blocks.',
-  },
-  {
-    date: '2026-12-19',
-    kind: 'fix',
     text: 'Duration changes in the block editor now apply as you type or use the arrow keys. Automatic calendar sync updates after a short pause.',
   },
   {
@@ -307,13 +270,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-18',
     kind: 'fix',
-    text: 'Updating a plan on Google Calendar no longer removes events that were added from another device.',
-  },
-  {
-    date: '2026-12-18',
-    kind: 'feature',
-    title: 'Calendar can follow plan edits automatically',
-    text: 'Turn on “Keep calendar up to date with this plan” when adding or updating a plan, and later block edits update the same calendar events automatically. You can make this the default in Settings › Calendars, or reopen the plan’s calendar button to retry a sync or turn it off.',
+    text: 'Calendar updates now recognize existing Time Block events across your devices, avoid duplicates, and recover safely if an update is interrupted.',
   },
   {
     date: '2026-12-18',
@@ -333,11 +290,6 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   },
   {
     date: '2026-12-18',
-    kind: 'fix',
-    text: 'Calendar updates now recognize existing Time Block events more reliably and remove duplicates left by overlapping updates.',
-  },
-  {
-    date: '2026-12-18',
     kind: 'feature',
     title: 'Pin a plan to a past day',
     text: 'Choose a past day when you need to update an earlier plan on Google Calendar. The day picker warns first, and the plan stays pinned until you unpin it.',
@@ -345,17 +297,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-17',
     kind: 'fix',
-    text: 'Calendar updates no longer create duplicates or restore removed events if the app closes or the connection drops mid-update.',
-  },
-  {
-    date: '2026-12-17',
-    kind: 'fix',
-    text: 'Calendar updates now recognize events saved from your other devices, avoiding duplicates.',
-  },
-  {
-    date: '2026-12-17',
-    kind: 'fix',
-    text: 'The calendar now shows an unpinned plan only on the day shown beside it in the plan list.',
+    text: 'Unpinned plans now use the day shown beside them consistently in the plan list, calendar, and Google Calendar actions.',
   },
   {
     date: '2026-12-17',
@@ -366,47 +308,12 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-17',
     kind: 'fix',
-    text: 'The mobile run strip now shows progress and live status more clearly.',
+    text: 'Running plans on phones are more compact and easier to scan, with clearer progress, status, and timing controls. Long plans use more of the available height before scrolling.',
   },
   {
     date: '2026-12-17',
     kind: 'fix',
-    text: 'Running schedule controls now align more cleanly. Goal shows only a small day offset when it falls on another day, and the pinned-day icon is quieter.',
-  },
-  {
-    date: '2026-12-17',
-    kind: 'fix',
-    text: 'Late running-plan status now uses clear red text without a surrounding box.',
-  },
-  {
-    date: '2026-12-17',
-    kind: 'fix',
-    text: 'Plan timing controls now use consistent text styling, compact actions, and clearer spacing.',
-  },
-  {
-    date: '2026-12-17',
-    kind: 'fix',
-    text: 'Block rows are slightly more compact, leaving more room in the plan list.',
-  },
-  {
-    date: '2026-12-17',
-    kind: 'fix',
-    text: 'Running plan controls are more compact and easier to scan. On-time status is shorter, and block rows no longer cover status in short plans.',
-  },
-  {
-    date: '2026-12-17',
-    kind: 'fix',
-    text: 'Long plans now use more of the available height before their block lists scroll.',
-  },
-  {
-    date: '2026-12-17',
-    kind: 'fix',
-    text: 'The collapsed run bar no longer shows “0 alarms set” after a run’s last alarm has passed.',
-  },
-  {
-    date: '2026-12-17',
-    kind: 'fix',
-    text: 'Finished runs no longer leave outdated Live Activities in Notification Center. Long runs also hand off to a fresh activity on schedule.',
+    text: 'Ending a run now turns off its iPhone alarms and Live Activity even if the app closes or the network drops. If alarms can’t be verified, Time Block says they aren’t armed. Finished runs clean up outdated activities, and long runs hand off to a fresh activity on schedule.',
   },
   {
     date: '2026-12-17',
@@ -429,16 +336,6 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: '2026-12-16',
     kind: 'fix',
     text: 'The iPhone widget now advances unpinned plans to their next day after the current one ends, even when Time Block stays closed.',
-  },
-  {
-    date: '2026-12-16',
-    kind: 'fix',
-    text: 'Ending a run now turns off its iPhone alarms and Live Activity even if the app closes or the network drops. If Time Block cannot tell whether alarms are still active, it says they aren’t armed instead of turning them back on silently.',
-  },
-  {
-    date: '2026-12-16',
-    kind: 'fix',
-    text: 'Browsing the calendar no longer changes which day an unpinned plan updates on Google Calendar. Add, update, and delete actions use the date shown beside the plan.',
   },
   {
     date: '2026-12-16',
@@ -480,14 +377,8 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-15',
     kind: 'feature',
-    title: 'A slimmer run bar',
-    text: 'The compact run bar now shows only the next upcoming block, leaving more room for the calendar. “I’m delayed” sits beside Intended End as a compact chip, and on-time runs show a green check.',
-  },
-  {
-    date: '2026-12-15',
-    kind: 'feature',
-    title: 'A hands-on guide to Time Block',
-    text: 'Follow a library-first plan from the calendar to a live run. Interactive examples cover pinned days, empty blocks, saved defaults, library categories, iPhone alarms, and the Lock Screen Live Activity.',
+    title: 'A more useful run bar',
+    text: 'The compact run bar now shows only the next upcoming block, with a small “I’m delayed” chip and a green check when you’re on time. Tap it to open a larger live view with every block, progress, done toggles, and quick actions.',
   },
   {
     date: '2026-12-14',
@@ -507,11 +398,6 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   },
   {
     date: '2026-12-14',
-    kind: 'fix',
-    text: 'The running plan’s highlight is softer in dark mode.',
-  },
-  {
-    date: '2026-12-14',
     kind: 'feature',
     title: 'Change appearance from the app menu',
     text: 'Choose System, Light, or Dark directly under Settings in the app menu. The choice applies immediately on that device; the full setting remains in Settings › Interface.',
@@ -524,39 +410,13 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   },
   {
     date: '2026-12-14',
-    kind: 'feature',
-    title: 'Open the full run from the run bar',
-    text: 'Tap the run bar to open a larger live view with every block, progress, done toggles, and quick actions. Tap a block to edit it, or use the X beside the time range to return to the compact bar.',
-  },
-  {
-    date: '2026-12-14',
     kind: 'fix',
     text: 'The Library block picker now stays clear of the iPhone notch, home indicator, keyboard, and run bar.',
   },
   {
     date: '2026-12-14',
     kind: 'fix',
-    text: 'The current block is easier to spot in a running plan, with a readable title in the block’s color and the only progress strip. Checked-off blocks recede so the list is easier to scan.',
-  },
-  {
-    date: '2026-12-14',
-    kind: 'fix',
-    text: 'On phones, the run bar now reaches edge to edge without rounded corners.',
-  },
-  {
-    date: '2026-12-14',
-    kind: 'fix',
-    text: 'Run progress now matches the iPhone Live Activity more closely, with alarm markers and clearer upcoming blocks.',
-  },
-  {
-    date: '2026-12-14',
-    kind: 'fix',
-    text: 'On phones, the calendar sheet’s shadow no longer spills onto the top bar.',
-  },
-  {
-    date: '2026-12-14',
-    kind: 'fix',
-    text: 'On phones, tapping the plan list beside the open calendar sheet now closes it.',
+    text: 'The current block stands out in running plans, progress matches the iPhone Live Activity, and the phone run bar reaches edge to edge. The calendar sheet closes when you tap beside it and no longer casts a shadow onto the top bar. The running-plan highlight is softer in dark mode.',
   },
   {
     date: '2026-12-14',
@@ -650,7 +510,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     date: '2026-12-10',
     kind: 'feature',
     title: 'Light or dark mode',
-    text: 'Choose Light or Dark in Settings › Interface, or match your device’s appearance.',
+    text: 'Choose Light or Dark in Settings › Interface, or match your device’s appearance. Icons and controls stay readable in both appearances.',
   },
   {
     date: '2026-12-10',
@@ -658,15 +518,10 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     text: 'On iPhone, the alarms panel now extends to the bottom of the screen without overlapping the home indicator.',
   },
   {
-    date: '2026-12-10',
-    kind: 'fix',
-    text: 'Icons and controls now stay visible and readable in dark mode.',
-  },
-  {
     date: '2026-12-09',
     kind: 'feature',
     title: 'Custom alarm sounds',
-    text: 'Add your own alarm sounds in Settings › Running Plans. Rename, reorder, or trim long clips with a fade-out. Alarms play on iPhone.',
+    text: 'Add your own alarm sounds in Settings › Running Plans. Rename, reorder, or trim long clips with a fade-out, and use one as the default for new alarms. Alarms play on iPhone.',
   },
   {
     date: '2026-12-09',
@@ -685,11 +540,6 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
     kind: 'feature',
     title: 'App-wide text size',
     text: 'Adjust text size across the app with five settings on a slider in Settings › Interface.',
-  },
-  {
-    date: '2026-12-09',
-    kind: 'fix',
-    text: 'New alarms now use your chosen default sound, and the alarms panel stays at the bottom while a plan runs.',
   },
   {
     date: '2026-12-09',
