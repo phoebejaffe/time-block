@@ -50,6 +50,16 @@ private func alarmIsAlerting(_ state: AlarmPresentationState) -> Bool {
 }
 
 @available(iOSApplicationExtension 26.0, *)
+private func alarmModeString(_ state: AlarmPresentationState) -> String {
+    switch state.mode {
+    case .countdown: return "countdown"
+    case .alert: return "alert"
+    case .paused: return "paused"
+    @unknown default: return "unknown"
+    }
+}
+
+@available(iOSApplicationExtension 26.0, *)
 private func nativeAlarmId(_ context: AlarmLAContext) -> String? {
     guard let key = context.attributes.metadata?.key else { return nil }
     return TimeBlockAlarmStore.readState().alarms[key]?.uuid
@@ -91,6 +101,20 @@ private struct AlarmActionButtons: View {
 @available(iOSApplicationExtension 26.0, *)
 private struct AlarmLockScreenView: View {
     let context: AlarmLAContext
+
+    /// Journals one render line per presentation pass. The extension only
+    /// re-renders when the system hands it a new presentation state, so an
+    /// `alert` line is direct evidence the alarm presented on this device —
+    /// and its absence across a fire window is the wake-drop signature.
+    init(context: AlarmLAContext) {
+        self.context = context
+        let metadata = context.attributes.metadata
+        WidgetSnapshotStore.diag(
+            AlarmDiagJournal.renderLine(
+                key: metadata?.key ?? "unknown",
+                mode: alarmModeString(context.state),
+                fireAt: metadata?.fireAt))
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {

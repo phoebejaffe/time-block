@@ -45,7 +45,8 @@ a full xcodebuild destination string to use a specific simulator.
 Tests live in `App/AppTests/` and target iOS-specific contracts that are
 stable across visual redesigns: snapshot Codable compatibility and App
 Group persistence, occurrence rollover/current-next block selection,
-AlarmKit reconciliation state/signatures and desired-set sync planning,
+AlarmKit reconciliation state/signatures, desired-set sync planning, and
+alarm-diagnostics diff/format journaling,
 Live Activity lineage, pending-end outbox mutation/give-up rules, finite
 background-task assertion lifecycle, widget render decisions (compact
 countdown, timeline materialization, Delay-5 field selection), and custom

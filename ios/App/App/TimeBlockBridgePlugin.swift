@@ -142,7 +142,50 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
             }
         }
         #endif
+        #if canImport(AlarmKit)
+        if #available(iOS 26.0, *) {
+            observeAlarmUpdates()
+        }
+        #endif
     }
+
+    /// Journals every system-alarm state transition AlarmKit reports while
+    /// the app process is alive, plus a boot snapshot taken before any
+    /// webview-driven reconciliation can cancel anything. After a missed
+    /// alarm these lines are the discriminator between "transitioned to
+    /// alerting" (presentation happened) and "vanished straight from
+    /// scheduled" (the wake-drop signature).
+    #if canImport(AlarmKit)
+    @available(iOS 26.0, *)
+    private func observeAlarmUpdates() {
+        Task {
+            let manager = AlarmManager.shared
+            let bootAlarms = (try? manager.alarms) ?? []
+            WidgetSnapshotStore.diag(
+                "alarm-boot-system count=\(bootAlarms.count) list=[\(summarizeAlarmList(bootAlarms.map(systemAlarmDescription)))]")
+            var known = Dictionary(
+                uniqueKeysWithValues: bootAlarms.map { ($0.id.uuidString, alarmObservation($0)) })
+            for await alarms in manager.alarmUpdates {
+                let next = alarms.map(alarmObservation)
+                for line in AlarmDiagJournal.diffLines(previous: known, next: next) {
+                    WidgetSnapshotStore.diag(line)
+                }
+                known = Dictionary(uniqueKeysWithValues: next.map { ($0.id, $0) })
+            }
+        }
+    }
+
+    @available(iOS 26.0, *)
+    private func alarmObservation(_ alarm: Alarm) -> AlarmObservation {
+        var fireAt: Date?
+        if let schedule = alarm.schedule,
+           case .fixed(let fireDate) = schedule {
+            fireAt = fireDate
+        }
+        return AlarmObservation(
+            id: alarm.id.uuidString, state: "\(alarm.state)", fireAt: fireAt)
+    }
+    #endif
 
     #if canImport(ActivityKit)
     @available(iOS 17.2, *)
@@ -1232,7 +1275,7 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
             Task {
                 let result = await TimeBlockAlarmControl.stopOneShot(id: id)
                 WidgetSnapshotStore.diag(
-                    "alarm-stop key=\(shortKey) id=\(shortId) attempts=\(result.attempts) final=\(result.finalState) stopError=\(result.stopError ?? "none") cancelError=\(result.cancelError ?? "none")")
+                    "alarm-stop key=\(shortKey) id=\(shortId) attempts=\(result.attempts) pre=\(result.preState) final=\(result.finalState) stopError=\(result.stopError ?? "none") cancelError=\(result.cancelError ?? "none")")
                 call.resolve()
             }
             return
@@ -1542,8 +1585,11 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
                     scheduled += 1
                     nextState.alarms[alarm.key] = AlarmSyncState.Entry(
                         uuid: id.uuidString, signature: attempt.signature)
+                    let soundSource = alarm.soundFile == nil
+                        ? "system-default"
+                        : (resolveSoundFile(alarm.soundFile)?.location ?? "missing-fallback-default")
                     WidgetSnapshotStore.diag(
-                        "alarm-scheduled key=\(shortAlarmKey(alarm.key)) id=\(shortAlarmId(id)) fire=\(isoAlarmFireAtString(alarm.fireAt)) state=\(scheduledAlarm.state) title=\"\(alarm.title)\"")
+                        "alarm-scheduled key=\(shortAlarmKey(alarm.key)) id=\(shortAlarmId(id)) fire=\(isoAlarmFireAtString(alarm.fireAt)) state=\(scheduledAlarm.state) sound=\(alarm.soundFile ?? "default") src=\(soundSource) title=\"\(alarm.title)\"")
                 } catch {
                     // AlarmManager IPC can report failure after the daemon has
                     // committed the alarm. Treat a newly visible registration as
@@ -1590,7 +1636,12 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
     @available(iOS 26.0, *)
     private func cancelAllAlarmKit() async -> Int {
         let manager = AlarmManager.shared
-        var ids = Set(((try? manager.alarms) ?? []).map { $0.id })
+        // Capture pre-cancel states before touching anything — a cold-start
+        // ownership sweep must not destroy the very evidence (still
+        // `scheduled` vs `alerting` vs absent) that explains a missed alarm.
+        let preAlarms = (try? manager.alarms) ?? []
+        let preList = summarizeAlarmList(preAlarms.map(systemAlarmDescription))
+        var ids = Set(preAlarms.map { $0.id })
         for entry in TimeBlockAlarmStore.readState().alarms.values {
             if let id = UUID(uuidString: entry.uuid) { ids.insert(id) }
         }
@@ -1601,7 +1652,7 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         }
         TimeBlockAlarmStore.clearState()
         WidgetSnapshotStore.diag(
-            "alarm-cancel-all count=\(ids.count) ids=\(ids.map(shortAlarmId).sorted().joined(separator: ",")) outcomes=\(outcomes.joined(separator: ","))")
+            "alarm-cancel-all count=\(ids.count) ids=\(ids.map(shortAlarmId).sorted().joined(separator: ",")) pre=[\(preList)] outcomes=\(outcomes.joined(separator: ","))")
         return ids.count
     }
     #endif

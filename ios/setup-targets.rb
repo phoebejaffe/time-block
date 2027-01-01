@@ -48,6 +48,7 @@ shared_refs = %w[
   TimeBlockAlarmIntents.swift
   PlanTimeline.swift
   WidgetRenderPlan.swift
+  AlarmDiagJournal.swift
 ].map do |f|
   add_source(app, shared, f)
 end
@@ -152,6 +153,7 @@ test_group = project.main_group.find_subpath(TEST_TARGET_NAME) ||
   LibrarySoundSyncTests.swift
   AlarmSyncPlanTests.swift
   WidgetRenderPlanTests.swift
+  AlarmDiagJournalTests.swift
 ].each { |f| add_source(tests, test_group, f) }
 tests.build_configurations.each do |c|
   c.build_settings.merge!(
