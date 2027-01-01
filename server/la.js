@@ -60,7 +60,11 @@ import {
   shouldArmRotateTask,
 } from './laRotation.js'
 import { upsertInstallationTokenUnlessDeleting } from './laStartOwnership.js'
-import { isSameDeviceRunLineage } from './laLineage.js'
+import {
+  isSameDeviceRunLineage,
+  laRotateCollapseId,
+  laRotateDocPath,
+} from './laLineage.js'
 import { resolveLaOrigins } from './laOrigins.js'
 import { createProblemReportHandler } from './problemReports.js'
 import { deleteLinearTicketsForUid } from './linear.js'
@@ -422,7 +426,7 @@ async function tryRotate(activityId, d, wire, nowS, staleAtS) {
   const r = await sendLaPush(
     { token: p2s.token, env: p2s.env ?? d.env },
     aps,
-    { collapseId: `la-start-${d.installationId}`, expireAt: nowS + 3600 },
+    { collapseId: laRotateCollapseId(d.installationId, d.runId), expireAt: nowS + 3600 },
   )
   console.log(`rotate start ${activityId} → ${r.status} ${r.resp}`)
   if (r.status === 200) {
@@ -443,7 +447,7 @@ async function tryRotate(activityId, d, wire, nowS, staleAtS) {
     // own rotation past the wall iOS already enforced.
     const stored = await writeIfAccountActive(
       d.uid,
-      db.doc(`laRotate/${d.installationId}`),
+      db.doc(laRotateDocPath(d.installationId, d.runId)),
       {
         uid: d.uid,
         predecessorId: activityId,
@@ -862,7 +866,18 @@ async function handleSchedule(req, res) {
     // possibly hours later when the app was dead. The rotation's handoff
     // doc carries its true birth so the ~8h clock doesn't restart at
     // publish time and push the next rotation past the wall.
-    const chain = await db.doc(`laRotate/${cleanInstallationId}`).get()
+    const scopedPath = laRotateDocPath(cleanInstallationId, runId)
+    const legacyPath = laRotateDocPath(cleanInstallationId, undefined)
+    // Pre-multi-run servers wrote every handoff under the bare installation
+    // key; check it too so a rotate that happened across this deploy still
+    // finds its successor's birth. Both paths are the same doc for legacy
+    // run-less publishes, hence the path guard.
+    let chainPath = scopedPath
+    let chain = await db.doc(chainPath).get()
+    if (!chain.exists && scopedPath !== legacyPath) {
+      chainPath = legacyPath
+      chain = await db.doc(chainPath).get()
+    }
     const c = chain.exists ? chain.data() : null
     if (
       c &&
@@ -881,7 +896,7 @@ async function handleSchedule(req, res) {
       // cannot affect a later publish.
       const lineageMatches = (c.runId ?? null) === (runId ?? null)
       if (lineageMatches) bornAtS = c.bornAt
-      await db.doc(`laRotate/${cleanInstallationId}`).delete()
+      await db.doc(chainPath).delete()
     }
   }
   const nowSec = Math.floor(Date.now() / 1000)
