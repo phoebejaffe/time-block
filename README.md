@@ -297,10 +297,10 @@ Before first run on device:
 1. **iOS OAuth client ID** — create one in
    [Google Cloud credentials](https://console.cloud.google.com/apis/credentials)
    (project `time-blocker-502417`). Put it in `.env` as
-   `VITE_GOOGLE_IOS_CLIENT_ID` for dev builds; for release, set
-   `PRODUCTION_IOS_CLIENT_ID` in `src/lib/googleIos.ts`. Add the reversed
-   client id to the `CFBundleURLSchemes` entry in `ios/App/App/Info.plist`
-   (placeholder `YOUR-IOS-CLIENT-ID` is marked).
+   `VITE_GOOGLE_IOS_CLIENT_ID` for dev builds. The production client id in
+   `src/lib/googleIos.ts` and its reversed form in the `CFBundleURLSchemes`
+   entry in `ios/App/App/Info.plist` are already configured; keep them in
+   sync if either ever changes.
 2. **Bundle id + signing** — the bundle id is `day.timeblock.app`
    (`capacitor.config.ts`; the widget is `day.timeblock.app.widget`). If it
    ever changes, update it, re-run `ruby ios/setup-targets.rb` (bundle ids

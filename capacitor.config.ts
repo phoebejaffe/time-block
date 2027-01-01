@@ -4,6 +4,16 @@ const config: CapacitorConfig = {
   appId: 'day.timeblock.app',
   appName: 'Time Block',
   webDir: 'dist',
+  plugins: {
+    SocialLogin: {
+      providers: {
+        google: true,
+        facebook: false,
+        apple: false,
+        twitter: false,
+      },
+    },
+  },
   ios: {
     // Serve the bundle over https so gapi/Firestore requests look like the
     // production origin family rather than capacitor://.

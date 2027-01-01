@@ -30,6 +30,11 @@ and silently drops `TimeBlockBridgePlugin`, leaving every bridge method
 `ruby ios/setup-targets.rb` manually to re-wire the bridge + widget
 extension + test target into the pbxproj.
 
+`App/App/PrivacyInfo.xcprivacy` ships as an app-target resource through
+`setup-targets.rb`. When app code starts using another required-reason API,
+or App Store data-collection answers change, update the manifest in the same
+change. The UserDefaults entry currently uses reason `CA92.1`.
+
 ## Tests
 
 Run the iOS XCTest suite from the repo root with `npm run test:ios`. The

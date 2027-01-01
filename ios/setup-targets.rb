@@ -59,6 +59,7 @@ if File.directory?(sounds_dir)
     add_resource(app, sounds_group, f)
   end
 end
+add_resource(app, app_group, 'PrivacyInfo.xcprivacy')
 app_group.new_file('App.entitlements') unless
   app_group.files.any? { |f| f.display_name == 'App.entitlements' }
 app.build_configurations.each do |c|
