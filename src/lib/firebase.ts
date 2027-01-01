@@ -2,7 +2,6 @@ import { initializeApp, type FirebaseApp } from 'firebase/app'
 import {
   browserLocalPersistence,
   browserSessionPersistence,
-  getAuth,
   indexedDBLocalPersistence,
   initializeAuth,
   type Auth,
@@ -16,7 +15,6 @@ import {
   terminate,
   type Firestore,
 } from 'firebase/firestore'
-import { isIOS } from './platform'
 
 export type FirebaseConfig = {
   apiKey: string
@@ -80,22 +78,18 @@ export function getFirebaseApp(): FirebaseApp {
 export function getFirebaseAuth(): Auth {
   if (!auth) {
     const app = getFirebaseApp()
-    if (isIOS()) {
-      // getAuth()'s default popupRedirectResolver proactively initializes a
-      // gapi.iframes iframe on iOS — and the gapi script never loads inside
-      // WKWebView — leaving _initializationPromise pending and the whole
-      // auth operation queue dead (signInWithCredential never resolves).
-      // Popup/redirect auth isn't used on iOS, so initialize without it.
-      auth = initializeAuth(app, {
-        persistence: [
-          indexedDBLocalPersistence,
-          browserLocalPersistence,
-          browserSessionPersistence,
-        ],
-      })
-    } else {
-      auth = getAuth(app)
-    }
+    // getAuth()'s default popupRedirectResolver proactively initializes a
+    // gapi.iframes iframe on mobile browsers and Safari. That races the app's
+    // own gapi client load and can leave both loaders wedged; inside WKWebView
+    // the iframe load itself hangs. Popup/redirect auth isn't used anywhere,
+    // so initialize without it.
+    auth = initializeAuth(app, {
+      persistence: [
+        indexedDBLocalPersistence,
+        browserLocalPersistence,
+        browserSessionPersistence,
+      ],
+    })
   }
   return auth
 }

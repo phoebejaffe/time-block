@@ -804,6 +804,11 @@ Cross-cutting behavior:
   call — concurrent link attempts (interactive sign-in, boot restore, the
   sync hook's retry) dedupe onto it — and rejects after 30s so a stalled
   call can't leave the sign-in gate's controls disabled.
+- Auth uses `initializeAuth` without `popupRedirectResolver` on every
+  platform. Firebase popup/redirect sign-in is unused, and the default
+  resolver proactively loads `gapi.iframes` on mobile browsers and Safari,
+  which can race the app's own gapi client initialization; inside
+  WKWebView that iframe load can stall the auth queue entirely.
 
 ## 6. Google Calendar integration
 
@@ -1994,7 +1999,7 @@ plan tabs in the sheet header choose which run the sheet shows:
    compact quiet grey **I'm delayed** chip on the right; its contents may wrap
    on narrow screens. On-time/early status uses green text without a
    surrounding panel, while late status uses red text without a panel. Status
-   copy shows green **✅ Ending on time**, green **🎉 Ending early at … (Xm
+   copy shows green **✅ Ending on time**, green **🎉 Ending at … (Xm
    early)**, or red **Ending late at … (Xm late)** — switching **Ending** →
    **Ended**
    once wall-clock now is at or past the stack's actual end. If the mobile
@@ -3096,9 +3101,9 @@ platform-specific work lives behind it:
   gapi and GIS are never loaded on iOS — `gapi.load`/`client.init` hang
   silently inside WKWebView — so `initGoogle()` only initializes the native
   SDK, and Calendar access uses the REST path in `src/lib/gcal.ts` (§6).
-  For the same reason Firebase Auth uses `initializeAuth` without
-  `popupRedirectResolver` on iOS (its proactive `gapi.iframes` init would
-  stall the whole auth queue); popup/redirect auth is unused there.
+  Firebase Auth likewise uses `initializeAuth` without
+  `popupRedirectResolver` everywhere (§5.5); on iOS its proactive
+  `gapi.iframes` initialization would stall the whole auth queue.
 
 ### 12.2 Offline cold launch
 

@@ -1,11 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  browserLocalPersistence,
+  browserSessionPersistence,
+  getAuth,
+  indexedDBLocalPersistence,
+  initializeAuth,
+} from 'firebase/auth'
+import {
   clearIndexedDbPersistence,
   initializeFirestore,
   terminate,
 } from 'firebase/firestore'
 import {
   clearFirestorePersistenceForAccountDeletion,
+  getFirebaseAuth,
   getFirestoreDb,
 } from './firebase'
 
@@ -58,6 +66,27 @@ afterEach(() => {
   mocks.clearMode = 'resolve'
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
+})
+
+describe('firebase auth initialization', () => {
+  it('initializes auth without the unused popup/redirect resolver', () => {
+    stubFirebaseTestEnvironment()
+
+    const auth = getFirebaseAuth()
+
+    expect(auth).toEqual({ kind: 'auth' })
+    expect(getAuth).not.toHaveBeenCalled()
+    expect(initializeAuth).toHaveBeenCalledWith(
+      { kind: 'app' },
+      {
+        persistence: [
+          indexedDBLocalPersistence,
+          browserLocalPersistence,
+          browserSessionPersistence,
+        ],
+      },
+    )
+  })
 })
 
 describe('firebase persistence lifecycle', () => {
