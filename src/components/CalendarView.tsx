@@ -144,10 +144,10 @@ type CalendarViewProps = {
    * disabled for this run are hidden, and past/ignored alarms render faded.
    * Planning view omits this prop — all configured lines keep full emphasis.
    */
-  executionAlarmState?: {
-    groupId?: string | null
-    disabledAlarmKeys?: string[]
-  }
+  executionAlarmStates?: Array<{
+    groupId: string
+    disabledAlarmKeys: string[]
+  }>
 }
 
 type ResolvedTaskEvent = {
@@ -488,7 +488,7 @@ export function CalendarView({
   clockFormat,
   scrollToNowRevision,
   focusDay = null,
-  executionAlarmState,
+  executionAlarmStates,
 }: CalendarViewProps) {
   const calendarRef = useRef<CalendarRef>(null)
   const clockFmt = resolveClockFormat(clockFormat)
@@ -602,19 +602,21 @@ export function CalendarView({
       groupId: string
     }[] = []
     const nowMs = Date.now()
-    const disabledKeys = new Set(
-      executionAlarmState?.disabledAlarmKeys ?? [],
+    const disabledKeysByGroup = new Map(
+      (executionAlarmStates ?? []).map((state) => [
+        state.groupId,
+        new Set(state.disabledAlarmKeys),
+      ]),
     )
-    const executingGroupId = executionAlarmState?.groupId ?? null
 
     for (const source of taskEventSources) {
       const group = source.group
       if (!isGroupEnabled(group)) continue
+      const disabledKeys = disabledKeysByGroup.get(group.id)
       for (const alarm of resolveBlockAlarms(group)) {
-        const inExecution =
-          executingGroupId != null && executingGroupId === group.id
+        const inExecution = disabledKeys != null
         // Run-disabled alarms are hidden outright in execution.
-        if (inExecution && disabledKeys.has(alarm.key)) continue
+        if (disabledKeys?.has(alarm.key)) continue
         axis.push({
           key: alarm.key,
           fireAt: alarm.fireAt,
@@ -624,7 +626,7 @@ export function CalendarView({
       }
     }
     return axis
-  }, [taskEventSources, executionAlarmState])
+  }, [taskEventSources, executionAlarmStates])
 
   const resolvedTaskEventsRef = useRef(resolvedTaskEvents)
   resolvedTaskEventsRef.current = resolvedTaskEvents

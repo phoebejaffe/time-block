@@ -16,6 +16,10 @@ export type ForegroundRunAlarmInput = {
   autoEndSuppressedAlarmKeys: string[]
 }
 
+export type ForegroundRunAlarmRunInput = ForegroundRunAlarmInput & {
+  runStartedAt?: string
+}
+
 /**
  * Owner-leader foreground alarm presentation. This is shared by the real app
  * and the browser e2e harness so web Stop/Delay behavior exercises the same
@@ -26,7 +30,7 @@ export function useForegroundRunAlarm({
   runStartedAt,
   resetKey,
 }: {
-  runAlarms: ForegroundRunAlarmInput
+  runAlarms: ForegroundRunAlarmInput | readonly ForegroundRunAlarmRunInput[]
   runStartedAt?: string
   /** Run-identity key whose change forgets active/dismissed occurrences. */
   resetKey: string
@@ -39,6 +43,14 @@ export function useForegroundRunAlarm({
   const visibleSinceRef = useRef<number | null>(
     document.visibilityState === 'visible' ? Date.now() : null,
   )
+  const runAlarmInputs = useMemo<readonly ForegroundRunAlarmRunInput[]>(
+    () =>
+      Array.isArray(runAlarms)
+        ? (runAlarms as readonly ForegroundRunAlarmRunInput[])
+        : [{ ...(runAlarms as ForegroundRunAlarmInput), runStartedAt }],
+    [runAlarms, runStartedAt],
+  )
+
 
   useEffect(() => {
     function trackVisibility() {
@@ -80,28 +92,34 @@ export function useForegroundRunAlarm({
 
   useEffect(() => {
     const visibleSince = visibleSinceRef.current
-    if (!runAlarms.isOwner || !runAlarms.isDeliveryLeader || visibleSince == null) return
+    if (visibleSince == null) return
     const now = Date.now()
-    const disabled = new Set(runAlarms.disabledAlarmKeys)
-    const runStartedAtMs = Date.parse(runStartedAt ?? '')
-    const newlyDue = runAlarms.allAlarms.filter((alarm) => {
-      const age = now - alarm.fireAt
-      return (
-        age >= 0 &&
-        // Match the native/fallback recently-due grace so an alarm whose
-        // fire timer ran late in a throttled-but-visible webview still
-        // alerts in-app.
-        age <= RECENTLY_DUE_ALARM_GRACE_MS &&
-        // An alarm already in the past when the run began never alerts —
-        // the start prompt reports it instead.
-        (!Number.isFinite(runStartedAtMs) ||
-          alarm.fireAt > runStartedAtMs) &&
-        alarm.fireAt >= visibleSince - 1_000 &&
-        !disabled.has(alarm.key) &&
-        !runAlarms.autoEndSuppressedAlarmKeys.includes(alarm.key) &&
-        !dismissedForegroundAlarmKeys.includes(foregroundAlarmOccurrenceKey(alarm))
+    const newlyDue: RunAlarmView[] = []
+    for (const input of runAlarmInputs) {
+      if (!input.isOwner || !input.isDeliveryLeader) continue
+      const disabled = new Set(input.disabledAlarmKeys)
+      const runStartedAtMs = Date.parse(input.runStartedAt ?? '')
+      newlyDue.push(
+        ...input.allAlarms.filter((alarm) => {
+          const age = now - alarm.fireAt
+          return (
+            age >= 0 &&
+            // Match the native/fallback recently-due grace so an alarm whose
+            // fire timer ran late in a throttled-but-visible webview still
+            // alerts in-app.
+            age <= RECENTLY_DUE_ALARM_GRACE_MS &&
+            // An alarm already in the past when the run began never alerts —
+            // the start prompt reports it instead.
+            (!Number.isFinite(runStartedAtMs) ||
+              alarm.fireAt > runStartedAtMs) &&
+            alarm.fireAt >= visibleSince - 1_000 &&
+            !disabled.has(alarm.key) &&
+            !input.autoEndSuppressedAlarmKeys.includes(alarm.key) &&
+            !dismissedForegroundAlarmKeys.includes(foregroundAlarmOccurrenceKey(alarm))
+          )
+        }),
       )
-    })
+    }
     if (newlyDue.length === 0) return
     for (const alarm of newlyDue) {
       logDiagnostic('alarm', 'foreground-alert-shown', {
@@ -115,37 +133,30 @@ export function useForegroundRunAlarm({
       ...current,
       ...occurrenceKeys.filter((key) => !current.includes(key)),
     ])
-  }, [
-    runAlarms.isOwner,
-    runAlarms.isDeliveryLeader,
-    runAlarms.allAlarms,
-    runAlarms.disabledAlarmKeys,
-    runAlarms.autoEndSuppressedAlarmKeys,
-    dismissedForegroundAlarmKeys,
-    runStartedAt,
-  ])
+  }, [runAlarmInputs, dismissedForegroundAlarmKeys])
 
   const foregroundAlarm = useMemo(() => {
-    if (!runAlarms.isDeliveryLeader) return null
-    const disabled = new Set(runAlarms.disabledAlarmKeys)
     const dismissed = new Set(dismissedForegroundAlarmKeys)
-    for (const alarm of runAlarms.allAlarms) {
-      const occurrenceKey = foregroundAlarmOccurrenceKey(alarm)
-      if (
-        activeForegroundAlarmKeys.includes(occurrenceKey) &&
-        !disabled.has(alarm.key) &&
-        !runAlarms.autoEndSuppressedAlarmKeys.includes(alarm.key) &&
-        !dismissed.has(occurrenceKey)
-      ) {
-        return { alarm, occurrenceKey }
+    for (const occurrenceKey of activeForegroundAlarmKeys) {
+      if (dismissed.has(occurrenceKey)) continue
+      for (const input of runAlarmInputs) {
+        if (!input.isDeliveryLeader) continue
+        const disabled = new Set(input.disabledAlarmKeys)
+        const alarm = input.allAlarms.find(
+          (candidate) => foregroundAlarmOccurrenceKey(candidate) === occurrenceKey,
+        )
+        if (
+          alarm &&
+          !disabled.has(alarm.key) &&
+          !input.autoEndSuppressedAlarmKeys.includes(alarm.key)
+        ) {
+          return { alarm, occurrenceKey }
+        }
       }
     }
     return null
   }, [
-    runAlarms.allAlarms,
-    runAlarms.disabledAlarmKeys,
-    runAlarms.autoEndSuppressedAlarmKeys,
-    runAlarms.isDeliveryLeader,
+    runAlarmInputs,
     activeForegroundAlarmKeys,
     dismissedForegroundAlarmKeys,
   ])

@@ -263,11 +263,13 @@ type TaskSidebarProps = {
   ) => void | boolean | Promise<void | boolean>
   /** Center a plan in the sidebar scrollport after Start plan succeeds. */
   centerPlanOnExecute?: boolean
-  /** When provided, the running group's button reads "End plan" and calls this. */
-  onEndExecution?: () => void
+  /** When provided, each running group's button reads "End plan" and calls this with its group id. */
+  onEndExecution?: (groupId: string) => void
   onIntendedEndChange?: (groupId: string, intendedEndAt: string) => void
-  /** When set, another group is already running (hides Start on others). */
+  /** Legacy primary running group, retained for callers that only track one run. */
   executingGroupId?: string | null
+  /** All actively running groups in the multi-run model. */
+  executingGroupIds?: readonly string[]
   revealExecutingPlanRevision?: number
   /** Last local mutation to any block; recent edits pause auto-centering. */
   lastBlockEditAt?: number | null
@@ -369,6 +371,7 @@ export function TaskSidebar({
   onEndExecution,
   onIntendedEndChange,
   executingGroupId = null,
+  executingGroupIds,
   revealExecutingPlanRevision = 0,
   lastBlockEditAt = null,
   interactionResetAt = 0,
@@ -592,6 +595,10 @@ export function TaskSidebar({
     setScrollToGroup({ id, block: 'nearest' })
   }
 
+  const runningGroupIds = new Set(
+    executingGroupIds ?? (executingGroupId ? [executingGroupId] : []),
+  )
+
   function handleExecutePlan(groupId: string) {
     if (!onExecutePlan) return
     const centerAfterStart = (started: void | boolean) => {
@@ -785,10 +792,12 @@ export function TaskSidebar({
               onExecutePlan ? () => handleExecutePlan(group.id) : undefined
             }
             onEndExecution={
-              executingGroupId === group.id ? onEndExecution : undefined
+              runningGroupIds.has(group.id) && onEndExecution
+                ? () => onEndExecution(group.id)
+                : undefined
             }
             canExecutePlan={
-              executingGroupId === group.id ||
+              runningGroupIds.has(group.id) ||
               isGroupExecutableNow(
                 plan?.groups.find((candidate) => candidate.id === group.id) ??
                   group,
@@ -798,7 +807,7 @@ export function TaskSidebar({
               plan?.groups.find((candidate) => candidate.id === group.id) ??
                 group,
             )}
-            isExecutingPlan={executingGroupId === group.id}
+            isExecutingPlan={runningGroupIds.has(group.id)}
             runBlockFollow={runBlockFollow}
             runBlockFollowRevision={revealExecutingPlanRevision}
             onIntendedEndChange={
