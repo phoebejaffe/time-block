@@ -1256,6 +1256,39 @@ describe('RunAlarmScheduler', () => {
       scheduler.destroy()
     })
 
+    it('emits when a non-owner receives synced control changes', async () => {
+      const scheduler = new RunAlarmScheduler(true)
+      const baseInput = {
+        group: groupWithTwoFutureAlarms(),
+        executingGroupId: 'group-1',
+        executionOwner: owner('other-device'),
+        signedIn: true,
+        syncLoading: false,
+        ownershipReady: true,
+        defaultSoundId: 'chime',
+      }
+      scheduler.setInput(baseInput)
+      await flushOperations()
+      let notifications = 0
+      scheduler.subscribe(() => {
+        notifications += 1
+      })
+
+      scheduler.setInput({
+        ...baseInput,
+        executionOwner: {
+          ...baseInput.executionOwner,
+          disabledAlarmKeys: ['group-1:task-1:alarm-1'],
+        },
+      })
+
+      expect(notifications).toBeGreaterThan(0)
+      expect(scheduler.getSnapshot().disabledAlarmKeys).toEqual([
+        'group-1:task-1:alarm-1',
+      ])
+      scheduler.destroy()
+    })
+
     it('expands a synced blanket mute over locally resolved alarms', async () => {
       const scheduler = new RunAlarmScheduler(true)
       const remoteOwner: ExecutionOwner = {

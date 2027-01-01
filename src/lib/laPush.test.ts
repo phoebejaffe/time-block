@@ -99,6 +99,19 @@ describe('publishLiveActivityPush', () => {
     expect(alive).toEqual({ deadToken: false })
   })
 
+  it('surfaces terminal end suppression separately from a successful publish', async () => {
+    const { publishLiveActivityPush } = await loadWithEndpoint()
+    stubFetch(async () => jsonResponse({ ok: true, endedRun: true }))
+
+    const result = await publishLiveActivityPush(
+      { activityId: 'activity-1', token: 'push-token-1', env: 'production' },
+      'state',
+      { runId: 'run-1' },
+    )
+
+    expect(result).toEqual({ deadToken: false, endedRun: true })
+  })
+
   it('throws with the status attached on a non-2xx response', async () => {
     const { publishLiveActivityPush } = await loadWithEndpoint()
     stubFetch(async () => jsonResponse({ error: 'nope' }, 500))

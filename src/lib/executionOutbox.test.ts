@@ -346,6 +346,22 @@ describe('saveExecutionOutbox', () => {
     expect(loaded[19]!.id).toBe('end-24')
   })
 
+  it('evicts owner patches before lifecycle transitions when bounded', () => {
+    const entries = [
+      endEntry('end-first', 'uid-A'),
+      ...Array.from({ length: 19 }, (_, i) => patchEntry(`patch-${i}`, 'uid-A')),
+      endEntry('end-last', 'uid-A'),
+    ]
+    expect(entries).toHaveLength(21)
+    saveExecutionOutbox(entries)
+
+    const loaded = loadExecutionOutbox()
+    expect(loaded).toHaveLength(20)
+    expect(loaded.some((entry) => entry.id === 'end-first')).toBe(true)
+    expect(loaded.some((entry) => entry.id === 'end-last')).toBe(true)
+    expect(loaded.some((entry) => entry.id === 'patch-0')).toBe(false)
+  })
+
   it('removes the storage key when saving an empty list', () => {
     saveExecutionOutbox([endEntry('end-1', 'uid-A')])
     expect(localStorage.getItem(STORAGE_KEY)).not.toBeNull()
@@ -375,6 +391,42 @@ describe('addExecutionOutboxEntry', () => {
     expect(next).toHaveLength(2)
     expect(next[1]).toMatchObject({ endedAt: '2026-07-18T11:00:00.000Z' })
     expect(loadExecutionOutbox()).toEqual(next)
+  })
+
+  it('coalesces owner patches for the same run and generation', () => {
+    addExecutionOutboxEntry(
+      patchEntry('patch-1', 'uid-A', {
+        patch: {
+          alarmDelivery: 'alarmkit',
+          deliveryUpdatedAt: '2026-07-18T09:05:00.000Z',
+        },
+      }),
+    )
+    addExecutionOutboxEntry(
+      patchEntry('patch-2', 'uid-A', {
+        patch: { disabledAlarmKeys: ['key-1'] },
+      }),
+    )
+
+    const loaded = loadExecutionOutbox()
+    expect(loaded).toHaveLength(1)
+    expect(loaded[0]).toMatchObject({
+      id: 'patch-2',
+      patch: {
+        alarmDelivery: 'alarmkit',
+        deliveryUpdatedAt: '2026-07-18T09:05:00.000Z',
+        disabledAlarmKeys: ['key-1'],
+      },
+    })
+  })
+
+  it('does not coalesce owner patches across ownership generations', () => {
+    addExecutionOutboxEntry(patchEntry('patch-1', 'uid-A', { generation: 1 }))
+    addExecutionOutboxEntry(patchEntry('patch-2', 'uid-A', { generation: 2 }))
+    expect(loadExecutionOutbox().map((entry) => entry.id)).toEqual([
+      'patch-1',
+      'patch-2',
+    ])
   })
 })
 

@@ -568,6 +568,8 @@ export default function App() {
         return {
           runId: view.run.runId,
           groupId: view.run.groupId,
+          ownerDeviceId: view.target.ownerDeviceId,
+          startedAt: view.target.startedAt,
           upcomingAlarms: controller?.isOwner
             ? controller.enabledAllAlarms.map((alarm) => ({
                 key: alarm.key,
@@ -615,6 +617,13 @@ export default function App() {
       accountDeletionLocked || accountDeletion.phase === 'complete',
     executionStateReady: nativeExecutionStateReady,
     executionLiveActivityEnabled,
+    onRunEndSuppressed: (target) => {
+      logDiagnostic('la', 'execution-end-repaired', {
+        groupId: target.groupId,
+        runId: target.runId,
+      })
+      clearExecution(target)
+    },
     onAction: (action) => {
       if (accountDeletionLocked) return
       // A tap only means something near when it happened — an action

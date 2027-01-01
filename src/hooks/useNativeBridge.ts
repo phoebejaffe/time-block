@@ -38,6 +38,7 @@ import {
   type PendingLiveActivityEnd,
 } from '../lib/laEndOutbox'
 import { getFirebaseAuth } from '../lib/firebase'
+import type { ExecutionRunRef } from '../lib/executionSync'
 import type { BlockGroup } from '../lib/tasks'
 
 const PUSH_DEBOUNCE_MS = 2_000
@@ -51,6 +52,8 @@ const warn = (what: string) => (e: unknown) =>
 export type NativeExecutionRunInput = {
   runId: string
   groupId: string
+  ownerDeviceId?: string
+  startedAt?: string
   /** Owner-device enabled alarms (past + future) to serialize into this run's activity. */
   upcomingAlarms?: readonly LiveActivityUpcomingAlarm[]
 }
@@ -72,6 +75,7 @@ type NativeBridgeProps = {
   executionLiveActivityEnabled?: boolean
   /** Legacy single-run alarm input, used only when `runs` is absent. */
   upcomingAlarms?: readonly LiveActivityUpcomingAlarm[]
+  onRunEndSuppressed?: (target: ExecutionRunRef) => void
 }
 
 type LaStartFailure = {
@@ -132,6 +136,7 @@ export function useNativeBridge({
   onAction,
   executionLiveActivityEnabled = true,
   upcomingAlarms,
+  onRunEndSuppressed,
 }: NativeBridgeProps) {
   const effectiveRuns = useMemo<readonly NativeExecutionRunInput[]>(() => {
     if (runs) return runs.filter((run) => run.runId && run.groupId)
@@ -145,6 +150,8 @@ export function useNativeBridge({
 
   const onActionRef = useRef(onAction)
   onActionRef.current = onAction
+  const onRunEndSuppressedRef = useRef(onRunEndSuppressed)
+  onRunEndSuppressedRef.current = onRunEndSuppressed
   const accountDeletingRef = useRef(accountDeleting)
   accountDeletingRef.current = accountDeleting
   const effectiveRunsRef = useRef(effectiveRuns)
@@ -1038,6 +1045,21 @@ export function useNativeBridge({
             })
             void post
               .then((r) => {
+                if (r.endedRun === true) {
+                  logDiagnostic('la', 'publish-ended-run', {
+                    id: reg.activityId.slice(0, 8),
+                    runId: run.runId.slice(0, 8),
+                  })
+                  if (run.ownerDeviceId && run.startedAt) {
+                    onRunEndSuppressedRef.current?.({
+                      runId: run.runId,
+                      groupId: run.groupId,
+                      ownerDeviceId: run.ownerDeviceId,
+                      startedAt: run.startedAt,
+                    })
+                  }
+                  return
+                }
                 if (r.deadToken) {
                   // APNs revoked the posted credential (~8h wall or a
                   // replaced activity): stop aiming publishes at it, mark it

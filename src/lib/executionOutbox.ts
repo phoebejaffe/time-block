@@ -242,9 +242,31 @@ export function loadExecutionOutbox(): ExecutionOutboxEntry[] {
   }
 }
 
+function sameOutboxRef(a: ExecutionRunRef, b: ExecutionRunRef): boolean {
+  return (
+    a.runId === b.runId &&
+    a.groupId === b.groupId &&
+    a.ownerDeviceId === b.ownerDeviceId &&
+    a.startedAt === b.startedAt
+  )
+}
+
+function boundedOutboxEntries(entries: ExecutionOutboxEntry[]): ExecutionOutboxEntry[] {
+  const bounded = [...entries]
+  while (bounded.length > MAX_ENTRIES) {
+    // Owner patches are the only routinely repetitive low-stakes entries.
+    // Evict them before lifecycle transitions so a control/delivery burst
+    // cannot push a start or end out of the durable queue.
+    const patchIndex = bounded.findIndex((entry) => entry.type === 'owner-patch')
+    if (patchIndex >= 0) bounded.splice(patchIndex, 1)
+    else bounded.shift()
+  }
+  return bounded
+}
+
 export function saveExecutionOutbox(entries: ExecutionOutboxEntry[]): void {
   try {
-    const bounded = entries.slice(-MAX_ENTRIES)
+    const bounded = boundedOutboxEntries(entries)
     if (bounded.length === 0) globalThis.localStorage.removeItem(STORAGE_KEY)
     else globalThis.localStorage.setItem(STORAGE_KEY, JSON.stringify(bounded))
   } catch {}
@@ -253,10 +275,41 @@ export function saveExecutionOutbox(entries: ExecutionOutboxEntry[]): void {
 export function addExecutionOutboxEntry(
   entry: ExecutionOutboxEntry,
 ): ExecutionOutboxEntry[] {
-  const next = [
-    ...loadExecutionOutbox().filter((candidate) => candidate.id !== entry.id),
-    entry,
-  ]
+  const loaded = loadExecutionOutbox().filter(
+    (candidate) => candidate.id !== entry.id,
+  )
+  let mergedPatchIndex = -1
+  if (entry.type === 'owner-patch') {
+    mergedPatchIndex = loaded.findIndex(
+      (candidate) =>
+        candidate.type === 'owner-patch' &&
+        candidate.uid === entry.uid &&
+        sameOutboxRef(candidate.target, entry.target) &&
+        (candidate.generation ?? 0) === (entry.generation ?? 0),
+    )
+  }
+  let next: ExecutionOutboxEntry[]
+  if (entry.type === 'owner-patch' && mergedPatchIndex >= 0) {
+    const existing = loaded[mergedPatchIndex]!
+    // Owner patches are declarative field updates. Coalescing them prevents
+    // control bursts from filling the bounded queue; the merged entry keeps
+    // the newest id so an in-flight commit of the older id cannot remove
+    // fields that were appended after that commit started.
+    const merged: ExecutionOutboxEntry = {
+      ...entry,
+      patch: {
+        ...(existing.type === 'owner-patch' ? existing.patch : {}),
+        ...entry.patch,
+      },
+    }
+    next = [
+      ...loaded.slice(0, mergedPatchIndex),
+      ...loaded.slice(mergedPatchIndex + 1),
+      merged,
+    ]
+  } else {
+    next = [...loaded, entry]
+  }
   saveExecutionOutbox(next)
   return next
 }

@@ -115,6 +115,12 @@ function schedulingOwner(owner: ExecutionOwner | null) {
     platform: owner.platform,
     label: owner.label,
     startedAt: owner.startedAt,
+    // Non-owners render these synced switches directly. They must participate
+    // in the input fingerprint or a control-only update would update the
+    // scheduler's input object without notifying React subscribers.
+    disabledAlarmKeys: owner.disabledAlarmKeys ?? null,
+    muteAllForRun: owner.muteAllForRun === true,
+    generation: owner.generation ?? null,
   }
 }
 

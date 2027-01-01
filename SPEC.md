@@ -2422,7 +2422,10 @@ whenever the calendar's visible date range changes.
   The outbox is drained immediately and retried with backoff,
   foreground/online recovery, and serialized ordering, so an end or
   start survives the app being backgrounded or relaunched during the
-  old debounce window. Draining rereads the queue after every transaction —
+  old debounce window. Owner patches for one run/generation coalesce into
+  their latest field values, and when the bounded queue overflows it evicts
+  owner patches before lifecycle transitions so a control burst cannot
+  discard a start or end. Draining rereads the queue after every transaction —
   a start appended while an earlier start is still committing is rebased
   onto the revision produced by its local predecessors, and that rebase is
   persisted back into the outbox so an offline retry or relaunch does not
@@ -3314,8 +3317,10 @@ two systems cannot cancel or duplicate each other (§12.7).
   scheduling window and a per-publish count cap — the doc keeps the full
   seam list (the true last boundary marks completion), and farther seams
   arm when a later republish brings them into range. Every push carries an
-  `apns-collapse-id` (per-activity, or per-installation for starts) so an
-  unreachable device's backlog coalesces to the latest frame, and an
+  `apns-collapse-id` (per-activity for updates/ends, or a stable compact
+  hash of the installation/run pair for run-scoped rotation starts) so an
+  unreachable device's backlog coalesces to the latest frame without
+  crossing APNs' 64-byte collapse-id limit, and an
   `apns-expiration` matching the push's usefulness window. State-change
   publishes (block done, edits, delays) push immediately. The push pipeline coalesces content churn behind a ~2s
   debounce, but run start/end edges, push-token events, and app resume
@@ -3415,7 +3420,11 @@ two systems cannot cancel or duplicate each other (§12.7).
   exists, later publishes for the run are success-shaped no-ops and queued
   seam/rotation/end-check tasks re-check it at fire time and no-op, so an
   in-flight publish or push-started successor cannot resurrect the ended
-  run. End pushes are not treated as the durable acknowledgement — the
+  run. The web client treats that suppression as evidence of a lost execution
+  end rather than as a successful publish: it does not mark the current state
+  published and requeues the matching execution-end transition so execution
+  authority converges with the terminal Live Activity marker. End pushes are
+  not treated as the durable acknowledgement — the
   terminal marker is. A transiently failed end push leaves its doc marked
   `ended` for a later retry; successful/dead-token pushes delete it. Exact
   predecessor retirements inside a still-active run use `activityOnly: true`
