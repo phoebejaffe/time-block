@@ -63,6 +63,8 @@ describe('MultiRunAlarmScheduler', () => {
   it('keeps run controls and persisted ownership scoped per run', async () => {
     const firstGroup = group('group-first')
     const secondGroup = group('group-second')
+    // Keep this ownership test out of exact-instant collision semantics.
+    secondGroup.tasks[0]!.alarms![0]!.offsetMinutes = -10
     const firstOwner = owner('2026-10-01T09:55:00.000Z')
     const secondOwner = owner('2026-10-01T09:58:00.000Z')
     const firstTarget = target(firstGroup.id, 'run-first', firstOwner)
@@ -120,4 +122,40 @@ describe('MultiRunAlarmScheduler', () => {
     expect(localStorage.getItem('time-block:run-alarms:v1:run-second')).toBeTruthy()
     pool.destroy()
   })
+
+  it('suppresses exact-instant alarms across concurrent runs by deterministic key order', async () => {
+    const firstGroup = group('group-first')
+    const secondGroup = group('group-second')
+    const firstOwner = owner('2026-10-01T09:55:00.000Z')
+    const secondOwner = owner('2026-10-01T09:58:00.000Z')
+    const pool = new MultiRunAlarmScheduler(false)
+
+    pool.setInput({
+      runs: [
+        {
+          target: target(firstGroup.id, 'run-first', firstOwner),
+          owner: firstOwner,
+          group: firstGroup,
+        },
+        {
+          target: target(secondGroup.id, 'run-second', secondOwner),
+          owner: secondOwner,
+          group: secondGroup,
+        },
+      ],
+      signedIn: true,
+      syncLoading: false,
+      ownershipReady: true,
+      defaultSoundId: 'chime',
+    })
+    await vi.advanceTimersByTimeAsync(1_200)
+    await flushOperations()
+
+    expect(
+      pool.getSnapshot().byRunId['run-first']?.upcomingAlarms.map((alarm) => alarm.key),
+    ).toEqual(['group-first:group-first-task:group-first-alarm'])
+    expect(pool.getSnapshot().byRunId['run-second']?.upcomingAlarms).toEqual([])
+    pool.destroy()
+  })
+
 })

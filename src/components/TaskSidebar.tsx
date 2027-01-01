@@ -598,6 +598,7 @@ export function TaskSidebar({
   const runningGroupIds = new Set(
     executingGroupIds ?? (executingGroupId ? [executingGroupId] : []),
   )
+  const runningGroups = groups.filter((group) => runningGroupIds.has(group.id))
 
   function handleExecutePlan(groupId: string) {
     if (!onExecutePlan) return
@@ -808,6 +809,9 @@ export function TaskSidebar({
                 group,
             )}
             isExecutingPlan={runningGroupIds.has(group.id)}
+            concurrentAlarmGroups={
+              runningGroupIds.has(group.id) ? runningGroups : undefined
+            }
             runBlockFollow={runBlockFollow}
             runBlockFollowRevision={revealExecutingPlanRevision}
             onIntendedEndChange={
@@ -1076,6 +1080,8 @@ export type BlockGroupPanelProps = {
   canExecutePlan?: boolean
   canStartFuturePlan?: boolean
   isExecutingPlan?: boolean
+  /** Active plans whose alarms can collide with this running plan's alarms. */
+  concurrentAlarmGroups?: readonly BlockGroup[]
   runBlockFollow?: RunBlockFollowControls
   runBlockFollowRevision?: number
   onIntendedEndChange?: (intendedEndAt: string) => void
@@ -1201,6 +1207,7 @@ export function BlockGroupPanel({
   canExecutePlan = false,
   canStartFuturePlan = false,
   isExecutingPlan = false,
+  concurrentAlarmGroups,
   runBlockFollow,
   runBlockFollowRevision = 0,
   onIntendedEndChange,
@@ -1737,7 +1744,10 @@ export function BlockGroupPanel({
         new Date(group.intendedEndAt),
       )
     : 0
-  const alarmIssueTasks = useMemo(() => taskAlarmIssueKinds(group), [group])
+  const alarmIssueTasks = useMemo(
+    () => taskAlarmIssueKinds(group, concurrentAlarmGroups),
+    [group, concurrentAlarmGroups],
+  )
   const activeResolved = useMemo(
     () => resolved.filter((task) => !isTaskDisabled(task)),
     [resolved],
@@ -2852,7 +2862,7 @@ export function BlockGroupPanel({
                       : undefined
                   }
                   alarmIssues={(draft) =>
-                    alarmIssues(group, task.id, draft)
+                    alarmIssues(group, task.id, draft, concurrentAlarmGroups)
                   }
                   onClose={() => {
                     setFocusNoteOnEdit(false)

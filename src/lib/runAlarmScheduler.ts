@@ -1,4 +1,9 @@
-import { resolveBlockAlarms } from './blockAlarms'
+import {
+  crossPlanSuppressedAlarmKeys,
+  resolveBlockAlarms,
+  type ResolvedBlockAlarm,
+  type ResolveBlockAlarmsOptions,
+} from './blockAlarms'
 import { logDiagnostic } from './appDiagnostics'
 import {
   getDeviceIdentity,
@@ -41,6 +46,8 @@ export type RunAlarmSchedulerInput = {
   defaultSoundId: string
   /** Settings-derived lazy auto-end horizon shared with lifecycle validation; alarms strictly after the deadline are suppressed. */
   autoEndAfterMs?: number
+  /** Other concurrently running plans whose exact-instant alarms participate in global suppression. */
+  concurrentGroups?: readonly BlockGroup[]
   onDeliveryChange?: (
     deviceId: string,
     delivery: NonNullable<ExecutionOwner['alarmDelivery']>,
@@ -365,7 +372,7 @@ export class RunAlarmScheduler {
       // explicit set so that alarm — and only it — comes back.
       const { muteAllForRun: _muted, ...rest } = this.record
       const allKeys = this.input.group
-        ? resolveBlockAlarms(this.input.group, {
+        ? this.resolveAlarms(this.input.group, {
             nowMs: this.nowMs,
             defaultSoundId: this.input.defaultSoundId,
             autoEndAfterMs: this.input.autoEndAfterMs,
@@ -450,11 +457,25 @@ export class RunAlarmScheduler {
     this.emit()
   }
 
+  private resolveAlarms(
+    group: BlockGroup,
+    options: ResolveBlockAlarmsOptions,
+  ): ResolvedBlockAlarm[] {
+    const crossPlanSuppressed = crossPlanSuppressedAlarmKeys(
+      group,
+      this.input.concurrentGroups,
+    )
+    if (crossPlanSuppressed.size === 0) return resolveBlockAlarms(group, options)
+    return resolveBlockAlarms(group, options).filter(
+      (alarm) => !crossPlanSuppressed.has(alarm.key),
+    )
+  }
+
   /** Recorded per-key disables plus every resolved alarm when blanket-muted. */
   private effectiveDisabledKeys(): Set<string> {
     const keys = new Set(this.record?.disabledAlarmKeys ?? [])
     if (this.record?.muteAllForRun && this.input.group) {
-      for (const alarm of resolveBlockAlarms(this.input.group, {
+      for (const alarm of this.resolveAlarms(this.input.group, {
         nowMs: this.nowMs,
         defaultSoundId: this.input.defaultSoundId,
         autoEndAfterMs: this.input.autoEndAfterMs,
@@ -469,7 +490,7 @@ export class RunAlarmScheduler {
     const group = this.input.group
     if (!group || !this.computeIsOwner()) return
     const disabled = this.effectiveDisabledKeys()
-    for (const alarm of resolveBlockAlarms(group, {
+    for (const alarm of this.resolveAlarms(group, {
       nowMs: this.nowMs,
       defaultSoundId: this.input.defaultSoundId,
       autoEndAfterMs: this.input.autoEndAfterMs,
@@ -553,7 +574,7 @@ export class RunAlarmScheduler {
     const key = JSON.stringify({ executingGroupId, ownerDetails, reasons, context })
     const group = this.input.group
     const upcomingCount = group
-      ? resolveBlockAlarms(group, {
+      ? this.resolveAlarms(group, {
           nowMs: this.nowMs,
           includePast: false,
           defaultSoundId: this.input.defaultSoundId,
@@ -620,7 +641,7 @@ export class RunAlarmScheduler {
     const hasRules = group ? groupHasAlarmRules(group) : false
     const allAlarms =
       group && hasRules
-        ? resolveBlockAlarms(group, {
+        ? this.resolveAlarms(group, {
             nowMs: this.nowMs,
             defaultSoundId: this.input.defaultSoundId,
             autoEndAfterMs: this.input.autoEndAfterMs,
@@ -629,7 +650,7 @@ export class RunAlarmScheduler {
         : []
     const upcomingAlarms =
       group && hasRules
-        ? resolveBlockAlarms(group, {
+        ? this.resolveAlarms(group, {
             nowMs: this.nowMs,
             includePast: false,
             defaultSoundId: this.input.defaultSoundId,
@@ -941,14 +962,14 @@ export class RunAlarmScheduler {
       }
 
       const resolveNowMs = Date.now()
-      const desiredBeforeAutoEnd = resolveBlockAlarms(group, {
+      const desiredBeforeAutoEnd = this.resolveAlarms(group, {
         nowMs: resolveNowMs,
         includePast: false,
         disabledAlarmKeys: [...this.effectiveDisabledKeys()],
         defaultSoundId,
         autoEndAfterMs: this.input.autoEndAfterMs,
       })
-      const allForSummary = resolveBlockAlarms(group, {
+      const allForSummary = this.resolveAlarms(group, {
         nowMs: resolveNowMs,
         includePast: true,
         disabledAlarmKeys: [...this.effectiveDisabledKeys()],
@@ -960,7 +981,7 @@ export class RunAlarmScheduler {
       const desired = desiredBeforeAutoEnd.filter(
         (alarm) => !autoEndSuppressed.has(alarm.key),
       )
-      const configuredCount = resolveBlockAlarms(group, {
+      const configuredCount = this.resolveAlarms(group, {
         nowMs: resolveNowMs,
         includePast: true,
         defaultSoundId,

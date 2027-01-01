@@ -234,6 +234,9 @@ export class MultiRunAlarmScheduler {
         ownershipReady: input.ownershipReady,
         defaultSoundId: input.defaultSoundId,
         autoEndAfterMs: input.autoEndAfterMs,
+        concurrentGroups: input.runs
+          .map((candidate) => candidate.group)
+          .filter((candidate): candidate is BlockGroup => candidate != null),
         ...this.callbacksFor(run.target),
       })
     }
@@ -251,6 +254,9 @@ export class MultiRunAlarmScheduler {
         ownershipReady: input.ownershipReady,
         defaultSoundId: input.defaultSoundId,
         autoEndAfterMs: input.autoEndAfterMs,
+        concurrentGroups: input.runs
+          .map((candidate) => candidate.group)
+          .filter((candidate): candidate is BlockGroup => candidate != null),
         ...this.callbacksFor(entry.target),
       })
       if (!entry.retiring) {
