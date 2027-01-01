@@ -3551,8 +3551,9 @@ device leaves ownership untouched.
   **A queued transfer is display-only pending state, never ownership.**
   Unlike starts, ends, and the owner's own patches, the transfer
   transition is not projected into the execution-owner state that keys
-  the scheduler, auto-end gating, and every other ownership-authorized
-  side effect: the target must not adopt, arm, or publish owner delivery
+  the scheduler and every other ownership-authorized side effect (auto-end
+  validation is deliberately not ownership-gated — any client may queue a
+  notice): the target must not adopt, arm, or publish owner delivery
   state for a transfer that is still offline-queued or about to conflict.
   Ownership changes only when the committed sync snapshot says so — the
   previous owner keeps its alarms armed through the queueing window,

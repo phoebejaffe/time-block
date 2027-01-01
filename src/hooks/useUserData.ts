@@ -553,8 +553,8 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
         }
         // transfer-owner entries are deliberately NOT projected here. A
         // queued/offline or soon-to-conflict transfer must never read as
-        // ownership: the scheduler, auto-end gating, and every other
-        // ownership-authorized side effect key off this state, so ownership
+        // ownership: the scheduler and every other ownership-authorized
+        // side effect key off this state, so ownership
         // only changes when the committed sync snapshot says so. The entries
         // still surface separately as executionTransferPending for copy.
       }

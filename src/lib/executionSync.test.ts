@@ -641,6 +641,47 @@ describe('same-run ownership transfer', () => {
     expect(userDoc()?.executionRunId).toBe('run-a')
   })
 
+  it('validates an auto-end notice after ownership transfer by stable run identity', async () => {
+    const a = controlledRun()
+    seedDueRun({ activeRun: a })
+    const transfer = await commitExecutionTransition(
+      'u1',
+      transferTo(a, 'device-2', 'Test iPad'),
+    )
+    expect(transfer.outcome).toBe('committed')
+    expect(fragment()?.active?.owner.deviceId).toBe('device-2')
+
+    // The noticing client may have captured the pre-transfer owner ref. The
+    // stable runId is the execution identity, so validated cleanup still
+    // applies to the same run rather than being mistaken for a different one.
+    const result = await commitExecutionTransition('u1', autoEndTransition(a))
+
+    expect(result.outcome).toBe('committed')
+    expect(fragment()?.active).toBeNull()
+    expect(fragment()?.endFacts).toEqual([
+      expect.objectContaining({ runId: 'run-a' }),
+    ])
+    const cleanedPlan = userDoc()!.plan as { groups: Array<Record<string, unknown>> }
+    expect(cleanedPlan.groups[0]).toMatchObject({ enabled: false })
+  })
+
+  it('does not transfer ownership after validated auto-end has ended the run', async () => {
+    const a = controlledRun()
+    seedDueRun({ activeRun: a })
+    const ended = await commitExecutionTransition('u1', autoEndTransition(a))
+    expect(ended.outcome).toBe('committed')
+
+    const result = await commitExecutionTransition(
+      'u1',
+      transferTo(a, 'device-2', 'Test iPad'),
+    )
+
+    expect(result.outcome).toBe('conflict')
+    expect(result.reason).toBe('execution-run-mismatch')
+    expect(fragment()?.active).toBeNull()
+    expect(fragment()?.endFacts).toHaveLength(1)
+  })
+
   it('honors explicit run-control overrides instead of carrying them', async () => {
     const a = controlledRun()
     firestoreFake.docs.set('users/u1/fragments/execution', {

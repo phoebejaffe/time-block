@@ -16,6 +16,7 @@ import {
   canonicalSerialize,
   savePlanArchive,
   saveUserState,
+  type ExecutionOwner,
 } from '../lib/userDataSync'
 import { commitExecutionTransition } from '../lib/executionSync'
 import type { PushedEvent } from '../lib/pushedEvents'
@@ -1404,7 +1405,10 @@ describe('ownership transfer', () => {
     label: 'Target iPad',
   }
 
-  async function startRun(v: ReturnType<typeof view>) {
+  async function startRun(
+    v: ReturnType<typeof view>,
+    owner: ExecutionOwner = ownerA,
+  ) {
     const group = createBlockGroup({ id: 'g1' })
     await act(async () => {
       userStateOnData?.({
@@ -1413,11 +1417,50 @@ describe('ownership transfer', () => {
       })
     })
     act(() => {
-      v.current.setExecution('g1', ownerA)
+      v.current.setExecution('g1', owner)
     })
     await flushPush()
     vi.mocked(commitExecutionTransition).mockClear()
   }
+
+  it('stamps owner patches with the current ownership epoch, regardless of platform', async () => {
+    vi.useFakeTimers()
+    const v = view()
+    const webOwner = {
+      deviceId: 'web-device-1',
+      platform: 'web' as const,
+      label: 'Web browser',
+      startedAt: '2026-10-01T09:00:00.000Z',
+    }
+    await startRun(v, webOwner)
+    expect(v.current.executionOwner?.generation).toBe(1)
+
+    act(() => {
+      v.current.setExecutionAlarmDelivery('web-device-1', 'partial')
+    })
+
+    const stored = JSON.parse(
+      globalThis.localStorage.getItem('time-block:execution-outbox:v1') ?? '[]',
+    )
+    expect(stored.at(-1)).toMatchObject({
+      type: 'owner-patch',
+      generation: 1,
+      patch: {
+        alarmDelivery: 'partial',
+        deliveryUpdatedAt: expect.any(String),
+      },
+    })
+
+    await flushPush()
+    const transitions = vi.mocked(commitExecutionTransition).mock.calls.map(
+      (call) => call[1],
+    )
+    expect(transitions.at(-1)).toMatchObject({
+      type: 'owner-patch',
+      generation: 1,
+      patch: expect.objectContaining({ alarmDelivery: 'partial' }),
+    })
+  })
 
   it('enqueues the substrate transition with the ownership epoch, without projecting ownership', async () => {
     vi.useFakeTimers()
