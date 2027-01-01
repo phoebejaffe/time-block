@@ -79,11 +79,27 @@
 }
 
 .run-alarms-warning {
-  color: var(--toast-warm, #c4a574);
+  color: var(--warn-ink, var(--warn));
 }
 
-.run-alarms-actions .btn {
-  color: var(--ink);
+.run-alarms-link-button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.run-alarms-link-button:hover {
+  color: var(--warn, currentColor);
+}
+
+.run-alarms-actions .btn-primary {
+  color: #fff;
 }
 
 .run-alarms-list {

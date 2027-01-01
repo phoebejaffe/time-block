@@ -57,7 +57,7 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     date: '2026-12-31',
     kind: 'fix',
-    text: 'Alarm status now uses your device name when available, warns when alarms are set on another device, and no longer offers to move alarms after the last one has run.',
+    text: 'Alarm status now uses your device name when available, warns clearly when alarms are not armed here, and no longer offers to move alarms after the last one has run.',
   },
   {
     date: '2026-12-31',

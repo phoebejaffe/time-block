@@ -1874,9 +1874,11 @@ much larger rather than repeating the plan sidebar's editable block list:
    ambient alarms peek bar hides, since the sheet lists them); the
    current/up-next hero; and the footer actions. When affirmative
    ownership copy accompanies the alarm list, the redundant "Alarms"
-   heading is omitted while mute controls remain available. When no
-   upcoming alarms remain, the whole alarm section — including ownership
-   copy and the transfer action — hides. On
+   heading is omitted while mute controls remain available. Ownership
+   copy uses warning-orange text for legibility. Alarm fire times keep
+   their date and time together on one line. When no upcoming alarms
+   remain, the whole alarm section — including ownership copy and the
+   transfer action — hides. On
    desktop the header fits on one line; on phones it wraps onto two lines —
    the kicker and plan name first, then the block count and run range.
    Numeric run countdowns use `m:ss` below one hour without zero-padding
@@ -3744,9 +3746,11 @@ rather than closed-device delivery.
   unfocused, cannot outlive the page/browser, and are never represented as a
   guarantee. Clicking one focuses the app where supported and reopens the
   matching in-page alarm occurrence. Permission is requested only from an
-  alarm-specific control in the run-alarm surface, never automatically at
-  sign-in or page load. No service worker, Web Push endpoint, or server
-  scheduler exists in v1.
+  inline link-style control inside the browser warning copy in the
+  run-alarm surface, never automatically at sign-in or page load; the
+  default-permission state does not also produce a separate scheduling
+  warning. No service worker, Web Push endpoint, or server scheduler
+  exists in v1.
 - **Auto-end suppression:** alarms whose fire time is strictly after the run's
   auto-end deadline are excluded from the armed set on every platform and are
   shown in the run-alarm surfaces with the reason “Won’t ring — auto-end

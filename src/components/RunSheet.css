@@ -233,7 +233,7 @@
   gap: 0.38rem;
   margin: 0.1rem 0 0.55rem;
   padding: 0 1.1rem;
-  color: var(--ink-muted);
+  color: var(--warn-ink, var(--warn));
   font-size: 0.86rem;
 }
 
@@ -251,6 +251,10 @@
 .run-sheet-alarm-actions {
   margin: 0.1rem 0 0.55rem;
   padding: 0 1.1rem;
+}
+
+.run-sheet-alarm-actions .btn-primary {
+  color: #fff;
 }
 
 .run-sheet-alarms-head-row {
@@ -339,9 +343,11 @@
 }
 
 .run-sheet-alarm-time {
-  flex: 0 0 3.4rem;
+  flex: 0 0 auto;
+  min-width: 3.4rem;
   color: var(--run-sheet-muted);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .run-sheet-alarm-title {
