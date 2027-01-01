@@ -1874,7 +1874,10 @@ plan tabs in the sheet header choose which run the sheet shows:
    **Shared expanded sheet:** chrome is deliberately neutral (no
    plan-color tinting). The shared layout, top to bottom, is: a header with
    the live-dot "Running" kicker beside the plan name, the block count and
-   run start–end range, and an × close button; the run's upcoming alarms
+   run start–end range, and an × close button; when several runs are active,
+   centered plan tabs share that same header line and the selected plan's
+   name lives in the selected tab rather than being duplicated beside the
+   kicker; the run's upcoming alarms
    (struck through when muted for this run, with per-alarm mute toggles and
    a Mute all control on the owner device while other devices see them
    read-only; hidden when none remain — and while the sheet is expanded the
@@ -2414,7 +2417,12 @@ whenever the calendar's visible date range changes.
   The outbox is drained immediately and retried with backoff,
   foreground/online recovery, and serialized ordering, so an end or
   start survives the app being backgrounded or relaunched during the
-  old debounce window. Ordinary debounced user-document sync no longer writes
+  old debounce window. Draining rereads the queue after every transaction —
+  a start appended while an earlier start is still committing is rebased
+  onto the revision produced by its local predecessors, and that rebase is
+  persisted back into the outbox so an offline retry or relaunch does not
+  drop the second half of a quick start/start sequence. Ordinary debounced
+  user-document sync no longer writes
   execution fields at all, preventing an unrelated stale merge-write from
   bypassing the execution fence. A validated auto-end transaction also cleans
   run-only `intendedEndAt`/`done` state from the plan read inside that

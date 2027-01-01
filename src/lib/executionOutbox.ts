@@ -267,6 +267,38 @@ export function removeExecutionOutboxEntry(id: string): ExecutionOutboxEntry[] {
   return next
 }
 
+
+/**
+ * Rebase queued starts that are causally behind a just-committed outbox
+ * entry. Persisting the rebase matters when the app closes or the network
+ * fails after the first half of a quick start/start sequence has committed.
+ */
+export function rebaseExecutionOutboxStartsAfter(options: {
+  uid: string
+  afterEntryId: string
+  baseRevision: number
+}): void {
+  const entries = loadExecutionOutbox()
+  const afterIndex = entries.findIndex(
+    (entry) => entry.id === options.afterEntryId,
+  )
+  if (afterIndex < 0) return
+  let changed = false
+  const next = entries.map((entry, index) => {
+    if (
+      index <= afterIndex ||
+      entry.uid !== options.uid ||
+      entry.type !== 'start' ||
+      entry.baseRevision === options.baseRevision
+    ) {
+      return entry
+    }
+    changed = true
+    return { ...entry, baseRevision: options.baseRevision }
+  })
+  if (changed) saveExecutionOutbox(next)
+}
+
 export function executionOutboxForUid(uid: string): ExecutionOutboxEntry[] {
   return loadExecutionOutbox().filter((entry) => entry.uid === uid)
 }

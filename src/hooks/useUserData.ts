@@ -93,6 +93,7 @@ import {
 import {
   addExecutionOutboxEntry,
   executionOutboxForUid,
+  rebaseExecutionOutboxStartsAfter,
   removeExecutionOutboxEntry,
   type ExecutionOutboxEntry,
 } from '../lib/executionOutbox'
@@ -713,16 +714,42 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       })
       setStatus('syncing')
       setSyncError(null)
-      let causalOffset = 0
+      // The outbox is one ordered causal chain. Entries can be appended while
+      // an earlier transaction is in flight, so drain by rereading the queue
+      // rather than iterating only the initially visible snapshot. After each
+      // transaction, starts behind it may be based on the revision that
+      // transaction produced — but only while the transaction's initial read
+      // proves no remote execution change entered the chain in between.
+      let causalRevision: number | null = null
+      let causalChainIntact = true
       const drain = (async () => {
-        for (const stored of entries) {
+        for (;;) {
           if (syncSuspendedRef.current) return
+          const [stored] = executionOutboxForUid(uid)
+          if (!stored) return
           const entry =
-            stored.type === 'start'
-              ? { ...stored, baseRevision: stored.baseRevision + causalOffset }
+            stored.type === 'start' &&
+            causalRevision != null &&
+            causalChainIntact
+              ? { ...stored, baseRevision: causalRevision }
               : stored
           try {
+            const revisionBeforeCommit = executionRevisionRef.current
             const result = await commitExecutionTransition(uid, entry)
+            if (causalRevision == null) {
+              causalChainIntact = revisionBeforeCommit === result.initialRevision
+            } else {
+              causalChainIntact =
+                causalChainIntact && causalRevision === result.initialRevision
+            }
+            causalRevision = result.state.revision
+            if (causalChainIntact) {
+              rebaseExecutionOutboxStartsAfter({
+                uid,
+                afterEntryId: stored.id,
+                baseRevision: causalRevision,
+              })
+            }
             // A listener may already have delivered a newer snapshot while
             // this transaction was in flight. Never regress the cached
             // revision/fragment to the transaction's older read — a later
@@ -741,7 +768,6 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
               mainExecutionMirrorRevisionRef.current = result.state.revision
             }
             removeExecutionOutboxEntry(stored.id)
-            if (result.outcome === 'committed') causalOffset += 1
             if (result.outcome === 'conflict' && stored.type === 'start') {
               setSyncError(
                 result.reason === 'run-already-ended'

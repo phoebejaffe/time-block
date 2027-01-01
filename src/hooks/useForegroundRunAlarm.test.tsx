@@ -84,3 +84,72 @@ describe('useForegroundRunAlarm web notification clicks', () => {
     })
   })
 })
+
+
+function MultiProbe({
+  inputs,
+}: {
+  inputs: Parameters<typeof useForegroundRunAlarm>[0]['runAlarms']
+}) {
+  const { foregroundAlarm } = useForegroundRunAlarm({
+    runAlarms: inputs,
+    resetKey: 'concurrent-runs',
+  })
+  return <span data-testid="occurrence">{foregroundAlarm?.occurrenceKey ?? 'none'}</span>
+}
+
+describe('useForegroundRunAlarm multi-run alert state', () => {
+  let container: HTMLDivElement | null = null
+
+  afterEach(() => {
+    container?.remove()
+    container = null
+    document.body.innerHTML = ''
+  })
+
+  it('keeps a ringing alert when another run starts and prunes it when its own run ends', () => {
+    container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    const inputA = {
+      runId: 'run-a',
+      isOwner: true,
+      isDeliveryLeader: true,
+      allAlarms: [alarm()],
+      disabledAlarmKeys: [],
+      autoEndSuppressedAlarmKeys: [],
+    }
+    const inputB = {
+      ...inputA,
+      runId: 'run-b',
+      allAlarms: [{ ...alarm(), key: 'group-b:task:alarm', groupId: 'group-b' }],
+    }
+    const occurrence = () =>
+      container!.querySelector('[data-testid="occurrence"]')!.textContent
+
+    act(() => {
+      root.render(<MultiProbe inputs={[inputA]} />)
+    })
+    act(() => {
+      window.dispatchEvent(new CustomEvent(WEB_RUN_ALARM_NOTIFICATION_EVENT, {
+        detail: { key: alarm().key, fireAt: alarm().fireAt },
+      }))
+    })
+    const ringing = occurrence()
+    expect(ringing).toContain('run-a')
+    expect(ringing).not.toBe('none')
+
+    act(() => {
+      root.render(<MultiProbe inputs={[inputA, inputB]} />)
+    })
+    expect(occurrence()).toBe(ringing)
+
+    act(() => {
+      root.render(<MultiProbe inputs={[inputB]} />)
+    })
+    expect(occurrence()).toBe('none')
+    act(() => {
+      root.unmount()
+    })
+  })
+})

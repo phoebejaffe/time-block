@@ -541,6 +541,7 @@ export default function App() {
         const controller = runAlarms.byRunId[view.run.runId]
         if (!controller) return []
         return [{
+          runId: view.run.runId,
           isOwner: controller.isOwner,
           isDeliveryLeader: controller.isDeliveryLeader,
           allAlarms: controller.allAlarms,
@@ -599,9 +600,9 @@ export default function App() {
   // foreground; web alarms use the same in-page surface as primary delivery.
   const { foregroundAlarm, dismissForegroundAlarm } = useForegroundRunAlarm({
     runAlarms: foregroundRunAlarmInputs,
-    resetKey: activeRunViews
-      .map((view) => `${view.run.runId}:${view.owner.startedAt}`)
-      .join('|') || 'inactive',
+    // Run-scoped inputs prune ended runs themselves; resetting on every
+    // composite run-list change would silence another run's ringing alert.
+    resetKey: 'concurrent-runs',
   })
 
   // Native bridge: widget snapshot, block notifications, Live Activity, and
@@ -1956,19 +1957,21 @@ export default function App() {
         }
         moveAlarms={moveAlarmsActionFor(selectedRunView)}
         runSwitcher={
-          <RunSheetRunTabs
-            runs={activeRunViews.flatMap((view) =>
-              view.group
-                ? [{
-                    runId: view.run.runId,
-                    label: view.group.name?.trim() || 'Untitled plan',
-                    ...(view.group.color ? { color: view.group.color } : {}),
-                  }]
-                : [],
-            )}
-            selectedRunId={selectedRunView.run.runId}
-            onSelect={setSelectedRunId}
-          />
+          activeRunViews.filter((view) => view.group).length > 1 ? (
+            <RunSheetRunTabs
+              runs={activeRunViews.flatMap((view) =>
+                view.group
+                  ? [{
+                      runId: view.run.runId,
+                      label: view.group.name?.trim() || 'Untitled plan',
+                      ...(view.group.color ? { color: view.group.color } : {}),
+                    }]
+                  : [],
+              )}
+              selectedRunId={selectedRunView.run.runId}
+              onSelect={setSelectedRunId}
+            />
+          ) : null
         }
         alarmControls={
           selectedRunAlarms.isOwner && selectedRunAlarms.isDeliveryLeader

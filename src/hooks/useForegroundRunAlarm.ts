@@ -17,7 +17,22 @@ export type ForegroundRunAlarmInput = {
 }
 
 export type ForegroundRunAlarmRunInput = ForegroundRunAlarmInput & {
+  /** Immutable execution-run id. Multi-run callers provide this so alert
+   * state for one run survives unrelated runs starting or ending. */
+  runId?: string
   runStartedAt?: string
+}
+
+function scopedRunPrefix(runId: string): string {
+  return `run:${runId}\n`
+}
+
+function occurrenceKeyFor(
+  input: ForegroundRunAlarmRunInput,
+  alarm: RunAlarmView,
+): string {
+  const occurrenceKey = foregroundAlarmOccurrenceKey(alarm)
+  return input.runId ? `${scopedRunPrefix(input.runId)}${occurrenceKey}` : occurrenceKey
 }
 
 /**
@@ -66,6 +81,31 @@ export function useForegroundRunAlarm({
     setDismissedForegroundAlarmKeys([])
   }, [resetKey])
 
+  // Multi-run alert state is run-scoped. A new sibling run must not clear an
+  // alert that is already ringing for an existing run; conversely, a run
+  // ending (or restarting under a new run id) prunes only its own entries.
+  const activeRunScopeKey = runAlarmInputs
+    .map((input) => input.runId)
+    .filter((runId): runId is string => typeof runId === 'string' && runId.length > 0)
+    .join('|')
+  useEffect(() => {
+    const activePrefixes = activeRunScopeKey
+      .split('|')
+      .filter(Boolean)
+      .map(scopedRunPrefix)
+    const keep = (key: string) =>
+      !key.startsWith('run:') ||
+      activePrefixes.some((prefix) => key.startsWith(prefix))
+    setActiveForegroundAlarmKeys((current) => {
+      const next = current.filter(keep)
+      return next.length === current.length ? current : next
+    })
+    setDismissedForegroundAlarmKeys((current) => {
+      const next = current.filter(keep)
+      return next.length === current.length ? current : next
+    })
+  }, [activeRunScopeKey])
+
   // A clicked hidden-tab notification is an explicit alarm action: focus is
   // best-effort browser behavior, while this same-tab event reopens the
   // in-page ringing surface even when the fire-time crossing happened hidden.
@@ -73,7 +113,16 @@ export function useForegroundRunAlarm({
     function onWebAlarmNotification(event: Event) {
       const detail = (event as CustomEvent<{ key?: unknown; fireAt?: unknown }>).detail
       if (typeof detail?.key !== 'string' || typeof detail.fireAt !== 'number') return
-      const occurrenceKey = `${detail.key}:${detail.fireAt}`
+      let occurrenceKey = `${detail.key}:${detail.fireAt}`
+      for (const input of runAlarmInputs) {
+        const alarm = input.allAlarms.find(
+          (candidate) => candidate.key === detail.key && candidate.fireAt === detail.fireAt,
+        )
+        if (alarm) {
+          occurrenceKey = occurrenceKeyFor(input, alarm)
+          break
+        }
+      }
       logDiagnostic('alarm', 'web-notification-clicked', {
         key: detail.key,
         fireAt: new Date(detail.fireAt).toISOString(),
@@ -88,13 +137,13 @@ export function useForegroundRunAlarm({
     window.addEventListener(WEB_RUN_ALARM_NOTIFICATION_EVENT, onWebAlarmNotification)
     return () =>
       window.removeEventListener(WEB_RUN_ALARM_NOTIFICATION_EVENT, onWebAlarmNotification)
-  }, [])
+  }, [runAlarmInputs])
 
   useEffect(() => {
     const visibleSince = visibleSinceRef.current
     if (visibleSince == null) return
     const now = Date.now()
-    const newlyDue: RunAlarmView[] = []
+    const newlyDue: Array<{ input: ForegroundRunAlarmRunInput; alarm: RunAlarmView }> = []
     for (const input of runAlarmInputs) {
       if (!input.isOwner || !input.isDeliveryLeader) continue
       const disabled = new Set(input.disabledAlarmKeys)
@@ -115,20 +164,22 @@ export function useForegroundRunAlarm({
             alarm.fireAt >= visibleSince - 1_000 &&
             !disabled.has(alarm.key) &&
             !input.autoEndSuppressedAlarmKeys.includes(alarm.key) &&
-            !dismissedForegroundAlarmKeys.includes(foregroundAlarmOccurrenceKey(alarm))
+            !dismissedForegroundAlarmKeys.includes(occurrenceKeyFor(input, alarm))
           )
-        }),
+        }).map((alarm) => ({ input, alarm })),
       )
     }
     if (newlyDue.length === 0) return
-    for (const alarm of newlyDue) {
+    for (const { alarm } of newlyDue) {
       logDiagnostic('alarm', 'foreground-alert-shown', {
         key: alarm.key,
         fireAt: new Date(alarm.fireAt).toISOString(),
         title: alarm.taskTitle,
       })
     }
-    const occurrenceKeys = newlyDue.map(foregroundAlarmOccurrenceKey)
+    const occurrenceKeys = newlyDue.map(({ input, alarm }) =>
+      occurrenceKeyFor(input, alarm),
+    )
     setActiveForegroundAlarmKeys((current) => {
       const additions = occurrenceKeys.filter((key) => !current.includes(key))
       return additions.length === 0 ? current : [...current, ...additions]
@@ -143,7 +194,7 @@ export function useForegroundRunAlarm({
         if (!input.isDeliveryLeader) continue
         const disabled = new Set(input.disabledAlarmKeys)
         const alarm = input.allAlarms.find(
-          (candidate) => foregroundAlarmOccurrenceKey(candidate) === occurrenceKey,
+          (candidate) => occurrenceKeyFor(input, candidate) === occurrenceKey,
         )
         if (
           alarm &&

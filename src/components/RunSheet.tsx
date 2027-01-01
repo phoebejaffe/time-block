@@ -215,6 +215,7 @@ export function RunSheetContent({
   const allAlarmsMuted = armableAlarms.length > 0 && enabledAlarmCount === 0
   const showAlarmHeading = !alarmNotice?.startsWith('Alarms are armed')
   const showAlarmMuteAll = Boolean(alarmControls) && armableAlarms.length > 0
+  const hasRunSwitcher = runSwitcher != null
 
   return (
     <div
@@ -245,7 +246,7 @@ export function RunSheetContent({
                 <span className="run-sheet-live-dot" aria-hidden="true" />
                 Running
               </span>
-              <h3 className="run-sheet-plan-name">{label}</h3>
+              {!hasRunSwitcher && <h3 className="run-sheet-plan-name">{label}</h3>}
             </div>
             {runSwitcher}
             <span className="run-sheet-plan-meta">{planMeta}</span>
@@ -256,7 +257,7 @@ export function RunSheetContent({
               <span className="run-sheet-live-dot" aria-hidden="true" />
               Running
             </span>
-            <h3 className="run-sheet-plan-name">{label}</h3>
+            {!hasRunSwitcher && <h3 className="run-sheet-plan-name">{label}</h3>}
             {runSwitcher}
             <span className="run-sheet-plan-meta">{planMeta}</span>
           </>

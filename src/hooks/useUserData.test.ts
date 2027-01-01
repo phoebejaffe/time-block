@@ -199,14 +199,19 @@ vi.mock('../lib/executionSync', () => ({
           : 1,
       )
       const active = runs[0] ?? null
+      const initialRevision = executionRemoteState.revision
       executionRemoteState = {
         exists: true,
-        revision: executionRemoteState.revision + 1,
+        revision: initialRevision + 1,
         active,
         activeRuns: runs,
         endFacts,
       }
-      return { outcome: 'committed', state: executionRemoteState }
+      return {
+        outcome: 'committed',
+        state: executionRemoteState,
+        initialRevision,
+      }
     },
   ),
   subscribeExecutionState: vi.fn(
@@ -1439,6 +1444,59 @@ describe('field-scoped writes', () => {
       type: 'start',
       baseRevision: 4,
     })
+  })
+
+  it('rebases a second start queued while the first start commit is in flight', async () => {
+    vi.useFakeTimers()
+    const v = view()
+    const owner = {
+      deviceId: 'device-1',
+      platform: 'ios' as const,
+      label: 'This iPhone',
+      startedAt: '2026-10-01T09:00:00.000Z',
+    }
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        plan: { groups: [createBlockGroup({ id: 'g1' }), createBlockGroup({ id: 'g2' })] },
+      })
+    })
+
+    const defaultImplementation = vi.mocked(commitExecutionTransition).getMockImplementation()
+    let releaseFirstCommit!: () => void
+    const firstCommitGate = new Promise<void>((resolve) => {
+      releaseFirstCommit = resolve
+    })
+    vi.mocked(commitExecutionTransition).mockImplementationOnce(
+      async (uid, transition) => {
+        await firstCommitGate
+        return defaultImplementation!(uid, transition)
+      },
+    )
+
+    act(() => {
+      v.current.setExecution('g1', owner)
+    })
+    act(() => {
+      v.current.setExecution('g2', owner)
+    })
+    expect(vi.mocked(commitExecutionTransition)).toHaveBeenCalledTimes(1)
+
+    releaseFirstCommit()
+    await flushPush()
+
+    const starts = vi.mocked(commitExecutionTransition).mock.calls
+      .map((call) => call[1])
+      .filter((transition) => transition.type === 'start')
+    expect(starts).toHaveLength(2)
+    expect(starts[0]).toMatchObject({ baseRevision: 0 })
+    expect(starts[1]).toMatchObject({ baseRevision: 1 })
+    expect(v.current.executionRuns).toHaveLength(2)
+    expect(
+      JSON.parse(
+        globalThis.localStorage.getItem('time-block:execution-outbox:v1') ?? '[]',
+      ),
+    ).toEqual([])
   })
 
   it('imports a legacy mirror end into the authoritative transition log', async () => {

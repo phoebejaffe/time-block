@@ -174,6 +174,8 @@ export type ExecutionTransition =
 export type ExecutionTransitionResult = {
   outcome: 'committed' | 'noop' | 'conflict'
   state: ExecutionStateSnapshot
+  /** Fragment revision read inside this transaction before applying the transition. */
+  initialRevision: number
   reason?: string
 }
 
@@ -807,6 +809,7 @@ export async function commitExecutionTransition(
           ? 'committed'
           : 'noop',
       state: next,
+      initialRevision: initial.revision,
       ...(conflict ? { reason: conflict } : {}),
     }
   })
