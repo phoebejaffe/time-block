@@ -40,6 +40,18 @@ export type ExecutionEndFact = ExecutionRunRef & {
 export type ExecutionStateSnapshot = {
   exists: boolean
   revision: number
+  /**
+   * All live runs, sorted by startedAt ascending (ties by runId).
+   * Authoritative for multi-run clients.
+   */
+  activeRuns: ExecutionActiveRun[]
+  /**
+   * Legacy single-run mirror: the earliest-started active run, or null.
+   * Old clients read and write execution state through this field alone;
+   * new clients keep it atomically consistent with `activeRuns` so a
+   * mixed-version fleet degrades to single-run behavior instead of
+   * diverging.
+   */
   active: ExecutionActiveRun | null
   endFacts: ExecutionEndFact[]
 }
@@ -108,6 +120,13 @@ export type ExecutionTransition =
       run: ExecutionActiveRun
       baseRevision: number
       endTarget?: ExecutionRunRef
+      /**
+       * Additional runs retired atomically by this start — completed runs
+       * whose occurrences do not overlap the newly starting plan end when
+       * the next plan starts (TB-40). `endTarget` is the legacy singular
+       * spelling; both are normalized into one list.
+       */
+      endTargets?: ExecutionRunRef[]
       endedAt?: string
     }
   | {
@@ -259,22 +278,64 @@ function normalizeEndFact(raw: unknown): ExecutionEndFact | null {
   return { ...ref, endedAt: value.endedAt }
 }
 
+export function executionRunSortKey(run: ExecutionActiveRun): string {
+  return `${run.owner.startedAt}${run.runId}`
+}
+
+function sortActiveRuns(runs: ExecutionActiveRun[]): ExecutionActiveRun[] {
+  return [...runs].sort((a, b) =>
+    executionRunSortKey(a) < executionRunSortKey(b) ? -1 : 1,
+  )
+}
+
+/** The legacy mirror always names the earliest-started live run. */
+export function executionMirrorRun(
+  activeRuns: ExecutionActiveRun[],
+): ExecutionActiveRun | null {
+  return sortActiveRuns(activeRuns)[0] ?? null
+}
+
+function normalizeActiveRuns(raw: unknown): ExecutionActiveRun[] {
+  if (!Array.isArray(raw)) return []
+  const seen = new Set<string>()
+  const runs: ExecutionActiveRun[] = []
+  for (const candidate of raw) {
+    const run = normalizeActiveRun(candidate)
+    if (!run || seen.has(run.runId)) continue
+    seen.add(run.runId)
+    runs.push(run)
+  }
+  return sortActiveRuns(runs)
+}
+
 function normalizeSnapshot(raw: unknown, exists: boolean): ExecutionStateSnapshot {
   if (!exists || !raw || typeof raw !== 'object') {
-    return { exists, revision: 0, active: null, endFacts: [] }
+    return { exists, revision: 0, activeRuns: [], active: null, endFacts: [] }
   }
   const value = raw as {
     revision?: unknown
     active?: unknown
+    activeRuns?: unknown
     endFacts?: unknown
   }
+  const legacyActive = normalizeActiveRun(value.active)
+  // `activeRuns` is the authoritative collection. Documents written by
+  // single-run clients lack it entirely; importing the legacy slot keeps
+  // their writes visible instead of dropping the run they know about.
+  const activeRuns =
+    value.activeRuns !== undefined
+      ? normalizeActiveRuns(value.activeRuns)
+      : legacyActive
+        ? [legacyActive]
+        : []
   return {
     exists,
     revision:
       typeof value.revision === 'number' && Number.isFinite(value.revision)
         ? Math.max(0, Math.floor(value.revision))
         : 0,
-    active: normalizeActiveRun(value.active),
+    activeRuns,
+    active: executionMirrorRun(activeRuns),
     endFacts: Array.isArray(value.endFacts)
       ? value.endFacts
           .map(normalizeEndFact)
@@ -360,7 +421,8 @@ function serializeState(state: ExecutionStateSnapshot, updatedAt: string) {
   return {
     schemaVersion: 1,
     revision: state.revision,
-    active: state.active,
+    activeRuns: state.activeRuns,
+    active: executionMirrorRun(state.activeRuns),
     endFacts: state.endFacts,
     updatedAt,
   }
@@ -483,16 +545,20 @@ export async function commitExecutionTransition(
     const fragmentExists = fragmentSnap.exists()
     const initial: ExecutionStateSnapshot = fragmentExists
       ? normalizeSnapshot(fragmentSnap.data(), true)
-      : {
-          exists: false,
-          revision: 0,
-          active: legacyExecutionFromUserDoc(
+      : (() => {
+          const legacy = legacyExecutionFromUserDoc(
             userSnap.exists() ? userSnap.data() : null,
-          ),
-          endFacts: [],
-        }
+          )
+          return {
+            exists: false,
+            revision: 0,
+            activeRuns: legacy ? [legacy] : [],
+            active: legacy,
+            endFacts: [],
+          }
+        })()
 
-    let active = initial.active
+    let activeRuns = initial.activeRuns
     let endFacts = initial.endFacts
     let semanticChanged = false
     let conflict: string | null = null
@@ -510,23 +576,30 @@ export async function commitExecutionTransition(
         })
         semanticChanged = true
       }
-      if (active && sameExecutionRun(active, transition.target)) {
-        active = null
+      if (activeRuns.some((run) => sameExecutionRun(run, transition.target))) {
+        activeRuns = activeRuns.filter(
+          (run) => !sameExecutionRun(run, transition.target),
+        )
         semanticChanged = true
       }
     } else if (transition.type === 'auto-end') {
       const hadFact = endFacts.some((fact) =>
         sameExecutionRun(fact, transition.target),
       )
+      const targetActive = activeRuns.some((run) =>
+        sameExecutionRun(run, transition.target),
+      )
       if (hadFact) {
-        if (active && sameExecutionRun(active, transition.target)) {
-          active = null
+        if (targetActive) {
+          activeRuns = activeRuns.filter(
+            (run) => !sameExecutionRun(run, transition.target),
+          )
           semanticChanged = true
           cleanup = { groupId: transition.target.groupId, collapseGroup: true }
         }
-      } else if (!active || !sameExecutionRun(active, transition.target)) {
-        // Remote state wins: either the run already ended or another run is
-        // active. This is an idempotent no-op rather than a user-visible conflict.
+      } else if (!targetActive) {
+        // Remote state wins: the run already ended. This is an idempotent
+        // no-op rather than a user-visible conflict.
       } else {
         const validation = validateExecutionAutoEnd(
           userData,
@@ -540,58 +613,72 @@ export async function commitExecutionTransition(
             ...transition.target,
             endedAt: new Date().toISOString(),
           })
-          active = null
+          activeRuns = activeRuns.filter(
+            (run) => !sameExecutionRun(run, transition.target),
+          )
           semanticChanged = true
           cleanup = { groupId: transition.target.groupId, collapseGroup: true }
         }
       }
     } else if (transition.type === 'start') {
-      const alreadyActive = active && sameExecutionRun(active, transition.run)
-      const targetEndFactExists = transition.endTarget
-        ? endFacts.some((fact) => sameExecutionRun(fact, transition.endTarget))
-        : true
+      const endTargets: ExecutionRunRef[] = [
+        ...(transition.endTarget ? [transition.endTarget] : []),
+        ...(transition.endTargets ?? []),
+      ]
+      const alreadyActive = activeRuns.some((run) =>
+        sameExecutionRun(run, transition.run),
+      )
+      const targetsAllRetired = endTargets.every((target) =>
+        endFacts.some((fact) => sameExecutionRun(fact, target)),
+      )
       if (endFacts.some((fact) => sameExecutionRun(fact, transition.run))) {
         conflict = 'run-already-ended'
-      } else if (
-        alreadyActive &&
-        (!transition.endTarget || targetEndFactExists)
-      ) {
+      } else if (alreadyActive && targetsAllRetired) {
         // Idempotent retry of a start that already committed.
       } else if (transition.baseRevision !== initial.revision) {
         conflict = 'execution-revision-conflict'
       } else {
-        if (transition.endTarget) {
+        for (const target of endTargets) {
           endFacts = upsertEndFact(endFacts, {
-            ...transition.endTarget,
+            ...target,
             endedAt: transition.endedAt ?? new Date().toISOString(),
           })
         }
-        active = transition.run
+        activeRuns = [
+          ...activeRuns.filter(
+            (run) =>
+              !endTargets.some((target) => sameExecutionRun(run, target)) &&
+              !sameExecutionRun(run, transition.run),
+          ),
+          transition.run,
+        ].sort((a, b) =>
+          executionRunSortKey(a) < executionRunSortKey(b) ? -1 : 1,
+        )
         semanticChanged = true
       }
     } else if (transition.type === 'transfer-owner') {
-      const activeMatchesTarget = Boolean(
-        active &&
-          sameExecutionRun(active, transition.target) &&
-          active.groupId === transition.target.groupId &&
-          active.owner.startedAt === transition.target.startedAt,
+      const targetRun = activeRuns.find(
+        (run) =>
+          sameExecutionRun(run, transition.target) &&
+          run.groupId === transition.target.groupId &&
+          run.owner.startedAt === transition.target.startedAt,
       )
-      if (!active || !activeMatchesTarget) {
+      if (!targetRun) {
         conflict = 'execution-run-mismatch'
       } else {
         const nextOwner = executionOwnerAfterTransfer(
-          active.owner,
+          targetRun.owner,
           transition.owner,
           transition,
         )
         const baseGeneration = executionOwnerGeneration({
           generation: transition.baseGeneration,
         })
-        const currentGeneration = executionOwnerGeneration(active.owner)
+        const currentGeneration = executionOwnerGeneration(targetRun.owner)
         const transferAlreadyApplied =
-          active.owner.deviceId === nextOwner.deviceId &&
-          active.owner.platform === nextOwner.platform &&
-          active.owner.startedAt === nextOwner.startedAt &&
+          targetRun.owner.deviceId === nextOwner.deviceId &&
+          targetRun.owner.platform === nextOwner.platform &&
+          targetRun.owner.startedAt === nextOwner.startedAt &&
           currentGeneration === baseGeneration + 1
         if (transferAlreadyApplied) {
           // Retried after the commit but possibly after the new owner already
@@ -604,34 +691,39 @@ export async function commitExecutionTransition(
           // ownership either way, so the stale entry drops silently.
         } else if (
           currentGeneration !== baseGeneration ||
-          active.owner.deviceId !== transition.target.ownerDeviceId
+          targetRun.owner.deviceId !== transition.target.ownerDeviceId
         ) {
           // Exactly one epoch ahead means a single competing transfer won
           // the race this entry lost; matching epoch with a different owner
           // device is defensive (epochs change exactly when ownership does).
           conflict = 'execution-owner-conflict'
         } else {
-          active = { ...active, owner: nextOwner }
+          activeRuns = activeRuns.map((run) =>
+            run === targetRun ? { ...run, owner: nextOwner } : run,
+          )
           semanticChanged = true
         }
       }
     } else {
-      if (
-        active &&
-        sameExecutionRun(active, transition.target) &&
-        // Owner patches are written by the owner device about itself, inside
-        // one ownership epoch. The exact generation match is the fence: a
-        // patch delayed past a transfer stays stale even when ownership
-        // round-trips back to the same device (A→B→A), because the epoch
-        // advanced on every transfer. The device-id check remains as the
-        // first line for legacy entries and as cheap short-circuit.
-        active.owner.deviceId === transition.target.ownerDeviceId &&
-        executionOwnerGeneration(active.owner) ===
-          executionOwnerGeneration({ generation: transition.generation })
-      ) {
-        const nextOwner = patchExecutionOwner(active.owner, transition.patch)
-        if (JSON.stringify(nextOwner) !== JSON.stringify(active.owner)) {
-          active = { ...active, owner: nextOwner }
+      const patchTarget = activeRuns.find(
+        (run) =>
+          sameExecutionRun(run, transition.target) &&
+          // Owner patches are written by the owner device about itself, inside
+          // one ownership epoch. The exact generation match is the fence: a
+          // patch delayed past a transfer stays stale even when ownership
+          // round-trips back to the same device (A→B→A), because the epoch
+          // advanced on every transfer. The device-id check remains as the
+          // first line for legacy entries and as cheap short-circuit.
+          run.owner.deviceId === transition.target.ownerDeviceId &&
+          executionOwnerGeneration(run.owner) ===
+            executionOwnerGeneration({ generation: transition.generation }),
+      )
+      if (patchTarget) {
+        const nextOwner = patchExecutionOwner(patchTarget.owner, transition.patch)
+        if (JSON.stringify(nextOwner) !== JSON.stringify(patchTarget.owner)) {
+          activeRuns = activeRuns.map((run) =>
+            run === patchTarget ? { ...run, owner: nextOwner } : run,
+          )
           semanticChanged = true
         }
       }
@@ -640,7 +732,8 @@ export async function commitExecutionTransition(
     const next: ExecutionStateSnapshot = {
       exists: true,
       revision: initial.revision + (semanticChanged ? 1 : 0),
-      active,
+      activeRuns,
+      active: executionMirrorRun(activeRuns),
       endFacts,
     }
 

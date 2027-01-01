@@ -1023,3 +1023,202 @@ describe('same-run ownership transfer', () => {
     expect(fragment()?.active?.owner).not.toHaveProperty('muteAllForRun')
   })
 })
+
+describe('multi-run execution state', () => {
+  beforeEach(() => {
+    firestoreFake.docs.clear()
+    vi.clearAllMocks()
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-10-01T12:00:00.000Z'))
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('keeps two concurrent runs active and mirrors the earliest-started', async () => {
+    const a = run('run-a', 'group-1', '2026-10-01T09:00:00.000Z')
+    const b = run('run-b', 'group-2', '2026-10-01T10:00:00.000Z')
+    await commitExecutionTransition('u1', {
+      type: 'start',
+      run: a,
+      baseRevision: 0,
+    })
+    const second = await commitExecutionTransition('u1', {
+      type: 'start',
+      run: b,
+      baseRevision: 1,
+    })
+
+    expect(second.outcome).toBe('committed')
+    expect(fragment()?.activeRuns).toEqual([a, b])
+    expect(fragment()?.active).toEqual(a)
+    expect(userDoc()).toMatchObject({
+      executingGroupId: a.groupId,
+      executionRunId: a.runId,
+    })
+  })
+
+  it('ending one of two runs keeps the other and moves the mirror', async () => {
+    const a = run('run-a', 'group-1', '2026-10-01T09:00:00.000Z')
+    const b = run('run-b', 'group-2', '2026-10-01T10:00:00.000Z')
+    firestoreFake.docs.set('users/u1/fragments/execution', {
+      revision: 2,
+      activeRuns: [a, b],
+      active: a,
+      endFacts: [],
+    })
+
+    const result = await commitExecutionTransition('u1', {
+      type: 'end',
+      target: executionRefForRun(a),
+      endedAt: '2026-10-01T11:00:00.000Z',
+    })
+
+    expect(result.outcome).toBe('committed')
+    expect(fragment()?.activeRuns).toEqual([b])
+    expect(fragment()?.active).toEqual(b)
+    expect(userDoc()).toMatchObject({
+      executingGroupId: b.groupId,
+      executionRunId: b.runId,
+    })
+  })
+
+  it('a start with plural endTargets retires several completed runs atomically', async () => {
+    const a = run('run-a', 'group-1', '2026-10-01T08:00:00.000Z')
+    const b = run('run-b', 'group-2', '2026-10-01T08:30:00.000Z')
+    const c = run('run-c', 'group-3', '2026-10-01T09:00:00.000Z')
+    const d = run('run-d', 'group-4', '2026-10-01T10:00:00.000Z')
+    firestoreFake.docs.set('users/u1/fragments/execution', {
+      revision: 4,
+      activeRuns: [a, b, c],
+      active: a,
+      endFacts: [],
+    })
+
+    const result = await commitExecutionTransition('u1', {
+      type: 'start',
+      run: d,
+      baseRevision: 4,
+      endTargets: [executionRefForRun(a), executionRefForRun(b)],
+      endedAt: '2026-10-01T10:01:00.000Z',
+    })
+
+    expect(result.outcome).toBe('committed')
+    expect(fragment()?.activeRuns).toEqual([c, d])
+    expect(fragment()?.active).toEqual(c)
+    expect(fragment()?.endFacts).toEqual([
+      expect.objectContaining({ runId: 'run-a', endedAt: '2026-10-01T10:01:00.000Z' }),
+      expect.objectContaining({ runId: 'run-b', endedAt: '2026-10-01T10:01:00.000Z' }),
+    ])
+  })
+
+  it('owner patches apply to the targeted run among several', async () => {
+    const a = run('run-a', 'group-1', '2026-10-01T09:00:00.000Z')
+    const b = run('run-b', 'group-2', '2026-10-01T10:00:00.000Z')
+    firestoreFake.docs.set('users/u1/fragments/execution', {
+      revision: 2,
+      activeRuns: [a, b],
+      active: a,
+      endFacts: [],
+    })
+
+    const result = await commitExecutionTransition('u1', {
+      type: 'owner-patch',
+      target: executionRefForRun(b),
+      patch: { alarmDelivery: 'scheduled' },
+    })
+
+    expect(result.outcome).toBe('committed')
+    const runs = fragment()?.activeRuns ?? []
+    expect(runs[0]?.owner.alarmDelivery).toBeUndefined()
+    expect(runs[1]?.owner.alarmDelivery).toBe('scheduled')
+  })
+
+  it('auto-end of one run leaves concurrent runs active', async () => {
+    const a = run('run-a', 'group-1', '2026-10-01T09:00:00.000Z')
+    const b = run('run-b', 'group-2', '2026-10-01T10:00:00.000Z')
+    firestoreFake.docs.set('users/u1/fragments/execution', {
+      revision: 2,
+      activeRuns: [a, b],
+      active: a,
+      endFacts: [],
+    })
+    firestoreFake.docs.set('users/u1', {
+      plan: executionPlan(),
+      settings: { executionAutoEndHours: 2 },
+    })
+
+    const result = await commitExecutionTransition('u1', autoEndTransition(a))
+
+    expect(result.outcome).toBe('committed')
+    expect(fragment()?.activeRuns).toEqual([b])
+    expect(fragment()?.active).toEqual(b)
+    expect(fragment()?.endFacts).toEqual([
+      expect.objectContaining({ runId: 'run-a' }),
+    ])
+  })
+
+  it('auto-end no-ops when the targeted run is not among the active runs', async () => {
+    const a = run('run-a', 'group-1', '2026-10-01T09:00:00.000Z')
+    const b = run('run-b', 'group-2', '2026-10-01T10:00:00.000Z')
+    firestoreFake.docs.set('users/u1/fragments/execution', {
+      revision: 2,
+      activeRuns: [b],
+      active: b,
+      endFacts: [],
+    })
+    firestoreFake.docs.set('users/u1', {
+      plan: executionPlan(),
+      settings: { executionAutoEndHours: 2 },
+    })
+
+    const result = await commitExecutionTransition('u1', autoEndTransition(a))
+
+    expect(result.outcome).toBe('noop')
+    expect(fragment()?.activeRuns).toEqual([b])
+  })
+
+  it('imports a legacy single-run document missing the activeRuns collection', async () => {
+    const a = run('run-a')
+    firestoreFake.docs.set('users/u1/fragments/execution', {
+      revision: 1,
+      active: a,
+      endFacts: [],
+    })
+    const b = run('run-b', 'group-2', '2026-10-01T10:00:00.000Z')
+
+    const result = await commitExecutionTransition('u1', {
+      type: 'start',
+      run: b,
+      baseRevision: 1,
+    })
+
+    expect(result.outcome).toBe('committed')
+    // The legacy run survives the write: a single-run client's document is
+    // imported into the collection rather than dropped.
+    expect(fragment()?.activeRuns).toEqual([a, b])
+  })
+
+  it('a transfer-owner targets one run among several', async () => {
+    const a = run('run-a', 'group-1', '2026-10-01T09:00:00.000Z')
+    const b = run('run-b', 'group-2', '2026-10-01T10:00:00.000Z')
+    firestoreFake.docs.set('users/u1/fragments/execution', {
+      revision: 2,
+      activeRuns: [a, b],
+      active: a,
+      endFacts: [],
+    })
+
+    const result = await commitExecutionTransition('u1', {
+      type: 'transfer-owner',
+      target: executionRefForRun(b),
+      owner: { deviceId: 'device-2', platform: 'web', label: 'Browser' },
+    })
+
+    expect(result.outcome).toBe('committed')
+    const runs = fragment()?.activeRuns ?? []
+    expect(runs[0]?.owner.deviceId).toBe('device-1')
+    expect(runs[1]?.owner.deviceId).toBe('device-2')
+  })
+})
