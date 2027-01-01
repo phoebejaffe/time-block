@@ -739,6 +739,7 @@ body.is-sidebar-resizing .main-panel {
   box-shadow: none;
   color: var(--ink);
   font-size: 0.75rem;
+  line-height: 1.2;
   text-decoration: underline;
   text-decoration-color: var(--accent);
   text-underline-offset: 3px;
@@ -776,6 +777,7 @@ body.is-sidebar-resizing .main-panel {
 .stack-anchor-on {
   flex: 0 0 auto;
   font-size: 0.75rem;
+  line-height: 1.2;
   margin-inline: 0;
 }
 
@@ -890,25 +892,16 @@ body.is-sidebar-resizing .main-panel {
 .anchor-day-chip-underlined .anchor-day-chip-value {
   font-size: 0.75rem;
   line-height: 1.2;
+}
+
+.anchor-day-chip-underlined .anchor-day-chip-label {
   text-decoration: underline;
   text-decoration-color: var(--accent);
   text-underline-offset: 3px;
 }
 
 .anchor-day-chip-underlined.anchor-day-chip-pinned .anchor-day-chip-value {
-  position: relative;
   gap: 0.06rem;
-  text-decoration: none;
-}
-
-.anchor-day-chip-underlined.anchor-day-chip-pinned .anchor-day-chip-value::after {
-  content: '';
-  position: absolute;
-  right: 0;
-  bottom: -3px;
-  left: 0;
-  height: 1px;
-  background: var(--accent);
 }
 
 .anchor-day-chip-underlined.anchor-day-chip-pinned .anchor-day-chip-value svg {
@@ -6294,6 +6287,7 @@ body.is-task-reordering .settings-modal-body {
 .execution-intended-label {
   font-size: 0.75rem;
   font-weight: 500;
+  line-height: 1.2;
   color: var(--ink-muted);
   white-space: nowrap;
 }

@@ -91,7 +91,7 @@ test('running schedule separates target controls from status and delay', async (
     await expect(control).toHaveCSS('color', planControlColor)
   }
   await expect(
-    planDay.locator('.anchor-day-chip-value'),
+    planDay.locator('.anchor-day-chip-label'),
   ).toHaveCSS('text-decoration-line', 'underline')
   expect(
     await planToggle.evaluate(
@@ -132,6 +132,7 @@ test('running schedule separates target controls from status and delay', async (
   const startTimeDisplay = row.locator('.stack-anchor-time-display').first()
   const goalTimeDisplay = intendedEnd.locator('.stack-anchor-time-display')
   const startDayValue = startDay.locator('.anchor-day-chip-value')
+  const startDayLabel = startDayValue.locator('.anchor-day-chip-label')
   await expect(startTime).toBeVisible()
   await expect(goalTime).toBeVisible()
   await expect(startTimeDisplay).toHaveCSS(
@@ -141,18 +142,31 @@ test('running schedule separates target controls from status and delay', async (
   await expect(goalTimeDisplay).toHaveCSS('text-decoration-line', 'underline')
   await expect(startDay).toBeVisible()
   await expect(startDay).toHaveText(pinnedShortWeekday)
-  await expect(startDayValue).toHaveCSS('border-bottom-width', '0px')
-  expect(
-    await startDayValue.evaluate(
-      (element) => getComputedStyle(element, '::after').height,
-    ),
-  ).toBe('1px')
+  await expect(startDayLabel).toHaveCSS('text-decoration-line', 'underline')
   await expect(startDay).toHaveCSS('font-weight', '400')
-  const scheduleFontSize = await startTimeDisplay.evaluate(
-    (element) => getComputedStyle(element).fontSize,
+  const [scheduleFontSize, scheduleLineHeight] = await startTimeDisplay.evaluate(
+    (element) => {
+      const style = getComputedStyle(element)
+      return [style.fontSize, style.lineHeight]
+    },
   )
-  for (const control of [anchorToggle, startDayValue]) {
+  for (const control of [
+    anchorToggle,
+    startDayLabel,
+    intendedEnd.locator('.execution-intended-label'),
+    goalTimeDisplay,
+  ]) {
     await expect(control).toHaveCSS('font-size', scheduleFontSize)
+    await expect(control).toHaveCSS('line-height', scheduleLineHeight)
+  }
+  for (const control of [
+    anchorToggle,
+    startTimeDisplay,
+    startDayLabel,
+    goalTimeDisplay,
+  ]) {
+    await expect(control).toHaveCSS('text-decoration-line', 'underline')
+    await expect(control).toHaveCSS('text-underline-offset', '3px')
   }
   await expectTextOnSameLine([anchorToggle, startTimeDisplay, startDayValue])
   const [pinColor, dayTextColor] = await Promise.all([
