@@ -575,16 +575,37 @@ describe('same-run ownership transfer', () => {
     vi.clearAllMocks()
   })
 
+  // Post-generation world: new runs open at ownership epoch 1, and every
+  // transfer/patch carries the epoch it was written against.
   function controlledRun(): ExecutionActiveRun {
     return {
       runId: 'run-a',
       groupId: 'group-1',
       owner: {
         ...owner('device-1'),
+        generation: 1,
         alarmDelivery: 'alarmkit',
         deliveryUpdatedAt: '2026-10-01T09:05:00.000Z',
         disabledAlarmKeys: ['group-1:task-1:alarm-1'],
         muteAllForRun: true,
+      },
+    }
+  }
+
+  function transferTo(
+    a: ExecutionActiveRun,
+    deviceId: string,
+    label: string,
+    baseGeneration = 1,
+  ) {
+    return {
+      type: 'transfer-owner' as const,
+      target: executionRefForRun(a),
+      baseGeneration,
+      owner: {
+        deviceId,
+        platform: 'ios' as const,
+        label,
       },
     }
   }
@@ -597,15 +618,10 @@ describe('same-run ownership transfer', () => {
       endFacts: [],
     })
 
-    const result = await commitExecutionTransition('u1', {
-      type: 'transfer-owner',
-      target: executionRefForRun(a),
-      owner: {
-        deviceId: 'device-2',
-        platform: 'ios',
-        label: 'Test iPad',
-      },
-    })
+    const result = await commitExecutionTransition(
+      'u1',
+      transferTo(a, 'device-2', 'Test iPad'),
+    )
 
     expect(result.outcome).toBe('committed')
     expect(fragment()?.revision).toBe(5)
@@ -617,6 +633,7 @@ describe('same-run ownership transfer', () => {
       label: 'Test iPad',
       startedAt: a.owner.startedAt,
       alarmDelivery: 'unknown',
+      generation: 2,
       disabledAlarmKeys: ['group-1:task-1:alarm-1'],
       muteAllForRun: true,
     })
@@ -635,6 +652,7 @@ describe('same-run ownership transfer', () => {
     const result = await commitExecutionTransition('u1', {
       type: 'transfer-owner',
       target: executionRefForRun(a),
+      baseGeneration: 1,
       owner: {
         deviceId: 'device-2',
         platform: 'web',
@@ -649,6 +667,7 @@ describe('same-run ownership transfer', () => {
       deviceId: 'device-2',
       platform: 'web',
       alarmDelivery: 'unknown',
+      generation: 2,
     })
     expect(fragment()?.active?.owner).not.toHaveProperty('disabledAlarmKeys')
     expect(fragment()?.active?.owner).not.toHaveProperty('muteAllForRun')
@@ -665,6 +684,7 @@ describe('same-run ownership transfer', () => {
     const result = await commitExecutionTransition('u1', {
       type: 'transfer-owner',
       target: { ...executionRefForRun(a), runId: 'run-other' },
+      baseGeneration: 1,
       owner: {
         deviceId: 'device-2',
         platform: 'ios',
@@ -678,36 +698,34 @@ describe('same-run ownership transfer', () => {
     expect(fragment()?.revision).toBe(3)
   })
 
-  it('conflicts instead of overtaking the run after another owner transferred it', async () => {
+  it('conflicts a competing transfer that loses the race by one epoch', async () => {
     const a = controlledRun()
-    const current: ExecutionActiveRun = {
-      ...a,
-      owner: {
-        ...a.owner,
-        deviceId: 'device-2',
-        label: 'Current iPad',
-      },
-    }
     firestoreFake.docs.set('users/u1/fragments/execution', {
-      revision: 6,
-      active: current,
+      revision: 1,
+      active: a,
       endFacts: [],
     })
+    // Two target devices both observed epoch 1 and raced; device-2 committed
+    // first, so device-3's entry must conflict rather than overtake.
+    const winner = await commitExecutionTransition(
+      'u1',
+      transferTo(a, 'device-2', 'Winning iPad', 1),
+    )
+    expect(winner.outcome).toBe('committed')
+    const revisionAfterWin = fragment()?.revision
 
-    const result = await commitExecutionTransition('u1', {
-      type: 'transfer-owner',
-      target: executionRefForRun(a),
-      owner: {
-        deviceId: 'device-3',
-        platform: 'ios',
-        label: 'Third iPhone',
-      },
+    const loser = await commitExecutionTransition(
+      'u1',
+      transferTo(a, 'device-3', 'Losing iPhone', 1),
+    )
+
+    expect(loser.outcome).toBe('conflict')
+    expect(loser.reason).toBe('execution-owner-conflict')
+    expect(fragment()?.revision).toBe(revisionAfterWin)
+    expect(fragment()?.active?.owner).toMatchObject({
+      deviceId: 'device-2',
+      generation: 2,
     })
-
-    expect(result.outcome).toBe('conflict')
-    expect(result.reason).toBe('execution-owner-conflict')
-    expect(fragment()?.active).toEqual(current)
-    expect(fragment()?.revision).toBe(6)
   })
 
   it('treats a retried transfer as applied without rewinding confirmed delivery', async () => {
@@ -717,26 +735,20 @@ describe('same-run ownership transfer', () => {
       active: a,
       endFacts: [],
     })
-    const transfer = {
-      type: 'transfer-owner' as const,
-      target: executionRefForRun(a),
-      owner: {
-        deviceId: 'device-2',
-        platform: 'ios' as const,
-        label: 'Test iPad',
-      },
-    }
+    const transfer = transferTo(a, 'device-2', 'Test iPad', 1)
     const first = await commitExecutionTransition('u1', transfer)
     expect(first.outcome).toBe('committed')
 
-    await commitExecutionTransition('u1', {
+    const patchResult = await commitExecutionTransition('u1', {
       type: 'owner-patch',
       target: executionRefForRun(first.state.active!),
+      generation: 2,
       patch: {
         alarmDelivery: 'notifications',
         deliveryUpdatedAt: '2026-10-01T09:10:00.000Z',
       },
     })
+    expect(patchResult.outcome).toBe('committed')
     const revisionAfterPatch = fragment()?.revision
     const retry = await commitExecutionTransition('u1', transfer)
 
@@ -744,8 +756,62 @@ describe('same-run ownership transfer', () => {
     expect(fragment()?.revision).toBe(revisionAfterPatch)
     expect(fragment()?.active?.owner).toMatchObject({
       deviceId: 'device-2',
+      generation: 2,
       alarmDelivery: 'notifications',
       deliveryUpdatedAt: '2026-10-01T09:10:00.000Z',
+    })
+  })
+
+  it('never rewinds a delayed transfer retry across an A-B-A round trip', async () => {
+    const a = controlledRun()
+    firestoreFake.docs.set('users/u1/fragments/execution', {
+      revision: 1,
+      active: a,
+      endFacts: [],
+    })
+    // device-1 → device-2 commits (epoch 2), then device-2 → device-1
+    // commits (epoch 3). The original transfer's delayed retry must not
+    // reapply: ownership round-tripped and the epoch moved past it.
+    const firstTransfer = transferTo(a, 'device-2', 'Test iPad', 1)
+    const first = await commitExecutionTransition('u1', firstTransfer)
+    expect(first.outcome).toBe('committed')
+
+    const backTransfer = {
+      type: 'transfer-owner' as const,
+      target: executionRefForRun(first.state.active!),
+      baseGeneration: 2,
+      owner: {
+        deviceId: 'device-1',
+        platform: 'ios' as const,
+        label: 'Test iPhone',
+      },
+    }
+    const back = await commitExecutionTransition('u1', backTransfer)
+    expect(back.outcome).toBe('committed')
+    expect(fragment()?.active?.owner).toMatchObject({
+      deviceId: 'device-1',
+      generation: 3,
+    })
+
+    // device-1 confirms its delivery in the new epoch.
+    await commitExecutionTransition('u1', {
+      type: 'owner-patch',
+      target: executionRefForRun(back.state.active!),
+      generation: 3,
+      patch: {
+        alarmDelivery: 'alarmkit',
+        deliveryUpdatedAt: '2026-10-01T09:20:00.000Z',
+      },
+    })
+    const revisionBeforeRetry = fragment()?.revision
+    const retry = await commitExecutionTransition('u1', firstTransfer)
+
+    expect(retry.outcome).toBe('noop')
+    expect(fragment()?.revision).toBe(revisionBeforeRetry)
+    expect(fragment()?.active?.owner).toMatchObject({
+      deviceId: 'device-1',
+      generation: 3,
+      alarmDelivery: 'alarmkit',
     })
   })
 
@@ -761,20 +827,16 @@ describe('same-run ownership transfer', () => {
     const stalePatch = {
       type: 'owner-patch' as const,
       target: executionRefForRun(a),
+      generation: 1,
       patch: {
         alarmDelivery: 'alarmkit' as const,
         deliveryUpdatedAt: '2026-10-01T09:06:00.000Z',
       },
     }
-    const transfer = await commitExecutionTransition('u1', {
-      type: 'transfer-owner',
-      target: executionRefForRun(a),
-      owner: {
-        deviceId: 'device-2',
-        platform: 'ios',
-        label: 'Test iPad',
-      },
-    })
+    const transfer = await commitExecutionTransition(
+      'u1',
+      transferTo(a, 'device-2', 'Test iPad'),
+    )
     expect(transfer.outcome).toBe('committed')
     const revisionAfterTransfer = fragment()?.revision
 
@@ -789,6 +851,59 @@ describe('same-run ownership transfer', () => {
     expect(fragment()?.active?.owner).not.toHaveProperty('deliveryUpdatedAt')
   })
 
+  it('drops a delayed owner patch across an A-B-A round trip even though the device owns again', async () => {
+    const a = controlledRun()
+    firestoreFake.docs.set('users/u1/fragments/execution', {
+      revision: 1,
+      active: a,
+      endFacts: [],
+    })
+    // device-1 writes a control patch inside epoch 1, then ownership moves
+    // to device-2 and back. The patch names the right device again, but its
+    // epoch is two transfers stale and must stay dropped.
+    const delayedPatch = {
+      type: 'owner-patch' as const,
+      target: executionRefForRun(a),
+      generation: 1,
+      patch: {
+        disabledAlarmKeys: ['group-1:task-1:alarm-1'],
+        muteAllForRun: false,
+      },
+    }
+    const first = await commitExecutionTransition(
+      'u1',
+      transferTo(a, 'device-2', 'Test iPad', 1),
+    )
+    expect(first.outcome).toBe('committed')
+    const back = await commitExecutionTransition('u1', {
+      type: 'transfer-owner',
+      target: executionRefForRun(first.state.active!),
+      baseGeneration: 2,
+      owner: {
+        deviceId: 'device-1',
+        platform: 'ios',
+        label: 'Test iPhone',
+      },
+    })
+    expect(back.outcome).toBe('committed')
+    expect(fragment()?.active?.owner).toMatchObject({
+      deviceId: 'device-1',
+      generation: 3,
+      muteAllForRun: true,
+    })
+    const revisionBeforePatch = fragment()?.revision
+
+    const result = await commitExecutionTransition('u1', delayedPatch)
+
+    expect(result.outcome).toBe('noop')
+    expect(fragment()?.revision).toBe(revisionBeforePatch)
+    expect(fragment()?.active?.owner).toMatchObject({
+      deviceId: 'device-1',
+      generation: 3,
+      muteAllForRun: true,
+    })
+  })
+
   it('still applies the new owner patch written after the transfer', async () => {
     const a = controlledRun()
     firestoreFake.docs.set('users/u1/fragments/execution', {
@@ -796,20 +911,16 @@ describe('same-run ownership transfer', () => {
       active: a,
       endFacts: [],
     })
-    const transfer = await commitExecutionTransition('u1', {
-      type: 'transfer-owner',
-      target: executionRefForRun(a),
-      owner: {
-        deviceId: 'device-2',
-        platform: 'ios',
-        label: 'Test iPad',
-      },
-    })
+    const transfer = await commitExecutionTransition(
+      'u1',
+      transferTo(a, 'device-2', 'Test iPad'),
+    )
     expect(transfer.outcome).toBe('committed')
 
     const result = await commitExecutionTransition('u1', {
       type: 'owner-patch',
       target: executionRefForRun(fragment()!.active!),
+      generation: 2,
       patch: {
         alarmDelivery: 'partial',
         deliveryUpdatedAt: '2026-10-01T09:12:00.000Z',
@@ -819,8 +930,55 @@ describe('same-run ownership transfer', () => {
     expect(result.outcome).toBe('committed')
     expect(fragment()?.active?.owner).toMatchObject({
       deviceId: 'device-2',
+      generation: 2,
       alarmDelivery: 'partial',
       deliveryUpdatedAt: '2026-10-01T09:12:00.000Z',
     })
+  })
+
+  it('treats legacy generation-less records as epoch 0 end to end', async () => {
+    const legacyRun = controlledRun()
+    delete legacyRun.owner.generation
+    firestoreFake.docs.set('users/u1/fragments/execution', {
+      revision: 1,
+      active: legacyRun,
+      endFacts: [],
+    })
+
+    // A legacy outbox patch (no generation field) still applies while the
+    // legacy owner is current: both sides normalize to epoch 0.
+    const legacyPatch = await commitExecutionTransition('u1', {
+      type: 'owner-patch',
+      target: executionRefForRun(legacyRun),
+      patch: { muteAllForRun: false },
+    })
+    expect(legacyPatch.outcome).toBe('committed')
+
+    // A transfer written against the legacy owner applies and opens epoch 1.
+    const transfer = await commitExecutionTransition('u1', {
+      type: 'transfer-owner',
+      target: executionRefForRun(legacyRun),
+      owner: {
+        deviceId: 'device-2',
+        platform: 'ios',
+        label: 'Test iPad',
+      },
+    })
+    expect(transfer.outcome).toBe('committed')
+    expect(fragment()?.active?.owner).toMatchObject({
+      deviceId: 'device-2',
+      generation: 1,
+    })
+
+    // Once the epoch advanced, a generation-less patch no longer applies —
+    // the device fence alone would have caught this one too, but the epoch
+    // equality is what makes it exact.
+    const staleLegacyPatch = await commitExecutionTransition('u1', {
+      type: 'owner-patch',
+      target: executionRefForRun(legacyRun),
+      patch: { muteAllForRun: true },
+    })
+    expect(staleLegacyPatch.outcome).toBe('noop')
+    expect(fragment()?.active?.owner).not.toHaveProperty('muteAllForRun')
   })
 })

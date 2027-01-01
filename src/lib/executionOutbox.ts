@@ -97,6 +97,15 @@ function validTransferOwner(raw: unknown): ExecutionTransferOwner | null {
   }
 }
 
+function validGeneration(raw: unknown): number | undefined {
+  return typeof raw === 'number' &&
+    Number.isFinite(raw) &&
+    raw >= 0 &&
+    Number.isInteger(raw)
+    ? raw
+    : undefined
+}
+
 function validEntry(raw: unknown): ExecutionOutboxEntry | null {
   if (!raw || typeof raw !== 'object') return null
   const value = raw as Partial<ExecutionOutboxEntry>
@@ -167,7 +176,16 @@ function validEntry(raw: unknown): ExecutionOutboxEntry | null {
     const target = validRef((value as { target?: unknown }).target)
     const patch = validPatch((value as { patch?: unknown }).patch)
     if (!target || !patch) return null
-    return { ...base, type: 'owner-patch', target, patch }
+    const generation = validGeneration(
+      (value as { generation?: unknown }).generation,
+    )
+    return {
+      ...base,
+      type: 'owner-patch',
+      target,
+      ...(generation !== undefined ? { generation } : {}),
+      patch,
+    }
   }
   if (value.type === 'transfer-owner') {
     const target = validRef((value as { target?: unknown }).target)
@@ -187,11 +205,15 @@ function validEntry(raw: unknown): ExecutionOutboxEntry | null {
           (key): key is string => typeof key === 'string' && key.length > 0,
         )
       : undefined
+    const baseGeneration = validGeneration(
+      (value as { baseGeneration?: unknown }).baseGeneration,
+    )
     return {
       ...base,
       type: 'transfer-owner',
       target,
       owner: transferOwner,
+      ...(baseGeneration !== undefined ? { baseGeneration } : {}),
       ...(disabledAlarmKeys !== undefined ? { disabledAlarmKeys } : {}),
       ...(rawMuteAll !== undefined ? { muteAllForRun: rawMuteAll } : {}),
     }

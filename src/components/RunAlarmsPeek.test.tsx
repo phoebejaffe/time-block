@@ -237,6 +237,25 @@ describe('RunAlarmsPeek ownership transfer', () => {
     }
   })
 
+  it('shows honest moving copy and hides the move action while a transfer is pending', () => {
+    const { container, cleanup } = expandedPeek(nonOwnerController(), {
+      executionOwner: iosOwner,
+      thisDevice: 'this iPad',
+      transferPending: true,
+      moveAlarms: { label: 'Move alarms to this iPad', busy: false, run: () => {} },
+    })
+    try {
+      // The move is queued but not committed: nothing is armed here yet,
+      // the copy must say so, and offering the action again would be a lie.
+      expect(container.textContent).toContain(
+        'Moving alarms to this iPad — not armed here yet.',
+      )
+      expect(container.textContent).not.toContain('Move alarms to this iPad')
+    } finally {
+      cleanup()
+    }
+  })
+
   it('uses the device-family phrase in unverifiable ownership copy', () => {
     const future = alarm('future', Date.now() + 60_000)
     const { container, cleanup } = renderPeek(

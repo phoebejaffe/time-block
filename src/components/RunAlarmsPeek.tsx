@@ -29,12 +29,15 @@ export function RunAlarmsPeek({
   clockFormat,
   thisDevice = 'this device',
   moveAlarms,
+  transferPending = false,
 }: {
   runAlarms: RunAlarmsController
   executionOwner: ExecutionOwner | null
   clockFormat?: ClockFormat
   /** "this iPhone" / "this iPad" / neutral fallback for notice copy. */
   thisDevice?: string
+  /** A transfer to this device is queued but not yet committed. */
+  transferPending?: boolean
   /**
    * Ownership-transfer action, present only when this open native device
    * is not the current owner and the run has an owner to transfer from.
@@ -63,7 +66,7 @@ export function RunAlarmsPeek({
   const ownershipNotice = runAlarmOwnershipNoticeCopy(
     ownershipState,
     executionOwner,
-    { thisDevice, clockFormat },
+    { thisDevice, clockFormat, transferPending },
   )
 
   if (runAlarms.upcomingAlarms.length === 0 || keyboardOpen) return null
@@ -95,7 +98,7 @@ export function RunAlarmsPeek({
           {ownershipNotice && (
             <p className="run-alarms-warning">{ownershipNotice}</p>
           )}
-          {!owner && moveAlarms && (
+          {!owner && !transferPending && moveAlarms && (
             <p className="run-alarms-actions">
               <button
                 type="button"

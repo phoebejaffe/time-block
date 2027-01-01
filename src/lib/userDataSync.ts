@@ -63,6 +63,26 @@ export type ExecutionOwner = {
   disabledAlarmKeys?: string[]
   /** Run-level blanket mute; covers alarms resolved after it was set. */
   muteAllForRun?: boolean
+  /**
+   * Ownership epoch: monotonically increasing counter that changes on every
+   * ownership transfer. New runs start at 1; legacy owner records predate
+   * the field and behave as epoch 0. Owner patches and transfers carry the
+   * generation they were written against, so stale mutations from a previous
+   * ownership epoch — even ones naming the same device again after an
+   * A→B→A round trip — are recognized as stale and dropped.
+   */
+  generation?: number
+}
+
+/** Ownership epoch of a possibly-legacy owner record; missing means 0. */
+export function executionOwnerGeneration(
+  owner: Pick<ExecutionOwner, 'generation'> | null | undefined,
+): number {
+  return typeof owner?.generation === 'number' &&
+    Number.isFinite(owner.generation) &&
+    owner.generation >= 0
+    ? Math.floor(owner.generation)
+    : 0
 }
 
 const ALARM_DELIVERIES = new Set<NonNullable<ExecutionOwner['alarmDelivery']>>([
@@ -116,6 +136,11 @@ export function normalizeExecutionOwner(raw: unknown): ExecutionOwner | null {
       : {}),
     ...(disabledAlarmKeys.length ? { disabledAlarmKeys } : {}),
     ...(value.muteAllForRun === true ? { muteAllForRun: true } : {}),
+    ...(typeof value.generation === 'number' &&
+    Number.isFinite(value.generation) &&
+    value.generation >= 1
+      ? { generation: Math.floor(value.generation) }
+      : {}),
   }
 }
 

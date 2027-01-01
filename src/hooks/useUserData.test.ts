@@ -34,6 +34,7 @@ let executionOnData:
       endFacts: unknown[]
     }) => void)
   | null = null
+let executionCommitOffline = false
 let executionRemoteState = {
   exists: false,
   revision: 0,
@@ -103,6 +104,11 @@ vi.mock('../lib/executionSync', () => ({
         endedAt?: string
       },
     ) => {
+      if (executionCommitOffline) {
+        // Simulates a device that never reaches the server: the outbox
+        // entry stays queued and nothing commits.
+        return new Promise(() => {})
+      }
       let active = executionRemoteState.active
       const endFacts = [...executionRemoteState.endFacts]
       if (
@@ -140,12 +146,22 @@ vi.mock('../lib/executionSync', () => ({
         active.runId === transition.target.runId &&
         transition.owner
       ) {
+        const carriedKeys = (
+          active.owner as { disabledAlarmKeys?: string[] }
+        ).disabledAlarmKeys
+        const carriedMute = (
+          active.owner as { muteAllForRun?: boolean }
+        ).muteAllForRun
         active = {
           ...active,
           owner: {
             ...transition.owner,
             startedAt: active.owner.startedAt,
             alarmDelivery: 'unknown',
+            ...(carriedKeys?.length
+              ? { disabledAlarmKeys: [...carriedKeys] }
+              : {}),
+            ...(carriedMute === true ? { muteAllForRun: true } : {}),
           },
         }
       }
@@ -332,6 +348,7 @@ function view() {
 }
 
 beforeEach(() => {
+  executionCommitOffline = false
   executionRunCounter = 0
   executionOnData = null
   archiveOnData = null
@@ -1402,7 +1419,7 @@ describe('ownership transfer', () => {
     vi.mocked(commitExecutionTransition).mockClear()
   }
 
-  it('enqueues the substrate transition and projects it optimistically', async () => {
+  it('enqueues the substrate transition with the ownership epoch, without projecting ownership', async () => {
     vi.useFakeTimers()
     const v = view()
     await startRun(v)
@@ -1418,16 +1435,13 @@ describe('ownership transfer', () => {
     })
 
     expect(outcome).toBe('queued')
-    // Optimistic projection: transfer carries run-only controls, resets
-    // delivery to unknown, and preserves the original run startedAt.
-    expect(v.current.executionOwner).toEqual({
-      deviceId: 'device-2',
-      platform: 'ios',
-      label: 'Target iPad',
-      startedAt: ownerA.startedAt,
-      alarmDelivery: 'unknown',
-      disabledAlarmKeys: ['g1:t1:alarm-1'],
-      muteAllForRun: true,
+    // No optimistic ownership: the owner record still names the committed
+    // owner, because a queued transfer must not authorize alarm side effects
+    // on the target. The transfer only shows as display-only pending state.
+    expect(v.current.executionOwner?.deviceId).toBe('device-1')
+    expect(v.current.executionTransferPending).toEqual({
+      runId: expect.any(String),
+      owner: transferTarget,
     })
 
     const stored = JSON.parse(
@@ -1435,6 +1449,7 @@ describe('ownership transfer', () => {
     )
     expect(stored.at(-1)).toMatchObject({
       type: 'transfer-owner',
+      baseGeneration: 1,
       target: expect.objectContaining({
         groupId: 'g1',
         ownerDeviceId: 'device-1',
@@ -1449,8 +1464,86 @@ describe('ownership transfer', () => {
     )
     expect(transitions.at(-1)).toMatchObject({
       type: 'transfer-owner',
+      baseGeneration: 1,
       owner: transferTarget,
     })
+  })
+
+  it('does not arm the target while the transfer is queued offline', async () => {
+    vi.useFakeTimers()
+    const v = view()
+    await startRun(v)
+    // The commit never lands — the offline case. Ownership must stay exactly
+    // where the committed snapshot put it, indefinitely.
+    executionCommitOffline = true
+
+    act(() => {
+      v.current.transferExecutionOwner(transferTarget)
+    })
+    await flushPush()
+
+    expect(v.current.executionOwner?.deviceId).toBe('device-1')
+    expect(v.current.executionTransferPending?.owner).toEqual(transferTarget)
+    expect(
+      JSON.parse(
+        globalThis.localStorage.getItem('time-block:execution-outbox:v1') ??
+          '[]',
+      ).some((entry: { type: string }) => entry.type === 'transfer-owner'),
+    ).toBe(true)
+  })
+
+  it('adopts the transferred owner only once the commit lands', async () => {
+    vi.useFakeTimers()
+    const v = view()
+    await startRun(v)
+    act(() => {
+      v.current.setExecutionRunControls('device-1', ['g1:t1:alarm-1'], true)
+    })
+    await flushPush()
+    vi.mocked(commitExecutionTransition).mockClear()
+
+    act(() => {
+      v.current.transferExecutionOwner(transferTarget)
+    })
+    expect(v.current.executionOwner?.deviceId).toBe('device-1')
+    await flushPush()
+
+    // Committed: the synced owner now names the target, delivery reset to
+    // unknown, run-only controls carried, original startedAt preserved —
+    // and the pending state is gone.
+    expect(v.current.executionOwner).toMatchObject({
+      deviceId: 'device-2',
+      platform: 'ios',
+      label: 'Target iPad',
+      startedAt: ownerA.startedAt,
+      alarmDelivery: 'unknown',
+    })
+    expect(v.current.executionTransferPending).toBeNull()
+    expect(v.current.executionOwner?.disabledAlarmKeys).toEqual([
+      'g1:t1:alarm-1',
+    ])
+    expect(v.current.executionOwner?.muteAllForRun).toBe(true)
+  })
+
+  it('does not enqueue a duplicate transfer for the same run and target', async () => {
+    vi.useFakeTimers()
+    const v = view()
+    await startRun(v)
+    executionCommitOffline = true
+
+    act(() => {
+      v.current.transferExecutionOwner(transferTarget)
+      v.current.transferExecutionOwner(transferTarget)
+    })
+
+    const stored = JSON.parse(
+      globalThis.localStorage.getItem('time-block:execution-outbox:v1') ?? '[]',
+    )
+    expect(
+      stored.filter(
+        (entry: { type: string }) => entry.type === 'transfer-owner',
+      ),
+    ).toHaveLength(1)
   })
 
   it('rejects invalid input and inapplicable state without writing', async () => {
@@ -1498,9 +1591,9 @@ describe('ownership transfer', () => {
       reason: 'execution-owner-conflict',
       state: {
         exists: true,
-        revision: 5,
-        active: null,
-        endFacts: [],
+        revision: executionRemoteState.revision + 1,
+        active: executionRemoteState.active,
+        endFacts: executionRemoteState.endFacts,
       },
     } as never)
 
@@ -1512,6 +1605,10 @@ describe('ownership transfer', () => {
     expect(v.current.syncError).toContain(
       'ownership of this run changed on another device',
     )
+    // The conflict never armed the target: ownership is unchanged and the
+    // pending transfer cleared with its outbox entry.
+    expect(v.current.executionOwner?.deviceId).toBe('device-1')
+    expect(v.current.executionTransferPending).toBeNull()
   })
 })
 

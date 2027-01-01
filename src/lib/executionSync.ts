@@ -15,6 +15,7 @@ import {
   normalizeUserSettings,
 } from './userSettings'
 import {
+  executionOwnerGeneration,
   normalizeExecutionOwner,
   type ExecutionOwner,
 } from './userDataSync'
@@ -93,6 +94,10 @@ export function executionOwnerAfterTransfer(
     label: nextOwner.label,
     startedAt: currentOwner.startedAt,
     alarmDelivery: 'unknown',
+    // Every transfer advances the ownership epoch, including a transfer
+    // back to a device that owned the run before: mutations written against
+    // the earlier epoch must stay stale after the round trip.
+    generation: executionOwnerGeneration(currentOwner) + 1,
     ...(disabledAlarmKeys?.length
       ? { disabledAlarmKeys: [...disabledAlarmKeys] }
       : {}),
@@ -122,11 +127,25 @@ export type ExecutionTransition =
       type: 'owner-patch'
       target: ExecutionRunRef
       patch: ExecutionOwnerPatch
+      /**
+       * Ownership epoch the patch was written against. Missing means a
+       * legacy entry, which only ever saw epoch-0 owners — the apply logic
+       * normalizes both sides through executionOwnerGeneration, so exact
+       * equality is the universal fence.
+       */
+      generation?: number
     }
   | {
       type: 'transfer-owner'
       target: ExecutionRunRef
       owner: ExecutionTransferOwner
+      /**
+       * Ownership epoch the transferring device observed when the user
+       * acted. The commit only applies while the epoch is unchanged; a
+       * retry finding its own commit already applied is a no-op, and an
+       * epoch that moved past it can never rewind newer ownership.
+       */
+      baseGeneration?: number
       disabledAlarmKeys?: string[]
       muteAllForRun?: boolean
     }
@@ -568,14 +587,31 @@ export async function commitExecutionTransition(
           transition.owner,
           transition,
         )
+        const baseGeneration = executionOwnerGeneration({
+          generation: transition.baseGeneration,
+        })
+        const currentGeneration = executionOwnerGeneration(active.owner)
         const transferAlreadyApplied =
           active.owner.deviceId === nextOwner.deviceId &&
           active.owner.platform === nextOwner.platform &&
-          active.owner.startedAt === nextOwner.startedAt
+          active.owner.startedAt === nextOwner.startedAt &&
+          currentGeneration === baseGeneration + 1
         if (transferAlreadyApplied) {
           // Retried after the commit but possibly after the new owner already
           // published delivery/control state: do not rewind that state.
-        } else if (active.owner.deviceId !== transition.target.ownerDeviceId) {
+        } else if (currentGeneration > baseGeneration + 1) {
+          // The ownership epoch moved at least two transfers past the one
+          // this entry was written against. Either this transfer already
+          // applied and the chain moved on (A→B→A), or several competing
+          // transfers settled without it — reapplying would rewind newer
+          // ownership either way, so the stale entry drops silently.
+        } else if (
+          currentGeneration !== baseGeneration ||
+          active.owner.deviceId !== transition.target.ownerDeviceId
+        ) {
+          // Exactly one epoch ahead means a single competing transfer won
+          // the race this entry lost; matching epoch with a different owner
+          // device is defensive (epochs change exactly when ownership does).
           conflict = 'execution-owner-conflict'
         } else {
           active = { ...active, owner: nextOwner }
@@ -586,11 +622,15 @@ export async function commitExecutionTransition(
       if (
         active &&
         sameExecutionRun(active, transition.target) &&
-        // Owner patches are written by the owner device about itself. After
-        // an ownership transfer the previous owner's in-flight patches are
-        // stale by definition — applying them would rewrite the new owner's
-        // fresh delivery/control state, so they drop silently instead.
-        active.owner.deviceId === transition.target.ownerDeviceId
+        // Owner patches are written by the owner device about itself, inside
+        // one ownership epoch. The exact generation match is the fence: a
+        // patch delayed past a transfer stays stale even when ownership
+        // round-trips back to the same device (A→B→A), because the epoch
+        // advanced on every transfer. The device-id check remains as the
+        // first line for legacy entries and as cheap short-circuit.
+        active.owner.deviceId === transition.target.ownerDeviceId &&
+        executionOwnerGeneration(active.owner) ===
+          executionOwnerGeneration({ generation: transition.generation })
       ) {
         const nextOwner = patchExecutionOwner(active.owner, transition.patch)
         if (JSON.stringify(nextOwner) !== JSON.stringify(active.owner)) {

@@ -2309,8 +2309,20 @@ whenever the calendar's visible date range changes.
     deliveryUpdatedAt?: string // ISO; when alarmDelivery was last published
     disabledAlarmKeys?: string[]
     muteAllForRun?: boolean
+    generation?: number  // ownership epoch; see below
   }
   ```
+
+  `generation` is the ownership epoch: a monotonically increasing counter
+  that changes on every ownership transfer. New runs open at epoch 1;
+  owner records written before the field existed behave as epoch 0, so
+  legacy data needs no migration. Owner patches and transfer transitions
+  carry the epoch they were written against, and the transaction layer
+  requires an exact epoch match before applying them. Because the epoch
+  advances on every transfer — including a transfer *back* to a device
+  that owned the run before — a mutation delayed across an A→B→A round
+  trip stays stale even though it names the owning device again, which is
+  the case a plain device-id fence cannot catch.
 
   It is written when a **new** run starts, on any platform, and cleared
   together with `executingGroupId` on explicit end, auto-end, stale/deleted
@@ -2388,19 +2400,26 @@ whenever the calendar's visible date range changes.
 
   The transition layer also has a device-generic `transfer-owner` primitive
   for explicit same-run ownership transfer. It targets the active run by its
-  stable `runId`, group, original run `startedAt`, and the owner device the
-  writer observed. The transaction preserves `runId` and `startedAt`,
-  replaces only the owner device/platform/label metadata, resets
-  `alarmDelivery` to `unknown`, drops the prior `deliveryUpdatedAt`, and
-  carries run-only disabled alarms plus blanket mute unless the transition
-  explicitly overrides either one. If the active run no longer matches the
-  target, or another transfer already changed the owner, the transition
-  conflicts rather than overtaking the run; a retry
-  that lands after its own target owner is active is a no-op, so confirmed
-  delivery state is not rewound. Owner patches carry the same owner-device
-  fence: a delivery or run-control patch the *previous* owner queued before
-  losing ownership drops silently instead of rewriting the new owner's
-  fresh state.
+  stable `runId`, group, original run `startedAt`, the owner device the
+  writer observed, and the ownership epoch (`generation`) the writer
+  observed. The transaction preserves `runId` and `startedAt`, replaces
+  only the owner device/platform/label metadata, advances the epoch by one,
+  resets `alarmDelivery` to `unknown`, drops the prior `deliveryUpdatedAt`,
+  and carries run-only disabled alarms plus blanket mute unless the
+  transition explicitly overrides either one. If the active run no longer
+  matches the target the transition conflicts. Epoch fencing decides the
+  rest: the transfer applies only while the epoch is exactly the one it was
+  written against, so a competing transfer that commits first leaves the
+  loser one epoch behind — a conflict the user sees. A retry that lands
+  after its own commit recognizes the exact next epoch with its target
+  owner already active and no-ops, so confirmed delivery state is not
+  rewound; and an entry whose epoch has moved further past — its own
+  transfer or competing ones already settled, possibly back and forth —
+  drops silently because reapplying could only rewind newer ownership.
+  Owner patches carry the same exact-epoch fence: a delivery or run-control
+  patch the *previous* owner queued before losing ownership drops silently
+  instead of rewriting the new owner's fresh state, and it stays dropped
+  even if ownership round-trips back to that owner's device.
 - **Archived plans** sync separately at
   `users/{uid}/fragments/planArchive` (`updatedAt` + `planArchive`). Lazy-loaded
   on first open of the Archived plans modal (or before the first Archive action
@@ -3526,9 +3545,22 @@ device leaves ownership untouched.
   prompt. A denial refuses the transfer, leaves the existing owner
   unchanged, and explains the refusal with a Settings shortcut. When the
   preflight passes, the hook enqueues the device-generic `transfer-owner`
-  transition with no control overrides, so run-only per-alarm disables and
-  blanket mute carry to the new owner; the commit resets `alarmDelivery`
-  to `unknown`. The target adopts ownership through the recovery path,
+  transition — stamped with the ownership epoch the user acted on — with
+  no control overrides, so run-only per-alarm disables and blanket mute
+  carry to the new owner; the commit resets `alarmDelivery` to `unknown`.
+  **A queued transfer is display-only pending state, never ownership.**
+  Unlike starts, ends, and the owner's own patches, the transfer
+  transition is not projected into the execution-owner state that keys
+  the scheduler, auto-end gating, and every other ownership-authorized
+  side effect: the target must not adopt, arm, or publish owner delivery
+  state for a transfer that is still offline-queued or about to conflict.
+  Ownership changes only when the committed sync snapshot says so — the
+  previous owner keeps its alarms armed through the queueing window,
+  which is exactly the no-gap handoff the overlap acceptance intends.
+  The surfaces do show the pending entry as honest copy ("Moving alarms
+  to this iPhone/iPad — not armed here yet.") and suppress a second
+  transfer action until it settles. Once the commit is visible the target
+  adopts ownership through the recovery path,
   schedules, and then patches its real declarative delivery state and
   `deliveryUpdatedAt`; the previous owner observes the owner change as an
   ownership mismatch, clears its local record, and cancels its native

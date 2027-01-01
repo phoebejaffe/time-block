@@ -1393,6 +1393,7 @@ export default function App() {
   const moveAlarmsAction =
     isIOS() &&
     !runAlarms.isOwner &&
+    !userData.executionTransferPending &&
     (runAlarms.ownershipState === 'web' ||
       runAlarms.ownershipState === 'other-ios-device')
       ? {
@@ -1938,6 +1939,7 @@ export default function App() {
                 {
                   thisDevice: thisDeviceCopy,
                   clockFormat: userData.settings.clockFormat,
+                  transferPending: Boolean(userData.executionTransferPending),
                 },
               )
         }
@@ -2213,6 +2215,7 @@ export default function App() {
                   clockFormat={userData.settings.clockFormat}
                   thisDevice={thisDeviceCopy}
                   moveAlarms={moveAlarmsAction}
+                  transferPending={Boolean(userData.executionTransferPending)}
                 />
               )}
             </div>
@@ -2325,6 +2328,7 @@ export default function App() {
               clockFormat={userData.settings.clockFormat}
               thisDevice={thisDeviceCopy}
               moveAlarms={moveAlarmsAction}
+              transferPending={Boolean(userData.executionTransferPending)}
             />
           )}
           <RunTray

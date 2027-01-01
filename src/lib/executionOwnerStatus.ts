@@ -90,8 +90,24 @@ export function executionOwnerAlarmStatus(
 export function runAlarmOwnershipNoticeCopy(
   ownershipState: RunAlarmOwnershipState,
   executionOwner: ExecutionOwner | null,
-  options: { thisDevice?: string; clockFormat?: ClockFormat } = {},
+  options: {
+    thisDevice?: string
+    clockFormat?: ClockFormat
+    /**
+     * A transfer to this device is queued but not yet committed. Display-only:
+     * ownership — and every alarm side effect — still belongs to the
+     * committed owner, so the copy must say the move is unfinished rather
+     * than implying anything is armed here.
+     */
+    transferPending?: boolean
+  } = {},
 ): string | null {
+  if (
+    options.transferPending &&
+    (ownershipState === 'web' || ownershipState === 'other-ios-device')
+  ) {
+    return `Moving alarms to ${options.thisDevice ?? 'this device'} — not armed here yet.`
+  }
   if (
     ownershipState === 'web' ||
     ownershipState === 'other-ios-device'

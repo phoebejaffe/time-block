@@ -12,6 +12,7 @@ import {
   SYNC_DOC_KEYS,
   subscribePlanArchive,
   subscribeUserState,
+  executionOwnerGeneration,
   type ExecutionOwner,
 } from '../lib/userDataSync'
 import {
@@ -75,7 +76,6 @@ import { changelogFingerprint } from '../lib/changelog'
 import { logDiagnostic } from '../lib/appDiagnostics'
 import {
   commitExecutionTransition,
-  executionOwnerAfterTransfer,
   executionRefForRun,
   legacyExecutionFromUserDoc,
   legacyExecutionRunId,
@@ -183,6 +183,17 @@ export type ExecutionTransferOutcome =
   | 'no-run'
   | 'invalid-owner'
 
+/**
+ * An ownership transfer this device has enqueued but not yet seen commit.
+ * Pending state is display-only: it must never authorize scheduler adoption,
+ * alarm scheduling, owner-delivery publication, or any other
+ * ownership-gated side effect — those follow the committed synced owner.
+ */
+export type ExecutionTransferPending = {
+  runId: string
+  owner: ExecutionTransferOwner
+}
+
 export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions) {
   const [blockLibrary, setBlockLibrary] = useState<BlockLibrary>(() =>
     defaultBlockLibrary(),
@@ -203,6 +214,8 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     null,
   )
   const [executionRunId, setExecutionRunIdState] = useState<string | null>(null)
+  const [executionTransferPending, setExecutionTransferPendingState] =
+    useState<ExecutionTransferPending | null>(null)
   const [savedCalendarUsers, setSavedCalendarUsers] = useState<
     SavedCalendarUser[]
   >([])
@@ -249,6 +262,9 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
   const mainUserDocResolvedRef = useRef(false)
   const executionRevisionRef = useRef(0)
   const executionRunIdRef = useRef<string | null>(null)
+  const executionTransferPendingRef = useRef<ExecutionTransferPending | null>(
+    null,
+  )
   const executionRepairLogKeysRef = useRef(new Set<string>())
   const legacyMirrorRepairKeysRef = useRef(new Set<string>())
   const userUnsubRef = useRef<(() => void) | null>(null)
@@ -534,22 +550,13 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
             ...effective,
             owner: patchExecutionOwner(effective.owner, entry.patch),
           }
-        } else if (
-          entry.type === 'transfer-owner' &&
-          effective &&
-          sameExecutionRun(effective, entry.target) &&
-          entry.target.groupId === effective.groupId &&
-          entry.target.startedAt === effective.owner.startedAt
-        ) {
-          effective = {
-            ...effective,
-            owner: executionOwnerAfterTransfer(
-              effective.owner,
-              entry.owner,
-              entry,
-            ),
-          }
         }
+        // transfer-owner entries are deliberately NOT projected here. A
+        // queued/offline or soon-to-conflict transfer must never read as
+        // ownership: the scheduler, auto-end gating, and every other
+        // ownership-authorized side effect key off this state, so ownership
+        // only changes when the committed sync snapshot says so. The entries
+        // still surface separately as executionTransferPending for copy.
       }
 
       if (effective) {
@@ -612,6 +619,38 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
           groupId: effective.groupId,
           planGroupCount: planForValidation.groups.length,
         })
+      }
+      // Display-only pending transfer state: the first queued transfer
+      // targeting the visible run. Transfers are initiated on the target
+      // device, so a pending entry here always means "moving to this
+      // device" — but ownership itself stays with the committed owner
+      // until the fragment snapshot says otherwise.
+      const pendingEntry = visible
+        ? projectedOutbox.find(
+            (entry) =>
+              entry.type === 'transfer-owner' &&
+              sameExecutionRun(visible, entry.target) &&
+              entry.target.groupId === visible.groupId &&
+              entry.target.startedAt === visible.owner.startedAt,
+          )
+        : undefined
+      const nextPending: ExecutionTransferPending | null =
+        pendingEntry && pendingEntry.type === 'transfer-owner'
+          ? {
+              runId: pendingEntry.target.runId,
+              owner: {
+                deviceId: pendingEntry.owner.deviceId,
+                platform: pendingEntry.owner.platform,
+                label: pendingEntry.owner.label,
+              },
+            }
+          : null
+      if (
+        JSON.stringify(executionTransferPendingRef.current) !==
+        JSON.stringify(nextPending)
+      ) {
+        executionTransferPendingRef.current = nextPending
+        setExecutionTransferPendingState(nextPending)
       }
       const previous = {
         groupId: stateRef.current.executingGroupId,
@@ -1531,7 +1570,14 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       const previousTarget = currentExecutionRunRef()
       const endedAt = new Date().toISOString()
       const runId = newExecutionRunId()
-      const run: ExecutionActiveRun = { runId, groupId, owner }
+      // New runs open at ownership epoch 1 (legacy pre-generation records
+      // behave as epoch 0) so the first transfer lands on epoch 2 and every
+      // mutation written against the starting epoch is recognizable.
+      const stampedOwner: ExecutionOwner = {
+        ...owner,
+        generation: executionOwnerGeneration(owner) || 1,
+      }
+      const run: ExecutionActiveRun = { runId, groupId, owner: stampedOwner }
       // No local tombstone for the replaced run: its end is part of the
       // replacement transition itself (endTarget), so it only becomes
       // terminal truth if the replacement actually commits. The queued
@@ -1559,10 +1605,10 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
         })
       }
       stateRef.current.executingGroupId = groupId
-      stateRef.current.executionOwner = owner
+      stateRef.current.executionOwner = stampedOwner
       executionRunIdRef.current = runId
       setExecutingGroupIdState(groupId)
-      setExecutionOwnerState(owner)
+      setExecutionOwnerState(stampedOwner)
       setExecutionRunIdState(runId)
       drainExecutionOutbox('execution-start')
     },
@@ -1678,6 +1724,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
           createdAt: new Date().toISOString(),
           type: 'owner-patch',
           target,
+          generation: executionOwnerGeneration(optimisticOwner),
           patch,
         })
       }
@@ -1793,21 +1840,31 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
           label: nextOwner.label,
         },
       })
-      persistExecutionOutboxEntry({
-        id: executionEntryId(),
-        uid,
-        createdAt: new Date().toISOString(),
-        type: 'transfer-owner',
-        target,
-        owner: {
-          deviceId: nextOwner.deviceId,
-          platform: nextOwner.platform,
-          label: nextOwner.label,
-        },
-      })
-      const optimisticOwner = executionOwnerAfterTransfer(owner, nextOwner)
-      stateRef.current.executionOwner = optimisticOwner
-      setExecutionOwnerState(optimisticOwner)
+      const alreadyQueued = executionOutboxForUid(uid).some(
+        (entry) =>
+          entry.type === 'transfer-owner' &&
+          sameExecutionRun(entry.target, target) &&
+          entry.owner.deviceId === nextOwner.deviceId,
+      )
+      if (!alreadyQueued) {
+        persistExecutionOutboxEntry({
+          id: executionEntryId(),
+          uid,
+          createdAt: new Date().toISOString(),
+          type: 'transfer-owner',
+          target,
+          baseGeneration: executionOwnerGeneration(owner),
+          owner: {
+            deviceId: nextOwner.deviceId,
+            platform: nextOwner.platform,
+            label: nextOwner.label,
+          },
+        })
+      }
+      // No optimistic ownership projection: the committed snapshot alone
+      // authorizes adoption/scheduling. Reconcile exposes the entry as
+      // display-only pending state right away.
+      reconcileExecutionState('execution-transfer')
       drainExecutionOutbox('execution-transfer')
       return 'queued'
     },
@@ -1817,6 +1874,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       executionEntryId,
       firebaseUser?.uid,
       persistExecutionOutboxEntry,
+      reconcileExecutionState,
     ],
   )
 
@@ -2005,6 +2063,8 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     setExecutingGroupIdState(null)
     setExecutionOwnerState(null)
     setExecutionRunIdState(null)
+    executionTransferPendingRef.current = null
+    setExecutionTransferPendingState(null)
     setSavedCalendarUsers([])
     setSettings(defaultUserSettings())
     setUsage(emptyUsage(new Date()))
@@ -2031,6 +2091,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     executingGroupId,
     executionOwner,
     executionRunId,
+    executionTransferPending,
     savedCalendarUsers,
     settings,
     usage,

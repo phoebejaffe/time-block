@@ -130,6 +130,23 @@ describe('runAlarmOwnershipNoticeCopy', () => {
     ).toContain('This device could not verify run ownership')
   })
 
+  it('overrides foreign-owner copy with honest moving copy while a transfer is pending', () => {
+    expect(
+      runAlarmOwnershipNoticeCopy('other-ios-device', iosOwner, {
+        thisDevice: 'this iPad',
+        transferPending: true,
+      }),
+    ).toBe('Moving alarms to this iPad — not armed here yet.')
+    // Never overrides the owner state itself — a device that already owns
+    // the run has nothing pending to say.
+    expect(
+      runAlarmOwnershipNoticeCopy('owner', iosOwner, {
+        thisDevice: 'this iPad',
+        transferPending: true,
+      }),
+    ).toBeNull()
+  })
+
   it('keeps restart guidance for missing ownership', () => {
     expect(runAlarmOwnershipNoticeCopy('missing-owner', null)).toContain(
       'ownership is missing',
