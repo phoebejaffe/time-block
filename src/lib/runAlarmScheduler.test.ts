@@ -1110,6 +1110,55 @@ describe('RunAlarmScheduler', () => {
     scheduler.destroy()
   })
 
+  it('keeps a hard cancellation pending until its transient failure retry succeeds', async () => {
+    let stored: RunAlarmRecord | null = null
+    let cancelAttempts = 0
+    const platform: RunAlarmSchedulerPlatform = {
+      ownerPlatform: 'web',
+      canOwn: true,
+      requiresResolvedDeviceIdentity: false,
+      ownershipStore: {
+        load: () => stored,
+        save: (record) => {
+          stored = record
+        },
+        clear: () => {
+          stored = null
+        },
+      },
+      delivery: {
+        prepareDelivery: vi.fn(async () => ({
+          delivery: 'notifications' as const,
+          capabilities: null,
+        })),
+        syncEmpty: vi.fn(async () => {}),
+        sync: vi.fn(async () => ({
+          delivery: 'notifications' as const,
+          capabilities: null,
+          warning: null,
+        })),
+        cancelAll: vi.fn(async () => {
+          cancelAttempts += 1
+          if (cancelAttempts === 1) throw new Error('transient cancel failure')
+        }),
+      },
+    }
+    const scheduler = new RunAlarmScheduler(platform)
+
+    scheduler.cancelNow()
+    expect(scheduler.hasPendingCancellation()).toBe(true)
+    await flushOperations()
+    expect(scheduler.hasPendingCancellation()).toBe(true)
+    expect(cancelAttempts).toBe(1)
+
+    await vi.advanceTimersByTimeAsync(5_000)
+    await flushOperations()
+
+    expect(cancelAttempts).toBe(2)
+    expect(scheduler.hasPendingCancellation()).toBe(false)
+    scheduler.destroy()
+  })
+
   describe('synced run controls', () => {
     it('publishes the disabled keys and mute flag when they change', async () => {
       const scheduler = new RunAlarmScheduler(true)

@@ -30,6 +30,13 @@ export function createCoordinatedIOSRunAlarmDeliveryFactory(): (
 ) => RunAlarmDeliveryAdapter {
   const nativeDesired = new Map<string, RunAlarmView[]>()
   const fallbackDesired = new Map<string, RunAlarmView[]>()
+  // Adapter creation registers an active run scope before its scheduler starts
+  // reconciling. A zero-alarm run is therefore distinguishable from a scope
+  // whose first delivery pass has not finished yet; global empty reconciliation
+  // must wait for the latter or it can cancel a sibling run's existing alarms
+  // during startup.
+  const knownScopes = new Set<string>()
+  const reconciledScopes = new Set<string>()
   let chain: Promise<void> = Promise.resolve()
 
   function enqueue<T>(work: () => Promise<T>): Promise<T> {
@@ -57,12 +64,19 @@ export function createCoordinatedIOSRunAlarmDeliveryFactory(): (
     return { nativeResult, fallbackResult }
   }
 
+  function everyKnownScopeReconciled(): boolean {
+    for (const scope of knownScopes) {
+      if (!reconciledScopes.has(scope)) return false
+    }
+    return true
+  }
+
   async function syncEmptyMergedSurfaces(): Promise<void> {
-    if (!hasDesiredAlarms()) {
-      await syncEmptyRunAlarmSurfaces()
+    if (hasDesiredAlarms()) {
+      await syncMergedSurfaces()
       return
     }
-    await syncMergedSurfaces()
+    if (everyKnownScopeReconciled()) await syncEmptyRunAlarmSurfaces()
   }
 
   function nativeResultFor(
@@ -92,7 +106,9 @@ export function createCoordinatedIOSRunAlarmDeliveryFactory(): (
     }
   }
 
-  return (scope) => ({
+  return (scope) => {
+    knownScopes.add(scope)
+    return {
     prepareDelivery(record, markAuthorizationRequested) {
       return iosRunAlarmDeliveryAdapter.prepareDelivery(
         record,
@@ -103,10 +119,12 @@ export function createCoordinatedIOSRunAlarmDeliveryFactory(): (
     async syncEmpty() {
       nativeDesired.delete(scope)
       fallbackDesired.delete(scope)
+      reconciledScopes.add(scope)
       await enqueue(syncEmptyMergedSurfaces)
     },
 
     async sync(alarms, preparation) {
+      reconciledScopes.add(scope)
       if (preparation.delivery === 'alarmkit') {
         nativeDesired.set(scope, alarms)
         fallbackDesired.delete(scope)
@@ -142,7 +160,7 @@ export function createCoordinatedIOSRunAlarmDeliveryFactory(): (
 
       await enqueue(async () => {
         if (hasDesiredAlarms()) await syncMergedSurfaces()
-        else await cancelAllRunAlarms()
+        else if (everyKnownScopeReconciled()) await cancelAllRunAlarms()
       })
       return {
         capabilities: preparation.capabilities,
@@ -154,6 +172,7 @@ export function createCoordinatedIOSRunAlarmDeliveryFactory(): (
     async cancelAll() {
       nativeDesired.delete(scope)
       fallbackDesired.delete(scope)
+      reconciledScopes.add(scope)
       await enqueue(async () => {
         // AlarmKit has no selective hard cancel API in the current bridge.
         // Canceling globally and immediately republishing the surviving
@@ -163,5 +182,6 @@ export function createCoordinatedIOSRunAlarmDeliveryFactory(): (
         if (hasDesiredAlarms()) await syncMergedSurfaces()
       })
     },
-  })
+  }
+  }
 }

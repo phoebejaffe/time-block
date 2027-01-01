@@ -1,4 +1,5 @@
 import { createScopedRunAlarmOwnershipStore } from './alarmRunStorage'
+import { syncEmptyRunAlarmSurfaces } from './iosAlarms'
 import { getLocalDeviceIdentity } from './deviceIdentity'
 import { createCoordinatedIOSRunAlarmDeliveryFactory } from './multiRunAlarmDelivery'
 import {
@@ -75,6 +76,7 @@ export class MultiRunAlarmScheduler {
   private input: MultiRunAlarmSchedulerInput | null = null
   private snapshot: MultiRunAlarmSchedulerSnapshot = EMPTY_SNAPSHOT
   private destroyed = false
+  private reconciledEmptyIOSSurfaces = false
 
   get isDestroyed(): boolean {
     return this.destroyed
@@ -155,7 +157,10 @@ export class MultiRunAlarmScheduler {
       active: false,
       retiring: false,
     }
-    entry.unsubscribe = scheduler.subscribe(() => this.emit())
+    entry.unsubscribe = scheduler.subscribe(() => {
+      this.emit()
+      if (entry.retiring) this.finishRetiredEntryIfIdle(entry.target.runId, entry)
+    })
     this.entries.set(target.runId, entry)
     return entry
   }
@@ -180,12 +185,42 @@ export class MultiRunAlarmScheduler {
     }
   }
 
+  private finishRetiredEntryIfIdle(runId: string, entry: SchedulerEntry): void {
+    if (this.entries.get(runId) !== entry || entry.active) return
+    if (entry.scheduler.hasPendingCancellation()) return
+    entry.unsubscribe()
+    entry.scheduler.destroy()
+    this.entries.delete(runId)
+  }
+
   setInput(input: MultiRunAlarmSchedulerInput): void {
     if (this.destroyed) return
     this.input = input
     const activeIds = new Set<string>()
+    // Create every run scope before any state machine receives input. On iOS,
+    // adapter creation is what tells the shared native desired-set coordinator
+    // which scopes must reconcile before an empty global sync is safe.
     for (const run of input.runs) {
       activeIds.add(run.target.runId)
+      this.ensureEntry(run.target)
+    }
+    if (input.runs.length > 0) {
+      this.reconciledEmptyIOSSurfaces = false
+    } else if (
+      this.nativeIOS &&
+      input.ownershipReady &&
+      !input.syncLoading &&
+      !this.reconciledEmptyIOSSurfaces
+    ) {
+      // Process relaunches have no per-run machines through which stale OS
+      // alarms can be cleared. Once synced execution state says no runs are
+      // active, reconcile both whole-device native surfaces to empty once.
+      this.reconciledEmptyIOSSurfaces = true
+      void syncEmptyRunAlarmSurfaces().catch(() => {
+        this.reconciledEmptyIOSSurfaces = false
+      })
+    }
+    for (const run of input.runs) {
       const entry = this.ensureEntry(run.target)
       entry.active = true
       entry.retiring = false
@@ -224,10 +259,7 @@ export class MultiRunAlarmScheduler {
         // cancellation before tearing down clocks/listeners. Runs are never
         // reactivated after retirement because end facts are terminal.
         void entry.scheduler.whenIdle().then(() => {
-          if (this.entries.get(runId) !== entry || entry.active) return
-          entry.unsubscribe()
-          entry.scheduler.destroy()
-          this.entries.delete(runId)
+          this.finishRetiredEntryIfIdle(runId, entry)
         })
       }
     }

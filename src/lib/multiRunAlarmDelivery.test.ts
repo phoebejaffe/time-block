@@ -97,4 +97,34 @@ describe('coordinated iOS run alarm delivery', () => {
 
     expect(iosAlarmMocks.syncEmptyRunAlarmSurfaces).toHaveBeenCalledTimes(1)
   })
+
+  it('waits for every startup scope before using the global empty reconciliation', async () => {
+    const factory = createCoordinatedIOSRunAlarmDeliveryFactory()
+    const emptyRun = factory('run-empty')
+    const startingRun = factory('run-starting')
+
+    await emptyRun.syncEmpty()
+
+    expect(iosAlarmMocks.syncEmptyRunAlarmSurfaces).not.toHaveBeenCalled()
+
+    await startingRun.sync([alarm('starting-a')], alarmkit)
+
+    expect(iosAlarmMocks.syncNativeRunAlarms).toHaveBeenLastCalledWith([
+      expect.objectContaining({ key: 'starting-a' }),
+    ])
+    expect(iosAlarmMocks.syncEmptyRunAlarmSurfaces).not.toHaveBeenCalled()
+  })
+
+  it('uses the global empty reconciliation after every startup scope has reconciled', async () => {
+    const factory = createCoordinatedIOSRunAlarmDeliveryFactory()
+    const first = factory('run-first')
+    const second = factory('run-second')
+
+    await first.syncEmpty()
+    expect(iosAlarmMocks.syncEmptyRunAlarmSurfaces).not.toHaveBeenCalled()
+
+    await second.syncEmpty()
+    expect(iosAlarmMocks.syncEmptyRunAlarmSurfaces).toHaveBeenCalledTimes(1)
+  })
+
 })

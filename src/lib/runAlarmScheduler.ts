@@ -174,6 +174,7 @@ export class RunAlarmScheduler {
   private cancelRetryTimer: ReturnType<typeof setTimeout> | null = null
   private cancelRetryAttempts = 0
   private cancelGeneration = 0
+  private cancellationInFlight = false
   private immediateReconcileRequested = false
   private clockInterval: ReturnType<typeof setInterval> | null = null
   private fireTimer: ReturnType<typeof setTimeout> | null = null
@@ -282,6 +283,11 @@ export class RunAlarmScheduler {
   /** Test/pool seam: resolves after currently enqueued native work settles. */
   whenIdle(): Promise<void> {
     return this.operationQueue
+  }
+
+  /** True while a hard cancellation or one of its retries is still owed to the OS. */
+  hasPendingCancellation(): boolean {
+    return this.cancellationInFlight || this.cancelRetryTimer != null
   }
 
   setInput(input: RunAlarmSchedulerInput): void {
@@ -695,16 +701,22 @@ export class RunAlarmScheduler {
     this.capabilities = null
     this.delivery = 'unknown'
     this.schedulingWarning = null
+    this.cancellationInFlight = true
     this.enqueueOperation(async () => {
       try {
         await this.platform.delivery.cancelAll()
         this.cancelRetryAttempts = 0
+        if (cancelGeneration === this.cancelGeneration) {
+          this.cancellationInFlight = false
+        }
       } catch (err) {
         logDiagnostic('alarm', 'cancel-error', {
           message: err instanceof Error ? err.message : String(err),
         })
         if (cancelGeneration === this.cancelGeneration) {
           this.scheduleCancelRetry(cancelGeneration)
+        } else {
+          this.cancellationInFlight = false
         }
         throw err
       }
@@ -831,7 +843,9 @@ export class RunAlarmScheduler {
   private scheduleCancelRetry(cancelGeneration: number): void {
     if (this.destroyed || cancelGeneration !== this.cancelGeneration) return
     if (this.cancelRetryAttempts >= SYNC_RETRY_DELAYS_MS.length) {
+      this.cancellationInFlight = false
       logDiagnostic('alarm', 'cancel-retry-exhausted')
+      this.emit()
       return
     }
     const delayMs = SYNC_RETRY_DELAYS_MS[this.cancelRetryAttempts]!
@@ -845,7 +859,11 @@ export class RunAlarmScheduler {
         try {
           await this.platform.delivery.cancelAll()
           this.cancelRetryAttempts = 0
+          if (cancelGeneration === this.cancelGeneration) {
+            this.cancellationInFlight = false
+          }
           logDiagnostic('alarm', 'cancel-retry-success')
+          this.emit()
         } catch (err) {
           logDiagnostic('alarm', 'cancel-retry-fail', {
             message: err instanceof Error ? err.message : String(err),
@@ -861,6 +879,7 @@ export class RunAlarmScheduler {
       attempt: this.cancelRetryAttempts,
       delayMs,
     })
+    this.emit()
   }
 
   private markAuthorizationRequested(): void {
