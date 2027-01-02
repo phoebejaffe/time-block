@@ -428,6 +428,48 @@ describe('addExecutionOutboxEntry', () => {
       'patch-2',
     ])
   })
+
+  it('keeps same-generation control patches ahead of a pending transfer', () => {
+    addExecutionOutboxEntry(
+      patchEntry('patch-1', 'uid-A', {
+        generation: 1,
+        patch: { disabledAlarmKeys: ['key-1'] },
+      }),
+    )
+    addExecutionOutboxEntry(
+      transferEntry('transfer-1', 'uid-A', { baseGeneration: 1 }),
+    )
+    addExecutionOutboxEntry(
+      patchEntry('patch-2', 'uid-A', {
+        generation: 1,
+        patch: { muteAllForRun: true },
+      }),
+    )
+
+    const loaded = loadExecutionOutbox()
+    expect(loaded.map((entry) => entry.id)).toEqual([
+      'patch-2',
+      'transfer-1',
+    ])
+    expect(loaded[0]).toMatchObject({
+      patch: {
+        disabledAlarmKeys: ['key-1'],
+        muteAllForRun: true,
+      },
+    })
+  })
+
+  it('does not move or coalesce patches across lifecycle entries', () => {
+    addExecutionOutboxEntry(patchEntry('patch-1', 'uid-A', { generation: 1 }))
+    addExecutionOutboxEntry(endEntry('end-1', 'uid-A'))
+    addExecutionOutboxEntry(patchEntry('patch-2', 'uid-A', { generation: 1 }))
+
+    expect(loadExecutionOutbox().map((entry) => entry.id)).toEqual([
+      'patch-1',
+      'end-1',
+      'patch-2',
+    ])
+  })
 })
 
 describe('removeExecutionOutboxEntry', () => {

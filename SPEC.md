@@ -2376,19 +2376,19 @@ whenever the calendar's visible date range changes.
   onto this owner record for display.
 
   The main-document execution fields are a compatibility mirror, not the
-  authority for current clients. The authoritative state lives at
-  `users/{uid}/fragments/execution`:
+  authority for current clients. Current clients use two fragment documents.
+  The authoritative state lives at `users/{uid}/fragments/executionV2`:
 
   ```ts
-  type ExecutionFragment = {
-    schemaVersion: 1
-    revision: number       // monotonic execution-generation fence
+  type ExecutionV2Fragment = {
+    schemaVersion: 2
+    revision: number       // authoritative execution-generation fence
     activeRuns: Array<{
       runId: string        // immutable, generated when the user starts the run
       groupId: string
       owner: ExecutionOwner
     }>                     // all live runs, sorted by startedAt then runId
-    active: {              // compatibility mirror of activeRuns[0]
+    active: {              // denormalized earliest run, for readers/debugging
       runId: string
       groupId: string
       owner: ExecutionOwner
@@ -2400,47 +2400,94 @@ whenever the calendar's visible date range changes.
       startedAt: string
       endedAt: string
     }>                     // bounded exact terminal facts, newest 100
+    mirrorWriteId: string  // random id shared with the user-document mirror
+    legacyRevision: number // execution fragment revision last synchronized
     updatedAt: string
   }
   ```
 
+  `users/{uid}/fragments/execution` remains the schema-1 compatibility
+  fragment understood by older clients. New clients mirror the same
+  `activeRuns`/`active`/`endFacts` there, but keep its `revision` counter
+  independent because legacy clients transactionally increment that counter.
+  `executionV2.legacyRevision` records the schema-1 revision incorporated
+  into the authoritative state. This dual representation is required for
+  rollout: a legacy client overwrites the whole schema-1 fragment and drops
+  fields it does not know (including `activeRuns`), so the schema-1 document
+  cannot be the sole home of concurrent-run state while old clients are
+  still installed.
+
   Every start, exact end, validated auto-end, owner-metadata patch, and
   same-run ownership transfer is committed with a Firestore transaction that
-  updates the fragment and the legacy mirror atomically. A start carries the
-  revision it was causally based on; a mismatched revision or an already-ended
-  run conflicts instead of overwriting newer state. Starts are additive in
-  the `activeRuns` collection. A start may atomically retire one or more
-  completed non-overlapping runs: it writes their exact end facts and the new
-  active run in that same transaction, so an old end cannot clear the new run
-  and an old start cannot reactivate a retired run. End facts exactly identify a run by
-  `runId` plus the legacy group/device/start triple; they suppress stale
-  mirrored or reopened state before ownership reconciliation. Before mutating
-  visible local state, the client appends the same transition to a bounded
-  device-local execution outbox in `localStorage`. Auto-end is the exception:
-  because it is only a notice that may fail validation, the outbox
-  deduplicates it by run and does not project the run away before commit.
+  reads both fragments plus the user document, updates both fragments and
+  the legacy user-document mirror atomically, and stamps one fresh random
+  `mirrorWriteId` into `executionV2` and `executionMirrorWriteId` in the
+  user document. A start carries the authoritative v2 revision it was
+  causally based on; a mismatched revision or an already-ended run conflicts
+  instead of overwriting newer state. Starts are additive in the
+  `activeRuns` collection. A start may atomically retire one or more
+  completed non-overlapping runs: it writes their exact end facts and the
+  new active run in that same transaction, so an old end cannot clear the
+  new run and an old start cannot reactivate a retired run. End facts
+  exactly identify a run by `runId` plus the legacy group/device/start
+  triple; they suppress stale mirrored or reopened state before ownership
+  reconciliation. Before mutating visible local state, the client appends
+  the same transition to a bounded device-local execution outbox in
+  `localStorage`. Auto-end is the exception: because it is only a notice
+  that may fail validation, the outbox deduplicates it by run and does not
+  project the run away before commit.
+
   The outbox is drained immediately and retried with backoff,
-  foreground/online recovery, and serialized ordering, so an end or
-  start survives the app being backgrounded or relaunched during the
-  old debounce window. Owner patches for one run/generation coalesce into
-  their latest field values, and when the bounded queue overflows it evicts
-  owner patches before lifecycle transitions so a control burst cannot
-  discard a start or end. Draining rereads the queue after every transaction —
-  a start appended while an earlier start is still committing is rebased
-  onto the revision produced by its local predecessors, and that rebase is
-  persisted back into the outbox so an offline retry or relaunch does not
-  drop the second half of a quick start/start sequence. Ordinary debounced
-  user-document sync no longer writes
-  execution fields at all, preventing an unrelated stale merge-write from
-  bypassing the execution fence. A validated auto-end transaction also cleans
-  run-only `intendedEndAt`/`done` state from the plan read inside that
-  transaction and collapses the group. The mirror also carries
-  `executionMirrorRevision`, written in the same transaction as the
-  fragment. During the mixed-version rollout, matching revisions with
-  diverging execution contents identify a legacy client that wrote only the
-  mirror; the new client imports that end/start as a corrective transition
-  instead of trusting the stale fragment forever. A mismatched revision is
-  treated as ordinary independent-listener ordering and is not imported.
+  foreground/online recovery, and serialized ordering, so an end or start
+  survives the app being backgrounded or relaunched during the old debounce
+  window. Owner patches for one run/generation coalesce only when adjacent,
+  and a same-generation patch is inserted ahead of a still-pending ownership
+  transfer for that run. This preserves causal ordering: the transfer then
+  carries the user's latest mute/disable controls instead of committing
+  first and leaving the generation-fenced patch permanently stale. When the
+  bounded queue overflows it evicts owner patches before lifecycle
+  transitions so a control burst cannot discard a start or end. Draining
+  rereads the queue after every transaction — a start appended while an
+  earlier start is still committing is rebased onto the revision produced by
+  its local predecessors, and that rebase is persisted back into the outbox
+  so an offline retry or relaunch does not drop the second half of a quick
+  start/start sequence. Ordinary debounced user-document sync no longer
+  writes execution fields at all, preventing an unrelated stale merge-write
+  from bypassing the execution fence. A validated auto-end transaction also
+  cleans run-only `intendedEndAt`/`done` state from the plan read inside
+  that transaction and collapses the group.
+
+  Mixed-version reconciliation happens in two layers. Inside every execution
+  transaction, a schema-1 fragment revision different from
+  `executionV2.legacyRevision` means a legacy client overwrote the
+  compatibility fragment. Before applying the requested transition, the
+  transaction folds that single-run legacy view into v2: it imports the
+  mirrored run's end, start/replacement, ownership transfer, and
+  owner-control fields, while preserving additional concurrent runs that
+  the legacy client could not see. Imported replacement runs preserve a
+  valid legacy-generated `runId`; an id proven stale because it names a
+  different immutable group/start is replaced with the deterministic
+  legacy group/device/start-triple id. The transaction then rewrites both
+  fragments and the mirror atomically, so an unrelated owner patch or
+  lifecycle commit cannot erase the legacy user's edit.
+
+  The passive listener path handles periods when no execution transaction
+  is being committed. New clients subscribe to both fragments and treat v2
+  as authoritative whenever it exists; the schema-1 fragment remains the
+  pre-migration fallback. The user-document mirror carries
+  `executionMirrorRevision` (the authoritative revision mirrored in that
+  transaction) and `executionMirrorWriteId`. Matching write ids with
+  divergent execution contents identify a legacy client that wrote only
+  the mirror; the new client imports that end/start/replacement, ownership
+  transfer, or owner-control patch as a corrective execution-outbox
+  transition. A mismatched write id means the independent fragment and
+  user-document listeners are merely tearing around one atomic transaction
+  and is not imported. Documents written before write ids existed fall
+  back to the older revision gate: matching revisions with diverging
+  contents are a legacy write, while mismatched revisions are listener
+  ordering. Because legacy clients know only the single mirrored run,
+  reconciliation never treats the mirror's silence about other
+  `activeRuns` as permission to end them.
 
   The transition layer also has a device-generic `transfer-owner` primitive
   for explicit same-run ownership transfer. It targets one active run by its
@@ -2490,10 +2537,11 @@ whenever the calendar's visible date range changes.
     `updatedAt` without changing non-execution content; treating that echo
     as a fresh whole-user snapshot would reapply older in-memory state over
     unsaved local edits made since the last push. Mirror-only snapshots
-    (where only `executingGroupId`/`executionRunId`/`executionOwner`
-    changed) never replace local state at all — they only trigger execution
-    reconciliation against the authoritative fragment, since the mirror
-    exists for legacy compatibility, not as an authority. A present user
+    (where only `executingGroupId`/`executionRunId`/`executionOwner` and
+    their mirror revision/write-id metadata changed) never replace local
+    state at all — they only trigger execution reconciliation against the
+    authoritative execution fragment, since the mirror exists for legacy
+    compatibility, not as an authority. A present user
     document with an invalid `updatedAt` or a plan that cannot be migrated
     is malformed, not a new account: keep the current plan, show a sync
     error, and hold the loading gate until a valid snapshot arrives. Never
@@ -2893,8 +2941,8 @@ and it removes that group+day's automatic-sync setting.
 | Saved calendar users | Firestore `users/{uid}.savedCalendarUsers` | Yes |
 | User settings (prefs) | Firestore `users/{uid}.settings` | Yes |
 | Target calendar id | Firestore `users/{uid}.targetCalendarId` | Yes |
-| Authoritative execution run state | Firestore `users/{uid}/fragments/execution` (`revision`, active `runId`/owner, exact end facts) | Yes |
-| Legacy execution mirror | Firestore `users/{uid}.executingGroupId` / `.executionOwner` / `.executionRunId` | Yes (compatibility) |
+| Authoritative execution run state | Firestore `users/{uid}/fragments/executionV2` (`revision`, `activeRuns`, exact end facts, mirror write id) | Yes |
+| Legacy execution compatibility state | Firestore `users/{uid}/fragments/execution` plus `users/{uid}.executingGroupId` / `.executionOwner` / `.executionRunId` mirror fields | Yes (compatibility) |
 | Pending execution transitions | `localStorage` on the device that initiated them | No |
 | Run-only alarm disables + owner run record | `localStorage` on the owning iOS device or browser/profile | No |
 | Native run-alarm schedules/sync state | AlarmKit / LocalNotifications + App Group/native state on an iOS owner device | No |

@@ -76,14 +76,16 @@ import { changelogFingerprint } from '../lib/changelog'
 import { logDiagnostic } from '../lib/appDiagnostics'
 import {
   commitExecutionTransition,
+  executionOwnerMirrorPatch,
   executionRefForRun,
   executionRunSortKey,
   legacyExecutionFromUserDoc,
-  legacyExecutionRunId,
   newExecutionRunId,
   patchExecutionOwner,
   sameExecutionRun,
+  sameLegacyExecutionRunIdentity,
   subscribeExecutionState,
+  trustedLegacyImportedRun,
   type ExecutionActiveRun,
   type ExecutionOwnerPatch,
   type ExecutionRunRef,
@@ -256,6 +258,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
   const executionSnapshotResolvedRef = useRef(false)
   const mainExecutionRef = useRef<ExecutionActiveRun | null>(null)
   const mainExecutionMirrorRevisionRef = useRef<number | null>(null)
+  const mainExecutionMirrorWriteIdRef = useRef<string | null>(null)
   const mainUserDocResolvedRef = useRef(false)
   const executionRevisionRef = useRef(0)
   const executionTransfersPendingRef = useRef<ExecutionTransferPending[]>([])
@@ -369,19 +372,18 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     [visibleExecutionRun],
   )
 
-  // A divergent mirror is by definition a legacy-client write. Old clients
-  // do not know executionRunId and can leave a stale generated id beside the
-  // new owner metadata, so imported mirror runs must derive their identity
-  // from the legacy group/device/start triple instead of trusting that field.
+  // A divergent mirror is by definition a legacy-client write. Preserve a
+  // valid legacy-generated run id, but replace one proven stale by the
+  // immutable group/start mismatch with the deterministic legacy triple id.
   const legacyImportedMirrorRun = useCallback(
-    (run: ExecutionActiveRun): ExecutionActiveRun => ({
-      ...run,
-      runId: legacyExecutionRunId(
-        run.groupId,
-        run.owner.deviceId,
-        run.owner.startedAt,
-      ),
-    }),
+    (run: ExecutionActiveRun): ExecutionActiveRun => {
+      const snapshot = executionSnapshotRef.current
+      return trustedLegacyImportedRun(
+        run,
+        snapshot?.activeRuns ?? (snapshot?.active ? [snapshot.active] : []),
+        snapshot?.endFacts ?? [],
+      )
+    },
     [],
   )
 
@@ -390,12 +392,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     b: ExecutionActiveRun | null,
   ): boolean => {
     if (!a || !b) return a == null && b == null
-    return (
-      a.runId === b.runId &&
-      a.groupId === b.groupId &&
-      a.owner.deviceId === b.owner.deviceId &&
-      a.owner.startedAt === b.owner.startedAt
-    )
+    return sameLegacyExecutionRunIdentity(a, b)
   }
 
   const reconcileExecutionState = useCallback(
@@ -425,26 +422,109 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
         const fragmentRun = snapshot.active
         const mirrorRun = mainExecutionRef.current
         const sameRun = sameMirrorRun(fragmentRun, mirrorRun)
+        const ownerPatch =
+          sameRun && fragmentRun && mirrorRun
+            ? executionOwnerMirrorPatch(fragmentRun.owner, mirrorRun.owner)
+            : null
+        const ownershipTransfer =
+          sameRun &&
+          fragmentRun &&
+          mirrorRun &&
+          (fragmentRun.owner.deviceId !== mirrorRun.owner.deviceId ||
+            fragmentRun.owner.platform !== mirrorRun.owner.platform ||
+            fragmentRun.owner.label !== mirrorRun.owner.label ||
+            executionOwnerGeneration(fragmentRun.owner) !==
+              executionOwnerGeneration(mirrorRun.owner))
+            ? {
+                deviceId: mirrorRun.owner.deviceId,
+                platform: mirrorRun.owner.platform,
+                label: mirrorRun.owner.label,
+              }
+            : null
         const mirrorRevision = mainExecutionMirrorRevisionRef.current
-        // executionMirrorRevision is written in the same transaction as the
-        // fragment. If it differs, the mirror snapshot is simply behind or
-        // ahead of the fragment listener — wait rather than importing a
-        // transient divergence. If the revisions match but the contents
-        // diverge, only a legacy client (which does not maintain the fragment)
-        // could have written the mirror. Pre-migration docs without the marker
-        // are trusted only when their contents already agree.
+        const mirrorWriteId = mainExecutionMirrorWriteIdRef.current
+        const fragmentWriteId = snapshot.mirrorWriteId
+        // New execution transactions stamp the same random write id into the
+        // authoritative fragment and compatibility mirror. Legacy clients
+        // merge-write the mirror without touching that id, so matching ids
+        // mean a content divergence is a real legacy write rather than
+        // listener tearing; mismatched ids mean one listener is merely
+        // behind. Pre-write-id deployments fall back to the older revision
+        // gate.
+        const usesWriteIds = fragmentWriteId != null || mirrorWriteId != null
         const mirrorIsSynchronized =
-          sameRun ||
-          (mirrorRevision != null && mirrorRevision !== snapshot.revision)
+          (sameRun && !ownerPatch && !ownershipTransfer) ||
+          (usesWriteIds
+            ? mirrorWriteId !== fragmentWriteId
+            : mirrorRevision != null && mirrorRevision !== snapshot.revision)
         if (!mirrorIsSynchronized) {
           const repairKey = [
             snapshot.revision,
             fragmentRun?.runId ?? 'none',
             mirrorRun?.runId ?? 'none',
+            JSON.stringify(ownerPatch ?? null),
+            JSON.stringify(ownershipTransfer ?? null),
           ].join(':')
           if (!legacyMirrorRepairKeysRef.current.has(repairKey)) {
             legacyMirrorRepairKeysRef.current.add(repairKey)
-            if (!fragmentRun && mirrorRun) {
+            if (ownershipTransfer && fragmentRun && mirrorRun) {
+              const target = executionRefForRun(fragmentRun)
+              const baseGeneration = executionOwnerGeneration(fragmentRun.owner)
+              const alreadyQueued = outbox.some(
+                (entry) =>
+                  entry.type === 'transfer-owner' &&
+                  sameExecutionRun(entry.target, target) &&
+                  entry.owner.deviceId === ownershipTransfer.deviceId,
+              )
+              if (!alreadyQueued) {
+                persistExecutionOutboxEntry({
+                  id: `legacy-import-transfer-${target.runId}-${baseGeneration}-${executionOwnerGeneration(mirrorRun.owner)}`,
+                  uid,
+                  createdAt: new Date().toISOString(),
+                  type: 'transfer-owner',
+                  target,
+                  owner: ownershipTransfer,
+                  baseGeneration,
+                  disabledAlarmKeys: [
+                    ...(mirrorRun.owner.disabledAlarmKeys ?? []),
+                  ],
+                  muteAllForRun: mirrorRun.owner.muteAllForRun === true,
+                })
+                logDiagnostic('sync', 'execution-legacy-mirror-import', {
+                  direction: 'transfer-owner',
+                  runId: target.runId,
+                  groupId: target.groupId,
+                  ownerDeviceId: ownershipTransfer.deviceId,
+                })
+                drainExecutionOutboxRef.current?.('execution-legacy-mirror')
+              }
+            } else if (ownerPatch && fragmentRun && mirrorRun) {
+              const target = executionRefForRun(fragmentRun)
+              const generation = executionOwnerGeneration(fragmentRun.owner)
+              const alreadyQueued = outbox.some(
+                (entry) =>
+                  entry.type === 'owner-patch' &&
+                  sameExecutionRun(entry.target, target) &&
+                  (entry.generation ?? 0) === generation,
+              )
+              if (!alreadyQueued) {
+                persistExecutionOutboxEntry({
+                  id: `legacy-import-owner-${target.runId}-${generation}`,
+                  uid,
+                  createdAt: new Date().toISOString(),
+                  type: 'owner-patch',
+                  target,
+                  generation,
+                  patch: ownerPatch,
+                })
+                logDiagnostic('sync', 'execution-legacy-mirror-import', {
+                  direction: 'owner-patch',
+                  runId: target.runId,
+                  groupId: target.groupId,
+                })
+                drainExecutionOutboxRef.current?.('execution-legacy-mirror')
+              }
+            } else if (!fragmentRun && mirrorRun) {
               const importedRun = legacyImportedMirrorRun(mirrorRun)
               const alreadyQueued = outbox.some(
                 (entry) =>
@@ -766,6 +846,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
               // not mistaken for a legacy-client write.
               mainExecutionRef.current = result.state.active
               mainExecutionMirrorRevisionRef.current = result.state.revision
+              mainExecutionMirrorWriteIdRef.current = result.state.mirrorWriteId
             }
             removeExecutionOutboxEntry(stored.id)
             if (result.outcome === 'conflict' && stored.type === 'start') {
@@ -927,6 +1008,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       executionOwner?: unknown
       executionRunId?: unknown
       executionMirrorRevision?: unknown
+      executionMirrorWriteId?: unknown
       savedCalendarUsers?: unknown
       settings?: unknown
       usage?: unknown
@@ -1290,6 +1372,11 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
             Number.isFinite(remote.executionMirrorRevision)
               ? Math.max(0, Math.floor(remote.executionMirrorRevision))
               : null
+          mainExecutionMirrorWriteIdRef.current =
+            typeof remote.executionMirrorWriteId === 'string' &&
+            remote.executionMirrorWriteId
+              ? remote.executionMirrorWriteId
+              : null
           // The apply gate is content-based, not timestamp-based. An
           // execution-only mirror write bumps updatedAt, and applying its
           // echo as a whole-doc update would reimpose the last synced
@@ -1383,6 +1470,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
       executionSnapshotResolvedRef.current = false
       mainExecutionRef.current = null
       mainExecutionMirrorRevisionRef.current = null
+      mainExecutionMirrorWriteIdRef.current = null
       mainUserDocResolvedRef.current = false
       executionRevisionRef.current = 0
       stateRef.current.executionRuns = []
@@ -2126,6 +2214,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
     executionSnapshotResolvedRef.current = false
     mainExecutionRef.current = null
     mainExecutionMirrorRevisionRef.current = null
+    mainExecutionMirrorWriteIdRef.current = null
     mainUserDocResolvedRef.current = false
     executionRevisionRef.current = 0
     if (executionRetryTimerRef.current) clearTimeout(executionRetryTimerRef.current)

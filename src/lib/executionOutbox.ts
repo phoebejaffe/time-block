@@ -278,23 +278,34 @@ export function addExecutionOutboxEntry(
   const loaded = loadExecutionOutbox().filter(
     (candidate) => candidate.id !== entry.id,
   )
-  let mergedPatchIndex = -1
+  let insertIndex = loaded.length
   if (entry.type === 'owner-patch') {
-    mergedPatchIndex = loaded.findIndex(
+    const pendingTransferIndex = loaded.findIndex(
       (candidate) =>
-        candidate.type === 'owner-patch' &&
-        candidate.uid === entry.uid &&
+        candidate.type === 'transfer-owner' &&
         sameOutboxRef(candidate.target, entry.target) &&
-        (candidate.generation ?? 0) === (entry.generation ?? 0),
+        (candidate.baseGeneration ?? 0) === (entry.generation ?? 0),
     )
+    if (pendingTransferIndex >= 0) insertIndex = pendingTransferIndex
   }
+
+  const prior = insertIndex > 0 ? loaded[insertIndex - 1] : undefined
+  const mergeWithPrior =
+    entry.type === 'owner-patch' &&
+    prior?.type === 'owner-patch' &&
+    prior.uid === entry.uid &&
+    sameOutboxRef(prior.target, entry.target) &&
+    (prior.generation ?? 0) === (entry.generation ?? 0)
+
   let next: ExecutionOutboxEntry[]
-  if (entry.type === 'owner-patch' && mergedPatchIndex >= 0) {
-    const existing = loaded[mergedPatchIndex]!
-    // Owner patches are declarative field updates. Coalescing them prevents
-    // control bursts from filling the bounded queue; the merged entry keeps
-    // the newest id so an in-flight commit of the older id cannot remove
-    // fields that were appended after that commit started.
+  if (entry.type === 'owner-patch' && mergeWithPrior && prior?.type === 'owner-patch') {
+    const existing = prior
+    const priorPatchIndex = insertIndex - 1
+    // Owner patches are declarative field updates. Coalescing only adjacent
+    // patches prevents control bursts from filling the bounded queue without
+    // moving them across lifecycle or transfer entries. The merged entry
+    // keeps the newest id so an in-flight commit of the older id cannot
+    // remove fields that were appended after that commit started.
     const merged: ExecutionOutboxEntry = {
       ...entry,
       patch: {
@@ -303,12 +314,16 @@ export function addExecutionOutboxEntry(
       },
     }
     next = [
-      ...loaded.slice(0, mergedPatchIndex),
-      ...loaded.slice(mergedPatchIndex + 1),
+      ...loaded.slice(0, priorPatchIndex),
       merged,
+      ...loaded.slice(priorPatchIndex + 1),
     ]
   } else {
-    next = [...loaded, entry]
+    next = [
+      ...loaded.slice(0, insertIndex),
+      entry,
+      ...loaded.slice(insertIndex),
+    ]
   }
   saveExecutionOutbox(next)
   return next

@@ -3,6 +3,7 @@ import {
   commitExecutionTransition,
   executionRefForRun,
   legacyExecutionRunId,
+  subscribeExecutionState,
   type ExecutionActiveRun,
   type ExecutionRunRef,
 } from './executionSync'
@@ -10,6 +11,13 @@ import type { ExecutionOwner } from './userDataSync'
 
 const firestoreFake = vi.hoisted(() => ({
   docs: new Map<string, Record<string, unknown>>(),
+  listeners: new Map<
+    string,
+    (snap: {
+      data: () => Record<string, unknown> | undefined
+      exists: () => boolean
+    }) => void
+  >(),
   deleteSentinel: { __delete: true },
 }))
 
@@ -20,7 +28,20 @@ vi.mock('./firebase', () => ({
 vi.mock('firebase/firestore', () => ({
   deleteField: vi.fn(() => firestoreFake.deleteSentinel),
   doc: vi.fn((_db: unknown, ...parts: string[]) => ({ path: parts.join('/') })),
-  onSnapshot: vi.fn(() => () => {}),
+  onSnapshot: vi.fn(
+    (
+      ref: { path: string },
+      onData: (snap: {
+        data: () => Record<string, unknown> | undefined
+        exists: () => boolean
+      }) => void,
+    ) => {
+      firestoreFake.listeners.set(ref.path, onData)
+      return () => {
+        firestoreFake.listeners.delete(ref.path)
+      }
+    },
+  ),
   runTransaction: vi.fn(
     async (_db: unknown, update: (transaction: {
       get: (ref: { path: string }) => Promise<{
@@ -84,6 +105,16 @@ function fragment(uid = 'u1') {
 
 function userDoc(uid = 'u1') {
   return firestoreFake.docs.get(`users/${uid}`)
+}
+
+function emitFirestoreSnapshot(
+  path: string,
+  value: Record<string, unknown> | undefined,
+) {
+  firestoreFake.listeners.get(path)?.({
+    data: () => value,
+    exists: () => value !== undefined,
+  })
 }
 
 function executionPlan({
@@ -155,6 +186,7 @@ describe('legacyExecutionRunId', () => {
 describe('execution sync transitions', () => {
   beforeEach(() => {
     firestoreFake.docs.clear()
+    firestoreFake.listeners.clear()
     vi.clearAllMocks()
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-10-01T12:00:00.000Z'))
@@ -184,6 +216,267 @@ describe('execution sync transitions', () => {
       executionRunId: started.runId,
       executionMirrorRevision: 1,
     })
+    const v2 = firestoreFake.docs.get('users/u1/fragments/executionV2') as {
+      mirrorWriteId?: string
+      legacyRevision?: number
+    }
+    expect(v2).toMatchObject({
+      schemaVersion: 2,
+      revision: 1,
+      activeRuns: [started],
+      active: started,
+      legacyRevision: 1,
+    })
+    expect(typeof v2.mirrorWriteId).toBe('string')
+    expect(userDoc()).toMatchObject({
+      executionMirrorWriteId: v2.mirrorWriteId,
+    })
+  })
+
+  it('keeps concurrent runs authoritative after a legacy client overwrites the fragment', async () => {
+    const a = run('run-a')
+    const b = run('run-b', 'group-2', '2026-10-01T10:00:00.000Z')
+    firestoreFake.docs.set('users/u1/fragments/executionV2', {
+      schemaVersion: 2,
+      revision: 2,
+      activeRuns: [a, b],
+      active: a,
+      endFacts: [],
+      mirrorWriteId: 'write-1',
+    })
+    firestoreFake.docs.set('users/u1/fragments/execution', {
+      revision: 3,
+      active: null,
+      endFacts: [
+        {
+          ...executionRefForRun(a),
+          endedAt: '2026-10-01T11:00:00.000Z',
+        },
+      ],
+    })
+
+    const result = await commitExecutionTransition('u1', {
+      type: 'end',
+      target: executionRefForRun(a),
+      endedAt: '2026-10-01T11:00:00.000Z',
+    })
+
+    expect(result.outcome).toBe('committed')
+    expect(fragment()?.activeRuns?.map((candidate) => candidate.runId)).toEqual([
+      'run-b',
+    ])
+    expect(
+      firestoreFake.docs.get('users/u1/fragments/executionV2'),
+    ).toMatchObject({
+      activeRuns: [b],
+      active: b,
+    })
+  })
+
+  it('imports a legacy overwrite before committing an unrelated owner patch', async () => {
+    const a = run('run-a')
+    const b = run('run-b', 'group-2', '2026-10-01T10:00:00.000Z')
+    firestoreFake.docs.set('users/u1/fragments/executionV2', {
+      schemaVersion: 2,
+      revision: 2,
+      activeRuns: [a, b],
+      active: a,
+      endFacts: [],
+      mirrorWriteId: 'write-1',
+    })
+    firestoreFake.docs.set('users/u1/fragments/execution', {
+      revision: 3,
+      active: null,
+      endFacts: [
+        {
+          ...executionRefForRun(a),
+          endedAt: '2026-10-01T11:00:00.000Z',
+        },
+      ],
+    })
+
+    const result = await commitExecutionTransition('u1', {
+      type: 'owner-patch',
+      target: executionRefForRun(b),
+      patch: { muteAllForRun: true },
+    })
+
+    expect(result.outcome).toBe('committed')
+    expect(fragment()?.activeRuns).toEqual([
+      expect.objectContaining({
+        runId: 'run-b',
+        owner: expect.objectContaining({ muteAllForRun: true }),
+      }),
+    ])
+    expect(fragment()?.endFacts).toEqual([
+      expect.objectContaining({
+        runId: 'run-a',
+        endedAt: '2026-10-01T11:00:00.000Z',
+      }),
+    ])
+  })
+
+  it('imports a legacy mirror replacement without ending unseen concurrent runs', async () => {
+    const a = run('run-a')
+    const b = run('run-b', 'group-2', '2026-10-01T10:00:00.000Z')
+    const legacyC = run('run-c-legacy', 'group-3', '2026-10-01T11:00:00.000Z')
+    firestoreFake.docs.set('users/u1/fragments/executionV2', {
+      schemaVersion: 2,
+      revision: 2,
+      activeRuns: [a, b],
+      active: a,
+      endFacts: [],
+      mirrorWriteId: 'write-1',
+      legacyRevision: 2,
+    })
+    firestoreFake.docs.set('users/u1/fragments/execution', {
+      revision: 3,
+      active: legacyC,
+      endFacts: [
+        {
+          ...executionRefForRun(a),
+          endedAt: '2026-10-01T11:00:00.000Z',
+        },
+      ],
+    })
+
+    const result = await commitExecutionTransition('u1', {
+      type: 'owner-patch',
+      target: executionRefForRun(b),
+      patch: { muteAllForRun: true },
+    })
+
+    expect(result.outcome).toBe('committed')
+    expect(fragment()?.activeRuns?.map((candidate) => candidate.runId)).toEqual([
+      'run-b',
+      'run-c-legacy',
+    ])
+    expect(fragment()?.activeRuns?.map((candidate) => candidate.runId)).not.toContain(
+      'run-a',
+    )
+    expect(fragment()?.endFacts).toEqual([
+      expect.objectContaining({ runId: 'run-a' }),
+    ])
+  })
+
+  it('replaces a proven-stale legacy mirror run id with the deterministic triple id', async () => {
+    const a = run('run-a')
+    const staleReplacement = run('run-a', 'group-2', '2026-10-01T10:00:00.000Z')
+    firestoreFake.docs.set('users/u1/fragments/executionV2', {
+      schemaVersion: 2,
+      revision: 2,
+      activeRuns: [a],
+      active: a,
+      endFacts: [],
+      mirrorWriteId: 'write-1',
+      legacyRevision: 2,
+    })
+    firestoreFake.docs.set('users/u1/fragments/execution', {
+      revision: 3,
+      active: staleReplacement,
+      endFacts: [
+        {
+          ...executionRefForRun(a),
+          endedAt: '2026-10-01T10:00:00.000Z',
+        },
+      ],
+    })
+
+    const result = await commitExecutionTransition('u1', {
+      type: 'owner-patch',
+      target: executionRefForRun(staleReplacement),
+      patch: { muteAllForRun: true },
+    })
+
+    const importedId = legacyExecutionRunId(
+      staleReplacement.groupId,
+      staleReplacement.owner.deviceId,
+      staleReplacement.owner.startedAt,
+    )
+    expect(result.outcome).toBe('committed')
+    expect(fragment()?.activeRuns?.map((candidate) => candidate.runId)).toEqual([
+      importedId,
+    ])
+  })
+
+  it('imports a legacy ownership transfer without ending the run', async () => {
+    const a = run('run-a')
+    const b = run('run-b', 'group-2', '2026-10-01T10:00:00.000Z')
+    const transferredA = {
+      ...a,
+      owner: {
+        ...a.owner,
+        deviceId: 'device-2',
+        label: 'Other iPhone',
+        alarmDelivery: 'unknown' as const,
+        generation: 1,
+      },
+    }
+    firestoreFake.docs.set('users/u1/fragments/executionV2', {
+      schemaVersion: 2,
+      revision: 2,
+      activeRuns: [a, b],
+      active: a,
+      endFacts: [],
+      mirrorWriteId: 'write-1',
+      legacyRevision: 2,
+    })
+    firestoreFake.docs.set('users/u1/fragments/execution', {
+      revision: 3,
+      active: transferredA,
+      endFacts: [],
+    })
+
+    const result = await commitExecutionTransition('u1', {
+      type: 'owner-patch',
+      target: executionRefForRun(b),
+      patch: { muteAllForRun: true },
+    })
+
+    expect(result.outcome).toBe('committed')
+    expect(fragment()?.activeRuns).toEqual([
+      expect.objectContaining({
+        runId: 'run-a',
+        owner: expect.objectContaining({
+          deviceId: 'device-2',
+          generation: 1,
+        }),
+      }),
+      expect.objectContaining({ runId: 'run-b' }),
+    ])
+    expect(fragment()?.endFacts).toEqual([])
+  })
+
+  it('subscribes to the v2 fragment when the legacy fragment has been overwritten', () => {
+    const a = run('run-a')
+    const b = run('run-b', 'group-2', '2026-10-01T10:00:00.000Z')
+    const snapshots: Array<{ activeRuns: ExecutionActiveRun[] }> = []
+    const unsubscribe = subscribeExecutionState(
+      'u1',
+      (snapshot) => snapshots.push(snapshot),
+      vi.fn(),
+    )
+
+    emitFirestoreSnapshot('users/u1/fragments/execution', {
+      revision: 3,
+      active: null,
+      endFacts: [],
+    })
+    emitFirestoreSnapshot('users/u1/fragments/executionV2', {
+      schemaVersion: 2,
+      revision: 2,
+      activeRuns: [a, b],
+      active: a,
+      endFacts: [],
+      mirrorWriteId: 'write-1',
+    })
+
+    expect(snapshots).toHaveLength(1)
+    expect(snapshots[0]?.activeRuns.map((candidate) => candidate.runId)).toEqual([
+      'run-a',
+      'run-b',
+    ])
+    unsubscribe()
   })
 
   it('end-A cannot clear active run B', async () => {
@@ -304,8 +597,14 @@ describe('execution sync transitions', () => {
     })
 
     expect(result.outcome).toBe('noop')
-    expect(fragment()?.revision).toBe(1)
+    // The transition is semantically idempotent, but the commit still uses
+    // the opportunity to migrate this pre-v2 document into dual-fragment
+    // storage. That compatibility write advances only the legacy revision.
+    expect(fragment()?.revision).toBe(2)
     expect(fragment()?.active).toEqual(a)
+    expect(
+      firestoreFake.docs.get('users/u1/fragments/executionV2'),
+    ).toMatchObject({ revision: 1, active: a, legacyRevision: 2 })
   })
 
   it('migrates a legacy mirrored run into the fragment when it ends', async () => {
@@ -675,6 +974,7 @@ describe('execution sync transitions', () => {
 describe('same-run ownership transfer', () => {
   beforeEach(() => {
     firestoreFake.docs.clear()
+    firestoreFake.listeners.clear()
     vi.clearAllMocks()
   })
 
@@ -1130,6 +1430,7 @@ describe('same-run ownership transfer', () => {
 describe('multi-run execution state', () => {
   beforeEach(() => {
     firestoreFake.docs.clear()
+    firestoreFake.listeners.clear()
     vi.clearAllMocks()
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-10-01T12:00:00.000Z'))
