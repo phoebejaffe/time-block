@@ -2467,9 +2467,26 @@ whenever the calendar's visible date range changes.
   the legacy client could not see. Imported replacement runs preserve a
   valid legacy-generated `runId`; an id proven stale because it names a
   different immutable group/start is replaced with the deterministic
-  legacy group/device/start-triple id. The transaction then rewrites both
-  fragments and the mirror atomically, so an unrelated owner patch or
-  lifecycle commit cannot erase the legacy user's edit.
+  legacy group/device/start-triple id.
+
+  The same transaction also inspects the user-document mirror it already
+  read. When `executionMirrorWriteId` matches authoritative
+  `executionV2.mirrorWriteId`, the stored mirror cannot merely be listener
+  tearing: it is the mirror written by the same transaction unless a
+  legacy client merge-write changed the execution fields while leaving the
+  unknown write-id field untouched. Any execution-content divergence with a
+  matching write id is therefore positive evidence of a mirror-only legacy
+  write. The transaction folds that write into v2 with the same
+  end/start/replacement, ownership-transfer, and owner-control rules before
+  applying the requested transition, then rewrites both fragments and the
+  mirror atomically. An unrelated owner patch or lifecycle commit therefore
+  cannot erase the only copy of a legacy mirror edit before the passive
+  importer has a chance to commit it. When the schema-1 fragment and user
+  mirror carry the same single-run view, the mirror is recognized as the
+  second copy of that same legacy transaction rather than applied as another
+  replacement. Reconciliation is evidence repair independent of the requested
+  transition: if the request itself conflicts, the reconciliation still
+  commits, while the conflicting start/end/transfer/patch does not.
 
   The passive listener path handles periods when no execution transaction
   is being committed. New clients subscribe to both fragments and treat v2

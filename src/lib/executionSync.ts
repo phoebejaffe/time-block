@@ -180,6 +180,11 @@ export type ExecutionTransitionResult = {
   /** Fragment revision read inside this transaction before applying the transition. */
   initialRevision: number
   reason?: string
+  /**
+   * Whether the transaction wrote reconciliation/migration state, including
+   * when the requested transition conflicted or no-op'd.
+   */
+  writeCommitted?: boolean
 }
 
 function executionDocRef(uid: string) {
@@ -406,6 +411,30 @@ export function legacyExecutionFromUserDoc(raw: unknown): ExecutionActiveRun | n
   }
 }
 
+function legacyMirrorSnapshotFromUserDoc(raw: unknown): ExecutionStateSnapshot {
+  const active = legacyExecutionFromUserDoc(raw)
+  const value = raw && typeof raw === 'object'
+    ? raw as { executionMirrorWriteId?: unknown; executionMirrorRevision?: unknown }
+    : null
+  return {
+    exists: true,
+    revision:
+      typeof value?.executionMirrorRevision === 'number' &&
+      Number.isFinite(value.executionMirrorRevision)
+        ? Math.max(0, Math.floor(value.executionMirrorRevision))
+        : 0,
+    activeRuns: active ? [active] : [],
+    active,
+    endFacts: [],
+    mirrorWriteId:
+      typeof value?.executionMirrorWriteId === 'string' &&
+      value.executionMirrorWriteId
+        ? value.executionMirrorWriteId
+        : null,
+    legacyRevision: null,
+  }
+}
+
 export function subscribeExecutionState(
   uid: string,
   onData: (snapshot: ExecutionStateSnapshot) => void,
@@ -490,6 +519,19 @@ export function executionOwnerMirrorPatch(
   return Object.keys(patch).length > 0 ? patch : null
 }
 
+function sameExecutionMirrorOwnerState(
+  current: ExecutionOwner,
+  mirrored: ExecutionOwner,
+): boolean {
+  return (
+    current.deviceId === mirrored.deviceId &&
+    current.platform === mirrored.platform &&
+    current.label === mirrored.label &&
+    executionOwnerGeneration(current) === executionOwnerGeneration(mirrored) &&
+    executionOwnerMirrorPatch(current, mirrored) == null
+  )
+}
+
 export function patchExecutionOwner(
   owner: ExecutionOwner,
   patch: ExecutionOwnerPatch,
@@ -540,7 +582,16 @@ export function sameLegacyExecutionRunIdentity(
   ) {
     return true
   }
-  return sameLegacyRunTriple(a, b)
+  if (!sameLegacyRunTriple(a, b)) return false
+  const legacyId = legacyExecutionRunId(
+    a.groupId,
+    a.owner.deviceId,
+    a.owner.startedAt,
+  )
+  // The triple is only a compatibility fallback for records whose missing
+  // run id was deterministically reconstructed. Two different writer-generated
+  // random ids remain distinct runs even if their legacy triples collide.
+  return a.runId === legacyId || b.runId === legacyId
 }
 
 /**
@@ -879,6 +930,7 @@ export async function commitExecutionTransition(
     let activeRuns = initial.activeRuns
     let endFacts = initial.endFacts
     let semanticChanged = false
+    let reconciliationChanged = false
     let conflict: string | null = null
     let cleanup: { groupId: string; collapseGroup: boolean } | null = null
     const userData = userSnap.exists() ? userSnap.data() : null
@@ -903,6 +955,41 @@ export async function commitExecutionTransition(
       activeRuns = reconciled.activeRuns
       endFacts = reconciled.endFacts
       semanticChanged ||= reconciled.changed
+      reconciliationChanged ||= reconciled.changed
+    }
+
+    // Mirror-only legacy clients predate the execution fragment altogether.
+    // They merge-write the user document without touching the unknown write
+    // id, so matching ids plus divergent execution content are positive proof
+    // of a direct legacy mirror write inside this transaction's read set.
+    // Fold it in before this transaction rewrites the mirror; listener-side
+    // imports alone are too late when an independent device commits first.
+    const mirrorSnapshot = legacyMirrorSnapshotFromUserDoc(userData)
+    const fragmentLegacyRun = fragmentSnapshot.active
+    const mirrorRun = mirrorSnapshot.active
+    const mirrorDuplicatesFragmentOverwrite =
+      fragmentLegacyRun == null || mirrorRun == null
+        ? fragmentLegacyRun == null && mirrorRun == null
+        : sameLegacyExecutionRunIdentity(fragmentLegacyRun, mirrorRun) &&
+          sameExecutionMirrorOwnerState(fragmentLegacyRun.owner, mirrorRun.owner)
+    const fragmentOverwriteReconciled =
+      v2Exists &&
+      fragmentExists &&
+      fragmentSnapshot.revision !== synchronizedLegacyRevision
+    if (
+      initial.mirrorWriteId != null &&
+      mirrorSnapshot.mirrorWriteId === initial.mirrorWriteId &&
+      !(fragmentOverwriteReconciled && mirrorDuplicatesFragmentOverwrite)
+    ) {
+      const reconciled = reconcileLegacyFragmentState(
+        activeRuns,
+        endFacts,
+        mirrorSnapshot,
+      )
+      activeRuns = reconciled.activeRuns
+      endFacts = reconciled.endFacts
+      semanticChanged ||= reconciled.changed
+      reconciliationChanged ||= reconciled.changed
     }
 
     if (transition.type === 'end') {
@@ -1085,10 +1172,15 @@ export async function commitExecutionTransition(
     const fragmentData = fragmentSnap.data() as { activeRuns?: unknown } | undefined
     const fragmentMissingRuns =
       fragmentExists && !Array.isArray(fragmentData?.activeRuns)
-    if (
-      !conflict &&
-      (semanticChanged || !fragmentExists || !v2Exists || fragmentMissingRuns)
-    ) {
+    // Conflict only rejects the requested transition. Reconciliation is
+    // independent evidence repair and must still commit; otherwise a
+    // conflicting local entry could erase the legacy write it was used to
+    // detect. Schema/migration repair alone still waits for a clean write.
+    const repairNeeded = !fragmentExists || !v2Exists || fragmentMissingRuns
+    const writeCommitted = conflict
+      ? reconciliationChanged
+      : semanticChanged || repairNeeded
+    if (writeCommitted) {
       const nextLegacyRevision = fragmentSnapshot.revision + 1
       next = {
         ...next,
@@ -1134,6 +1226,7 @@ export async function commitExecutionTransition(
       state: next,
       initialRevision: initial.revision,
       ...(conflict ? { reason: conflict } : {}),
+      writeCommitted,
     }
   })
 }

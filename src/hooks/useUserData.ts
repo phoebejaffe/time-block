@@ -840,7 +840,10 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
               executionSnapshotRef.current = result.state
               executionRevisionRef.current = result.state.revision
             }
-            if (result.outcome === 'committed' && adoptResultState) {
+            if (
+              (result.outcome === 'committed' || result.writeCommitted === true) &&
+              adoptResultState
+            ) {
               // The mirror write is part of the same transaction. Mirror the
               // commit locally at once so independent listener ordering is
               // not mistaken for a legacy-client write.

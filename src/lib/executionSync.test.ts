@@ -3,6 +3,7 @@ import {
   commitExecutionTransition,
   executionRefForRun,
   legacyExecutionRunId,
+  sameLegacyExecutionRunIdentity,
   subscribeExecutionState,
   type ExecutionActiveRun,
   type ExecutionRunRef,
@@ -183,6 +184,27 @@ describe('legacyExecutionRunId', () => {
   })
 })
 
+describe('sameLegacyExecutionRunIdentity', () => {
+  it('does not collapse two writer-generated run ids when their legacy triples collide', () => {
+    const first = run('run-a')
+    const second = run('run-b')
+    expect(sameLegacyExecutionRunIdentity(first, second)).toBe(false)
+  })
+
+  it('uses the legacy triple only for a deterministically reconstructed missing id', () => {
+    const current = run('run-a')
+    const reconstructed = {
+      ...current,
+      runId: legacyExecutionRunId(
+        current.groupId,
+        current.owner.deviceId,
+        current.owner.startedAt,
+      ),
+    }
+    expect(sameLegacyExecutionRunIdentity(current, reconstructed)).toBe(true)
+  })
+})
+
 describe('execution sync transitions', () => {
   beforeEach(() => {
     firestoreFake.docs.clear()
@@ -339,6 +361,13 @@ describe('execution sync transitions', () => {
         },
       ],
     })
+    firestoreFake.docs.set('users/u1', {
+      executingGroupId: legacyC.groupId,
+      executionOwner: legacyC.owner,
+      executionRunId: legacyC.runId,
+      executionMirrorRevision: 3,
+      executionMirrorWriteId: 'write-1',
+    })
 
     const result = await commitExecutionTransition('u1', {
       type: 'owner-patch',
@@ -357,6 +386,148 @@ describe('execution sync transitions', () => {
     expect(fragment()?.endFacts).toEqual([
       expect.objectContaining({ runId: 'run-a' }),
     ])
+  })
+
+  it('imports a mirror-only legacy replacement before committing an unrelated owner patch', async () => {
+    const a = run('run-a')
+    const concurrent = run('run-c', 'group-2', '2026-10-01T10:00:00.000Z')
+    const replacement = run('run-b-legacy', 'group-3', '2026-10-01T11:00:00.000Z')
+    firestoreFake.docs.set('users/u1/fragments/executionV2', {
+      schemaVersion: 2,
+      revision: 10,
+      activeRuns: [a, concurrent],
+      active: a,
+      endFacts: [],
+      mirrorWriteId: 'write-1',
+      legacyRevision: 10,
+    })
+    firestoreFake.docs.set('users/u1/fragments/execution', {
+      revision: 10,
+      activeRuns: [a, concurrent],
+      active: a,
+      endFacts: [],
+    })
+    firestoreFake.docs.set('users/u1', {
+      executingGroupId: replacement.groupId,
+      executionOwner: replacement.owner,
+      executionRunId: replacement.runId,
+      executionMirrorRevision: 10,
+      executionMirrorWriteId: 'write-1',
+    })
+
+    const result = await commitExecutionTransition('u1', {
+      type: 'owner-patch',
+      target: executionRefForRun(concurrent),
+      patch: { muteAllForRun: true },
+    })
+
+    expect(result.outcome).toBe('committed')
+    expect(fragment()?.activeRuns?.map((candidate) => candidate.runId)).toEqual([
+      'run-c',
+      'run-b-legacy',
+    ])
+    expect(fragment()?.activeRuns).toEqual([
+      expect.objectContaining({
+        runId: 'run-c',
+        owner: expect.objectContaining({ muteAllForRun: true }),
+      }),
+      expect.objectContaining({ runId: 'run-b-legacy' }),
+    ])
+    expect(fragment()?.endFacts).toEqual([
+      expect.objectContaining({ runId: 'run-a' }),
+    ])
+  })
+
+  it('commits a mirror-only legacy reconciliation even when the requested start conflicts', async () => {
+    const a = run('run-a')
+    const concurrent = run('run-c', 'group-2', '2026-10-01T10:00:00.000Z')
+    const replacement = run('run-b-legacy', 'group-3', '2026-10-01T11:00:00.000Z')
+    const staleStart = run('run-d', 'group-4', '2026-10-01T11:30:00.000Z')
+    firestoreFake.docs.set('users/u1/fragments/executionV2', {
+      schemaVersion: 2,
+      revision: 10,
+      activeRuns: [a, concurrent],
+      active: a,
+      endFacts: [],
+      mirrorWriteId: 'write-1',
+      legacyRevision: 10,
+    })
+    firestoreFake.docs.set('users/u1/fragments/execution', {
+      revision: 10,
+      activeRuns: [a, concurrent],
+      active: a,
+      endFacts: [],
+    })
+    firestoreFake.docs.set('users/u1', {
+      executingGroupId: replacement.groupId,
+      executionOwner: replacement.owner,
+      executionRunId: replacement.runId,
+      executionMirrorRevision: 10,
+      executionMirrorWriteId: 'write-1',
+    })
+
+    const result = await commitExecutionTransition('u1', {
+      type: 'start',
+      run: staleStart,
+      baseRevision: 9,
+    })
+
+    expect(result).toMatchObject({
+      outcome: 'conflict',
+      reason: 'execution-revision-conflict',
+      writeCommitted: true,
+    })
+    expect(fragment()?.activeRuns?.map((candidate) => candidate.runId)).toEqual([
+      'run-c',
+      'run-b-legacy',
+    ])
+    expect(fragment()?.activeRuns?.map((candidate) => candidate.runId)).not.toContain(
+      'run-d',
+    )
+    expect(fragment()?.endFacts).toEqual([
+      expect.objectContaining({ runId: 'run-a' }),
+    ])
+  })
+
+  it('does not import a mirror-only write carrying a stale write id', async () => {
+    const a = run('run-a')
+    const concurrent = run('run-c', 'group-2', '2026-10-01T10:00:00.000Z')
+    const replacement = run('run-b-legacy', 'group-3', '2026-10-01T11:00:00.000Z')
+    firestoreFake.docs.set('users/u1/fragments/executionV2', {
+      schemaVersion: 2,
+      revision: 10,
+      activeRuns: [a, concurrent],
+      active: a,
+      endFacts: [],
+      mirrorWriteId: 'write-1',
+      legacyRevision: 10,
+    })
+    firestoreFake.docs.set('users/u1/fragments/execution', {
+      revision: 10,
+      activeRuns: [a, concurrent],
+      active: a,
+      endFacts: [],
+    })
+    firestoreFake.docs.set('users/u1', {
+      executingGroupId: replacement.groupId,
+      executionOwner: replacement.owner,
+      executionRunId: replacement.runId,
+      executionMirrorRevision: 9,
+      executionMirrorWriteId: 'write-0',
+    })
+
+    const result = await commitExecutionTransition('u1', {
+      type: 'owner-patch',
+      target: executionRefForRun(concurrent),
+      patch: { muteAllForRun: true },
+    })
+
+    expect(result.outcome).toBe('committed')
+    expect(fragment()?.activeRuns?.map((candidate) => candidate.runId)).toEqual([
+      'run-a',
+      'run-c',
+    ])
+    expect(fragment()?.endFacts).toEqual([])
   })
 
   it('replaces a proven-stale legacy mirror run id with the deterministic triple id', async () => {
