@@ -18,7 +18,8 @@
     "deploy:testflight": "scripts/testflight-upload.sh",
     "ios:push": "scripts/push-ios-device.sh",
     "ios:sync": "VITE_LAB=off npm run build && npx cap sync ios && ruby ios/setup-targets.rb",
-    "ios": "npm run ios:sync && npx cap open ios"
+    "ios": "npm run ios:sync && npx cap open ios",
+    "ios:screenshots": "scripts/capture-ios-screenshots.sh"
   },
   "dependencies": {
     "@atlaskit/pragmatic-drag-and-drop": "^3.0.0",

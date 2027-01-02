@@ -120,6 +120,7 @@ npm run ios      # sync + open in Xcode
 npm run deploy:staging -- [ref] # fast-forward origin/staging to ref (default HEAD) and watch CI
 npm run deploy:production # fast-forward origin/production to origin/main and watch CI
 npm run ios:push -- [device] # sync + xcodebuild + devicectl install/relaunch; auto-selects one paired physical device
+npm run ios:screenshots # build screenshot-demo bundle + capture validated iPhone/iPad simulator images
 npm run deploy:testflight # sync + archive + upload to TestFlight with a timestamp build number
 ```
 
@@ -130,6 +131,11 @@ Device install/test commands (`ios:push`, `test:ios`,
 `deploy:testflight`) need macOS + Xcode; on a machine without them, check
 `AGENTS.local.md` in the primary checkout for a documented delegation
 path (for example, routing "push to my phone" to a paired Mac).
+
+**App Store screenshot capture exists.** Use `npm run ios:screenshots` for
+deterministic iPhone/iPad captures. It uses a tooling-only demo bundle with
+seeded fictional data; edit the visible fixture in
+`src/lib/screenshotDemoContent.ts`. See `ios/AGENTS.md` for capture details.
 
 **Machine-local networking:** before changing or troubleshooting dev-port,
 VM, Tailscale, or forwarding behavior, read `NETWORKING.local.md` in the

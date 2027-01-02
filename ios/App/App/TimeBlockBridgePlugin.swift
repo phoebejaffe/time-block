@@ -3,6 +3,7 @@ import AVFoundation
 import Foundation
 import UIKit
 import UserNotifications
+import WebKit
 #if canImport(ActivityKit)
 import ActivityKit
 #endif
@@ -52,6 +53,7 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
     public let identifier = "TimeBlockBridgePlugin"
     public let jsName = "TimeBlockBridge"
     public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "getScreenshotState", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "pushSnapshot", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "consumePendingActions", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getStorefrontCountry", returnType: CAPPluginReturnPromise),
@@ -131,6 +133,7 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
     private var observedActivityIds = Set<String>()
 
     public override func load() {
+        injectScreenshotStateUserScript()
         #if canImport(ActivityKit)
         if #available(iOS 17.2, *) {
             observePushToStartToken()
@@ -147,6 +150,26 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
             observeAlarmUpdates()
         }
         #endif
+    }
+
+    private func injectScreenshotStateUserScript() {
+        let environment = ProcessInfo.processInfo.environment
+        var state: [String: String] = [:]
+        if let step = environment["TIMEBLOCK_SCREENSHOT_STEP"], !step.isEmpty {
+            state["step"] = step
+        }
+        if let baseTime = environment["TIMEBLOCK_SCREENSHOT_BASE_TIME"], !baseTime.isEmpty {
+            state["baseTime"] = baseTime
+        }
+        guard !state.isEmpty,
+              let data = try? JSONSerialization.data(withJSONObject: state),
+              let json = String(data: data, encoding: .utf8),
+              let webView else { return }
+        let script = WKUserScript(
+            source: "window.__TIMEBLOCK_SCREENSHOT_STATE__ = \(json);",
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: true)
+        webView.configuration.userContentController.addUserScript(script)
     }
 
     /// Journals every system-alarm state transition AlarmKit reports while
@@ -893,6 +916,18 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         if player === soundPreviewPlayer {
             teardownSoundPreviewPlayer()
         }
+    }
+
+    @objc func getScreenshotState(_ call: CAPPluginCall) {
+        let environment = ProcessInfo.processInfo.environment
+        var result: [String: String] = [:]
+        if let step = environment["TIMEBLOCK_SCREENSHOT_STEP"], !step.isEmpty {
+            result["step"] = step
+        }
+        if let baseTime = environment["TIMEBLOCK_SCREENSHOT_BASE_TIME"], !baseTime.isEmpty {
+            result["baseTime"] = baseTime
+        }
+        call.resolve(result)
     }
 
     @objc func pushSnapshot(_ call: CAPPluginCall) {

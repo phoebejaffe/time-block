@@ -146,6 +146,8 @@ export type TestAlarmResult = {
 }
 
 export interface TimeBlockBridgePlugin {
+  /** Screenshot-capture launch state; only populated by the capture script. */
+  getScreenshotState(): Promise<{ step?: string; baseTime?: string }>
   pushSnapshot(options: { snapshot: string }): Promise<void>
   consumePendingActions(): Promise<{ actions: PendingAction[] }>
   /** Legacy destructive diagnostic drain kept for compatibility with older web bundles. */

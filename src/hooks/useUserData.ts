@@ -95,6 +95,12 @@ import {
   removeExecutionOutboxEntry,
   type ExecutionOutboxEntry,
 } from '../lib/executionOutbox'
+import {
+  buildScreenshotDemoUserSeed,
+  isScreenshotDemoMode,
+  screenshotDemoBaseTime,
+  screenshotDemoStep,
+} from '../lib/screenshotDemo'
 
 /** Wait for a pause in edits before pushing — most edits arrive in bursts. */
 const PUSH_DEBOUNCE_MS = 2_000
@@ -195,32 +201,40 @@ export type ExecutionTransferPending = {
 }
 
 export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions) {
+  const screenshotDemo = isScreenshotDemoMode()
+  const screenshotSeed = screenshotDemo
+    ? buildScreenshotDemoUserSeed(screenshotDemoBaseTime(), screenshotDemoStep())
+    : null
   const [blockLibrary, setBlockLibrary] = useState<BlockLibrary>(() =>
-    defaultBlockLibrary(),
+    screenshotSeed?.blockLibrary ?? defaultBlockLibrary(),
   )
   const [planArchive, setPlanArchive] = useState<PlanArchive>(() =>
-    defaultPlanArchive(),
+    screenshotSeed?.planArchive ?? defaultPlanArchive(),
   )
   const [planArchiveLoading, setPlanArchiveLoading] = useState(false)
   const [planArchiveSyncEnabled, setPlanArchiveSyncEnabled] = useState(false)
-  const [targetCalendarId, setTargetCalendarIdState] = useState('')
+  const [targetCalendarId, setTargetCalendarIdState] = useState(
+    () => screenshotSeed?.targetCalendarId ?? '',
+  )
   const [pushedEvents, setPushedEvents] = useState<PushedEvent[]>([])
   const [pushSnapshots, setPushSnapshots] = useState<PushSnapshot[]>([])
   const [calendarAutoSyncs, setCalendarAutoSyncs] = useState<CalendarAutoSync[]>([])
   const [executingGroupId, setExecutingGroupIdState] = useState<string | null>(
-    null,
+    () => screenshotSeed?.executingGroupId ?? null,
   )
   const [executionOwner, setExecutionOwnerState] = useState<ExecutionOwner | null>(
-    null,
+    () => screenshotSeed?.executionOwner ?? null,
   )
-  const [executionRunId, setExecutionRunIdState] = useState<string | null>(null)
+  const [executionRunId, setExecutionRunIdState] = useState<string | null>(
+    () => screenshotSeed?.executionRunId ?? null,
+  )
   const [executionTransferPending, setExecutionTransferPendingState] =
     useState<ExecutionTransferPending | null>(null)
   const [savedCalendarUsers, setSavedCalendarUsers] = useState<
     SavedCalendarUser[]
   >([])
   const [settings, setSettings] = useState<UserSettings>(() =>
-    defaultUserSettings(),
+    screenshotSeed?.settings ?? defaultUserSettings(),
   )
   const [usage, setUsage] = useState<UsageMeter>(() => emptyUsage(new Date()))
   const [billing, setBilling] = useState<BillingEntitlement>({})
@@ -261,7 +275,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
   const mainExecutionMirrorRevisionRef = useRef<number | null>(null)
   const mainUserDocResolvedRef = useRef(false)
   const executionRevisionRef = useRef(0)
-  const executionRunIdRef = useRef<string | null>(null)
+  const executionRunIdRef = useRef<string | null>(screenshotSeed?.executionRunId ?? null)
   const executionTransferPendingRef = useRef<ExecutionTransferPending | null>(
     null,
   )
@@ -1342,6 +1356,10 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
   }, [signedIn, firebaseUser, applyRemote, pushNow, startLegacyArchiveMigration, reconcileExecutionState])
 
   useEffect(() => {
+    if (screenshotDemo) {
+      setExecutionLoading(false)
+      return
+    }
     if (!signedIn || !firebaseUser) {
       executionSnapshotRef.current = null
       executionSnapshotResolvedRef.current = false
@@ -1380,7 +1398,7 @@ export function useUserData({ signedIn, plan, onRemotePlan }: UseUserDataOptions
         executionUnsubRef.current = null
       }
     }
-  }, [signedIn, firebaseUser, reconcileExecutionState])
+  }, [signedIn, firebaseUser, reconcileExecutionState, screenshotDemo])
 
   useEffect(() => {
     if (!signedIn || !firebaseUser || executionLoading) return

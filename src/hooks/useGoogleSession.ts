@@ -12,15 +12,42 @@ import {
   testRefreshNow,
   type SessionDiagnostics,
 } from '../lib/google'
+import { isScreenshotDemoMode } from '../lib/screenshotDemo'
+
+function screenshotDemoDiagnostics(): SessionDiagnostics {
+  const now = Date.now()
+  return {
+    hasStoredSession: true,
+    hasRefreshToken: true,
+    hasAccessToken: true,
+    degraded: false,
+    canRecoverWithoutOauth: false,
+    accessExpiresAt: now + 60 * 60_000,
+    msUntilAccessExpiry: 60 * 60_000,
+    refreshLoopActive: false,
+    restoreAttempted: true,
+    restoreSucceeded: true,
+    restoreDetail: 'screenshot demo',
+    lastRefreshAt: new Date(now).toISOString(),
+    lastRefreshSource: null,
+    lastRefreshOk: true,
+    lastRefreshError: null,
+    lastRefreshMs: 0,
+    authEndpoint: 'screenshot-demo',
+    refreshCheckIntervalMs: 0,
+    refreshBeforeExpiryMs: 0,
+  }
+}
 
 export function useGoogleSession() {
-  const [ready, setReady] = useState(false)
-  const [signedIn, setSignedIn] = useState(false)
+  const screenshotDemo = isScreenshotDemoMode()
+  const [ready, setReady] = useState(screenshotDemo)
+  const [signedIn, setSignedIn] = useState(screenshotDemo)
   const [busy, setBusy] = useState(false)
   const [testRefreshBusy, setTestRefreshBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [diagnostics, setDiagnostics] = useState<SessionDiagnostics>(() =>
-    getSessionDiagnostics(),
+    screenshotDemo ? screenshotDemoDiagnostics() : getSessionDiagnostics(),
   )
 
   const refreshDiagnostics = useCallback(() => {
@@ -28,11 +55,13 @@ export function useGoogleSession() {
   }, [])
 
   useEffect(() => {
+    if (screenshotDemo) return
     const id = window.setInterval(refreshDiagnostics, 5_000)
     return () => window.clearInterval(id)
-  }, [refreshDiagnostics])
+  }, [refreshDiagnostics, screenshotDemo])
 
   useEffect(() => {
+    if (screenshotDemo) return
     let cancelled = false
     const check = () => {
       if (document.visibilityState === 'hidden') return
@@ -55,9 +84,10 @@ export function useGoogleSession() {
       window.removeEventListener('focus', check)
       document.removeEventListener('visibilitychange', check)
     }
-  }, [refreshDiagnostics])
+  }, [refreshDiagnostics, screenshotDemo])
 
   useEffect(() => {
+    if (screenshotDemo) return
     let cancelled = false
     ;(async () => {
       try {
@@ -77,9 +107,10 @@ export function useGoogleSession() {
     return () => {
       cancelled = true
     }
-  }, [refreshDiagnostics])
+  }, [refreshDiagnostics, screenshotDemo])
 
   const signIn = useCallback(async () => {
+    if (screenshotDemo) return
     setBusy(true)
     setError(null)
     try {
@@ -92,9 +123,10 @@ export function useGoogleSession() {
     } finally {
       setBusy(false)
     }
-  }, [refreshDiagnostics])
+  }, [refreshDiagnostics, screenshotDemo])
 
   const testRefresh = useCallback(async () => {
+    if (screenshotDemo) return true
     setTestRefreshBusy(true)
     setError(null)
     try {
@@ -114,17 +146,18 @@ export function useGoogleSession() {
     } finally {
       setTestRefreshBusy(false)
     }
-  }, [refreshDiagnostics])
+  }, [refreshDiagnostics, screenshotDemo])
 
   /** Returns false if the user cancelled the confirm dialog. */
   const signOut = useCallback((): boolean => {
+    if (screenshotDemo) return true
     if (!window.confirm('Sign out of Time Block?')) return false
     googleSignOut()
     refreshDiagnostics()
     setSignedIn(false)
     setError(null)
     return true
-  }, [refreshDiagnostics])
+  }, [refreshDiagnostics, screenshotDemo])
 
   const finishAccountDeletion = useCallback(async () => {
     try {

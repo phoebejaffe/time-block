@@ -23,6 +23,26 @@ otherwise it uses the Apple account signed in to Xcode. A successful upload
 only starts Apple processing — it does not wait for processing or assign the
 build to a beta group.
 
+**Capturing App Store screenshots:** use `npm run ios:screenshots` from the
+repo root. It builds the web bundle with `VITE_SCREENSHOT_DEMO=true`, boots
+or creates a large iPhone and 13-inch iPad simulator, installs one Debug
+simulator build on both, relaunches once for each capture state
+(`home`, `edit`, `run`, `library`, `settings`), normalizes the simulator
+appearance/status bar, writes `ios/App/build/screenshots/`, and fails if an
+image is not the expected App Store size (1320×2868 iPhone, 2064×2752 iPad).
+The demo bundle is tooling only: it signs in a local fake session, seeds
+fictional plans/calendars/library data, disables sync and native writes, and
+reads `TIMEBLOCK_SCREENSHOT_STEP` plus `TIMEBLOCK_SCREENSHOT_BASE_TIME` from
+the launch environment through `getScreenshotState`. Edit the visible fixture
+content in `src/lib/screenshotDemoContent.ts`. The demo clock is frozen at
+8:20 local time on the capture date. The date is not pinned because
+`simctl` cannot override the iPad weekday consistently; pinning the clock and
+anchoring the app to the same capture date keeps the visible date coherent.
+Normal
+TestFlight and production builds do not enable it. After a first successful
+build, `--skip-build` is useful while iterating only on capture mechanics;
+rebuild whenever web or native source changes.
+
 `npm run ios:sync` already chains `ruby ios/setup-targets.rb` — `cap sync`
 regenerates `capacitor.config.json`'s `packageClassList` from node_modules
 and silently drops `TimeBlockBridgePlugin`, leaving every bridge method
