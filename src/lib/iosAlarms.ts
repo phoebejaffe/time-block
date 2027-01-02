@@ -45,6 +45,20 @@ export const RECENTLY_DUE_ALARM_GRACE_MS = 120_000
 export const FALLBACK_PENDING_NOTIFICATION_LIMIT = 64
 export const TEST_ALARM_LEAD_SECONDS = 15
 
+/**
+ * Native/fallback registration keys are delivery-private and run-scoped. The
+ * logical alarm key remains group-derived for UI and run controls; prefixing
+ * it with the immutable execution run id lets one run be hard-cancelled
+ * without touching concurrent siblings or a later restart of the same plan.
+ */
+export function scopedRunAlarmDeliveryKey(scope: string, key: string): string {
+  return `run:${scope}:${key}`
+}
+
+export function scopedRunAlarmDeliveryPrefix(scope: string): string {
+  return `run:${scope}:`
+}
+
 /** Bundled Core Audio filename for an effective sound id, when one is known. */
 export function alarmSoundFile(soundId: string): string | undefined {
   if (isCustomSoundId(soundId)) return customSoundFilename(soundId)
@@ -198,6 +212,7 @@ export function fallbackAlarmNotificationSchemas(
         alarmNamespace: RUN_ALARM_NOTIFICATION_NAMESPACE,
         fingerprint: fingerprint(alarm),
         fireAt: alarm.fireAt,
+        key: alarm.key,
         groupId: alarm.groupId,
         taskId: alarm.taskId,
       },
@@ -211,6 +226,7 @@ type PendingFallbackNotification = {
     alarmNamespace?: unknown
     fingerprint?: unknown
     fireAt?: unknown
+    key?: unknown
   }
 }
 
@@ -352,6 +368,59 @@ export async function cancelFallbackAlarmNotifications(): Promise<void> {
     pendingCancelled: ours.length,
     deliveredRemoved: deliveredIds.length,
   })
+}
+
+/** Cancel only fallback run-alarm notifications whose delivery keys share one run scope. */
+export async function cancelFallbackAlarmNotificationsWithKeyPrefix(
+  keyPrefix: string,
+): Promise<void> {
+  const matches = (notification: PendingFallbackNotification) =>
+    notification.extra?.alarmNamespace === RUN_ALARM_NOTIFICATION_NAMESPACE &&
+    typeof notification.extra.key === 'string' &&
+    notification.extra.key.startsWith(keyPrefix)
+
+  const { notifications: pending } = await LocalNotifications.getPending()
+  const pendingIds = (pending as PendingFallbackNotification[])
+    .filter(matches)
+    .map((notification) => ({ id: notification.id }))
+  if (pendingIds.length) {
+    await LocalNotifications.cancel({ notifications: pendingIds })
+  }
+
+  const { notifications: delivered } =
+    await LocalNotifications.getDeliveredNotifications()
+  const deliveredIds = (delivered as PendingFallbackNotification[])
+    .filter(matches)
+    .map((notification) => notification.id)
+  if (deliveredIds.length) {
+    await LocalNotifications.removeDeliveredNotificationsById({ ids: deliveredIds })
+  }
+  logDiagnostic('alarm', 'fallback-cancel-scope-complete', {
+    pendingCancelled: pendingIds.length,
+    deliveredRemoved: deliveredIds.length,
+  })
+}
+
+/**
+ * Hard-cancel one run-scoped slice of both iOS alarm surfaces. Unlike routine
+ * desired-set sync, this is explicit cleanup: even a currently alerting alarm
+ * in the scope is stopped, while sibling run scopes stay registered.
+ */
+export async function cancelRunAlarmsWithKeyPrefix(
+  keyPrefix: string,
+): Promise<void> {
+  const results = await Promise.allSettled([
+    TimeBlockBridge.cancelAlarmsWithKeyPrefix({ keyPrefix }),
+    cancelFallbackAlarmNotificationsWithKeyPrefix(keyPrefix),
+  ])
+  const failures = results.flatMap((result, index) =>
+    result.status === 'rejected'
+      ? [`${index === 0 ? 'native' : 'notification'}: ${String(result.reason)}`]
+      : [],
+  )
+  if (failures.length > 0) {
+    throw new Error(`Could not cancel scoped run alarms (${failures.join('; ')})`)
+  }
 }
 
 /**

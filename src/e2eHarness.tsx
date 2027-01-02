@@ -995,6 +995,8 @@ type WebAlarmE2EStoredRun = {
   owner: ExecutionOwner
 }
 
+const WEB_ALARM_E2E_RUN_ID = 'e2e-web-alarm-run'
+
 function makeWebAlarmE2EGroup(anchorAt: string): BlockGroup {
   return createBlockGroup({
     id: 'e2e-web-alarm-group',
@@ -1096,17 +1098,28 @@ function WebRunAlarmsHarness() {
     [patchOwner],
   )
 
+  const runTarget = stored
+    ? {
+        runId: WEB_ALARM_E2E_RUN_ID,
+        groupId: stored.group.id,
+        ownerDeviceId: stored.owner.deviceId,
+        startedAt: stored.owner.startedAt,
+      }
+    : null
   const runAlarms = useRunAlarms({
-    group: stored?.group,
-    executingGroupId: stored ? stored.group.id : null,
-    executionOwner: stored?.owner ?? null,
+    runs:
+      stored && runTarget
+        ? [{ target: runTarget, owner: stored.owner, group: stored.group }]
+        : [],
     signedIn: true,
     syncLoading: false,
     ownershipReady: true,
     defaultSoundId: 'chime',
     autoEndAfterMs: 2 * 60 * 60 * 1000,
-    onDeliveryChange: handleDeliveryChange,
-    onRunControlsChange: handleRunControlsChange,
+    onDeliveryChange: (_target, deviceId, delivery) =>
+      handleDeliveryChange(deviceId, delivery),
+    onRunControlsChange: (_target, deviceId, disabledAlarmKeys, muteAllForRun) =>
+      handleRunControlsChange(deviceId, disabledAlarmKeys, muteAllForRun),
   })
   const { foregroundAlarm, dismissForegroundAlarm } = useForegroundRunAlarm({
     runAlarms,
@@ -1131,7 +1144,16 @@ function WebRunAlarmsHarness() {
     }
     const next = { group, owner }
     saveStored(next)
-    runAlarms.armRun(group.id, owner, group)
+    runAlarms.armRun(
+      {
+        runId: WEB_ALARM_E2E_RUN_ID,
+        groupId: group.id,
+        ownerDeviceId: owner.deviceId,
+        startedAt: owner.startedAt,
+      },
+      owner,
+      group,
+    )
   }
 
   function makeAlarmDueSoon() {

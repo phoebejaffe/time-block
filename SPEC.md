@@ -645,7 +645,11 @@ never from separately stored times:
   multiple alarms; resolution sorts them chronologically. The stable key for
   one occurrence is `groupId:taskId:alarmId`. Rules resolving to the exact
   same instant describe one interruption, so resolution arms only the first
-  of each simultaneous group — the rest never ring.
+  of each simultaneous group — the rest never ring. The tie-break is the
+  lexicographically smallest stable alarm key. When several plans run
+  concurrently, the same exact-instant suppression applies across their
+  active runs as well as within one plan, so simultaneous alarms from
+  different plans still produce one interruption.
 - Resolution is pure and recomputed from the authoritative plan whenever the
   anchor, ordering, durations, alarm rules, or done/disabled flags change.
   Editing duration therefore moves midpoint/end-pinned alarms, and delay
@@ -1209,10 +1213,10 @@ Top to bottom:
        warning orange when any enabled alarm collides or fires after the
        plan ends.
        A card whose resolved instant collides with another alarm's — a
-       sibling on the same block or an alarm on a neighboring block —
-       gains a full-width line naming which side wins, computed by
-       re-resolving the group with the form's draft duration and
-       alarms. The winning rule (the smallest alarm key, matching the
+       sibling on the same block, an alarm on a neighboring block, or an
+       alarm in another concurrently running plan — gains a full-width line
+       naming which side wins, computed by re-resolving the group with the
+       form's draft duration and alarms. The winning rule (the smallest alarm key, matching the
        resolver's dedup tie-break) shows muted gray text: "This alarm is
        suppressing an alarm on "X", which is set for the same time."; each
        suppressed rule shows a warning-colored line prefixed with ⚠️:
@@ -1220,7 +1224,9 @@ Top to bottom:
        same time". Same-block siblings are named generically ("another
        alarm on this block"); a colliding rule with a name is identified
        as 'the "name" alarm on "X"', and the winning card lists every
-       suppressed rule. A card whose draft fire time falls after the end
+       suppressed rule. When the other rule belongs to a different running
+       plan, the copy also names that plan ('an alarm on "X" in "Plan"').
+       A card whose draft fire time falls after the end
        of the final block participating in the draft stack likewise gains
        a warning-colored line prefixed with ⚠️: "This alarm fires after
        the plan has ended" (a fire time exactly at the plan end does not
@@ -1745,28 +1751,27 @@ duration, not the trailing controls) reorders it within its list:
 ### 7.9 Running a plan
 
 The Plan sidebar is for drafting multiple plans. A **run** puts one group
-against the clock: the running group's own card in the sidebar carries the
-run controls, while a compact ambient readout stays visible outside it —
-the bottom **run tray** on desktop or the top **run strip** on mobile.
-Tapping that ambient surface opens the expanded **run sheet** — a compact
-status sheet built around the same ring-and-agenda hero on both form
-factors; desktop uses its extra width to make the ring and supporting copy
-much larger rather than repeating the plan sidebar's editable block list:
+against the clock, and multiple groups may run concurrently. Each running
+group's own card in the sidebar carries that run's controls, while one
+compact ambient readout per run stays visible outside it — stacked bottom
+**run trays** on desktop or stacked top **run strips** on mobile, newest
+lowest in the stack. Tapping an ambient surface opens the expanded **run
+sheet** for that run — a compact status sheet built around the same
+ring-and-agenda hero on both form factors; desktop uses its extra width to
+make the ring and supporting copy much larger rather than repeating the
+plan sidebar's editable block list. When several runs are active, centered
+plan tabs in the sheet header choose which run the sheet shows:
 
 1. **"Start plan"** (planning sidebar, to the right of the group's title
    when expanded) appears on an enabled group when wall-clock now belongs to
    the occurrence selected by §4.5: from one hour before its start through one
    hour after its end, whether the occurrence is floating or pinned. While
    **this** group is executing, the same button reads **End plan** (even when
-   the group is collapsed) and ends the run (§7.9.8).
+   the group is collapsed) and ends that run (§7.9.8).
    While a **different** group is executing, eligible groups keep their
-   **Start plan** button; clicking it first confirms that the current run
-   should end ("The "…" run is currently running. End it and start this
-   plan instead?", appending the same alarms-turning-off note **End run** uses
-   when upcoming alarms may still fire), then ends that run (§7.9.8) and
-   starts this one. The replacement is fully prepared (device identity,
-   alarm resolution) before the old run is torn down, so a failure
-   mid-start leaves the running plan alive instead of dropping to no run.
+   **Start plan** button and start alongside the existing run without a
+   replacement confirmation. Runs are ended individually and manually,
+   except for the automatic completed-run rules in §7.9.9.
 
    When the occurrence execution would use still starts in the future, the
    group's overflow menu — expanded or
@@ -1779,8 +1784,10 @@ much larger rather than repeating the plan sidebar's editable block list:
    expired or deliberately back-dated past pin — so a past pin is not
    silently floated onto a future day.
 2. Entering execution: persist a durable run-scoped start transition with a
-   fresh immutable `runId`, owner metadata, and — when replacing another run —
-   the exact end of the replaced run in the same transition (§8.4); infer the occurrence
+   fresh immutable `runId` and owner metadata. Starts are additive, but the
+   same transition also carries the exact end facts of any already-completed
+   active runs whose occurrences do not overlap the newly starting occurrence
+   (§7.9.9, §8.4); infer the occurrence
    `now` belongs to using the floating/pinned rules in §4.5 (including a
    previous-day start for an early Ends plan or a still-active overnight
    occurrence), flip to `anchor.kind: 'start'` via
@@ -1795,9 +1802,9 @@ much larger rather than repeating the plan sidebar's editable block list:
    the ambient surface is the compact way back into them. While the run is
    active, the sidebar follows the current/upcoming block as described in
    §7.1, including when the expanded run sheet closes.
-3. **Run surfaces while a run is active** — the detailed run sheet is
-   shared, but the compact ambient surface docks differently by form
-   factor.
+3. **Run surfaces while runs are active** — the detailed run sheet is
+   shared, but compact ambient surfaces dock differently by form factor.
+   Multiple concurrent runs render one surface each, stacked in run order.
 
    **Desktop compact tray:** a floating card docked bottom-center while a
    run is active — the ambient "something is running" surface, styled
@@ -1872,7 +1879,10 @@ much larger rather than repeating the plan sidebar's editable block list:
    **Shared expanded sheet:** chrome is deliberately neutral (no
    plan-color tinting). The shared layout, top to bottom, is: a header with
    the live-dot "Running" kicker beside the plan name, the block count and
-   run start–end range, and an × close button; the run's upcoming alarms
+   run start–end range, and an × close button; when several runs are active,
+   centered plan tabs share that same header line and the selected plan's
+   name lives in the selected tab rather than being duplicated beside the
+   kicker; the run's upcoming alarms
    (struck through when muted for this run, with per-alarm mute toggles and
    a Mute all control on the owner device while other devices see them
    read-only; hidden when none remain — and while the sheet is expanded the
@@ -2009,26 +2019,34 @@ much larger rather than repeating the plan sidebar's editable block list:
    scheduled on {device}."). For a web owner, the prompt honestly says
    alarms may still ring in that browser while it remains open. Runs with
    no upcoming alarms end without a prompt. After ending execution,
-   the user may flip the group back to Ends in planning if they want. Only
-   one group may execute at a time. When the app loads (or sync delivers) an
-   already-active run, the group is expanded once per run
-   alongside the tray — a run already past its auto-end
+   the user may flip the group back to Ends in planning if they want.
+   Multiple groups may execute at once; ending one leaves sibling runs
+   active. When the app loads (or sync delivers)
+   already-active runs, each group is expanded once per run
+   alongside its tray — a run already past its auto-end
    window (§7.9.9) ends instead. Collapsing the executing group in the
    planning sidebar still leaves the run active: the collapsed
    row is highlighted and its **End plan** button still ends the run.
 9. **Auto-end**: auto-end is lazy, validated cleanup rather than a backend
-   scheduler. Any open client may notice once wall-clock now is N hours or
-   more after the last non-disabled block in the executing group (N from
-   Settings, default 2), using the stored anchor times (not remapped onto
-   today). Clients check on initial sync, at the deadline timer, on window
-   focus, and when visibility returns; ownership does not matter. A notice
+   scheduler. The Settings horizon is the universal backstop: any open
+   client may notice once wall-clock now is N hours or more after the last
+   non-disabled block in the executing group (N from Settings, default 2),
+   using the stored anchor times (not remapped onto today). Two
+   concurrent-run rules are layered over that backstop, with the earliest
+   deadline winning: a completed run whose blocks do **not** overlap the
+   concrete occurrence being started ends atomically when the next plan
+   starts; a completed run whose blocks **do** overlap another still-active
+   run ends fifteen minutes after completion. Clients check on initial
+   sync, at deadline timers, on window focus, and when visibility returns;
+   ownership does not matter. A notice
    is a distinct `auto-end` execution transition, deduplicated by run in
    the device-local execution outbox. It is not applied optimistically.
    The execution transaction rereads the latest synced plan and settings,
-   recomputes the same deadline, and commits only while the active run is
-   exactly the noticed run and that deadline has passed. If the plan was
+   recomputes the applicable deadline — including whether the completed
+   run overlaps another currently active run — and commits only while the
+   noticed run is still active and that deadline has passed. If the plan was
    extended, blocks were re-enabled, settings moved the deadline later, or
-   another run is active, the notice no-ops or conflicts and remote state
+   the run already ended, the notice no-ops or conflicts and remote state
    wins. Offline notices may wait in the outbox, but they validate only
    when the outbox drains. When validation commits, the same transaction
    writes the run's exact end fact, clears the active execution state and
@@ -2291,8 +2309,8 @@ whenever the calendar's visible date range changes.
   `plan` (each group's checkpoint travels inline with it), `blockLibrary`,
   `targetCalendarId`, `pushedEvents`, `pushSnapshots`, `calendarAutoSyncs`,
   and a compatibility
-  mirror of the active execution (`executingGroupId`, optional
-  `executionOwner`, and optional `executionRunId`),
+  mirror of the earliest-started active execution (`executingGroupId`,
+  optional `executionOwner`, and optional `executionRunId`),
   `savedCalendarUsers` (address book of `{ id, name, email }` for calendar
   invites; unique by lowercased email),
   `settings` (user preferences: default new-plan anchor, default Custom
@@ -2341,9 +2359,10 @@ whenever the calendar's visible date range changes.
   trip stays stale even though it names the owning device again, which is
   the case a plain device-id fence cannot catch.
 
-  It is written when a **new** run starts, on any platform, and cleared
-  together with `executingGroupId` on explicit end, auto-end, stale/deleted
-  group cleanup, sign-out/reset, and every other end path. Web runs
+  One owner record is stored per active run. In the legacy mirror it is
+  written when a **new** earliest-started run begins, on any platform, and
+  cleared together with `executingGroupId` when that mirrored run ends or is
+  replaced in the mirror by the next earliest-started run. Web runs
   deliberately record `platform: 'web'` so other devices can distinguish
   browser-owned alarm delivery from missing legacy ownership metadata. The
   owner updates `alarmDelivery` after capability/permission/scheduling is
@@ -2357,15 +2376,20 @@ whenever the calendar's visible date range changes.
   onto this owner record for display.
 
   The main-document execution fields are a compatibility mirror, not the
-  authority for current clients. The authoritative state lives at
-  `users/{uid}/fragments/execution`:
+  authority for current clients. Current clients use two fragment documents.
+  The authoritative state lives at `users/{uid}/fragments/executionV2`:
 
   ```ts
-  type ExecutionFragment = {
-    schemaVersion: 1
-    revision: number       // monotonic execution-generation fence
-    active: {
+  type ExecutionV2Fragment = {
+    schemaVersion: 2
+    revision: number       // authoritative execution-generation fence
+    activeRuns: Array<{
       runId: string        // immutable, generated when the user starts the run
+      groupId: string
+      owner: ExecutionOwner
+    }>                     // all live runs, sorted by startedAt then runId
+    active: {              // denormalized earliest run, for readers/debugging
+      runId: string
       groupId: string
       owner: ExecutionOwner
     } | null
@@ -2376,41 +2400,114 @@ whenever the calendar's visible date range changes.
       startedAt: string
       endedAt: string
     }>                     // bounded exact terminal facts, newest 100
+    mirrorWriteId: string  // random id shared with the user-document mirror
+    legacyRevision: number // execution fragment revision last synchronized
     updatedAt: string
   }
   ```
 
-  Every start, exact end, validated auto-end, replacement, owner-metadata
-  patch, and same-run ownership transfer is committed with a Firestore
-  transaction that updates the fragment and the legacy mirror atomically. A
-  start carries the revision it was causally based on; a mismatched revision
-  or an already-ended run conflicts instead of overwriting newer state. A
-  replacement writes the old run's exact end fact and the new active run in
-  that same transaction, so an old end cannot clear the new run and an old
-  start cannot reactivate the old run. End facts exactly identify a run by
-  `runId` plus the legacy group/device/start triple; they suppress stale
-  mirrored or reopened state before ownership reconciliation. Before mutating
-  visible local state, the client appends the same transition to a bounded
-  device-local execution outbox in `localStorage`. Auto-end is the exception:
-  because it is only a notice that may fail validation, the outbox
-  deduplicates it by run and does not project the run away before commit.
+  `users/{uid}/fragments/execution` remains the schema-1 compatibility
+  fragment understood by older clients. New clients mirror the same
+  `activeRuns`/`active`/`endFacts` there, but keep its `revision` counter
+  independent because legacy clients transactionally increment that counter.
+  `executionV2.legacyRevision` records the schema-1 revision incorporated
+  into the authoritative state. This dual representation is required for
+  rollout: a legacy client overwrites the whole schema-1 fragment and drops
+  fields it does not know (including `activeRuns`), so the schema-1 document
+  cannot be the sole home of concurrent-run state while old clients are
+  still installed.
+
+  Every start, exact end, validated auto-end, owner-metadata patch, and
+  same-run ownership transfer is committed with a Firestore transaction that
+  reads both fragments plus the user document, updates both fragments and
+  the legacy user-document mirror atomically, and stamps one fresh random
+  `mirrorWriteId` into `executionV2` and `executionMirrorWriteId` in the
+  user document. A start carries the authoritative v2 revision it was
+  causally based on; a mismatched revision or an already-ended run conflicts
+  instead of overwriting newer state. Starts are additive in the
+  `activeRuns` collection. A start may atomically retire one or more
+  completed non-overlapping runs: it writes their exact end facts and the
+  new active run in that same transaction, so an old end cannot clear the
+  new run and an old start cannot reactivate a retired run. End facts
+  exactly identify a run by `runId` plus the legacy group/device/start
+  triple; they suppress stale mirrored or reopened state before ownership
+  reconciliation. Before mutating visible local state, the client appends
+  the same transition to a bounded device-local execution outbox in
+  `localStorage`. Auto-end is the exception: because it is only a notice
+  that may fail validation, the outbox deduplicates it by run and does not
+  project the run away before commit.
+
   The outbox is drained immediately and retried with backoff,
-  foreground/online recovery, and serialized ordering, so an end or
-  replacement survives the app being backgrounded or relaunched during the
-  old debounce window. Ordinary debounced user-document sync no longer writes
-  execution fields at all, preventing an unrelated stale merge-write from
-  bypassing the execution fence. A validated auto-end transaction also cleans
-  run-only `intendedEndAt`/`done` state from the plan read inside that
-  transaction and collapses the group. The mirror also carries
-  `executionMirrorRevision`, written in the same transaction as the
-  fragment. During the mixed-version rollout, matching revisions with
-  diverging execution contents identify a legacy client that wrote only the
-  mirror; the new client imports that end/start as a corrective transition
-  instead of trusting the stale fragment forever. A mismatched revision is
-  treated as ordinary independent-listener ordering and is not imported.
+  foreground/online recovery, and serialized ordering, so an end or start
+  survives the app being backgrounded or relaunched during the old debounce
+  window. Owner patches for one run/generation coalesce only when adjacent,
+  and a same-generation patch is inserted ahead of a still-pending ownership
+  transfer for that run. This preserves causal ordering: the transfer then
+  carries the user's latest mute/disable controls instead of committing
+  first and leaving the generation-fenced patch permanently stale. When the
+  bounded queue overflows it evicts owner patches before lifecycle
+  transitions so a control burst cannot discard a start or end. Draining
+  rereads the queue after every transaction — a start appended while an
+  earlier start is still committing is rebased onto the revision produced by
+  its local predecessors, and that rebase is persisted back into the outbox
+  so an offline retry or relaunch does not drop the second half of a quick
+  start/start sequence. Ordinary debounced user-document sync no longer
+  writes execution fields at all, preventing an unrelated stale merge-write
+  from bypassing the execution fence. A validated auto-end transaction also
+  cleans run-only `intendedEndAt`/`done` state from the plan read inside
+  that transaction and collapses the group.
+
+  Mixed-version reconciliation happens in two layers. Inside every execution
+  transaction, a schema-1 fragment revision different from
+  `executionV2.legacyRevision` means a legacy client overwrote the
+  compatibility fragment. Before applying the requested transition, the
+  transaction folds that single-run legacy view into v2: it imports the
+  mirrored run's end, start/replacement, ownership transfer, and
+  owner-control fields, while preserving additional concurrent runs that
+  the legacy client could not see. Imported replacement runs preserve a
+  valid legacy-generated `runId`; an id proven stale because it names a
+  different immutable group/start is replaced with the deterministic
+  legacy group/device/start-triple id.
+
+  The same transaction also inspects the user-document mirror it already
+  read. When `executionMirrorWriteId` matches authoritative
+  `executionV2.mirrorWriteId`, the stored mirror cannot merely be listener
+  tearing: it is the mirror written by the same transaction unless a
+  legacy client merge-write changed the execution fields while leaving the
+  unknown write-id field untouched. Any execution-content divergence with a
+  matching write id is therefore positive evidence of a mirror-only legacy
+  write. The transaction folds that write into v2 with the same
+  end/start/replacement, ownership-transfer, and owner-control rules before
+  applying the requested transition, then rewrites both fragments and the
+  mirror atomically. An unrelated owner patch or lifecycle commit therefore
+  cannot erase the only copy of a legacy mirror edit before the passive
+  importer has a chance to commit it. When the schema-1 fragment and user
+  mirror carry the same single-run view, the mirror is recognized as the
+  second copy of that same legacy transaction rather than applied as another
+  replacement. Reconciliation is evidence repair independent of the requested
+  transition: if the request itself conflicts, the reconciliation still
+  commits, while the conflicting start/end/transfer/patch does not.
+
+  The passive listener path handles periods when no execution transaction
+  is being committed. New clients subscribe to both fragments and treat v2
+  as authoritative whenever it exists; the schema-1 fragment remains the
+  pre-migration fallback. The user-document mirror carries
+  `executionMirrorRevision` (the authoritative revision mirrored in that
+  transaction) and `executionMirrorWriteId`. Matching write ids with
+  divergent execution contents identify a legacy client that wrote only
+  the mirror; the new client imports that end/start/replacement, ownership
+  transfer, or owner-control patch as a corrective execution-outbox
+  transition. A mismatched write id means the independent fragment and
+  user-document listeners are merely tearing around one atomic transaction
+  and is not imported. Documents written before write ids existed fall
+  back to the older revision gate: matching revisions with diverging
+  contents are a legacy write, while mismatched revisions are listener
+  ordering. Because legacy clients know only the single mirrored run,
+  reconciliation never treats the mirror's silence about other
+  `activeRuns` as permission to end them.
 
   The transition layer also has a device-generic `transfer-owner` primitive
-  for explicit same-run ownership transfer. It targets the active run by its
+  for explicit same-run ownership transfer. It targets one active run by its
   stable `runId`, group, original run `startedAt`, the owner device the
   writer observed, and the ownership epoch (`generation`) the writer
   observed. The transaction preserves `runId` and `startedAt`, replaces
@@ -2457,10 +2554,11 @@ whenever the calendar's visible date range changes.
     `updatedAt` without changing non-execution content; treating that echo
     as a fresh whole-user snapshot would reapply older in-memory state over
     unsaved local edits made since the last push. Mirror-only snapshots
-    (where only `executingGroupId`/`executionRunId`/`executionOwner`
-    changed) never replace local state at all — they only trigger execution
-    reconciliation against the authoritative fragment, since the mirror
-    exists for legacy compatibility, not as an authority. A present user
+    (where only `executingGroupId`/`executionRunId`/`executionOwner` and
+    their mirror revision/write-id metadata changed) never replace local
+    state at all — they only trigger execution reconciliation against the
+    authoritative execution fragment, since the mirror exists for legacy
+    compatibility, not as an authority. A present user
     document with an invalid `updatedAt` or a plan that cannot be migrated
     is malformed, not a new account: keep the current plan, show a sync
     error, and hold the loading gate until a valid snapshot arrives. Never
@@ -2860,8 +2958,8 @@ and it removes that group+day's automatic-sync setting.
 | Saved calendar users | Firestore `users/{uid}.savedCalendarUsers` | Yes |
 | User settings (prefs) | Firestore `users/{uid}.settings` | Yes |
 | Target calendar id | Firestore `users/{uid}.targetCalendarId` | Yes |
-| Authoritative execution run state | Firestore `users/{uid}/fragments/execution` (`revision`, active `runId`/owner, exact end facts) | Yes |
-| Legacy execution mirror | Firestore `users/{uid}.executingGroupId` / `.executionOwner` / `.executionRunId` | Yes (compatibility) |
+| Authoritative execution run state | Firestore `users/{uid}/fragments/executionV2` (`revision`, `activeRuns`, exact end facts, mirror write id) | Yes |
+| Legacy execution compatibility state | Firestore `users/{uid}/fragments/execution` plus `users/{uid}.executingGroupId` / `.executionOwner` / `.executionRunId` mirror fields | Yes (compatibility) |
 | Pending execution transitions | `localStorage` on the device that initiated them | No |
 | Run-only alarm disables + owner run record | `localStorage` on the owning iOS device or browser/profile | No |
 | Native run-alarm schedules/sync state | AlarmKit / LocalNotifications + App Group/native state on an iOS owner device | No |
@@ -3095,7 +3193,7 @@ A refresh failure is classified, never fatal:
 
 `src/lib/widgetSnapshot.ts` builds the serialized contract shared with the
 widget extension and Live Activity: `{version, generatedAt, upcomingAlarms?,
-occurrences?, executionRunId?, groups[]}` where each group is
+occurrences?, executionRunId?, executionRuns?, groups[]}` where each group is
 `{id, name, color, executing, blocks[]}` and each block is
 `{id, title, startAt, endAt, kind:
 normal|empty|delay, done, color?}` — absolute resolved times, so Swift never
@@ -3116,8 +3214,11 @@ stays off the group, as does the keyed rollover data, so the group's wire
 shape remains identical to the one embedded in Live Activity states (whose
 `fireAt` fields the `la` backend rewrites). Older Swift decoders ignore
 these optional fields, so `version` stays 1.
-The root-level `executionRunId`, when present, identifies the active run for
-native zombie-reaper comparisons.
+The root-level `executionRunId`, when present, identifies the earliest active
+run for legacy native zombie-reaper comparisons. The additive `executionRuns`
+array carries every active `{runId, groupId}` lineage; current native builds
+treat membership in that array as authoritative while preserving the scalar
+for older builds.
 Non-executing groups bake the occurrence that inference selects at snapshot
 time into `blocks`; their keyed `currentExpiresAt` is the first instant
 inference would roll away from it, and `futureOccurrences` contains up to
@@ -3213,25 +3314,27 @@ two systems cannot cancel or duplicate each other (§12.7).
   activity card: a dark tint in dark mode, the default material in light.
   The reload policy is `.after(nextBlockBoundary)`
   so the widget rolls onto the next block without needing the app open.
-- **Live Activity** (`TimeBlockActivityAttributes`): started when execution
-  begins (`pushType: .token`), updated on each snapshot push while running,
-  ended when execution ends. Only an explicitly started, synced executing
+- **Live Activity** (`TimeBlockActivityAttributes`): one activity lineage per
+  concurrent run — started when that execution begins (`pushType: .token`),
+  updated on each snapshot push while the run is active, and ended when that
+  run ends. Only an explicitly started, synced executing
   group authorizes one: after synced execution state loads on iOS, any
-  persisted Live Activity is retired if no group is running, and a pending
-  native ActivityKit start is canceled when execution ends. Native token
+  persisted Live Activity is retired if its run or group is no longer active,
+  and a pending native ActivityKit start is canceled when its run ends. Native token
   registration for background seam pushes is accepted only when the matching
   group is still marked executing in the shared widget snapshot. Push-started
   successors are continuations of that explicit run, not new plan starts.
-  Tapping the activity launches the app into the running plan's expanded
+  Tapping the activity launches the app into that running plan's expanded
   run sheet through the `openRun` pending action (§12.4).
   The synced **Show Live Activity while a plan
   runs** setting is on by default to preserve behavior; turning it off
-  prevents starts/updates and retires any existing activity. Start requests
-  are serialized so stale activities can't hit the system limit. Only a
+  prevents starts/updates and retires any existing activities. Start requests
+  are serialized per run lineage so stale activities can't hit the system
+  limit while legitimate sibling runs can start independently. Only a
   genuine ActivityKit concurrency-cap failure retires existing activities
-  and retries immediately; deterministic request failures (for example an
-  oversized payload or denied authorization) leave the healthy existing
-  activity alone. Repeated failures of the same rendered content back off
+  for the same run and retries immediately; deterministic request failures
+  (for example an oversized payload or denied authorization) leave healthy
+  existing activities alone. Repeated failures of the same rendered content back off
   exponentially from 4 seconds to a 5-minute ceiling instead of retrying
   forever on the 15-second heartbeat, while a content/run change retries
   promptly. An update that finds zero live activities (dismissed/expired)
@@ -3279,8 +3382,10 @@ two systems cannot cancel or duplicate each other (§12.7).
   scheduling window and a per-publish count cap — the doc keeps the full
   seam list (the true last boundary marks completion), and farther seams
   arm when a later republish brings them into range. Every push carries an
-  `apns-collapse-id` (per-activity, or per-installation for starts) so an
-  unreachable device's backlog coalesces to the latest frame, and an
+  `apns-collapse-id` (per-activity for updates/ends, or a stable compact
+  hash of the installation/run pair for run-scoped rotation starts) so an
+  unreachable device's backlog coalesces to the latest frame without
+  crossing APNs' 64-byte collapse-id limit, and an
   `apns-expiration` matching the push's usefulness window. State-change
   publishes (block done, edits, delays) push immediately. The push pipeline coalesces content churn behind a ~2s
   debounce, but run start/end edges, push-token events, and app resume
@@ -3380,7 +3485,11 @@ two systems cannot cancel or duplicate each other (§12.7).
   exists, later publishes for the run are success-shaped no-ops and queued
   seam/rotation/end-check tasks re-check it at fire time and no-op, so an
   in-flight publish or push-started successor cannot resurrect the ended
-  run. End pushes are not treated as the durable acknowledgement — the
+  run. The web client treats that suppression as evidence of a lost execution
+  end rather than as a successful publish: it does not mark the current state
+  published and requeues the matching execution-end transition so execution
+  authority converges with the terminal Live Activity marker. End pushes are
+  not treated as the durable acknowledgement — the
   terminal marker is. A transiently failed end push leaves its doc marked
   `ended` for a later retry; successful/dead-token pushes delete it. Exact
   predecessor retirements inside a still-active run use `activityOnly: true`
@@ -3399,11 +3508,12 @@ two systems cannot cancel or duplicate each other (§12.7).
   lineage can never receive a truthful update again — it can only linger as
   a frozen stale card. The plugin therefore ends such activities itself
   instead of merely skipping their registration. The judgment uses the
-  shared widget snapshot: an activity whose `executionRunId` differs from
-  the snapshot's root-level `executionRunId` (both present) is a zombie even
-  when the group matches — same plan, dead run instance; when either side
-  predates run ids, the fallback is group-level matching against the
-  executing group, and anything unjudgable (no snapshot) survives —
+  shared widget snapshot: an activity whose `executionRunId` is present but
+  absent from the snapshot's active `executionRuns` collection is a zombie even
+  when the group matches — same plan, dead run instance; the legacy scalar is
+  only a fallback for snapshots/native states that predate the collection.
+  When either side predates run ids, the fallback is group-level matching
+  against an executing group, and anything unjudgable (no snapshot) survives —
   misreaping a live activity is worse than a zombie surviving. Reaping ends
   the activity locally and queues a server-side end — run-scoped when the
   activity carries a run id, since its run is definitionally not the active
@@ -3434,8 +3544,8 @@ two systems cannot cancel or duplicate each other (§12.7).
   boot); then an `end` push on the old token removes its
   card immediately. Because the successor's publish can lag its birth by
   hours when the app was dead, the rotation also writes a
-  `laRotate/{installationId}` handoff doc recording the true birth time —
-  the next `/schedule` from that installation adopts it as `bornAt` (when
+  a run-scoped `laRotate/{installationId}:{runId}` handoff doc recording the true birth time —
+  the next `/schedule` from that installation and run adopts it as `bornAt` (when
   the publish isn't the predecessor re-registering), so the successor's
   ~8h clock starts when iOS started it, not when the app woke. When no
   live push-to-start token exists the rotation no-ops and the activity
@@ -3500,9 +3610,9 @@ merely viewing a run on any device leaves ownership untouched.
   web uses a local UUID plus “Web browser”. If localStorage is unavailable,
   the fallback id remains stable for the current app session. Older native
   builds may fall back to the web-style local id.
-- The owner keeps a small local record — group id, owner device id, run
-  `startedAt`, whether permission was requested, run-disabled alarm keys,
-  and a run-only blanket-mute flag — outside Firestore. Run-only off
+- The owner keeps a small local record per run, keyed by run id — group id,
+  owner device id, run `startedAt`, whether permission was requested,
+  run-disabled alarm keys, and a run-only blanket-mute flag — outside Firestore. Run-only off
   switches are controlled by
   that owner and reset when a new run starts; the owner also mirrors the
   current disabled keys and blanket mute onto the synced `executionOwner`
@@ -3533,9 +3643,12 @@ merely viewing a run on any device leaves ownership untouched.
   "this iPhone", "this iPad", or "this device". An empty desired alarm set is
   not represented as actively armed merely because the browser Notification
   capability exists.
-- When synced execution ends, the owner no longer matches, or the user signs
-  out, the device clears the local record and cancels both alarm surfaces.
-  On launch, cleanup waits until authentication, the authoritative execution
+- When synced execution ends or the owner no longer matches, the device
+  clears that run's local record and hard-cancels only that run's slice of
+  both alarm surfaces. Sign-out and account deletion instead perform
+  device-wide cleanup because every registration owned by the account —
+  including a stale registration whose run is no longer visible — must be
+  removed. On launch, cleanup waits until authentication, the authoritative execution
   fragment, and pending execution-outbox recovery are resolved; a newly
   started run is not reconciled against stale React inputs before ownership
   state reaches the scheduler. Ending a run locally cancels alarms
@@ -3600,27 +3713,38 @@ alarm instances. It also applies the shared auto-end deadline through
 never enters the delivery desired set or the in-app fire timer, while an
 instance exactly at the deadline remains armable. The UI can request those
 instances with their stable `after-auto-end` suppression reason.
-`src/lib/runAlarmScheduler.ts` owns the device-local scheduling state machine:
-it recomputes the desired set when tasks, ordering, durations, anchor,
-done/disabled state, alarm definitions, default sound, auto-end delay, or
-run-only disables change, debounces that input, and serializes delivery
-schedule/cancel operations so overlapping writes cannot interleave.
-Ownership and adoption decisions are platform-neutral in
+`src/lib/runAlarmScheduler.ts` owns the device-local scheduling state machine
+for one run: it recomputes the desired set when tasks, ordering, durations,
+anchor, done/disabled state, alarm definitions, default sound, auto-end delay,
+run-only disables, or concurrently running plans' exact-instant collisions
+change, debounces that input, and serializes delivery schedule/cancel
+operations so overlapping writes cannot interleave.
+`src/lib/multiRunAlarmScheduler.ts` owns one such state machine per active
+run, scopes local ownership records by run id (importing an exact legacy
+single-run record only when group/start/device identity matches), and shares
+browser tab leadership across the pool. On iOS it also coordinates the
+per-run desired sets before touching AlarmKit/fallback notification surfaces:
+native schedule calls publish the merged desired set rather than letting the
+last run clobber siblings, empty global reconciliation waits until every
+startup scope has had a chance to reconcile, and explicit hard cancellation is
+scoped by execution run id so ending one run cannot silence a sibling's
+ringing or future alarms (nor a later restart of the same plan). Ownership and adoption decisions are platform-neutral in
 `src/lib/runAlarmOwnership.ts`; platform storage, identity requirements, and
 delivery sit behind `src/lib/runAlarmPlatform.ts` and the
 `RunAlarmDeliveryAdapter` seam in `src/lib/runAlarmDelivery.ts`. The current
 app composition uses the native iOS/iPadOS adapter on iOS and the real web
 platform elsewhere, while keeping ownership/adoption decisions generic.
 `src/hooks/useRunAlarms.ts` is only the thin React binding that publishes
-inputs and subscribes to scheduler state. The scheduler instance lives in a
+inputs and subscribes to scheduler state. The scheduler pool instance lives in a
 ref and is destroyed on unmount; a React StrictMode remount recreates a
 destroyed instance before inputs are republished. The first reconciliation
 for a newly armed run runs immediately once the prepared group is available;
-later content churn remains debounced, and an end/replacement invalidates
+later content churn remains debounced, and an end/retirement invalidates
 the old run before any queued scheduling can use it. Cancellation retries
-belong to the clearing operation that created them; re-established or
-replacement ownership invalidates them so a late retry cannot cancel newly
-re-armed alarms. Past fire times are ignored for new scheduling; disabled
+belong to the clearing operation that created them; re-established ownership
+invalidates them so a late retry cannot cancel newly
+re-armed alarms, and retiring a multi-run scheduler waits for those retries
+to settle before destroying the machine. Past fire times are ignored for new scheduling; disabled
 and done blocks are suppressed (§4.10). Because
 delay spacers shift `resolveStack`, “I’m delayed” automatically moves later
 alarms rather than leaving stale times. When a run begins, alarms that
@@ -3634,7 +3758,8 @@ rather than closed-device delivery.
 
 - **iOS 26+:** use AlarmKit, exposed through the bridge methods
   `getAlarmCapabilities()`, `requestAlarmAuthorization()`,
-  `syncAlarms({ alarms: string })`, and `cancelAlarms()`. Permission is
+  `syncAlarms({ alarms: string })`, `cancelAlarmsWithKeyPrefix({ keyPrefix })`,
+  and `cancelAlarms()`. Permission is
   requested only when a newly started iOS run has actionable future/enabled
   alarm instances — not on cold launch, not for alarm-free runs, and not
   merely because inert past/suppressed rules exist. `Info.plist` carries
@@ -3644,7 +3769,13 @@ rather than closed-device delivery.
   deployment target remains iOS 18 and AlarmKit code is conditional.
 - Each desired alarm serializes as `{key, fireAt, title, body, soundFile?,
   groupId, taskId}` — `title` is the alarm's optional `name` when set (with
-  the block title appended to `body`), else the block title. Native
+  the block title appended to `body`), else the block title. The alarm key
+  exposed to scheduling UI and run controls remains the logical
+  `groupId:taskId:alarmId`; the coordinated iOS delivery adapter rewrites it
+  to a delivery-private `run:{executionRunId}:{logicalKey}` before touching
+  AlarmKit or fallback notifications. That makes native registrations unique
+  across restarts of the same plan and gives explicit cleanup a persistent
+  run-scoped prefix even after process death. Native
   scheduling uses one-shot fixed schedules (no
   repeating alarms, countdown timers, or generic snooze). A small native
   sync-state file records key → UUID/payload signature. An unchanged desired
@@ -3664,8 +3795,9 @@ rather than closed-device delivery.
   it is due: AlarmKit instances currently alerting — or fixed one-shot alarms
   no more than about two minutes past their fire time — survive routine sync
   even though they are no longer future desired instances. Explicit run-end,
-  ownership loss, sign-out, or unavailable-permission cleanup still cancels
-  them. The widget extension also declares an AlarmKit
+  ownership loss, or unavailable-permission cleanup still hard-cancels the
+  affected run-scoped slice; sign-out/account-deletion cleanup cancels the
+  whole surface. The widget extension also declares an AlarmKit
   `ActivityConfiguration` for `AlarmAttributes<TimeBlockAlarmMetadata>` so
   the system's Live-Activity-backed alarm presentation has a render target.
 - **Test alarm** (Settings → App → Diagnostics, iOS only): the bridge's
@@ -3709,7 +3841,11 @@ rather than closed-device delivery.
   interruption level (`App.entitlements` declares
   `com.apple.developer.usernotifications.time-sensitive`, so Focus/Do Not
   Disturb breakthrough works where the user allows time-sensitive
-  notifications), and a distinct run-alarm namespace.
+  notifications), and a distinct run-alarm namespace. As with AlarmKit, the
+  coordinated multi-run adapter scopes the delivery key by execution run id
+  and stores that delivery key in notification extras so one run's explicit
+  cancellation can remove its pending/delivered notifications without
+  touching siblings.
   This is a best-effort fallback: it cannot guarantee breaking through
   Silent mode or Focus configurations that filter time-sensitive alerts. If AlarmKit exists but permission is
   denied, the app does **not** silently substitute lesser notifications; it

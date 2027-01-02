@@ -15,11 +15,18 @@ enum LiveActivityLineage {
         snapshot: WidgetSnapshot?
     ) -> Bool {
         guard let snapshot else { return false }
-        let executingGroup = snapshot.groups.first { $0.executing }
-        let groupMatches = executingGroup?.id == activityGroupId
-        if let activityRunId, !activityRunId.isEmpty,
-           let currentRunId = snapshot.executionRunId, !currentRunId.isEmpty {
-            return activityRunId != currentRunId
+        let executingGroup = snapshot.groups.first {
+            $0.executing && $0.id == activityGroupId
+        }
+        let groupMatches = executingGroup != nil
+        let activeRunIds = (snapshot.executionRuns ?? []).map(\.runId)
+        if let activityRunId, !activityRunId.isEmpty {
+            if !activeRunIds.isEmpty {
+                return !activeRunIds.contains(activityRunId)
+            }
+            if let currentRunId = snapshot.executionRunId, !currentRunId.isEmpty {
+                return activityRunId != currentRunId
+            }
         }
         return !groupMatches
     }

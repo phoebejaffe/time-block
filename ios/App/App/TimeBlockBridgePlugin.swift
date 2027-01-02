@@ -67,6 +67,7 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         CAPPluginMethod(name: "requestAlarmAuthorization", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "syncAlarms", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "cancelAlarms", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "cancelAlarmsWithKeyPrefix", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stopAlarm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "testAlarm", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "playAlarmSoundPreview", returnType: CAPPluginReturnPromise),
@@ -205,6 +206,18 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         }
     }
 
+    private func laPushTokenEventData(
+        for activity: Activity<TimeBlockActivityAttributes>, tokenHex: String
+    ) -> [String: Any] {
+        var data: [String: Any] = [
+            "activityId": activity.id, "token": tokenHex, "env": apnsEnv,
+        ]
+        if let runId = activity.content.state.executionRunId, !runId.isEmpty {
+            data["runId"] = runId
+        }
+        return data
+    }
+
     /// Emit `laPushToken` for an activity's current token and every
     /// rotation — the scheduler always needs the live token.
     @available(iOS 17.2, *)
@@ -214,9 +227,8 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         func emit(_ token: Data) {
             let hex = token.map { String(format: "%02x", $0) }.joined()
             WidgetSnapshotStore.diag("LA \(activity.id) push token \(hex)")
-            self.notifyListeners("laPushToken", data: [
-                "activityId": activity.id, "token": hex, "env": apnsEnv,
-            ])
+            self.notifyListeners(
+                "laPushToken", data: laPushTokenEventData(for: activity, tokenHex: hex))
             // Publish natively too — on a background launch the webview
             // may never attach a listener, leaving the token unhanded.
             publishLaRegistration(for: activity, tokenHex: hex)
@@ -266,9 +278,8 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
             for activity in activities {
                 if let token = activity.pushToken {
                     let hex = token.map { String(format: "%02x", $0) }.joined()
-                    self.notifyListeners("laPushToken", data: [
-                        "activityId": activity.id, "token": hex, "env": apnsEnv,
-                    ])
+                    self.notifyListeners(
+                        "laPushToken", data: laPushTokenEventData(for: activity, tokenHex: hex))
                     publishLaRegistration(for: activity, tokenHex: hex)
                 }
             }
@@ -1258,6 +1269,27 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         call.resolve()
     }
 
+    @objc func cancelAlarmsWithKeyPrefix(_ call: CAPPluginCall) {
+        guard let keyPrefix = call.getString("keyPrefix"), !keyPrefix.isEmpty else {
+            call.reject("Missing alarm key prefix")
+            return
+        }
+        #if canImport(AlarmKit)
+        if #available(iOS 26.0, *) {
+            Task {
+                do {
+                    _ = try await self.cancelAlarmKit(keyPrefix: keyPrefix)
+                    call.resolve()
+                } catch {
+                    call.reject("Could not cancel scoped alarms", nil, error)
+                }
+            }
+            return
+        }
+        #endif
+        call.resolve()
+    }
+
     @objc func stopAlarm(_ call: CAPPluginCall) {
         guard let key = call.getString("key"), !key.isEmpty else {
             call.reject("Missing alarm key")
@@ -1637,6 +1669,48 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
     }
 
     @available(iOS 26.0, *)
+    private func cancelAlarmKit(keyPrefix: String) async throws -> Int {
+        var state = TimeBlockAlarmStore.readState()
+        let matching = state.alarms
+            .filter { $0.key.hasPrefix(keyPrefix) }
+            .sorted { $0.key < $1.key }
+        var outcomes: [String] = []
+        var failures: [String] = []
+        for (key, entry) in matching {
+            guard let id = UUID(uuidString: entry.uuid) else {
+                state.alarms.removeValue(forKey: key)
+                outcomes.append("\(shortAlarmKey(key)):invalid-uuid")
+                continue
+            }
+            let result = await TimeBlockAlarmControl.stopOneShot(id: id)
+            let operationSucceeded = result.stopError == nil || result.cancelError == nil
+            // Keep a failed registration in the sync-state file. The JS
+            // cancellation retry must still be able to map this run-scoped key
+            // back to the AlarmKit UUID; deleting the mapping would orphan the
+            // very alarm whose cancellation failed.
+            if result.finalState == "absent" || (result.finalState != "alerting" && operationSucceeded) {
+                state.alarms.removeValue(forKey: key)
+            } else {
+                failures.append("\(shortAlarmKey(key))=\(shortAlarmId(id)):\(result.finalState)")
+            }
+            outcomes.append("\(shortAlarmKey(key))=\(shortAlarmId(id)):\(result.finalState)")
+        }
+        TimeBlockAlarmStore.writeState(state)
+        WidgetSnapshotStore.diag(
+            "alarm-cancel-scope prefix=\(keyPrefix) count=\(matching.count) outcomes=\(outcomes.joined(separator: ","))")
+        if !failures.isEmpty {
+            throw NSError(
+                domain: "TimeBlockAlarmCancellation",
+                code: 1,
+                userInfo: [
+                    NSLocalizedDescriptionKey:
+                        "Scoped alarm cancellation left active registrations: \(failures.joined(separator: ","))"
+                ])
+        }
+        return matching.count
+    }
+
+    @available(iOS 26.0, *)
     private func cancelAllAlarmKit() async -> Int {
         let manager = AlarmManager.shared
         // Capture pre-cancel states before touching anything — a cold-start
@@ -1680,9 +1754,13 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
     @objc func startLiveActivity(_ call: CAPPluginCall) {
         #if canImport(ActivityKit)
         if #available(iOS 16.2, *) {
-            guard let state = decodeActivity(call) else {
+            guard var state = decodeActivity(call) else {
                 call.reject("Missing or invalid activity payload")
                 return
+            }
+            if state.executionRunId?.isEmpty != false,
+               let runId = call.getString("runId"), !runId.isEmpty {
+                state.executionRunId = runId
             }
             guard ActivityAuthorizationInfo().areActivitiesEnabled else {
                 call.reject("Live Activities are disabled for this app")
@@ -1707,13 +1785,17 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
 
     #if canImport(ActivityKit)
     @available(iOS 16.2, *)
-    private var startCoordinator: Task<Void, Never>?
+    private typealias PendingStartState = (
+        state: TimeBlockActivityAttributes.ContentState, payloadBytes: Int)
+
     @available(iOS 16.2, *)
-    private var pendingStartCalls: [CAPPluginCall] = []
+    private var startCoordinators = [String: Task<Void, Never>]()
     @available(iOS 16.2, *)
-    private var pendingStartState: (state: TimeBlockActivityAttributes.ContentState, payloadBytes: Int)?
+    private var pendingStartCalls = [String: [CAPPluginCall]]()
     @available(iOS 16.2, *)
-    private var startGeneration = 0
+    private var pendingStartStates = [String: PendingStartState]()
+    @available(iOS 16.2, *)
+    private var startGenerations = [String: Int]()
     // Activities whose first update hasn't landed yet. An iOS bug bricks an
     // activity's update-render channel for life when its FIRST update
     // arrives while the app isn't .active, so updates to these are dropped
@@ -1819,16 +1901,74 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
     }
 
     @available(iOS 16.2, *)
+    private func startScope(
+        for state: TimeBlockActivityAttributes.ContentState
+    ) -> String {
+        if let runId = state.executionRunId, !runId.isEmpty { return runId }
+        return "legacy"
+    }
+
+    @available(iOS 16.2, *)
+    private func matchingRunId(
+        for state: TimeBlockActivityAttributes.ContentState
+    ) -> String? {
+        guard let runId = state.executionRunId, !runId.isEmpty else { return nil }
+        return runId
+    }
+
+    /// True when an activity belongs to the requested run lineage. A nil
+    /// run id is the legacy single-run scope and matches everything. Legacy
+    /// activities that predate run ids can be adopted through their group —
+    /// either directly from the state being rendered or through the active
+    /// run mapping in the current widget snapshot.
+    @available(iOS 16.2, *)
+    private func activityMatchesRun(
+        _ activity: Activity<TimeBlockActivityAttributes>,
+        runId: String?,
+        fallbackGroupId: String? = nil
+    ) -> Bool {
+        guard let runId, !runId.isEmpty else { return true }
+        let state = activity.content.state
+        if let activityRunId = state.executionRunId, !activityRunId.isEmpty {
+            return activityRunId == runId
+        }
+        if let fallbackGroupId, state.group.id == fallbackGroupId { return true }
+        let snapshot = WidgetSnapshotStore.readSnapshot()
+        if let mappedGroupId = snapshot?.executionRuns?.first(where: {
+            $0.runId == runId
+        })?.groupId {
+            return state.group.id == mappedGroupId
+        }
+        if snapshot?.executionRunId == runId {
+            return snapshot?.groups.first(where: { $0.executing })?.id == state.group.id
+        }
+        return false
+    }
+
+    @available(iOS 16.2, *)
+    private func endMatchingNow(
+        runId: String?,
+        fallbackGroupId: String? = nil
+    ) async {
+        for activity in activities
+        where activityMatchesRun(
+            activity, runId: runId, fallbackGroupId: fallbackGroupId) {
+            await activity.end(nil, dismissalPolicy: .immediate)
+        }
+    }
+
+    @available(iOS 16.2, *)
     @MainActor private func enqueueStart(
         state: TimeBlockActivityAttributes.ContentState,
         payloadBytes: Int,
         call: CAPPluginCall
     ) {
-        pendingStartState = (state: state, payloadBytes: payloadBytes)
-        pendingStartCalls.append(call)
-        guard startCoordinator == nil else { return }
-        let generation = startGeneration
-        startCoordinator = Task { @MainActor in
+        let scope = startScope(for: state)
+        pendingStartStates[scope] = (state: state, payloadBytes: payloadBytes)
+        pendingStartCalls[scope, default: []].append(call)
+        guard startCoordinators[scope] == nil else { return }
+        let generation = startGenerations[scope] ?? 0
+        startCoordinators[scope] = Task { @MainActor in
             // Request as soon as the app isn't .background: a seam
             // replacement while Notification Center is up (.inactive)
             // swaps live in front of the user if iOS accepts the request;
@@ -1837,9 +1977,9 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
             var requestedState: TimeBlockActivityAttributes.ContentState?
             var lastError: Error?
             while !Task.isCancelled,
-                  generation == self.startGeneration,
+                  generation == (self.startGenerations[scope] ?? 0),
                   fresh == nil,
-                  let pending = pendingStartState {
+                  let pending = self.pendingStartStates[scope] {
                 if UIApplication.shared.applicationState == .background {
                     await waitForActive()
                     continue
@@ -1863,14 +2003,19 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
                         retryDecision: retryDecision)
                     if applicationState == .active {
                         // Only concurrency-cap failures can be cured by
-                        // retiring existing activities. Payload/authorization
-                        // failures are deterministic for the same request —
-                        // ending the healthy visible activity would turn a
-                        // failed replacement into a disappeared Live Activity.
+                        // retiring existing activities. Multi-run starts retire
+                        // only this run's predecessors; legitimate activities
+                        // for sibling runs are not collateral damage. Payload/
+                        // authorization failures are deterministic for the same
+                        // request — ending a healthy visible activity would
+                        // turn a failed replacement into a disappeared Live
+                        // Activity.
                         if shouldEndAll {
                             WidgetSnapshotStore.diag(
-                                "request concurrency-cap failure — retiring existing activities")
-                            await endAllNow()
+                                "request concurrency-cap failure — retiring matching existing activities")
+                            await endMatchingNow(
+                                runId: matchingRunId(for: state),
+                                fallbackGroupId: state.group.id)
                             do {
                                 fresh = try requestActivity(state)
                                 requestedState = state
@@ -1888,16 +2033,16 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
                     await waitForActive()
                 }
             }
-            guard generation == self.startGeneration, !Task.isCancelled else {
+            guard generation == (self.startGenerations[scope] ?? 0), !Task.isCancelled else {
                 if let fresh {
                     await fresh.end(nil, dismissalPolicy: .immediate)
                 }
                 return
             }
-            let calls = pendingStartCalls
-            pendingStartCalls = []
-            pendingStartState = nil
-            startCoordinator = nil
+            let calls = self.pendingStartCalls[scope] ?? []
+            self.pendingStartCalls.removeValue(forKey: scope)
+            self.pendingStartStates.removeValue(forKey: scope)
+            self.startCoordinators.removeValue(forKey: scope)
             if let fresh, let requestedState {
                 // The request can succeed while .inactive (drawer open),
                 // but the FIRST update must land .active or the channel
@@ -1931,7 +2076,7 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
                         "la:apns-state {\"alarmCount\":\(requestedState.upcomingAlarms?.count ?? 0),\"blockCount\":\(blocks.count),\"firstStartAt\":\(firstStartJson),\"groupId\":\(groupIdJson),\"lastEndAt\":\(lastEndJson),\"payloadBytes\":\(data.count),\"runId\":\(runIdJson),\"spanMinutes\":\(spanMinutes)}")
                 }
                 await waitForActive()
-                guard generation == self.startGeneration, !Task.isCancelled else {
+                guard generation == (self.startGenerations[scope] ?? 0), !Task.isCancelled else {
                     await fresh.end(nil, dismissalPolicy: .immediate)
                     return
                 }
@@ -1940,7 +2085,11 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
                     ActivityContent(
                         state: requestedState, staleDate: nil, relevanceScore: 100))
                 unprimedActivityIds.remove(fresh.id)
-                for old in activities where old.id != fresh.id {
+                for old in activities
+                where old.id != fresh.id && activityMatchesRun(
+                    old,
+                    runId: matchingRunId(for: requestedState),
+                    fallbackGroupId: requestedState.group.id) {
                     await old.end(nil, dismissalPolicy: .immediate)
                 }
                 calls.forEach { $0.resolve() }
@@ -1953,30 +2102,44 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
             }
         }
     }
+
     #endif
 
     @objc func updateLiveActivity(_ call: CAPPluginCall) {
         #if canImport(ActivityKit)
         if #available(iOS 16.2, *) {
-            guard let state = decodeActivity(call) else {
+            guard var state = decodeActivity(call) else {
                 call.resolve(["count": -1])
                 return
             }
-            // Stray retire: an activity that renders another plan, holds a
-            // token the backend already 410'd, or isn't the registered one
-            // can only linger as a frozen card — end it instead of
-            // updating. Unprimed activities get a grace pass: a request
-            // that hasn't primed yet isn't the stray. `count` reports only
-            // activities that took the update — 0 tells JS the activity is
-            // gone (dismissed/expired) and it should restart.
+            if state.executionRunId?.isEmpty != false,
+               let runId = call.getString("runId"), !runId.isEmpty {
+                state.executionRunId = runId
+            }
+            // Stray retire is scoped to this run: sibling runs' activities
+            // are legitimate and must neither be updated nor ended here.
+            // Within the run, an activity that renders another plan, holds
+            // a token the backend already 410'd, or isn't the registered one
+            // can only linger as a frozen card — end it instead of updating.
+            // Unprimed activities get a grace pass: a request that hasn't
+            // primed yet isn't the stray. `count` reports only activities
+            // that took the update — 0 tells JS the activity is gone
+            // (dismissed/expired) and it should restart.
             let keepId = call.getString("keepActivityId")
             let deadIds = Set(call.getArray("deadActivityIds") as? [String] ?? [])
+            let updateRunId = matchingRunId(for: state)
             let live = activities
             NSLog("[TimeBlock] updateLiveActivity: %d activities", live.count)
             Task { @MainActor in
                 let appActive = UIApplication.shared.applicationState == .active
                 var updated = 0
                 for activity in live {
+                    if !activityMatchesRun(
+                        activity,
+                        runId: updateRunId,
+                        fallbackGroupId: state.group.id) {
+                        continue
+                    }
                     let unprimed = unprimedActivityIds.contains(activity.id)
                     let isStray =
                         deadIds.contains(activity.id)
@@ -2024,8 +2187,9 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
         #if canImport(ActivityKit)
         if #available(iOS 16.2, *) {
             let activityOnly = call.getBool("activityOnly") ?? false
+            let runId = call.getString("runId")
             Task { @MainActor in
-                await self.endLiveActivityNow(activityOnly: activityOnly)
+                await self.endLiveActivityNow(activityOnly: activityOnly, runId: runId)
                 call.resolve()
             }
             return
@@ -2036,18 +2200,36 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
 
     #if canImport(ActivityKit)
     @available(iOS 16.2, *)
-    @MainActor private func cancelPendingStart() {
-        startGeneration += 1
-        startCoordinator?.cancel()
-        startCoordinator = nil
-        let calls = pendingStartCalls
-        pendingStartCalls = []
-        pendingStartState = nil
-        calls.forEach {
-            $0.reject(
-                "Live Activity start canceled because no plan is running",
-                nil,
-                nil)
+    @MainActor private func cancelPendingStart(runId: String? = nil) {
+        func cancelScope(_ scope: String) {
+            let nextGeneration = (startGenerations[scope] ?? 0) + 1
+            startGenerations[scope] = nextGeneration
+            startCoordinators[scope]?.cancel()
+            startCoordinators.removeValue(forKey: scope)
+            let calls = pendingStartCalls[scope] ?? []
+            pendingStartCalls.removeValue(forKey: scope)
+            pendingStartStates.removeValue(forKey: scope)
+            calls.forEach {
+                $0.reject(
+                    "Live Activity start canceled because no plan is running",
+                    nil,
+                    nil)
+            }
+        }
+
+        if let runId, !runId.isEmpty {
+            cancelScope(runId)
+            return
+        }
+        if runId != nil {
+            cancelScope("legacy")
+            return
+        }
+        for scope in Array(startCoordinators.keys) {
+            cancelScope(scope)
+        }
+        for scope in Array(pendingStartCalls.keys) {
+            cancelScope(scope)
         }
     }
 
@@ -2059,19 +2241,28 @@ public class TimeBlockBridgePlugin: CAPPlugin, CAPBridgedPlugin, AVAudioPlayerDe
     }
 
     @available(iOS 16.2, *)
-    @MainActor private func endLiveActivityNow(activityOnly: Bool = false) async {
-        cancelPendingStart()
-        let retiring = activities
+    @MainActor private func endLiveActivityNow(
+        activityOnly: Bool = false,
+        runId: String? = nil
+    ) async {
+        cancelPendingStart(runId: runId)
+        let scopedRunId = runId?.isEmpty == false ? runId : nil
+        let retiring = activities.filter {
+            activityMatchesRun($0, runId: scopedRunId)
+        }
         WidgetSnapshotStore.diag(
-            "la-native-end count=\(retiring.count) activityOnly=\(activityOnly) ids=\(retiring.map { String($0.id.prefix(8)) }.joined(separator: ","))")
+            "la-native-end count=\(retiring.count) activityOnly=\(activityOnly) runId=\(scopedRunId.map { String($0.prefix(8)) } ?? "all") ids=\(retiring.map { String($0.id.prefix(8)) }.joined(separator: ","))")
         for activity in retiring {
-            let runId = activity.content.state.executionRunId
+            let activityRunId = activity.content.state.executionRunId
+            let publishRunId = activityRunId?.isEmpty == false ? activityRunId : scopedRunId
             var entry = ["activityId": activity.id]
-            if !activityOnly, let runId, !runId.isEmpty { entry["runId"] = runId }
+            if !activityOnly, let publishRunId, !publishRunId.isEmpty {
+                entry["runId"] = publishRunId
+            }
             if activityOnly { entry["activityOnly"] = "1" }
             addPendingLaEnd(
                 activityId: activity.id,
-                runId: activityOnly ? nil : runId,
+                runId: activityOnly ? nil : publishRunId,
                 activityOnly: activityOnly)
             publishLaEnd(entry: entry)
             await activity.end(nil, dismissalPolicy: .immediate)

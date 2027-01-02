@@ -19,6 +19,8 @@ export type LaPushRegistration = {
   activityId: string
   token: string
   env: 'sandbox' | 'production'
+  /** Immutable run lineage, when the emitting native build provides it. */
+  runId?: string
 }
 
 async function postLa(
@@ -91,7 +93,7 @@ export async function publishLiveActivityPush(
   registration: LaPushRegistration,
   state: string,
   extras: LaPushExtras = {},
-): Promise<{ deadToken: boolean }> {
+): Promise<{ deadToken: boolean; endedRun?: true }> {
   const body = await postLa({
     activityId: registration.activityId,
     token: registration.token,
@@ -99,7 +101,10 @@ export async function publishLiveActivityPush(
     state,
     ...extras,
   })
-  return { deadToken: body?.deadToken === true }
+  return {
+    deadToken: body?.deadToken === true,
+    ...(body?.endedRun === true ? { endedRun: true as const } : {}),
+  }
 }
 
 /** Mark the activity/run ended — future seam tasks no-op + end pushes clear cards. */

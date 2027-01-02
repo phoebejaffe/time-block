@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { App } from '@capacitor/app'
 import { isIOS } from '../lib/platform'
 import {
@@ -30,6 +30,7 @@ import {
   clearActiveLiveActivityRun,
   incrementPendingLiveActivityEndAttempt,
   loadActiveLiveActivityRun,
+  loadActiveLiveActivityRuns,
   pendingLiveActivityEndsForUid,
   removePendingLiveActivityEnd,
   saveActiveLiveActivityRun,
@@ -37,39 +38,33 @@ import {
   type PendingLiveActivityEnd,
 } from '../lib/laEndOutbox'
 import { getFirebaseAuth } from '../lib/firebase'
+import type { ExecutionRunRef } from '../lib/executionSync'
 import type { BlockGroup } from '../lib/tasks'
 
 const PUSH_DEBOUNCE_MS = 2_000
+const EMPTY_UPCOMING_ALARMS: readonly LiveActivityUpcomingAlarm[] = []
 
 // iOS bridge calls should never fail on-device — surface the reason when
 // they do instead of swallowing silently.
 const warn = (what: string) => (e: unknown) =>
   console.warn(`[TimeBlock] ${what} failed`, e)
 
-/**
- * Owns the JS↔native channel on iOS: pushes the resolved widget snapshot on
- * every plan/execution change, keeps block notifications reconciled to the
- * same snapshot, drives the execution Live Activity, and drains the
- * pending-action queue written by widget/Live-Activity buttons. Firestore's
- * own listener already pushes remote changes into `groups` while the app is
- * open, so no polling heartbeat is needed here.
- *
- * Everything is a no-op off the iOS platform.
- */
-export function useNativeBridge({
-  groups,
-  executingGroupId,
-  executionRunId,
-  signedIn,
-  accountDeleting = false,
-  executionStateReady,
-  onAction,
-  executionLiveActivityEnabled = true,
-  upcomingAlarms = [],
-}: {
+export type NativeExecutionRunInput = {
+  runId: string
+  groupId: string
+  ownerDeviceId?: string
+  startedAt?: string
+  /** Owner-device enabled alarms (past + future) to serialize into this run's activity. */
+  upcomingAlarms?: readonly LiveActivityUpcomingAlarm[]
+}
+
+type NativeBridgeProps = {
   groups: BlockGroup[]
-  executingGroupId: string | null
-  executionRunId: string | null
+  /** Multi-run input. When present it is authoritative over the legacy scalars. */
+  runs?: readonly NativeExecutionRunInput[]
+  /** Legacy single-run input retained while older callers/tests migrate. */
+  executingGroupId?: string | null
+  executionRunId?: string | null
   signedIn: boolean
   /** Block every native publish/retry while account deletion is in progress. */
   accountDeleting?: boolean
@@ -78,33 +73,94 @@ export function useNativeBridge({
   onAction: (action: PendingAction) => void
   /** Settings toggle; false prevents starts/updates and retires any existing activity. */
   executionLiveActivityEnabled?: boolean
-  /** Owner-device enabled alarms (past + future) to serialize into the activity state. */
-  upcomingAlarms?: LiveActivityUpcomingAlarm[]
-}) {
+  /** Legacy single-run alarm input, used only when `runs` is absent. */
+  upcomingAlarms?: readonly LiveActivityUpcomingAlarm[]
+  onRunEndSuppressed?: (target: ExecutionRunRef) => void
+}
+
+type LaStartFailure = {
+  signature: string
+  error: string
+  count: number
+  nextRetryAt: number
+}
+
+type RunRuntime = {
+  liveActivityGroupId: string | null
+  signature: string | null
+  attributes: string | null
+  startFailure: LaStartFailure | null
+  startRetryTimer: ReturnType<typeof setTimeout> | null
+  pushRegistration: LaPushRegistration | null
+  lastActivityId: string | null
+  publishedGroupJson: string | null
+  dirty: boolean
+  dirtyJson: string | null
+  retiredActivityOnly: boolean
+}
+
+function createRunRuntime(): RunRuntime {
+  return {
+    liveActivityGroupId: null,
+    signature: null,
+    attributes: null,
+    startFailure: null,
+    startRetryTimer: null,
+    pushRegistration: null,
+    lastActivityId: null,
+    publishedGroupJson: null,
+    dirty: false,
+    dirtyJson: null,
+    retiredActivityOnly: false,
+  }
+}
+
+/**
+ * Owns the JS↔native channel on iOS: pushes the resolved widget snapshot on
+ * every plan/execution change, keeps block notifications reconciled to the
+ * same snapshot, drives one execution Live Activity per run, and drains the
+ * pending-action queue written by widget/Live-Activity buttons. Firestore's
+ * own listener already pushes remote changes into `groups` while the app is
+ * open, so no polling heartbeat is needed here.
+ *
+ * Everything is a no-op off the iOS platform.
+ */
+export function useNativeBridge({
+  groups,
+  runs,
+  executingGroupId = null,
+  executionRunId = null,
+  signedIn,
+  accountDeleting = false,
+  executionStateReady,
+  onAction,
+  executionLiveActivityEnabled = true,
+  upcomingAlarms,
+  onRunEndSuppressed,
+}: NativeBridgeProps) {
+  const effectiveRuns = useMemo<readonly NativeExecutionRunInput[]>(() => {
+    if (runs) return runs.filter((run) => run.runId && run.groupId)
+    if (!executingGroupId || !executionRunId) return []
+    return [{
+      runId: executionRunId,
+      groupId: executingGroupId,
+      upcomingAlarms: upcomingAlarms ?? EMPTY_UPCOMING_ALARMS,
+    }]
+  }, [runs, executingGroupId, executionRunId, upcomingAlarms])
+
   const onActionRef = useRef(onAction)
   onActionRef.current = onAction
+  const onRunEndSuppressedRef = useRef(onRunEndSuppressed)
+  onRunEndSuppressedRef.current = onRunEndSuppressed
   const accountDeletingRef = useRef(accountDeleting)
   accountDeletingRef.current = accountDeleting
-  const executingRef = useRef(executingGroupId)
-  executingRef.current = executingGroupId
-  const executionRunIdRef = useRef(executionRunId)
-  executionRunIdRef.current = executionRunId
-  const liveActivityGroupId = useRef<string | null>(null)
-  const laSignature = useRef<string | null>(null)
-  const laAttributes = useRef<string | null>(null)
-  const laStartFailure = useRef<{
-    signature: string
-    error: string
-    count: number
-    nextRetryAt: number
-  } | null>(null)
+  const effectiveRunsRef = useRef(effectiveRuns)
+  effectiveRunsRef.current = effectiveRuns
+
+  const runtimesRef = useRef(new Map<string, RunRuntime>())
   const laEndpointConfigSource = useRef<string | null>(null)
-  const laStartRetryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const laPushRegistration = useRef<LaPushRegistration | null>(null)
   const pushToStartToken = useRef<string | null>(null)
   const installationId = useRef<string | null>(null)
-  const laLastActivityId = useRef<string | null>(null)
-  const laPublishedGroup = useRef<string | null>(null)
   // (activityId, token) pairs the backend's immediate push already 410'd —
   // APNs revoked them for good. Re-emits of the same credential are
   // ignored; a rotated token for the same id revives it.
@@ -118,21 +174,31 @@ export function useNativeBridge({
   // Edge-triggered pushes (run start/end, token events, app resume) skip the
   // debounce — it exists to coalesce content churn, not to stall arming.
   const laImmediate = useRef(false)
-  const prevExecGroupId = useRef<string | null>(null)
-  const prevExecutionRunId = useRef<string | null>(null)
+  const prevRunIds = useRef<string[]>([])
   const prevExecutionStateReady = useRef(false)
-  // laDirty = an LA-affecting change hasn't reached the seam-push backend —
-  // content awaiting its publish, retried by re-ticking the push effect.
-  const laDirty = useRef(false)
-  const laDirtyJson = useRef<string | null>(null)
   const laPublishOps = useRef(0)
   const laBackgroundWorkActive = useRef(false)
   const laEndInFlight = useRef(new Set<string>())
   const laEndRetryTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
+  function runtimeFor(runId: string): RunRuntime {
+    const existing = runtimesRef.current.get(runId)
+    if (existing) return existing
+    const created = createRunRuntime()
+    runtimesRef.current.set(runId, created)
+    return created
+  }
+
+  function anyRunDirty(): boolean {
+    for (const runtime of runtimesRef.current.values()) {
+      if (runtime.dirty) return true
+    }
+    return false
+  }
+
   function updateLiveActivityPublishBackgroundWork(): void {
     if (!isIOS()) return
-    const active = laDirty.current || laPublishOps.current > 0
+    const active = anyRunDirty() || laPublishOps.current > 0
     if (laBackgroundWorkActive.current === active) return
     laBackgroundWorkActive.current = active
     void TimeBlockBridge.setLiveActivityPublishBackgroundWork({ active }).catch(
@@ -140,9 +206,13 @@ export function useNativeBridge({
     )
   }
 
-  function setLaDirty(dirty: boolean, json: string | null = null): void {
-    laDirty.current = dirty
-    laDirtyJson.current = dirty ? json : null
+  function setRunDirty(
+    runtime: RunRuntime,
+    dirty: boolean,
+    json: string | null = null,
+  ): void {
+    runtime.dirty = dirty
+    runtime.dirtyJson = dirty ? json : null
     updateLiveActivityPublishBackgroundWork()
   }
 
@@ -258,35 +328,41 @@ export function useNativeBridge({
     attemptPendingEnd(pending, 'direct')
   }
 
+  function clearRuntimeRegistration(
+    runId: string,
+    activityId?: string,
+  ): void {
+    const runtime = runtimesRef.current.get(runId)
+    if (!runtime) return
+    if (
+      activityId &&
+      runtime.lastActivityId !== activityId &&
+      runtime.pushRegistration?.activityId !== activityId
+    ) {
+      return
+    }
+    runtime.lastActivityId = null
+    runtime.pushRegistration = null
+    runtime.publishedGroupJson = null
+    setRunDirty(runtime, false)
+  }
+
   // Tell the seam-push backend the activity/run ended — pending seam tasks
   // no-op from then on and end pushes clear any lingering presentations.
-  const publishEnd = (explicitTarget?: LiveActivityEndTarget) => {
-    const association = loadActiveLiveActivityRun()
-    const currentRunId = executionRunIdRef.current
-    const activityId = explicitTarget
-      ? explicitTarget.activityId
-      : (laLastActivityId.current ?? association?.activityId)
-    const runId = explicitTarget
-      ? explicitTarget.runId
-      : (currentRunId ??
-        (association && (!activityId || association.activityId === activityId)
-          ? association.runId
-          : undefined))
+  const publishEnd = (explicitTarget: LiveActivityEndTarget) => {
+    const runId = explicitTarget.runId
+    const runtime = runId ? runtimesRef.current.get(runId) : undefined
+    const association = runId ? loadActiveLiveActivityRun(runId) : null
+    const activityId =
+      explicitTarget.activityId ??
+      runtime?.lastActivityId ??
+      association?.activityId
     if (!activityId && !runId) return
-    const affectsLiveRegistration = Boolean(
-      (runId && runId === currentRunId) ||
-        (activityId && activityId === laLastActivityId.current) ||
-        (!currentRunId && !laLastActivityId.current),
-    )
-    if (affectsLiveRegistration) {
-      laLastActivityId.current = null
-      laPushRegistration.current = null
-      laPublishedGroup.current = null
-      setLaDirty(false)
-    }
+    if (runId) clearRuntimeRegistration(runId, activityId)
     const target = {
       ...(activityId ? { activityId } : {}),
       ...(runId ? { runId } : {}),
+      ...(explicitTarget.activityOnly === true ? { activityOnly: true } : {}),
     }
     logDiagnostic('la', 'end-begin', {
       id: (activityId ?? runId ?? '').slice(0, 8),
@@ -295,34 +371,78 @@ export function useNativeBridge({
     queueLiveActivityEnd(target)
   }
 
-  // Cleanup-only retirement (sign-out, idle reconciliation, or the LA
-  // settings toggle) must not terminally end the run lineage: the run may
-  // still be active, and re-enabling the setting should be able to publish
-  // it again. Explicit execution ends use publishEnd/endLiveActivityForRun.
-  const publishActivityOnlyEnd = () => {
-    const association = loadActiveLiveActivityRun()
-    const activityId = laLastActivityId.current ?? association?.activityId
+  // Cleanup-only retirement (sign-out, idle reconciliation, missing groups,
+  // or the LA settings toggle) must not terminally end the run lineage: the
+  // run may still be active, and re-enabling the setting should be able to
+  // publish it again. Explicit execution ends use publishEnd/endLiveActivityForRun.
+  const publishActivityOnlyEndForRun = (runId: string) => {
+    const runtime = runtimesRef.current.get(runId)
+    const association = loadActiveLiveActivityRun(runId)
+    const activityId = runtime?.lastActivityId ?? association?.activityId
     if (!activityId) return
-    if (activityId === laLastActivityId.current) {
-      laLastActivityId.current = null
-      laPushRegistration.current = null
-      laPublishedGroup.current = null
-      setLaDirty(false)
-    }
+    clearRuntimeRegistration(runId, activityId)
     queueLiveActivityEnd({ activityId, activityOnly: true })
+  }
+
+  const publishAllActivityOnlyEnds = () => {
+    const activityIds = new Set<string>()
+    for (const association of Object.values(loadActiveLiveActivityRuns())) {
+      if (association.activityId) activityIds.add(association.activityId)
+    }
+    for (const runtime of runtimesRef.current.values()) {
+      if (runtime.lastActivityId) activityIds.add(runtime.lastActivityId)
+      if (runtime.pushRegistration?.activityId) {
+        activityIds.add(runtime.pushRegistration.activityId)
+      }
+    }
+    for (const activityId of activityIds) {
+      queueLiveActivityEnd({ activityId, activityOnly: true })
+    }
+    for (const [runId, runtime] of runtimesRef.current) {
+      clearRuntimeRegistration(runId, runtime.lastActivityId ?? undefined)
+    }
   }
 
   const endLiveActivityForRun = useCallback((runId: string) => {
     if (!runId) return
-    const association = loadActiveLiveActivityRun()
-    const activityId =
-      association?.runId === runId
-        ? association.activityId
-        : executionRunIdRef.current === runId
-          ? (laLastActivityId.current ?? undefined)
-          : undefined
-    publishEnd({ runId, ...(activityId ? { activityId } : {}) })
+    publishEnd({ runId })
   }, [])
+
+  const endNativeRunActivity = (runId: string, activityOnly = false) => {
+    void TimeBlockBridge.endLiveActivity({
+      runId,
+      ...(activityOnly ? { activityOnly: true } : {}),
+    }).catch(warn('endLiveActivity'))
+  }
+
+  function resetRunRuntimeForRetire(runtime: RunRuntime): void {
+    runtime.liveActivityGroupId = null
+    runtime.signature = null
+    runtime.attributes = null
+    runtime.startFailure = null
+    if (runtime.startRetryTimer) clearTimeout(runtime.startRetryTimer)
+    runtime.startRetryTimer = null
+  }
+
+  function retireRunActivityOnly(runId: string): void {
+    const runtime = runtimeFor(runId)
+    if (runtime.retiredActivityOnly) return
+    runtime.retiredActivityOnly = true
+    resetRunRuntimeForRetire(runtime)
+    endNativeRunActivity(runId, true)
+    publishActivityOnlyEndForRun(runId)
+  }
+
+  function retireAllActivitiesOnly(): void {
+    for (const runtime of runtimesRef.current.values()) {
+      resetRunRuntimeForRetire(runtime)
+      runtime.retiredActivityOnly = true
+    }
+    void TimeBlockBridge.endLiveActivity({ activityOnly: true }).catch(
+      warn('endLiveActivity'),
+    )
+    publishAllActivityOnlyEnds()
+  }
 
   // Native work-active state survives a webview reload. Reset it before the
   // push effect republishes this session's real pending state.
@@ -438,25 +558,59 @@ export function useNativeBridge({
           laDeadActivityIds.current.delete(e.activityId)
         }
       }
+
+      const activeRunIds = new Set(
+        effectiveRunsRef.current.map((run) => run.runId),
+      )
+      const associations = loadActiveLiveActivityRuns()
+      let runId = e.runId ?? null
+      if (!runId) {
+        for (const [candidateRunId, runtime] of runtimesRef.current) {
+          if (
+            runtime.lastActivityId === e.activityId ||
+            runtime.pushRegistration?.activityId === e.activityId
+          ) {
+            runId = candidateRunId
+            break
+          }
+        }
+      }
+      if (!runId) {
+        runId = Object.values(associations).find(
+          (association) => association.activityId === e.activityId,
+        )?.runId ?? null
+      }
+      // Older native builds do not stamp runId onto token events. In the
+      // legacy single-run case the only active run is the correct fallback;
+      // with several runs an unstamped unknown activity is not safe to claim.
+      if (!runId && activeRunIds.size === 1) {
+        runId = effectiveRunsRef.current[0]?.runId ?? null
+      }
+      if (!runId || (!activeRunIds.has(runId) && !associations[runId])) return
+
+      const runtime = runtimeFor(runId)
       // Identical re-emits carry nothing new — the plugin emits the same
       // token from several paths, and each republish costs a POST.
       const dup =
-        laPushRegistration.current?.activityId === e.activityId &&
-        laPushRegistration.current.token === e.token
+        runtime.pushRegistration?.activityId === e.activityId &&
+        runtime.pushRegistration.token === e.token
       logDiagnostic('la', 'token-js', {
         id: e.activityId.slice(0, 8),
+        runId: runId.slice(0, 8),
         dup,
         dead,
         env: e.env,
       })
       if (dup || dead) return
-      laPushRegistration.current = {
+      runtime.pushRegistration = {
         activityId: e.activityId,
         token: e.token,
         env: e.env,
+        ...(runId ? { runId } : {}),
       }
-      laLastActivityId.current = e.activityId
-      laPublishedGroup.current = null
+      runtime.lastActivityId = e.activityId
+      runtime.publishedGroupJson = null
+      saveActiveLiveActivityRun(runId, e.activityId)
       laImmediate.current = true
       setLaRetryTick((t) => t + 1)
     }), 'laPushToken')
@@ -481,7 +635,9 @@ export function useNativeBridge({
       if (accountDeletingRef.current) return
       if (e.token === pushToStartToken.current) return
       pushToStartToken.current = e.token
-      laPublishedGroup.current = null
+      for (const runtime of runtimesRef.current.values()) {
+        runtime.publishedGroupJson = null
+      }
       laImmediate.current = true
       setLaRetryTick((t) => t + 1)
     }), 'laPushToStartToken')
@@ -498,9 +654,6 @@ export function useNativeBridge({
     trackListener(App.addListener('appStateChange', ({ isActive }) => {
       if (isActive) {
         void drainPendingActions()
-        // Re-run the push effect on every activate: an LA start deferred
-        // natively may have been lost with a suspended process, and this
-        // re-issues it when the app comes forward again.
         // Ask the plugin to re-emit current tokens rather than forcing a
         // republish: a token rotated while suspended comes back different
         // and republishes via laPushToken (pushTokenUpdates is unreliable
@@ -520,12 +673,15 @@ export function useNativeBridge({
     // 15s so a boundary timer that fired late/early still catches the seam
     // (the signature check then swaps in a fresh activity).
     const repushPoll = setInterval(() => {
-      if (executingRef.current) setLaRetryTick((t) => t + 1)
+      if (effectiveRunsRef.current.length > 0) setLaRetryTick((t) => t + 1)
     }, 15_000)
     cleanups.push(() => clearInterval(repushPoll))
     cleanups.push(() => {
       if (publishRetryTimer.current) clearTimeout(publishRetryTimer.current)
-      if (laStartRetryTimer.current) clearTimeout(laStartRetryTimer.current)
+      for (const runtime of runtimesRef.current.values()) {
+        if (runtime.startRetryTimer) clearTimeout(runtime.startRetryTimer)
+        runtime.startRetryTimer = null
+      }
     })
 
     return () => {
@@ -558,104 +714,117 @@ export function useNativeBridge({
   useEffect(() => {
     if (!isIOS() || !executionStateReady) return
     if (accountDeleting) return
-    // Edges (run start/end, token events, app resume) run immediately — the
-    // debounce only coalesces content churn like mid-run edits and the
-    // heartbeat repush.
-    const previousRunId = prevExecutionRunId.current
+    const currentRunIds = effectiveRuns.map((run) => run.runId)
+    const currentRunIdSet = new Set(currentRunIds)
+    const previousRunIds = prevRunIds.current
+    const removedRunIds = previousRunIds.filter((runId) => !currentRunIdSet.has(runId))
     const execEdge =
-      executingGroupId !== prevExecGroupId.current ||
-      executionRunId !== previousRunId
-    prevExecGroupId.current = executingGroupId
-    prevExecutionRunId.current = executionRunId
-    if (signedIn && previousRunId && previousRunId !== executionRunId) {
-      endLiveActivityForRun(previousRunId)
+      currentRunIds.join('|') !== previousRunIds.join('|')
+    prevRunIds.current = currentRunIds
+    if (signedIn) {
+      for (const runId of removedRunIds) {
+        endLiveActivityForRun(runId)
+        endNativeRunActivity(runId)
+      }
     }
     const readyEdge =
       executionStateReady && !prevExecutionStateReady.current
     prevExecutionStateReady.current = executionStateReady
     const immediate = laImmediate.current || execEdge || readyEdge
     laImmediate.current = false
+
+    const runList = effectiveRuns.map((run) => ({
+      runId: run.runId,
+      groupId: run.groupId,
+    }))
+    const mergedUpcomingAlarms = effectiveRuns.flatMap(
+      (run) => run.upcomingAlarms ?? EMPTY_UPCOMING_ALARMS,
+    )
     // Built at entry rather than inside the debounce so the pending-publish
     // spinner reflects the change now, not when the timer fires.
     const snapshot = buildWidgetSnapshot(
       groups,
-      executingGroupId,
+      effectiveRuns.map((run) => run.groupId),
       new Date(),
-      upcomingAlarms,
-      executionRunId,
+      mergedUpcomingAlarms,
+      currentRunIds[0] ?? null,
+      runList,
     )
-    const executing = snapshot.groups.find((g) => g.executing)
-    // A run the backend needs to hear about — registration deliberately not
-    // required, so the wait for a fresh push token is covered too.
-    const publishable = Boolean(
-      signedIn &&
-        executing &&
-        laEndpoint() &&
-        executionLiveActivityEnabled &&
-        localStorage.getItem('tbSeamPush') !== '0',
-    )
-    const entryJson =
-      publishable && executing
-        ? JSON.stringify({ group: executing, alarms: upcomingAlarms, runId: executionRunId })
-        : null
-    if (!publishable) {
-      setLaDirty(false)
-    } else if (entryJson !== laPublishedGroup.current) {
-      setLaDirty(true, entryJson)
-    } else if (laDirtyJson.current === entryJson) {
-      setLaDirty(false)
+
+    for (const run of effectiveRuns) {
+      const runtime = runtimeFor(run.runId)
+      const executing = snapshot.groups.find(
+        (group) => group.id === run.groupId && group.executing,
+      )
+      const runAlarms = run.upcomingAlarms ?? EMPTY_UPCOMING_ALARMS
+      const publishable = Boolean(
+        signedIn &&
+          executing &&
+          laEndpoint() &&
+          executionLiveActivityEnabled &&
+          localStorage.getItem('tbSeamPush') !== '0',
+      )
+      const entryJson =
+        publishable && executing
+          ? JSON.stringify({ group: executing, alarms: runAlarms, runId: run.runId })
+          : null
+      if (!publishable) {
+        setRunDirty(runtime, false)
+      } else if (entryJson !== runtime.publishedGroupJson) {
+        setRunDirty(runtime, true, entryJson)
+      } else if (runtime.dirtyJson === entryJson) {
+        setRunDirty(runtime, false)
+      }
     }
+
     const timer = setTimeout(
       () => {
       const now = new Date()
-      // Failed starts back off exponentially while the same rendered content
-      // keeps failing; content/run changes retry immediately.
-      const resetLaStartCircuit = () => {
-        laStartFailure.current = null
-        if (laStartRetryTimer.current) clearTimeout(laStartRetryTimer.current)
-        laStartRetryTimer.current = null
+      const resetLaStartCircuit = (runtime: RunRuntime) => {
+        runtime.startFailure = null
+        if (runtime.startRetryTimer) clearTimeout(runtime.startRetryTimer)
+        runtime.startRetryTimer = null
       }
-      const noteLaStartFailure = (signature: string, error: unknown) => {
+      const noteLaStartFailure = (
+        runtime: RunRuntime,
+        signature: string,
+        error: unknown,
+      ) => {
         const errorText = error instanceof Error ? error.message : String(error)
-        const previous = laStartFailure.current
+        const previous = runtime.startFailure
         const count =
           previous?.signature === signature && previous.error === errorText
             ? previous.count + 1
             : 1
         const delay = Math.min(300_000, 4_000 * 2 ** Math.min(count - 1, 7))
-        laStartFailure.current = {
+        runtime.startFailure = {
           signature,
           error: errorText,
           count,
           nextRetryAt: Date.now() + delay,
         }
-        if (laStartRetryTimer.current) clearTimeout(laStartRetryTimer.current)
-        laStartRetryTimer.current = setTimeout(() => {
-          laStartRetryTimer.current = null
+        if (runtime.startRetryTimer) clearTimeout(runtime.startRetryTimer)
+        runtime.startRetryTimer = setTimeout(() => {
+          runtime.startRetryTimer = null
           setLaRetryTick((t) => t + 1)
         }, delay)
         logDiagnostic('la', 'start-circuit', { count, delayMs: delay })
       }
       const retireIfIdle = () => {
-        if (executingRef.current) return
-        if (
-          noExecutionReconciled.current &&
-          !liveActivityGroupId.current &&
-          !laLastActivityId.current
-        ) {
-          return
-        }
+        if (effectiveRunsRef.current.length > 0) return
+        const hasKnownActivity =
+          Object.keys(loadActiveLiveActivityRuns()).length > 0 ||
+          [...runtimesRef.current.values()].some(
+            (runtime) =>
+              runtime.liveActivityGroupId != null || runtime.lastActivityId != null,
+          )
+        if (noExecutionReconciled.current && !hasKnownActivity) return
         noExecutionReconciled.current = true
-        liveActivityGroupId.current = null
-        laSignature.current = null
-        laAttributes.current = null
-        resetLaStartCircuit()
         logDiagnostic('la', 'retire-idle', {
-          hadRegistration: Boolean(laLastActivityId.current),
+          hadRegistration: hasKnownActivity,
           signedIn,
         })
-        void TimeBlockBridge.endLiveActivity({ activityOnly: true }).catch(warn('endLiveActivity'))
-        publishActivityOnlyEnd()
+        retireAllActivitiesOnly()
       }
       if (!signedIn) {
         void TimeBlockBridge.pushSnapshot({ snapshot: '' }).catch(warn('pushSnapshot'))
@@ -670,245 +839,295 @@ export function useNativeBridge({
       void cancelAllBlockNotifications().catch(warn('cancelAllBlockNotifications'))
 
       console.log(
-        `[TimeBlock] push: groups=${snapshot.groups.length} executing=${executing?.id ?? '-'} la=${liveActivityGroupId.current ?? '-'}`,
+        `[TimeBlock] push: groups=${snapshot.groups.length} executing=${effectiveRuns.length}`,
       )
-      const startLiveActivity = (
+
+      const startRunLiveActivity = (
+        runId: string,
         activity: string,
         groupId: string,
         signature: string,
         attrSig: string,
         onStarted?: () => void,
       ) => {
-        const failure = laStartFailure.current
+        const runtime = runtimeFor(runId)
+        const failure = runtime.startFailure
         if (
           failure?.signature === signature &&
           Date.now() < failure.nextRetryAt
         ) {
           return
         }
-        void TimeBlockBridge.startLiveActivity({ activity })
+        void TimeBlockBridge.startLiveActivity({ activity, runId })
           .then(() => {
             console.log(`[TimeBlock] live activity started for ${groupId}`)
-            liveActivityGroupId.current = groupId
-            laSignature.current = signature
-            laAttributes.current = attrSig
-            resetLaStartCircuit()
+            runtime.liveActivityGroupId = groupId
+            runtime.signature = signature
+            runtime.attributes = attrSig
+            runtime.retiredActivityOnly = false
+            resetLaStartCircuit(runtime)
             onStarted?.()
           })
           .catch((e) => {
             warn('startLiveActivity')(e)
-            noteLaStartFailure(signature, e)
+            noteLaStartFailure(runtime, signature, e)
           })
       }
+
       if (executionLiveActivityEnabled) laEndedForDisabledSetting.current = false
       if (!executionLiveActivityEnabled) {
         // The settings toggle is authoritative even across relaunches, where
-        // liveActivityGroupId is unknown — end any native activity outright.
-        liveActivityGroupId.current = null
-        laSignature.current = null
-        laAttributes.current = null
-        noExecutionReconciled.current = !executing
-        resetLaStartCircuit()
+        // native activity state is unknown — end every native activity as a
+        // cleanup-only retirement, never as a terminal run end.
+        for (const runtime of runtimesRef.current.values()) {
+          resetRunRuntimeForRetire(runtime)
+          runtime.retiredActivityOnly = true
+        }
+        noExecutionReconciled.current = effectiveRuns.length === 0
         if (!laEndedForDisabledSetting.current) {
           laEndedForDisabledSetting.current = true
-          void TimeBlockBridge.endLiveActivity({ activityOnly: true }).catch(warn('endLiveActivity'))
-          publishActivityOnlyEnd()
+          retireAllActivitiesOnly()
         }
-      } else if (executing) {
-        noExecutionReconciled.current = false
-        const activity = serializeActivity(
-          executing,
-          now,
-          upcomingAlarms,
-          executionRunId,
-        )
-        // When the rendered content changes, replace the activity instead
-        // of updating it: iOS can permanently brick an activity's
-        // update-render channel, while Activity.request always renders.
-        // The signature covers the payload AND which blocks the view
-        // resolves as current/up-next — a block seam changes what the
-        // view draws without changing the baked payload itself.
-        const nowMs = now.getTime()
-        const curBlock = executing.blocks.find(
-          (b) =>
-            !b.done && Date.parse(b.startAt) <= nowMs && Date.parse(b.endAt) > nowMs,
-        )
-        const nextBlock = executing.blocks.find(
-          (b) => !b.done && Date.parse(b.startAt) > nowMs,
-        )
-        const signature = JSON.stringify({
-          g: executing,
-          cur: curBlock?.id ?? null,
-          nxt: nextBlock?.id ?? null,
-          alarms: upcomingAlarms,
-          runId: executionRunId,
-        })
-        // When the seam-push backend is reachable (signed-in + endpoint
-        // configured + a push token was issued — iOS 17.2+ only) one
-        // activity holds the whole run: app-side updates keep its state
-        // fresh and scheduled APNs pushes render each boundary — replacing
-        // would rotate the push token every seam.
-        // localStorage.tbSeamPush='0' reverts to replace-on-change.
-        const seamPush =
-          signedIn &&
-          Boolean(laEndpoint()) &&
-          laPushRegistration.current != null &&
-          localStorage.getItem('tbSeamPush') !== '0'
-        // groupName/groupColor are immutable Activity attributes — a push
-        // can't change them, so a rename/recolor must replace the activity
-        // even in seam-push mode (which otherwise always updates).
-        const attrSig = JSON.stringify([executing.name, executing.color])
-        if (
-          liveActivityGroupId.current === executing.id &&
-          attrSig === laAttributes.current &&
-          (signature === laSignature.current || seamPush)
-        ) {
-          laSignature.current = signature
-          void TimeBlockBridge.updateLiveActivity({
-            activity,
-            keepActivityId:
-              laPushRegistration.current?.activityId ??
-              laLastActivityId.current ??
-              undefined,
-            deadActivityIds: laDeadActivityIds.current.size
-              ? [...laDeadActivityIds.current]
-              : undefined,
-          })
-            .then(({ count }) => {
-              console.log(`[TimeBlock] updateLiveActivity count=${count}`)
-              // 0 = the activity is gone (dismissed/expired) — restart it.
-              if (count === 0) {
-                liveActivityGroupId.current = null
-                const deadId = laLastActivityId.current
-                startLiveActivity(activity, executing.id, signature, attrSig, () => {
-                  if (deadId) {
-                    queueLiveActivityEnd({
-                      activityId: deadId,
-                      activityOnly: true,
-                    })
-                  }
-                })
-              }
-            })
-            .catch(warn('updateLiveActivity'))
-        } else {
-          // Any prior activity gets retired by the plugin once the fresh
-          // one primes — an end push is what actually dismisses its card
-          // (app-side end leaves zombie presentations bound to surfaces).
-          // Fire it only AFTER the replacement is confirmed: the request
-          // can pend while the app is backgrounded or fail outright, and
-          // an early end-push leaves a card-less live activity whose
-          // recreated doc keeps pushing to a presentation nobody sees.
-          const retiringId = laLastActivityId.current
-          startLiveActivity(activity, executing.id, signature, attrSig, () => {
-            if (retiringId) {
-              queueLiveActivityEnd({
-                activityId: retiringId,
-                activityOnly: true,
-              })
-            }
-          })
-          if (retiringId) {
-            // If the start fails, the next tick republishes whichever
-            // registration survives instead of leaving the old doc dead.
-            laPublishedGroup.current = null
-          }
-        }
-
-        // Publish the push registration whenever the rendered group content
-        // changes — the backend derives seam times from the baked blocks,
-        // so no per-seam publish is needed. Token events clear
-        // laPublishedGroup to force a republish.
-        const groupJson = JSON.stringify({
-          group: executing,
-          alarms: upcomingAlarms,
-          runId: executionRunId,
-        })
-        if (
-          laPushRegistration.current &&
-          groupJson !== laPublishedGroup.current
-        ) {
-          const reg = laPushRegistration.current
-          if (executionRunId) {
-            saveActiveLiveActivityRun(executionRunId, reg.activityId)
-          }
-          const post = publishLiveActivityPush(reg, activity, {
-            installationId: installationId.current ?? undefined,
-            pushToStartToken: pushToStartToken.current ?? undefined,
-            runId: executionRunId ?? undefined,
-          })
-          trackLaPublishPost(post)
-          void post.catch(() => {})
-          logDiagnostic('la', 'publish-begin', { id: reg.activityId.slice(0, 8) })
-          void post
-            .then((r) => {
-              if (r.deadToken) {
-                // APNs revoked the posted credential (~8h wall or a
-                // replaced activity): stop aiming publishes at it, mark it
-                // dead so its token re-emits are ignored, and re-sync —
-                // the activity that's actually live re-registers while the
-                // dead one gets retired on the next update.
-                laDeadActivityIds.current.add(reg.activityId)
-                if (
-                  laPushRegistration.current?.activityId === reg.activityId &&
-                  laPushRegistration.current.token === reg.token
-                ) {
-                  laPushRegistration.current = null
-                }
-                if (laLastActivityId.current === reg.activityId) {
-                  laLastActivityId.current = null
-                }
-                logDiagnostic('la', 'publish-deadtoken', {
-                  id: reg.activityId.slice(0, 8),
-                })
-                void TimeBlockBridge.syncLiveActivityTokens().catch(() => {})
-                return
-              }
-              logDiagnostic('la', 'publish-ok', { id: reg.activityId.slice(0, 8) })
-              // Mark only on success — a failed publish retries on the next
-              // repush tick rather than silently skipping the whole run.
-              laPublishedGroup.current = groupJson
-              if (laDirtyJson.current === groupJson) {
-                setLaDirty(false)
-              }
-            })
-            .catch((e) => {
-              warn('laPublish')(e)
-              logDiagnostic('la', 'publish-fail', {
-                id: reg.activityId.slice(0, 8),
-                err: String(e),
-              })
-              // A lost publish (suspended mid-flight, server hiccup) leaves
-              // the run's seam pushes unarmed — retry shortly while the app
-              // is alive instead of waiting for a foreground or an edit.
-              if (!publishRetryTimer.current) {
-                publishRetryTimer.current = setTimeout(() => {
-                  publishRetryTimer.current = null
-                  if (laDirty.current) setLaRetryTick((t) => t + 1)
-                }, 10_000)
-              }
-            })
-        } else if (
-          !laPushRegistration.current &&
-          groupJson !== laPublishedGroup.current
-        ) {
-          logDiagnostic('la', 'publish-deferred', {
-            reason: 'no-registration',
-            groupId: executing.id,
-            upcomingAlarmCount: upcomingAlarms.length,
-            executionStateReady,
-          })
-        }
-      } else {
+      } else if (effectiveRuns.length === 0) {
         // ActivityKit activities persist across app launches, but these refs
         // do not. Reconcile native state after synced execution state loads
-        // so an orphaned Live Activity cannot outlive its explicitly started
-        // run or re-register itself for background pushes.
+        // so orphaned Live Activities cannot outlive explicitly started runs.
         retireIfIdle()
+      } else {
+        noExecutionReconciled.current = false
+        for (const run of effectiveRuns) {
+          const runtime = runtimeFor(run.runId)
+          const executing = snapshot.groups.find(
+            (group) => group.id === run.groupId && group.executing,
+          )
+          const runAlarms = run.upcomingAlarms ?? EMPTY_UPCOMING_ALARMS
+          if (!executing) {
+            retireRunActivityOnly(run.runId)
+            continue
+          }
+          runtime.retiredActivityOnly = false
+          const activity = serializeActivity(
+            executing,
+            now,
+            runAlarms,
+            run.runId,
+          )
+          // When the rendered content changes, replace the activity instead
+          // of updating it: iOS can permanently brick an activity's
+          // update-render channel, while Activity.request always renders.
+          // The signature covers the payload AND which blocks the view
+          // resolves as current/up-next — a block seam changes what the
+          // view draws without changing the baked payload itself.
+          const nowMs = now.getTime()
+          const curBlock = executing.blocks.find(
+            (b) =>
+              !b.done && Date.parse(b.startAt) <= nowMs && Date.parse(b.endAt) > nowMs,
+          )
+          const nextBlock = executing.blocks.find(
+            (b) => !b.done && Date.parse(b.startAt) > nowMs,
+          )
+          const signature = JSON.stringify({
+            g: executing,
+            cur: curBlock?.id ?? null,
+            nxt: nextBlock?.id ?? null,
+            alarms: runAlarms,
+            runId: run.runId,
+          })
+          // When the seam-push backend is reachable (signed-in + endpoint
+          // configured + a push token was issued — iOS 17.2+ only) one
+          // activity holds the whole run: app-side updates keep its state
+          // fresh and scheduled APNs pushes render each boundary — replacing
+          // would rotate the push token every seam.
+          // localStorage.tbSeamPush='0' reverts to replace-on-change.
+          const seamPush =
+            signedIn &&
+            Boolean(laEndpoint()) &&
+            runtime.pushRegistration != null &&
+            localStorage.getItem('tbSeamPush') !== '0'
+          // groupName/groupColor are immutable Activity attributes — a push
+          // can't change them, so a rename/recolor must replace the activity
+          // even in seam-push mode (which otherwise always updates).
+          const attrSig = JSON.stringify([executing.name, executing.color])
+          if (
+            runtime.liveActivityGroupId === executing.id &&
+            attrSig === runtime.attributes &&
+            (signature === runtime.signature || seamPush)
+          ) {
+            runtime.signature = signature
+            void TimeBlockBridge.updateLiveActivity({
+              activity,
+              runId: run.runId,
+              keepActivityId:
+                runtime.pushRegistration?.activityId ??
+                runtime.lastActivityId ??
+                undefined,
+              deadActivityIds: laDeadActivityIds.current.size
+                ? [...laDeadActivityIds.current]
+                : undefined,
+            })
+              .then(({ count }) => {
+                console.log(`[TimeBlock] updateLiveActivity count=${count}`)
+                // 0 = the activity is gone (dismissed/expired) — restart it.
+                if (count === 0) {
+                  runtime.liveActivityGroupId = null
+                  const deadId = runtime.lastActivityId
+                  startRunLiveActivity(
+                    run.runId,
+                    activity,
+                    executing.id,
+                    signature,
+                    attrSig,
+                    () => {
+                      if (deadId) {
+                        queueLiveActivityEnd({
+                          activityId: deadId,
+                          activityOnly: true,
+                        })
+                      }
+                    },
+                  )
+                }
+              })
+              .catch(warn('updateLiveActivity'))
+          } else {
+            // Any prior activity for this run gets retired by the plugin once
+            // the fresh one primes — an end push is what actually dismisses
+            // its card (app-side end leaves zombie presentations bound to
+            // surfaces). Fire it only AFTER the replacement is confirmed.
+            const retiringId = runtime.lastActivityId
+            startRunLiveActivity(
+              run.runId,
+              activity,
+              executing.id,
+              signature,
+              attrSig,
+              () => {
+                if (retiringId) {
+                  queueLiveActivityEnd({
+                    activityId: retiringId,
+                    activityOnly: true,
+                  })
+                }
+              },
+            )
+            if (retiringId) {
+              // If the start fails, the next tick republishes whichever
+              // registration survives instead of leaving the old doc dead.
+              runtime.publishedGroupJson = null
+            }
+          }
+
+          // Publish the push registration whenever the rendered group content
+          // changes — the backend derives seam times from the baked blocks,
+          // so no per-seam publish is needed. Token events clear the per-run
+          // published JSON to force a republish.
+          const groupJson = JSON.stringify({
+            group: executing,
+            alarms: runAlarms,
+            runId: run.runId,
+          })
+          if (
+            runtime.pushRegistration &&
+            groupJson !== runtime.publishedGroupJson
+          ) {
+            const reg = runtime.pushRegistration
+            saveActiveLiveActivityRun(run.runId, reg.activityId)
+            const post = publishLiveActivityPush(reg, activity, {
+              installationId: installationId.current ?? undefined,
+              pushToStartToken: pushToStartToken.current ?? undefined,
+              runId: run.runId,
+            })
+            trackLaPublishPost(post)
+            void post.catch(() => {})
+            logDiagnostic('la', 'publish-begin', {
+              id: reg.activityId.slice(0, 8),
+              runId: run.runId.slice(0, 8),
+            })
+            void post
+              .then((r) => {
+                if (r.endedRun === true) {
+                  logDiagnostic('la', 'publish-ended-run', {
+                    id: reg.activityId.slice(0, 8),
+                    runId: run.runId.slice(0, 8),
+                  })
+                  if (run.ownerDeviceId && run.startedAt) {
+                    onRunEndSuppressedRef.current?.({
+                      runId: run.runId,
+                      groupId: run.groupId,
+                      ownerDeviceId: run.ownerDeviceId,
+                      startedAt: run.startedAt,
+                    })
+                  }
+                  return
+                }
+                if (r.deadToken) {
+                  // APNs revoked the posted credential (~8h wall or a
+                  // replaced activity): stop aiming publishes at it, mark it
+                  // dead so its token re-emits are ignored, and re-sync —
+                  // the activity that's actually live re-registers while the
+                  // dead one gets retired on the next update.
+                  laDeadActivityIds.current.add(reg.activityId)
+                  if (
+                    runtime.pushRegistration?.activityId === reg.activityId &&
+                    runtime.pushRegistration.token === reg.token
+                  ) {
+                    runtime.pushRegistration = null
+                  }
+                  if (runtime.lastActivityId === reg.activityId) {
+                    runtime.lastActivityId = null
+                  }
+                  logDiagnostic('la', 'publish-deadtoken', {
+                    id: reg.activityId.slice(0, 8),
+                    runId: run.runId.slice(0, 8),
+                  })
+                  void TimeBlockBridge.syncLiveActivityTokens().catch(() => {})
+                  return
+                }
+                logDiagnostic('la', 'publish-ok', {
+                  id: reg.activityId.slice(0, 8),
+                  runId: run.runId.slice(0, 8),
+                })
+                // Mark only on success — a failed publish retries on the next
+                // repush tick rather than silently skipping the whole run.
+                runtime.publishedGroupJson = groupJson
+                if (runtime.dirtyJson === groupJson) {
+                  setRunDirty(runtime, false)
+                }
+              })
+              .catch((e) => {
+                warn('laPublish')(e)
+                logDiagnostic('la', 'publish-fail', {
+                  id: reg.activityId.slice(0, 8),
+                  runId: run.runId.slice(0, 8),
+                  err: String(e),
+                })
+                // A lost publish (suspended mid-flight, server hiccup) leaves
+                // the run's seam pushes unarmed — retry shortly while the app
+                // is alive instead of waiting for a foreground or an edit.
+                if (!publishRetryTimer.current) {
+                  publishRetryTimer.current = setTimeout(() => {
+                    publishRetryTimer.current = null
+                    if (anyRunDirty()) setLaRetryTick((t) => t + 1)
+                  }, 10_000)
+                }
+              })
+          } else if (
+            !runtime.pushRegistration &&
+            groupJson !== runtime.publishedGroupJson
+          ) {
+            logDiagnostic('la', 'publish-deferred', {
+              reason: 'no-registration',
+              groupId: executing.id,
+              runId: run.runId.slice(0, 8),
+              upcomingAlarmCount: runAlarms.length,
+              executionStateReady,
+            })
+          }
+        }
       }
 
       // Repush just past the next block boundary so the signature check
-      // swaps the Live Activity onto the next block while the app is open.
+      // swaps each Live Activity onto the next block while the app is open.
       // (While the app is dead the widget extension's boundary wakes do
       // this, but those only fire when a TimeBlock widget is installed.)
       const nextBoundary = snapshot.groups
@@ -930,7 +1149,7 @@ export function useNativeBridge({
       clearTimeout(timer)
       if (boundaryTimer.current) clearTimeout(boundaryTimer.current)
     }
-  }, [groups, executingGroupId, executionRunId, signedIn, accountDeleting, executionStateReady, executionLiveActivityEnabled, upcomingAlarms, laRetryTick, endLiveActivityForRun])
+  }, [groups, effectiveRuns, signedIn, accountDeleting, executionStateReady, executionLiveActivityEnabled, laRetryTick, endLiveActivityForRun])
 
   return { endLiveActivityForRun }
 }

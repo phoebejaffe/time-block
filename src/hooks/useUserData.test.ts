@@ -31,24 +31,35 @@ let executionOnData:
   | ((payload: {
       exists: boolean
       revision: number
+      activeRuns?: unknown
       active: unknown
       endFacts: unknown[]
+      mirrorWriteId?: string
     }) => void)
   | null = null
 let executionCommitOffline = false
-let executionRemoteState = {
+type FakeExecutionRun = {
+  runId: string
+  groupId: string
+  owner: {
+    deviceId: string
+    startedAt: string
+    alarmDelivery?: string
+  } & Record<string, unknown>
+}
+let executionRemoteState: {
+  exists: boolean
+  revision: number
+  active: FakeExecutionRun | null
+  activeRuns?: FakeExecutionRun[]
+  endFacts: Array<Record<string, unknown>>
+  mirrorWriteId?: string
+} = {
   exists: false,
   revision: 0,
-  active: null as null | {
-    runId: string
-    groupId: string
-    owner: {
-      deviceId: string
-      startedAt: string
-      alarmDelivery?: string
-    }
-  },
-  endFacts: [] as Array<Record<string, unknown>>,
+  active: null,
+  activeRuns: undefined,
+  endFacts: [],
 }
 
 vi.mock('firebase/auth', () => ({
@@ -110,7 +121,10 @@ vi.mock('../lib/executionSync', () => ({
         // entry stays queued and nothing commits.
         return new Promise(() => {})
       }
-      let active = executionRemoteState.active
+      let runs = [
+        ...(executionRemoteState.activeRuns ??
+          (executionRemoteState.active ? [executionRemoteState.active] : [])),
+      ]
       const endFacts = [...executionRemoteState.endFacts]
       if (
         (transition.type === 'end' || transition.type === 'auto-end') &&
@@ -120,59 +134,89 @@ vi.mock('../lib/executionSync', () => ({
           runId: transition.target.runId,
           endedAt: transition.endedAt ?? '',
         })
-        if (active?.runId === transition.target.runId) active = null
+        runs = runs.filter((run) => run.runId !== transition.target?.runId)
       } else if (transition.type === 'start' && transition.run) {
-        if (transition.endTarget) {
+        const endTargets = [
+          ...(transition.endTarget ? [transition.endTarget] : []),
+          ...((
+            transition as {
+              endTargets?: Array<{ runId: string }>
+            }
+          ).endTargets ?? []),
+        ]
+        for (const target of endTargets) {
           endFacts.push({
-            runId: transition.endTarget.runId,
+            runId: target.runId,
             endedAt: transition.endedAt ?? '',
           })
         }
-        active = transition.run
+        runs = [
+          ...runs.filter(
+            (run) =>
+              run.runId !== transition.run?.runId &&
+              !endTargets.some((target) => target.runId === run.runId),
+          ),
+          transition.run,
+        ]
       } else if (
         transition.type === 'owner-patch' &&
-        active &&
         transition.target &&
-        active.runId === transition.target.runId &&
         transition.patch
       ) {
-        active = {
-          ...active,
-          owner: { ...active.owner, ...transition.patch },
-        }
+        runs = runs.map((run) =>
+          run.runId === transition.target?.runId
+            ? { ...run, owner: { ...run.owner, ...transition.patch } }
+            : run,
+        )
       } else if (
         transition.type === 'transfer-owner' &&
-        active &&
         transition.target &&
-        active.runId === transition.target.runId &&
         transition.owner
       ) {
-        const carriedKeys = (
-          active.owner as { disabledAlarmKeys?: string[] }
-        ).disabledAlarmKeys
-        const carriedMute = (
-          active.owner as { muteAllForRun?: boolean }
-        ).muteAllForRun
-        active = {
-          ...active,
-          owner: {
-            ...transition.owner,
-            startedAt: active.owner.startedAt,
-            alarmDelivery: 'unknown',
-            ...(carriedKeys?.length
-              ? { disabledAlarmKeys: [...carriedKeys] }
-              : {}),
-            ...(carriedMute === true ? { muteAllForRun: true } : {}),
-          },
-        }
+        runs = runs.map((run) => {
+          if (run.runId !== transition.target?.runId) return run
+          const carriedKeys = (
+            run.owner as { disabledAlarmKeys?: string[] }
+          ).disabledAlarmKeys
+          const carriedMute = (
+            run.owner as { muteAllForRun?: boolean }
+          ).muteAllForRun
+          return {
+            ...run,
+            owner: {
+              ...transition.owner!,
+              startedAt: run.owner.startedAt,
+              alarmDelivery: 'unknown',
+              ...(carriedKeys?.length
+                ? { disabledAlarmKeys: [...carriedKeys] }
+                : {}),
+              ...(carriedMute === true ? { muteAllForRun: true } : {}),
+            },
+          }
+        })
       }
+      runs = runs.sort((a, b) =>
+        `${a.owner.startedAt}${a.runId}` < `${b.owner.startedAt}${b.runId}`
+          ? -1
+          : 1,
+      )
+      const active = runs[0] ?? null
+      const initialRevision = executionRemoteState.revision
       executionRemoteState = {
         exists: true,
-        revision: executionRemoteState.revision + 1,
+        revision: initialRevision + 1,
         active,
+        activeRuns: runs,
         endFacts,
+        ...(executionRemoteState.mirrorWriteId
+          ? { mirrorWriteId: executionRemoteState.mirrorWriteId }
+          : {}),
       }
-      return { outcome: 'committed', state: executionRemoteState }
+      return {
+        outcome: 'committed',
+        state: executionRemoteState,
+        initialRevision,
+      }
     },
   ),
   subscribeExecutionState: vi.fn(
@@ -181,6 +225,7 @@ vi.mock('../lib/executionSync', () => ({
       onData: (payload: {
         exists: boolean
         revision: number
+        activeRuns?: unknown
         active: unknown
         endFacts: unknown[]
       }) => void,
@@ -231,6 +276,85 @@ vi.mock('../lib/executionSync', () => ({
     a: { runId?: string } | null | undefined,
     b: { runId?: string } | null | undefined,
   ) => Boolean(a?.runId && b?.runId && a.runId === b.runId),
+  sameLegacyExecutionRunIdentity: (
+    a: {
+      runId: string
+      groupId: string
+      owner: { deviceId: string; startedAt: string }
+    },
+    b: {
+      runId: string
+      groupId: string
+      owner: { deviceId: string; startedAt: string }
+    },
+  ) =>
+    (a.runId === b.runId &&
+      a.groupId === b.groupId &&
+      a.owner.startedAt === b.owner.startedAt) ||
+    (a.groupId === b.groupId &&
+      a.owner.deviceId === b.owner.deviceId &&
+      a.owner.startedAt === b.owner.startedAt),
+  executionRunSortKey: (run: {
+    runId: string
+    owner: { startedAt: string }
+  }) => `${run.owner.startedAt}${run.runId}`,
+  trustedLegacyImportedRun: (
+    run: {
+      runId: string
+      groupId: string
+      owner: { deviceId: string; startedAt: string }
+    },
+    activeRuns: Array<{
+      runId: string
+      groupId: string
+      owner: { startedAt: string }
+    }>,
+    endFacts: Array<{ runId: string; groupId: string; startedAt: string }>,
+  ) => {
+    const stale =
+      activeRuns.some(
+        (candidate) =>
+          candidate.runId === run.runId &&
+          (candidate.groupId !== run.groupId ||
+            candidate.owner.startedAt !== run.owner.startedAt),
+      ) ||
+      endFacts.some(
+        (fact) =>
+          fact.runId === run.runId &&
+          (fact.groupId !== run.groupId ||
+            fact.startedAt !== run.owner.startedAt),
+      )
+    return stale
+      ? {
+          ...run,
+          runId: `legacy:${run.groupId}:${run.owner.deviceId}:${Date.parse(run.owner.startedAt)}`,
+        }
+      : run
+  },
+  executionOwnerMirrorPatch: (
+    current: Record<string, unknown>,
+    mirrored: Record<string, unknown>,
+  ) => {
+    const patch: Record<string, unknown> = {}
+    if (
+      mirrored.alarmDelivery &&
+      (mirrored.alarmDelivery !== current.alarmDelivery ||
+        mirrored.deliveryUpdatedAt !== current.deliveryUpdatedAt)
+    ) {
+      patch.alarmDelivery = mirrored.alarmDelivery
+      patch.deliveryUpdatedAt = mirrored.deliveryUpdatedAt
+    }
+    if (
+      JSON.stringify(current.disabledAlarmKeys ?? []) !==
+      JSON.stringify(mirrored.disabledAlarmKeys ?? [])
+    ) {
+      patch.disabledAlarmKeys = mirrored.disabledAlarmKeys ?? []
+    }
+    if ((current.muteAllForRun === true) !== (mirrored.muteAllForRun === true)) {
+      patch.muteAllForRun = mirrored.muteAllForRun === true
+    }
+    return Object.keys(patch).length > 0 ? patch : null
+  },
   patchExecutionOwner: (
     owner: Record<string, unknown>,
     patch: Record<string, unknown>,
@@ -358,6 +482,7 @@ beforeEach(() => {
     exists: false,
     revision: 0,
     active: null,
+    activeRuns: undefined,
     endFacts: [],
   }
   localStorage.clear()
@@ -993,7 +1118,7 @@ describe('field-scoped writes', () => {
     ).toContain('execution-group-missing')
   })
 
-  it('starts a replacement as one exact end-plus-start transition', async () => {
+  it('starts alongside by default and retires explicit endTargets atomically', async () => {
     vi.useFakeTimers()
     const v = view()
     const group = createBlockGroup({ id: 'g1' })
@@ -1013,6 +1138,10 @@ describe('field-scoped writes', () => {
       ...ownerA,
       startedAt: '2026-10-01T10:00:00.000Z',
     }
+    const ownerC = {
+      ...ownerA,
+      startedAt: '2026-10-01T11:00:00.000Z',
+    }
 
     act(() => {
       v.current.setExecution('g1', ownerA)
@@ -1022,20 +1151,242 @@ describe('field-scoped writes', () => {
       v.current.setExecution('g1', ownerB)
     })
     await flushPush()
+
+    expect(v.current.executionRuns.map((run) => run.runId)).toEqual([
+      'run-test-1',
+      'run-test-2',
+    ])
+    let transitions = vi.mocked(commitExecutionTransition).mock.calls.map(
+      (call) => call[1],
+    )
+    expect(transitions[1]).toMatchObject({
+      type: 'start',
+      run: { runId: 'run-test-2', groupId: 'g1' },
+    })
+    expect(transitions[1]).not.toHaveProperty('endTarget')
+    expect(transitions[1]).not.toHaveProperty('endTargets')
+
+    const endTarget = {
+      runId: 'run-test-2',
+      groupId: 'g1',
+      ownerDeviceId: ownerB.deviceId,
+      startedAt: ownerB.startedAt,
+    }
+    act(() => {
+      v.current.setExecution('g1', ownerC, { endTargets: [endTarget] })
+    })
+    await flushPush()
+
+    expect(v.current.executionRuns.map((run) => run.runId)).toEqual([
+      'run-test-1',
+      'run-test-3',
+    ])
+    transitions = vi.mocked(commitExecutionTransition).mock.calls.map(
+      (call) => call[1],
+    )
+    expect(transitions.at(-1)).toMatchObject({
+      type: 'start',
+      run: { runId: 'run-test-3', groupId: 'g1' },
+      endTargets: [endTarget],
+    })
+  })
+
+  it('exposes every authoritative run while the legacy scalar view follows the mirror', async () => {
+    vi.useFakeTimers()
+    const v = view()
+    const groupA = createBlockGroup({ id: 'g1' })
+    const groupB = createBlockGroup({ id: 'g2' })
+    const runA = {
+      runId: 'run-a',
+      groupId: 'g1',
+      owner: {
+        deviceId: 'device-1',
+        platform: 'ios',
+        label: 'This iPhone',
+        startedAt: '2026-10-01T09:00:00.000Z',
+      },
+    }
+    const runB = {
+      runId: 'run-b',
+      groupId: 'g2',
+      owner: {
+        ...runA.owner,
+        startedAt: '2026-10-01T10:00:00.000Z',
+      },
+    }
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        plan: { groups: [groupA, groupB] },
+        executingGroupId: 'g1',
+        executionOwner: runA.owner,
+        executionRunId: 'run-a',
+        executionMirrorRevision: 2,
+      })
+      executionOnData?.({
+        exists: true,
+        revision: 2,
+        activeRuns: [runA, runB],
+        active: runA,
+        endFacts: [],
+      })
+    })
+
+    expect(v.current.executionRuns.map((run) => run.runId)).toEqual([
+      'run-a',
+      'run-b',
+    ])
+    expect(v.current.executingGroupId).toBe('g1')
+    expect(v.current.executionRunId).toBe('run-a')
+  })
+
+  it('suppresses only the targeted run for a pending end or terminal end fact', async () => {
+    vi.useFakeTimers()
+    const v = view()
+    const groupA = createBlockGroup({ id: 'g1' })
+    const groupB = createBlockGroup({ id: 'g2' })
+    const runA = {
+      runId: 'run-a',
+      groupId: 'g1',
+      owner: {
+        deviceId: 'device-1',
+        platform: 'ios',
+        label: 'This iPhone',
+        startedAt: '2026-10-01T09:00:00.000Z',
+      },
+    }
+    const runB = {
+      runId: 'run-b',
+      groupId: 'g2',
+      owner: {
+        ...runA.owner,
+        startedAt: '2026-10-01T10:00:00.000Z',
+      },
+    }
+    const refA = {
+      runId: 'run-a',
+      groupId: 'g1',
+      ownerDeviceId: 'device-1',
+      startedAt: runA.owner.startedAt,
+    }
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        plan: { groups: [groupA, groupB] },
+        executingGroupId: 'g1',
+        executionOwner: runA.owner,
+        executionRunId: 'run-a',
+        executionMirrorRevision: 2,
+      })
+      executionOnData?.({
+        exists: true,
+        revision: 2,
+        activeRuns: [runA, runB],
+        active: runA,
+        endFacts: [],
+      })
+    })
+
+    act(() => {
+      v.current.clearExecution(refA)
+    })
+    expect(v.current.executionRuns.map((run) => run.runId)).toEqual(['run-b'])
+    expect(v.current.executingGroupId).toBe('g2')
+
+    await act(async () => {
+      executionOnData?.({
+        exists: true,
+        revision: 3,
+        activeRuns: [runA, runB],
+        active: runA,
+        endFacts: [{ ...refA, endedAt: '2026-10-01T11:00:00.000Z' }],
+      })
+    })
+    expect(v.current.executionRuns.map((run) => run.runId)).toEqual(['run-b'])
+  })
+
+  it('patches and transfers the targeted run among several active runs', async () => {
+    vi.useFakeTimers()
+    const v = view()
+    const groupA = createBlockGroup({ id: 'g1' })
+    const groupB = createBlockGroup({ id: 'g2' })
+    const runA = {
+      runId: 'run-a',
+      groupId: 'g1',
+      owner: {
+        deviceId: 'device-1',
+        platform: 'ios',
+        label: 'This iPhone',
+        startedAt: '2026-10-01T09:00:00.000Z',
+      },
+    }
+    const runB = {
+      runId: 'run-b',
+      groupId: 'g2',
+      owner: {
+        ...runA.owner,
+        startedAt: '2026-10-01T10:00:00.000Z',
+      },
+    }
+    const refB = {
+      runId: 'run-b',
+      groupId: 'g2',
+      ownerDeviceId: 'device-1',
+      startedAt: runB.owner.startedAt,
+    }
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        plan: { groups: [groupA, groupB] },
+        executingGroupId: 'g1',
+        executionOwner: runA.owner,
+        executionRunId: 'run-a',
+        executionMirrorRevision: 2,
+      })
+      executionOnData?.({
+        exists: true,
+        revision: 2,
+        activeRuns: [runA, runB],
+        active: runA,
+        endFacts: [],
+      })
+    })
+
+    act(() => {
+      v.current.setExecutionAlarmDelivery('device-1', 'alarmkit', refB)
+    })
+    expect(
+      v.current.executionRuns.find((run) => run.runId === 'run-a')?.owner
+        .alarmDelivery,
+    ).toBeUndefined()
+    expect(
+      v.current.executionRuns.find((run) => run.runId === 'run-b')?.owner
+        .alarmDelivery,
+    ).toBe('alarmkit')
+
+    act(() => {
+      const outcome = v.current.transferExecutionOwner(
+        { deviceId: 'device-2', platform: 'web', label: 'Browser' },
+        refB,
+      )
+      expect(outcome).toBe('queued')
+    })
+    expect(v.current.executionTransfersPending).toEqual([
+      expect.objectContaining({ runId: 'run-b' }),
+    ])
     await flushPush()
 
     const transitions = vi.mocked(commitExecutionTransition).mock.calls.map(
       (call) => call[1],
     )
-    expect(transitions[0]).toMatchObject({
-      type: 'start',
-      run: { runId: 'run-test-1', groupId: 'g1' },
-    })
-    expect(transitions.at(-1)).toMatchObject({
-      type: 'start',
-      run: { runId: 'run-test-2', groupId: 'g1' },
-      endTarget: { runId: 'run-test-1', groupId: 'g1' },
-    })
+    expect(transitions.some((transition) =>
+      transition.type === 'owner-patch' &&
+      transition.target?.runId === 'run-b'
+    )).toBe(true)
+    expect(transitions.some((transition) =>
+      transition.type === 'transfer-owner' &&
+      transition.target?.runId === 'run-b'
+    )).toBe(true)
   })
 
   it('keeps a pending end suppressing a stale mirrored start until the transition commits', async () => {
@@ -1175,6 +1526,59 @@ describe('field-scoped writes', () => {
     })
   })
 
+  it('rebases a second start queued while the first start commit is in flight', async () => {
+    vi.useFakeTimers()
+    const v = view()
+    const owner = {
+      deviceId: 'device-1',
+      platform: 'ios' as const,
+      label: 'This iPhone',
+      startedAt: '2026-10-01T09:00:00.000Z',
+    }
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        plan: { groups: [createBlockGroup({ id: 'g1' }), createBlockGroup({ id: 'g2' })] },
+      })
+    })
+
+    const defaultImplementation = vi.mocked(commitExecutionTransition).getMockImplementation()
+    let releaseFirstCommit!: () => void
+    const firstCommitGate = new Promise<void>((resolve) => {
+      releaseFirstCommit = resolve
+    })
+    vi.mocked(commitExecutionTransition).mockImplementationOnce(
+      async (uid, transition) => {
+        await firstCommitGate
+        return defaultImplementation!(uid, transition)
+      },
+    )
+
+    act(() => {
+      v.current.setExecution('g1', owner)
+    })
+    act(() => {
+      v.current.setExecution('g2', owner)
+    })
+    expect(vi.mocked(commitExecutionTransition)).toHaveBeenCalledTimes(1)
+
+    releaseFirstCommit()
+    await flushPush()
+
+    const starts = vi.mocked(commitExecutionTransition).mock.calls
+      .map((call) => call[1])
+      .filter((transition) => transition.type === 'start')
+    expect(starts).toHaveLength(2)
+    expect(starts[0]).toMatchObject({ baseRevision: 0 })
+    expect(starts[1]).toMatchObject({ baseRevision: 1 })
+    expect(v.current.executionRuns).toHaveLength(2)
+    expect(
+      JSON.parse(
+        globalThis.localStorage.getItem('time-block:execution-outbox:v1') ?? '[]',
+      ),
+    ).toEqual([])
+  })
+
   it('imports a legacy mirror end into the authoritative transition log', async () => {
     vi.useFakeTimers()
     const owner = {
@@ -1226,6 +1630,256 @@ describe('field-scoped writes', () => {
       ),
     ).toBe(true)
     expect(v.current.executingGroupId).toBeNull()
+  })
+
+  it('preserves additional concurrent runs when importing a legacy mirror end', async () => {
+    vi.useFakeTimers()
+    const ownerA = {
+      deviceId: 'device-1',
+      platform: 'ios' as const,
+      label: 'This iPhone',
+      startedAt: '2026-10-01T09:00:00.000Z',
+    }
+    const ownerB = {
+      ...ownerA,
+      startedAt: '2026-10-01T10:00:00.000Z',
+    }
+    const runA = { runId: 'run-a', groupId: 'g1', owner: ownerA }
+    const runB = { runId: 'run-b', groupId: 'g2', owner: ownerB }
+    executionRemoteState = {
+      exists: true,
+      revision: 2,
+      active: runA,
+      activeRuns: [runA, runB],
+      endFacts: [],
+      mirrorWriteId: 'write-1',
+    }
+    const v = view()
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        plan: {
+          groups: [createBlockGroup({ id: 'g1' }), createBlockGroup({ id: 'g2' })],
+        },
+        executingGroupId: 'g1',
+        executionOwner: ownerA,
+        executionRunId: 'run-a',
+        executionMirrorRevision: 2,
+        executionMirrorWriteId: 'write-1',
+      })
+    })
+    expect(v.current.executionRuns.map((run) => run.runId)).toEqual([
+      'run-a',
+      'run-b',
+    ])
+
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:10:00.000Z',
+        plan: {
+          groups: [createBlockGroup({ id: 'g1' }), createBlockGroup({ id: 'g2' })],
+        },
+        executingGroupId: null,
+        executionMirrorRevision: 3,
+        executionMirrorWriteId: 'write-1',
+      })
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    const transitions = vi.mocked(commitExecutionTransition).mock.calls.map(
+      (call) => call[1],
+    )
+    expect(
+      transitions.some(
+        (transition) =>
+          transition.type === 'end' && transition.target?.runId === 'run-a',
+      ),
+    ).toBe(true)
+    expect(v.current.executionRuns.map((run) => run.runId)).toEqual(['run-b'])
+  })
+
+  it('imports owner controls changed by a legacy mirror write', async () => {
+    vi.useFakeTimers()
+    const owner = {
+      deviceId: 'device-1',
+      platform: 'ios' as const,
+      label: 'This iPhone',
+      startedAt: '2026-10-01T09:00:00.000Z',
+    }
+    executionRemoteState = {
+      exists: true,
+      revision: 2,
+      active: { runId: 'run-a', groupId: 'g1', owner },
+      endFacts: [],
+      mirrorWriteId: 'write-1',
+    }
+    const v = view()
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        plan: { groups: [createBlockGroup({ id: 'g1' })] },
+        executingGroupId: 'g1',
+        executionOwner: owner,
+        executionRunId: 'run-a',
+        executionMirrorRevision: 2,
+        executionMirrorWriteId: 'write-1',
+      })
+    })
+
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:10:00.000Z',
+        plan: { groups: [createBlockGroup({ id: 'g1' })] },
+        executingGroupId: 'g1',
+        executionOwner: {
+          ...owner,
+          disabledAlarmKeys: ['alarm-1'],
+          muteAllForRun: true,
+        },
+        executionRunId: 'run-a',
+        executionMirrorRevision: 3,
+        executionMirrorWriteId: 'write-1',
+      })
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    const transitions = vi.mocked(commitExecutionTransition).mock.calls.map(
+      (call) => call[1],
+    )
+    expect(
+      transitions.some(
+        (transition) =>
+          transition.type === 'owner-patch' &&
+          transition.target?.runId === 'run-a' &&
+          transition.patch?.muteAllForRun === true &&
+          JSON.stringify(transition.patch?.disabledAlarmKeys) ===
+            JSON.stringify(['alarm-1']),
+      ),
+    ).toBe(true)
+    expect(v.current.executionRuns[0]?.owner).toMatchObject({
+      disabledAlarmKeys: ['alarm-1'],
+      muteAllForRun: true,
+    })
+  })
+
+  it('imports an ownership transfer changed by a legacy mirror write', async () => {
+    vi.useFakeTimers()
+    const owner = {
+      deviceId: 'device-1',
+      platform: 'ios' as const,
+      label: 'This iPhone',
+      startedAt: '2026-10-01T09:00:00.000Z',
+    }
+    executionRemoteState = {
+      exists: true,
+      revision: 2,
+      active: { runId: 'run-a', groupId: 'g1', owner },
+      endFacts: [],
+      mirrorWriteId: 'write-1',
+    }
+    view()
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        plan: { groups: [createBlockGroup({ id: 'g1' })] },
+        executingGroupId: 'g1',
+        executionOwner: owner,
+        executionRunId: 'run-a',
+        executionMirrorRevision: 2,
+        executionMirrorWriteId: 'write-1',
+      })
+    })
+
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:10:00.000Z',
+        plan: { groups: [createBlockGroup({ id: 'g1' })] },
+        executingGroupId: 'g1',
+        executionOwner: {
+          ...owner,
+          deviceId: 'device-2',
+          label: 'Other iPhone',
+          generation: 1,
+        },
+        executionRunId: 'run-a',
+        executionMirrorRevision: 3,
+        executionMirrorWriteId: 'write-1',
+      })
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    const transfers = vi.mocked(commitExecutionTransition).mock.calls
+      .map((call) => call[1])
+      .filter((transition) => transition.type === 'transfer-owner')
+    expect(transfers).toEqual([
+      expect.objectContaining({
+        target: expect.objectContaining({ runId: 'run-a' }),
+        owner: expect.objectContaining({ deviceId: 'device-2' }),
+        baseGeneration: 0,
+      }),
+    ])
+  })
+
+  it('preserves a valid legacy-generated run id when importing a mirror replacement', async () => {
+    vi.useFakeTimers()
+    const ownerA = {
+      deviceId: 'device-1',
+      platform: 'ios' as const,
+      label: 'This iPhone',
+      startedAt: '2026-10-01T09:00:00.000Z',
+    }
+    const ownerC = {
+      ...ownerA,
+      startedAt: '2026-10-01T10:00:00.000Z',
+    }
+    executionRemoteState = {
+      exists: true,
+      revision: 2,
+      active: { runId: 'run-a', groupId: 'g1', owner: ownerA },
+      endFacts: [],
+      mirrorWriteId: 'write-1',
+    }
+    view()
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:00:00.000Z',
+        plan: {
+          groups: [createBlockGroup({ id: 'g1' }), createBlockGroup({ id: 'g2' })],
+        },
+        executingGroupId: 'g1',
+        executionOwner: ownerA,
+        executionRunId: 'run-a',
+        executionMirrorRevision: 2,
+        executionMirrorWriteId: 'write-1',
+      })
+    })
+
+    await act(async () => {
+      userStateOnData?.({
+        updatedAt: '2026-10-01T00:10:00.000Z',
+        plan: {
+          groups: [createBlockGroup({ id: 'g1' }), createBlockGroup({ id: 'g2' })],
+        },
+        executingGroupId: 'g2',
+        executionOwner: ownerC,
+        executionRunId: 'run-c-legacy',
+        executionMirrorRevision: 3,
+        executionMirrorWriteId: 'write-1',
+      })
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+
+    const starts = vi.mocked(commitExecutionTransition).mock.calls
+      .map((call) => call[1])
+      .filter((transition) => transition.type === 'start')
+    expect(starts.at(-1)).toMatchObject({
+      run: { runId: 'run-c-legacy', groupId: 'g2' },
+      endTarget: { runId: 'run-a', groupId: 'g1' },
+    })
   })
 
   it('derives a fresh legacy run id when importing a mirror replacement', async () => {

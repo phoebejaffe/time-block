@@ -109,6 +109,7 @@ function rawUserDoc(): Record<string, unknown> {
     },
     executionRunId: 'run-1',
     executionMirrorRevision: 3.9,
+    executionMirrorWriteId: 'write-1',
     savedCalendarUsers: [
       { id: 'u1', name: 'Ada', email: 'ada@example.com' },
       { id: 'u2', name: 'Bad', email: 'not-an-email' }, // dropped
@@ -287,6 +288,7 @@ describe('SYNC_CONTENT_HASH_KEYS ↔ pushed field set invariant', () => {
     'executionOwner',
     'executionRunId',
     'executionMirrorRevision',
+    'executionMirrorWriteId',
   ]
 
   // Every SyncPayload field populated — Object.keys enumerates the synced
@@ -331,6 +333,7 @@ describe('SYNC_CONTENT_HASH_KEYS ↔ pushed field set invariant', () => {
     },
     executionRunId: 'run-1',
     executionMirrorRevision: 1,
+    executionMirrorWriteId: 'write-1',
     savedCalendarUsers: [
       { id: 'u1', name: 'Ada', email: 'ada@example.com' },
     ],
@@ -457,6 +460,7 @@ describe('subscribeUserState', () => {
     expect(payload.executionOwner).toEqual(raw.executionOwner)
     expect(payload.executionRunId).toBe('run-1')
     expect(payload.executionMirrorRevision).toBe(3) // 3.9 floored
+    expect(payload.executionMirrorWriteId).toBe('write-1')
 
     // fieldHashes: every content key present in the raw doc, hashed from the
     // raw (pre-normalization) stored value.
@@ -469,6 +473,7 @@ describe('subscribeUserState', () => {
     expect(payload.fieldHashes).not.toHaveProperty('executionOwner')
     expect(payload.fieldHashes).not.toHaveProperty('executionRunId')
     expect(payload.fieldHashes).not.toHaveProperty('executionMirrorRevision')
+    expect(payload.fieldHashes).not.toHaveProperty('executionMirrorWriteId')
     expect(payload.fieldHashes).not.toHaveProperty('mysteryField')
   })
 
@@ -488,6 +493,7 @@ describe('subscribeUserState', () => {
     expect('executionOwner' in payload).toBe(false)
     expect('executionRunId' in payload).toBe(false)
     expect('executionMirrorRevision' in payload).toBe(false)
+    expect('executionMirrorWriteId' in payload).toBe(false)
     expect(payload.savedCalendarUsers).toEqual([])
     expect(payload.settings).toEqual(defaultUserSettings())
     expect(payload.usage).toEqual({
@@ -514,12 +520,14 @@ describe('subscribeUserState', () => {
       executionOwner: { bogus: true },
       executionRunId: '',
       executionMirrorRevision: 'nope',
+      executionMirrorWriteId: 42,
     })
     let payload = s.payloads[0]!
     expect(payload.executingGroupId).toBeNull()
     expect('executionOwner' in payload).toBe(false)
     expect('executionRunId' in payload).toBe(false)
     expect('executionMirrorRevision' in payload).toBe(false)
+    expect('executionMirrorWriteId' in payload).toBe(false)
 
     emitUserDoc({
       ...base,
@@ -545,6 +553,7 @@ describe('subscribeUserState', () => {
       updatedAt: '2026-10-02T00:00:00.000Z',
       executingGroupId: 'g9',
       executionMirrorRevision: 99,
+      executionMirrorWriteId: 'write-2',
     })
 
     const [first, second] = s.payloads

@@ -110,4 +110,26 @@ describe('Live Activity end outbox', () => {
     clearActiveLiveActivityRun('run-2')
     expect(loadActiveLiveActivityRun()).toBeNull()
   })
+
+  it('keeps concurrent run associations independent', () => {
+    saveActiveLiveActivityRun('run-1', 'activity-1')
+    saveActiveLiveActivityRun('run-2', 'activity-2')
+
+    expect(loadActiveLiveActivityRun('run-1')).toMatchObject({
+      runId: 'run-1',
+      activityId: 'activity-1',
+    })
+    expect(loadActiveLiveActivityRun('run-2')).toMatchObject({
+      runId: 'run-2',
+      activityId: 'activity-2',
+    })
+
+    saveActiveLiveActivityRun('run-1', 'activity-1b')
+    expect(loadActiveLiveActivityRun('run-1')?.activityId).toBe('activity-1b')
+    expect(loadActiveLiveActivityRun('run-2')?.activityId).toBe('activity-2')
+
+    clearActiveLiveActivityRun('run-1')
+    expect(loadActiveLiveActivityRun('run-1')).toBeNull()
+    expect(loadActiveLiveActivityRun('run-2')?.activityId).toBe('activity-2')
+  })
 })

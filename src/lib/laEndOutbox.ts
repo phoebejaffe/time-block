@@ -138,48 +138,107 @@ export function incrementPendingLiveActivityEndAttempt(
 }
 
 /** Last run the device handed to the seam-push backend, for relaunch cleanup. */
+function normalizeActiveRunAssociation(value: unknown): LiveActivityRunAssociation | null {
+  if (!value || typeof value !== 'object') return null
+  const candidate = value as Record<string, unknown>
+  if (typeof candidate.runId !== 'string' || !candidate.runId) return null
+  return {
+    runId: candidate.runId,
+    ...(typeof candidate.activityId === 'string' && candidate.activityId
+      ? { activityId: candidate.activityId }
+      : {}),
+    updatedAt:
+      typeof candidate.updatedAt === 'string' ? candidate.updatedAt : '',
+  }
+}
+
+function readActiveRunStore(): Record<string, LiveActivityRunAssociation> {
+  try {
+    const raw = globalThis.localStorage.getItem(ACTIVE_RUN_KEY)
+    if (!raw) return {}
+    const parsed: unknown = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object') return {}
+    const candidate = parsed as Record<string, unknown>
+    // v1 stored one association directly. v2 stores a run-id keyed map so
+    // concurrent runs each keep their own activity lineage across relaunch.
+    if (typeof candidate.runId === 'string') {
+      const legacy = normalizeActiveRunAssociation(candidate)
+      return legacy ? { [legacy.runId]: legacy } : {}
+    }
+    const container = candidate.runs
+    if (!container || typeof container !== 'object') return {}
+    const runs: Record<string, LiveActivityRunAssociation> = {}
+    for (const [runId, value] of Object.entries(container)) {
+      const association = normalizeActiveRunAssociation(value)
+      if (association && association.runId === runId) runs[runId] = association
+    }
+    return runs
+  } catch {
+    return {}
+  }
+}
+
+function writeActiveRunStore(
+  runs: Record<string, LiveActivityRunAssociation>,
+): void {
+  try {
+    if (Object.keys(runs).length === 0) {
+      globalThis.localStorage.removeItem(ACTIVE_RUN_KEY)
+      return
+    }
+    globalThis.localStorage.setItem(
+      ACTIVE_RUN_KEY,
+      JSON.stringify({ version: 2, runs }),
+    )
+  } catch {}
+}
+
+export function loadActiveLiveActivityRuns(): Record<string, LiveActivityRunAssociation> {
+  return readActiveRunStore()
+}
+
 export function saveActiveLiveActivityRun(
   runId: string,
   activityId?: string,
 ): void {
   if (!runId) return
-  try {
-    const existing = loadActiveLiveActivityRun()
-    const carriedActivityId =
-      activityId ?? (existing?.runId === runId ? existing.activityId : undefined)
-    const association: LiveActivityRunAssociation = {
-      runId,
-      ...(carriedActivityId ? { activityId: carriedActivityId } : {}),
-      updatedAt: new Date().toISOString(),
-    }
-    globalThis.localStorage.setItem(ACTIVE_RUN_KEY, JSON.stringify(association))
-  } catch {}
+  const runs = readActiveRunStore()
+  const existing = runs[runId]
+  // Reinsert at the end: the compatibility no-argument reader uses object
+  // order as "most recently written", because same-millisecond ISO stamps
+  // cannot reliably order two saves.
+  delete runs[runId]
+  runs[runId] = {
+    runId,
+    ...(activityId ?? existing?.activityId
+      ? { activityId: activityId ?? existing?.activityId }
+      : {}),
+    updatedAt: new Date().toISOString(),
+  }
+  writeActiveRunStore(runs)
 }
 
-export function loadActiveLiveActivityRun(): LiveActivityRunAssociation | null {
-  try {
-    const raw = globalThis.localStorage.getItem(ACTIVE_RUN_KEY)
-    if (!raw) return null
-    const parsed: unknown = JSON.parse(raw)
-    if (!parsed || typeof parsed !== 'object') return null
-    const candidate = parsed as Record<string, unknown>
-    if (typeof candidate.runId !== 'string' || !candidate.runId) return null
-    return {
-      runId: candidate.runId,
-      ...(typeof candidate.activityId === 'string' && candidate.activityId
-        ? { activityId: candidate.activityId }
-        : {}),
-      updatedAt:
-        typeof candidate.updatedAt === 'string' ? candidate.updatedAt : '',
-    }
-  } catch {
-    return null
-  }
+/**
+ * Compatibility reader for single-run callers. Prefer the keyed form during
+ * the multi-run migration; without an argument it returns the most recently
+ * updated association, matching the old single-slot behavior.
+ */
+export function loadActiveLiveActivityRun(
+  runId?: string,
+): LiveActivityRunAssociation | null {
+  const runs = readActiveRunStore()
+  if (runId) return runs[runId] ?? null
+  return Object.values(runs).at(-1) ?? null
 }
 
 export function clearActiveLiveActivityRun(runId?: string): void {
-  if (runId && loadActiveLiveActivityRun()?.runId !== runId) return
-  try {
-    globalThis.localStorage.removeItem(ACTIVE_RUN_KEY)
-  } catch {}
+  if (!runId) {
+    try {
+      globalThis.localStorage.removeItem(ACTIVE_RUN_KEY)
+    } catch {}
+    return
+  }
+  const runs = readActiveRunStore()
+  delete runs[runId]
+  writeActiveRunStore(runs)
 }

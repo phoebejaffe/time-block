@@ -40,6 +40,48 @@ function summaryTaskLabel(task: ResolvedTask): ReactNode {
   )
 }
 
+/** Run picker centered in the sheet header when several plans are live. */
+export function RunSheetRunTabs({
+  runs,
+  selectedRunId,
+  onSelect,
+}: {
+  runs: Array<{ runId: string; label: string; color?: string }>
+  selectedRunId: string
+  onSelect: (runId: string) => void
+}) {
+  if (runs.length < 2) return null
+  return (
+    <div className="run-sheet-run-tabs" role="tablist" aria-label="Running plans">
+      {runs.map((run) => (
+        <button
+          key={run.runId}
+          type="button"
+          role="tab"
+          aria-selected={run.runId === selectedRunId}
+          className={[
+            'run-sheet-run-tab',
+            run.runId === selectedRunId ? 'is-selected' : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
+          onClick={(event) => {
+            event.stopPropagation()
+            onSelect(run.runId)
+          }}
+        >
+          <span
+            className="run-sheet-run-tab-dot"
+            style={run.color ? { background: run.color } : undefined}
+            aria-hidden
+          />
+          <span>{run.label}</span>
+        </button>
+      ))}
+    </div>
+  )
+}
+
 /**
  * The expanded face of the run tray — rendered INSIDE the tray card when
  * it grows into the expanded run sheet, so tray and sheet are literally
@@ -58,6 +100,7 @@ export function RunSheetContent({
   alarmControls,
   alarmNotice = null,
   moveAlarms = null,
+  runSwitcher = null,
   onClose,
   onEnd,
   onGotDelayed,
@@ -89,6 +132,8 @@ export function RunSheetContent({
     busy: boolean
     run: () => void
   } | null
+  /** Centered run picker for multi-run sheets; null for one run. */
+  runSwitcher?: ReactNode
   onClose: () => void
   onEnd: () => void
   onGotDelayed: () => void
@@ -170,6 +215,7 @@ export function RunSheetContent({
   const allAlarmsMuted = armableAlarms.length > 0 && enabledAlarmCount === 0
   const showAlarmHeading = !alarmNotice?.startsWith('Alarms are armed')
   const showAlarmMuteAll = Boolean(alarmControls) && armableAlarms.length > 0
+  const hasRunSwitcher = runSwitcher != null
 
   return (
     <div
@@ -200,8 +246,9 @@ export function RunSheetContent({
                 <span className="run-sheet-live-dot" aria-hidden="true" />
                 Running
               </span>
-              <h3 className="run-sheet-plan-name">{label}</h3>
+              {!hasRunSwitcher && <h3 className="run-sheet-plan-name">{label}</h3>}
             </div>
+            {runSwitcher}
             <span className="run-sheet-plan-meta">{planMeta}</span>
           </div>
         ) : (
@@ -210,7 +257,8 @@ export function RunSheetContent({
               <span className="run-sheet-live-dot" aria-hidden="true" />
               Running
             </span>
-            <h3 className="run-sheet-plan-name">{label}</h3>
+            {!hasRunSwitcher && <h3 className="run-sheet-plan-name">{label}</h3>}
+            {runSwitcher}
             <span className="run-sheet-plan-meta">{planMeta}</span>
           </>
         )}

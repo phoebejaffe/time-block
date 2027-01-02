@@ -6,7 +6,12 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore'
 import { getFirestoreDb } from './firebase'
-import { executionAutoEndAt, migratePlan } from './tasks'
+import {
+  executionActiveSpan,
+  executionAutoEndAt,
+  executionSpansOverlap,
+  migratePlan,
+} from './tasks'
 import {
   executionAutoEndAfterMs,
   normalizeUserSettings,
@@ -18,6 +23,7 @@ import {
 } from './userDataSync'
 
 const EXECUTION_FRAGMENT = 'execution'
+const EXECUTION_V2_FRAGMENT = 'executionV2'
 const MAX_END_FACTS = 100
 
 export type ExecutionRunRef = {
@@ -40,8 +46,22 @@ export type ExecutionEndFact = ExecutionRunRef & {
 export type ExecutionStateSnapshot = {
   exists: boolean
   revision: number
+  /**
+   * All live runs, sorted by startedAt ascending (ties by runId).
+   * Authoritative for multi-run clients.
+   */
+  activeRuns: ExecutionActiveRun[]
+  /**
+   * Legacy single-run mirror: the earliest-started active run, or null.
+   * Old clients read and write execution state through this field alone;
+   * new clients keep it atomically consistent with `activeRuns` so a
+   * mixed-version fleet degrades to single-run behavior instead of
+   * diverging.
+   */
   active: ExecutionActiveRun | null
   endFacts: ExecutionEndFact[]
+  mirrorWriteId: string | null
+  legacyRevision: number | null
 }
 
 export type ExecutionOwnerPatch = {
@@ -108,6 +128,13 @@ export type ExecutionTransition =
       run: ExecutionActiveRun
       baseRevision: number
       endTarget?: ExecutionRunRef
+      /**
+       * Additional runs retired atomically by this start — completed runs
+       * whose occurrences do not overlap the newly starting plan end when
+       * the next plan starts (TB-40). `endTarget` is the legacy singular
+       * spelling; both are normalized into one list.
+       */
+      endTargets?: ExecutionRunRef[]
       endedAt?: string
     }
   | {
@@ -150,11 +177,22 @@ export type ExecutionTransition =
 export type ExecutionTransitionResult = {
   outcome: 'committed' | 'noop' | 'conflict'
   state: ExecutionStateSnapshot
+  /** Fragment revision read inside this transaction before applying the transition. */
+  initialRevision: number
   reason?: string
+  /**
+   * Whether the transaction wrote reconciliation/migration state, including
+   * when the requested transition conflicted or no-op'd.
+   */
+  writeCommitted?: boolean
 }
 
 function executionDocRef(uid: string) {
   return doc(getFirestoreDb(), 'users', uid, 'fragments', EXECUTION_FRAGMENT)
+}
+
+function executionV2DocRef(uid: string) {
+  return doc(getFirestoreDb(), 'users', uid, 'fragments', EXECUTION_V2_FRAGMENT)
 }
 
 function userDocRef(uid: string) {
@@ -259,27 +297,88 @@ function normalizeEndFact(raw: unknown): ExecutionEndFact | null {
   return { ...ref, endedAt: value.endedAt }
 }
 
+export function executionRunSortKey(run: ExecutionActiveRun): string {
+  return `${run.owner.startedAt}${run.runId}`
+}
+
+function sortActiveRuns(runs: ExecutionActiveRun[]): ExecutionActiveRun[] {
+  return [...runs].sort((a, b) =>
+    executionRunSortKey(a) < executionRunSortKey(b) ? -1 : 1,
+  )
+}
+
+/** The legacy mirror always names the earliest-started live run. */
+export function executionMirrorRun(
+  activeRuns: ExecutionActiveRun[],
+): ExecutionActiveRun | null {
+  return sortActiveRuns(activeRuns)[0] ?? null
+}
+
+function normalizeActiveRuns(raw: unknown): ExecutionActiveRun[] {
+  if (!Array.isArray(raw)) return []
+  const seen = new Set<string>()
+  const runs: ExecutionActiveRun[] = []
+  for (const candidate of raw) {
+    const run = normalizeActiveRun(candidate)
+    if (!run || seen.has(run.runId)) continue
+    seen.add(run.runId)
+    runs.push(run)
+  }
+  return sortActiveRuns(runs)
+}
+
 function normalizeSnapshot(raw: unknown, exists: boolean): ExecutionStateSnapshot {
   if (!exists || !raw || typeof raw !== 'object') {
-    return { exists, revision: 0, active: null, endFacts: [] }
+    return {
+      exists,
+      revision: 0,
+      activeRuns: [],
+      active: null,
+      endFacts: [],
+      mirrorWriteId: null,
+      legacyRevision: null,
+    }
   }
   const value = raw as {
     revision?: unknown
     active?: unknown
+    activeRuns?: unknown
     endFacts?: unknown
+    mirrorWriteId?: unknown
+    legacyRevision?: unknown
   }
+  const legacyActive = normalizeActiveRun(value.active)
+  // `activeRuns` is the authoritative collection. Documents written by
+  // single-run clients lack it entirely; importing the legacy slot keeps
+  // their writes visible instead of dropping the run they know about.
+  const activeRuns =
+    value.activeRuns !== undefined
+      ? normalizeActiveRuns(value.activeRuns)
+      : legacyActive
+        ? [legacyActive]
+        : []
   return {
     exists,
     revision:
       typeof value.revision === 'number' && Number.isFinite(value.revision)
         ? Math.max(0, Math.floor(value.revision))
         : 0,
-    active: normalizeActiveRun(value.active),
+    activeRuns,
+    active: executionMirrorRun(activeRuns),
     endFacts: Array.isArray(value.endFacts)
       ? value.endFacts
           .map(normalizeEndFact)
           .filter((fact): fact is ExecutionEndFact => fact != null)
       : [],
+    mirrorWriteId:
+      typeof value.mirrorWriteId === 'string' && value.mirrorWriteId
+        ? value.mirrorWriteId
+        : null,
+    legacyRevision:
+      typeof value.legacyRevision === 'number' &&
+      Number.isFinite(value.legacyRevision)
+        ? Math.max(0, Math.floor(value.legacyRevision))
+        : null,
   }
 }
 
@@ -312,16 +411,73 @@ export function legacyExecutionFromUserDoc(raw: unknown): ExecutionActiveRun | n
   }
 }
 
+function legacyMirrorSnapshotFromUserDoc(raw: unknown): ExecutionStateSnapshot {
+  const active = legacyExecutionFromUserDoc(raw)
+  const value = raw && typeof raw === 'object'
+    ? raw as { executionMirrorWriteId?: unknown; executionMirrorRevision?: unknown }
+    : null
+  return {
+    exists: true,
+    revision:
+      typeof value?.executionMirrorRevision === 'number' &&
+      Number.isFinite(value.executionMirrorRevision)
+        ? Math.max(0, Math.floor(value.executionMirrorRevision))
+        : 0,
+    activeRuns: active ? [active] : [],
+    active,
+    endFacts: [],
+    mirrorWriteId:
+      typeof value?.executionMirrorWriteId === 'string' &&
+      value.executionMirrorWriteId
+        ? value.executionMirrorWriteId
+        : null,
+    legacyRevision: null,
+  }
+}
+
 export function subscribeExecutionState(
   uid: string,
   onData: (snapshot: ExecutionStateSnapshot) => void,
   onError: (err: Error) => void,
 ): Unsubscribe {
-  return onSnapshot(
+  let legacyRaw: unknown
+  let legacyExists = false
+  let legacySeen = false
+  let v2Raw: unknown
+  let v2Exists = false
+  let v2Seen = false
+  const emit = () => {
+    if (!legacySeen || !v2Seen) return
+    const legacy = normalizeSnapshot(legacyRaw, legacyExists)
+    const v2 = normalizeSnapshot(v2Raw, v2Exists)
+    onData(v2.exists ? v2 : legacy)
+  }
+  const handleError = (err: unknown) =>
+    onError(err instanceof Error ? err : new Error(String(err)))
+  const unsubscribeLegacy = onSnapshot(
     executionDocRef(uid),
-    (snap) => onData(normalizeSnapshot(snap.data(), snap.exists())),
-    (err) => onError(err instanceof Error ? err : new Error(String(err))),
+    (snap) => {
+      legacyRaw = snap.data()
+      legacyExists = snap.exists()
+      legacySeen = true
+      emit()
+    },
+    handleError,
   )
+  const unsubscribeV2 = onSnapshot(
+    executionV2DocRef(uid),
+    (snap) => {
+      v2Raw = snap.data()
+      v2Exists = snap.exists()
+      v2Seen = true
+      emit()
+    },
+    handleError,
+  )
+  return () => {
+    unsubscribeLegacy()
+    unsubscribeV2()
+  }
 }
 
 function upsertEndFact(
@@ -332,6 +488,48 @@ function upsertEndFact(
     ...facts.filter((candidate) => !sameExecutionRun(candidate, fact)),
     fact,
   ].slice(-MAX_END_FACTS)
+}
+
+/**
+ * Owner-control fields a legacy mirror write can change independently of
+ * the run's identity or ownership epoch. Returns null when the mirrored
+ * owner carries no semantic difference.
+ */
+export function executionOwnerMirrorPatch(
+  current: ExecutionOwner,
+  mirrored: ExecutionOwner,
+): ExecutionOwnerPatch | null {
+  const patch: ExecutionOwnerPatch = {}
+  if (
+    mirrored.alarmDelivery &&
+    (mirrored.alarmDelivery !== current.alarmDelivery ||
+      mirrored.deliveryUpdatedAt !== current.deliveryUpdatedAt)
+  ) {
+    patch.alarmDelivery = mirrored.alarmDelivery
+    patch.deliveryUpdatedAt = mirrored.deliveryUpdatedAt
+  }
+  const currentDisabled = current.disabledAlarmKeys ?? []
+  const mirroredDisabled = mirrored.disabledAlarmKeys ?? []
+  if (JSON.stringify(currentDisabled) !== JSON.stringify(mirroredDisabled)) {
+    patch.disabledAlarmKeys = [...mirroredDisabled]
+  }
+  if ((current.muteAllForRun === true) !== (mirrored.muteAllForRun === true)) {
+    patch.muteAllForRun = mirrored.muteAllForRun === true
+  }
+  return Object.keys(patch).length > 0 ? patch : null
+}
+
+function sameExecutionMirrorOwnerState(
+  current: ExecutionOwner,
+  mirrored: ExecutionOwner,
+): boolean {
+  return (
+    current.deviceId === mirrored.deviceId &&
+    current.platform === mirrored.platform &&
+    current.label === mirrored.label &&
+    executionOwnerGeneration(current) === executionOwnerGeneration(mirrored) &&
+    executionOwnerMirrorPatch(current, mirrored) == null
+  )
 }
 
 export function patchExecutionOwner(
@@ -356,13 +554,208 @@ export function patchExecutionOwner(
   return next
 }
 
-function serializeState(state: ExecutionStateSnapshot, updatedAt: string) {
+function sameLegacyRunTriple(
+  a: ExecutionActiveRun,
+  b: ExecutionActiveRun,
+): boolean {
+  return (
+    a.groupId === b.groupId &&
+    a.owner.deviceId === b.owner.deviceId &&
+    a.owner.startedAt === b.owner.startedAt
+  )
+}
+
+/**
+ * Legacy run identity before run ids was the group/device/start triple.
+ * Current legacy clients preserve the stable run id across ownership
+ * transfer, so accept that stronger identity even when the owner device
+ * changed; fall back to the triple for pre-run-id mirror writes.
+ */
+export function sameLegacyExecutionRunIdentity(
+  a: ExecutionActiveRun,
+  b: ExecutionActiveRun,
+): boolean {
+  if (
+    a.runId === b.runId &&
+    a.groupId === b.groupId &&
+    a.owner.startedAt === b.owner.startedAt
+  ) {
+    return true
+  }
+  if (!sameLegacyRunTriple(a, b)) return false
+  const legacyId = legacyExecutionRunId(
+    a.groupId,
+    a.owner.deviceId,
+    a.owner.startedAt,
+  )
+  // The triple is only a compatibility fallback for records whose missing
+  // run id was deterministically reconstructed. Two different writer-generated
+  // random ids remain distinct runs even if their legacy triples collide.
+  return a.runId === legacyId || b.runId === legacyId
+}
+
+/**
+ * Preserve a legacy run id when it can be the id generated by the legacy
+ * writer. Very old mirror writers can instead leave a dead run's stale id
+ * beside replacement metadata; because run ids are immutable, a group or
+ * run-start mismatch proves that collision and falls back to the
+ * deterministic legacy triple id.
+ */
+export function trustedLegacyImportedRun(
+  run: ExecutionActiveRun,
+  activeRuns: ExecutionActiveRun[],
+  endFacts: ExecutionEndFact[],
+): ExecutionActiveRun {
+  const conflictsWithActive = activeRuns.some(
+    (candidate) =>
+      candidate.runId === run.runId &&
+      (candidate.groupId !== run.groupId ||
+        candidate.owner.startedAt !== run.owner.startedAt),
+  )
+  const conflictsWithEndFact = endFacts.some(
+    (fact) =>
+      fact.runId === run.runId &&
+      (fact.groupId !== run.groupId || fact.startedAt !== run.owner.startedAt),
+  )
+  if (!conflictsWithActive && !conflictsWithEndFact) return run
+  return {
+    ...run,
+    runId: legacyExecutionRunId(
+      run.groupId,
+      run.owner.deviceId,
+      run.owner.startedAt,
+    ),
+  }
+}
+
+/**
+ * Fold one overwritten legacy fragment into the authoritative v2 state.
+ * Legacy clients can only express the earliest mirrored run; concurrent
+ * runs absent from that mirror are preserved rather than treated as ended.
+ */
+function reconcileLegacyFragmentState(
+  activeRunsInput: ExecutionActiveRun[],
+  endFactsInput: ExecutionEndFact[],
+  legacySnapshot: ExecutionStateSnapshot,
+): {
+  activeRuns: ExecutionActiveRun[]
+  endFacts: ExecutionEndFact[]
+  changed: boolean
+} {
+  let activeRuns = [...activeRunsInput]
+  let endFacts = [...endFactsInput]
+  let changed = false
+
+  for (const fact of legacySnapshot.endFacts) {
+    if (!endFacts.some((candidate) => sameExecutionRun(candidate, fact))) {
+      endFacts = upsertEndFact(endFacts, fact)
+      changed = true
+    }
+  }
+
+  const retireMirror = (mirror: ExecutionActiveRun) => {
+    const mirrorRef = executionRefForRun(mirror)
+    const legacyFact = legacySnapshot.endFacts.find((fact) =>
+      sameExecutionRun(fact, mirrorRef),
+    ) ?? legacySnapshot.endFacts.find(
+      (fact) =>
+        fact.groupId === mirror.groupId &&
+        fact.ownerDeviceId === mirror.owner.deviceId &&
+        fact.startedAt === mirror.owner.startedAt,
+    )
+    if (!endFacts.some((fact) => sameExecutionRun(fact, mirrorRef))) {
+      endFacts = upsertEndFact(endFacts, {
+        ...mirrorRef,
+        endedAt: legacyFact?.endedAt ?? new Date().toISOString(),
+      })
+      changed = true
+    }
+    if (activeRuns.some((run) => sameExecutionRun(run, mirrorRef))) {
+      activeRuns = activeRuns.filter(
+        (run) => !sameExecutionRun(run, mirrorRef),
+      )
+      changed = true
+    }
+  }
+
+  const mirror = executionMirrorRun(activeRuns)
+  const legacyRun = legacySnapshot.active
+  const importedLegacyRun = legacyRun
+    ? trustedLegacyImportedRun(legacyRun, activeRuns, endFacts)
+    : null
+  if (!legacyRun || !importedLegacyRun) {
+    if (mirror) retireMirror(mirror)
+    return { activeRuns: sortActiveRuns(activeRuns), endFacts, changed }
+  }
+
+  const sameMirror = mirror != null && sameLegacyExecutionRunIdentity(mirror, importedLegacyRun)
+  if (!mirror) {
+    const existing = activeRuns.find((run) => sameLegacyExecutionRunIdentity(run, importedLegacyRun))
+    if (!existing) {
+      activeRuns.push(importedLegacyRun)
+      changed = true
+    }
+  } else if (!sameMirror) {
+    retireMirror(mirror)
+    const existing = activeRuns.find((run) => sameLegacyExecutionRunIdentity(run, importedLegacyRun))
+    if (!existing) {
+      activeRuns.push(importedLegacyRun)
+      changed = true
+    }
+  }
+
+  activeRuns = sortActiveRuns(activeRuns)
+  const target = activeRuns.find((run) => sameLegacyExecutionRunIdentity(run, importedLegacyRun))
+  if (target) {
+    const ownershipChanged =
+      target.owner.deviceId !== legacyRun.owner.deviceId ||
+      target.owner.platform !== legacyRun.owner.platform ||
+      target.owner.label !== legacyRun.owner.label ||
+      executionOwnerGeneration(target.owner) !==
+        executionOwnerGeneration(legacyRun.owner)
+    if (ownershipChanged) {
+      // A legacy ownership transfer rewrites the owner record in place. Use
+      // the transferred record wholesale so absent alarm-delivery/control
+      // fields are cleared rather than surviving through an object spread.
+      activeRuns = activeRuns.map((run) =>
+        run === target ? { ...run, owner: legacyRun.owner } : run,
+      )
+      changed = true
+    } else {
+      const patch = executionOwnerMirrorPatch(target.owner, legacyRun.owner)
+      if (patch) {
+        activeRuns = activeRuns.map((run) =>
+          run === target ? { ...run, owner: patchExecutionOwner(run.owner, patch) } : run,
+        )
+        changed = true
+      }
+    }
+  }
+
+  return { activeRuns, endFacts, changed }
+}
+
+function serializeState(
+  state: ExecutionStateSnapshot,
+  updatedAt: string,
+  revision = state.revision,
+) {
   return {
     schemaVersion: 1,
-    revision: state.revision,
-    active: state.active,
+    revision,
+    activeRuns: state.activeRuns,
+    active: executionMirrorRun(state.activeRuns),
     endFacts: state.endFacts,
     updatedAt,
+  }
+}
+
+function serializeV2State(state: ExecutionStateSnapshot, updatedAt: string) {
+  return {
+    ...serializeState(state, updatedAt),
+    schemaVersion: 2,
+    mirrorWriteId: state.mirrorWriteId,
+    legacyRevision: state.legacyRevision,
   }
 }
 
@@ -379,6 +772,7 @@ export function validateExecutionAutoEnd(
   userDoc: unknown,
   target: ExecutionRunRef,
   nowMs: number,
+  otherActiveRuns: Array<Pick<ExecutionActiveRun, 'groupId'>> = [],
 ): AutoEndValidation {
   if (!userDoc || typeof userDoc !== 'object') {
     return { ok: false, reason: 'auto-end-user-document-missing' }
@@ -395,10 +789,38 @@ export function validateExecutionAutoEnd(
   if (deadlineAt == null) {
     return { ok: false, reason: 'auto-end-no-active-blocks' }
   }
-  if (nowMs < deadlineAt) {
-    return { ok: false, reason: 'auto-end-not-due' }
+  if (nowMs >= deadlineAt) {
+    return { ok: true, deadlineAt }
   }
-  return { ok: true, deadlineAt }
+
+  // TB-40 overlap rule: when a completed run's blocks overlap another
+  // active run, it may linger only fifteen minutes past completion. The
+  // transaction validates against the currently active collection rather
+  // than trusting the observer that queued the notice.
+  const completedAt = executionAutoEndAt(group, 0)
+  const overlapDeadlineAt =
+    completedAt == null ? null : completedAt + 15 * 60_000
+  if (overlapDeadlineAt != null && nowMs >= overlapDeadlineAt) {
+    const targetSpan = executionActiveSpan(group)
+    const overlapsActiveRun = Boolean(
+      targetSpan &&
+        otherActiveRuns.some((run) => {
+          if (run.groupId === target.groupId) return false
+          const otherGroup = plan.groups.find(
+            (candidate) => candidate.id === run.groupId,
+          )
+          if (!otherGroup) return false
+          const otherSpan = executionActiveSpan(otherGroup)
+          return Boolean(
+            otherSpan && executionSpansOverlap(targetSpan, otherSpan),
+          )
+        }),
+    )
+    if (overlapsActiveRun) {
+      return { ok: true, deadlineAt: overlapDeadlineAt }
+    }
+  }
+  return { ok: false, reason: 'auto-end-not-due' }
 }
 
 /**
@@ -477,27 +899,98 @@ export async function commitExecutionTransition(
 ): Promise<ExecutionTransitionResult> {
   return runTransaction(getFirestoreDb(), async (transaction) => {
     const fragmentRef = executionDocRef(uid)
+    const v2Ref = executionV2DocRef(uid)
     const userRef = userDocRef(uid)
     const fragmentSnap = await transaction.get(fragmentRef)
+    const v2Snap = await transaction.get(v2Ref)
     const userSnap = await transaction.get(userRef)
     const fragmentExists = fragmentSnap.exists()
-    const initial: ExecutionStateSnapshot = fragmentExists
-      ? normalizeSnapshot(fragmentSnap.data(), true)
-      : {
-          exists: false,
-          revision: 0,
-          active: legacyExecutionFromUserDoc(
-            userSnap.exists() ? userSnap.data() : null,
-          ),
-          endFacts: [],
-        }
+    const v2Exists = v2Snap.exists()
+    const fragmentSnapshot = normalizeSnapshot(fragmentSnap.data(), fragmentExists)
+    const v2Snapshot = normalizeSnapshot(v2Snap.data(), v2Exists)
+    const initial: ExecutionStateSnapshot = v2Exists
+      ? v2Snapshot
+      : fragmentExists
+        ? fragmentSnapshot
+        : (() => {
+            const legacy = legacyExecutionFromUserDoc(
+              userSnap.exists() ? userSnap.data() : null,
+            )
+            return {
+              exists: false,
+              revision: 0,
+              activeRuns: legacy ? [legacy] : [],
+              active: legacy,
+              endFacts: [],
+              mirrorWriteId: null,
+              legacyRevision: null,
+            }
+          })()
 
-    let active = initial.active
+    let activeRuns = initial.activeRuns
     let endFacts = initial.endFacts
     let semanticChanged = false
+    let reconciliationChanged = false
     let conflict: string | null = null
     let cleanup: { groupId: string; collapseGroup: boolean } | null = null
     const userData = userSnap.exists() ? userSnap.data() : null
+
+    // A legacy client cannot write the v2 fragment. Its overwrite is instead
+    // visible here as a primary-fragment revision ahead of the revision last
+    // synchronized into v2. Fold that single-run mirror change into the
+    // authoritative state before applying the current transition; otherwise
+    // the repair write below would erase the user's end/start/control edit.
+    const synchronizedLegacyRevision =
+      initial.legacyRevision ?? initial.revision
+    if (
+      v2Exists &&
+      fragmentExists &&
+      fragmentSnapshot.revision !== synchronizedLegacyRevision
+    ) {
+      const reconciled = reconcileLegacyFragmentState(
+        activeRuns,
+        endFacts,
+        fragmentSnapshot,
+      )
+      activeRuns = reconciled.activeRuns
+      endFacts = reconciled.endFacts
+      semanticChanged ||= reconciled.changed
+      reconciliationChanged ||= reconciled.changed
+    }
+
+    // Mirror-only legacy clients predate the execution fragment altogether.
+    // They merge-write the user document without touching the unknown write
+    // id, so matching ids plus divergent execution content are positive proof
+    // of a direct legacy mirror write inside this transaction's read set.
+    // Fold it in before this transaction rewrites the mirror; listener-side
+    // imports alone are too late when an independent device commits first.
+    const mirrorSnapshot = legacyMirrorSnapshotFromUserDoc(userData)
+    const fragmentLegacyRun = fragmentSnapshot.active
+    const mirrorRun = mirrorSnapshot.active
+    const mirrorDuplicatesFragmentOverwrite =
+      fragmentLegacyRun == null || mirrorRun == null
+        ? fragmentLegacyRun == null && mirrorRun == null
+        : sameLegacyExecutionRunIdentity(fragmentLegacyRun, mirrorRun) &&
+          sameExecutionMirrorOwnerState(fragmentLegacyRun.owner, mirrorRun.owner)
+    const fragmentOverwriteReconciled =
+      v2Exists &&
+      fragmentExists &&
+      fragmentSnapshot.revision !== synchronizedLegacyRevision
+    if (
+      initial.mirrorWriteId != null &&
+      mirrorSnapshot.mirrorWriteId === initial.mirrorWriteId &&
+      !(fragmentOverwriteReconciled && mirrorDuplicatesFragmentOverwrite)
+    ) {
+      const reconciled = reconcileLegacyFragmentState(
+        activeRuns,
+        endFacts,
+        mirrorSnapshot,
+      )
+      activeRuns = reconciled.activeRuns
+      endFacts = reconciled.endFacts
+      semanticChanged ||= reconciled.changed
+      reconciliationChanged ||= reconciled.changed
+    }
 
     if (transition.type === 'end') {
       const hadFact = endFacts.some((fact) =>
@@ -510,28 +1003,38 @@ export async function commitExecutionTransition(
         })
         semanticChanged = true
       }
-      if (active && sameExecutionRun(active, transition.target)) {
-        active = null
+      if (activeRuns.some((run) => sameExecutionRun(run, transition.target))) {
+        activeRuns = activeRuns.filter(
+          (run) => !sameExecutionRun(run, transition.target),
+        )
         semanticChanged = true
       }
     } else if (transition.type === 'auto-end') {
       const hadFact = endFacts.some((fact) =>
         sameExecutionRun(fact, transition.target),
       )
+      const targetActive = activeRuns.some((run) =>
+        sameExecutionRun(run, transition.target),
+      )
       if (hadFact) {
-        if (active && sameExecutionRun(active, transition.target)) {
-          active = null
+        if (targetActive) {
+          activeRuns = activeRuns.filter(
+            (run) => !sameExecutionRun(run, transition.target),
+          )
           semanticChanged = true
           cleanup = { groupId: transition.target.groupId, collapseGroup: true }
         }
-      } else if (!active || !sameExecutionRun(active, transition.target)) {
-        // Remote state wins: either the run already ended or another run is
-        // active. This is an idempotent no-op rather than a user-visible conflict.
+      } else if (!targetActive) {
+        // Remote state wins: the run already ended. This is an idempotent
+        // no-op rather than a user-visible conflict.
       } else {
         const validation = validateExecutionAutoEnd(
           userData,
           transition.target,
           Date.now(),
+          activeRuns.filter(
+            (run) => !sameExecutionRun(run, transition.target),
+          ),
         )
         if (!validation.ok) {
           conflict = validation.reason
@@ -540,58 +1043,72 @@ export async function commitExecutionTransition(
             ...transition.target,
             endedAt: new Date().toISOString(),
           })
-          active = null
+          activeRuns = activeRuns.filter(
+            (run) => !sameExecutionRun(run, transition.target),
+          )
           semanticChanged = true
           cleanup = { groupId: transition.target.groupId, collapseGroup: true }
         }
       }
     } else if (transition.type === 'start') {
-      const alreadyActive = active && sameExecutionRun(active, transition.run)
-      const targetEndFactExists = transition.endTarget
-        ? endFacts.some((fact) => sameExecutionRun(fact, transition.endTarget))
-        : true
+      const endTargets: ExecutionRunRef[] = [
+        ...(transition.endTarget ? [transition.endTarget] : []),
+        ...(transition.endTargets ?? []),
+      ]
+      const alreadyActive = activeRuns.some((run) =>
+        sameExecutionRun(run, transition.run),
+      )
+      const targetsAllRetired = endTargets.every((target) =>
+        endFacts.some((fact) => sameExecutionRun(fact, target)),
+      )
       if (endFacts.some((fact) => sameExecutionRun(fact, transition.run))) {
         conflict = 'run-already-ended'
-      } else if (
-        alreadyActive &&
-        (!transition.endTarget || targetEndFactExists)
-      ) {
+      } else if (alreadyActive && targetsAllRetired) {
         // Idempotent retry of a start that already committed.
       } else if (transition.baseRevision !== initial.revision) {
         conflict = 'execution-revision-conflict'
       } else {
-        if (transition.endTarget) {
+        for (const target of endTargets) {
           endFacts = upsertEndFact(endFacts, {
-            ...transition.endTarget,
+            ...target,
             endedAt: transition.endedAt ?? new Date().toISOString(),
           })
         }
-        active = transition.run
+        activeRuns = [
+          ...activeRuns.filter(
+            (run) =>
+              !endTargets.some((target) => sameExecutionRun(run, target)) &&
+              !sameExecutionRun(run, transition.run),
+          ),
+          transition.run,
+        ].sort((a, b) =>
+          executionRunSortKey(a) < executionRunSortKey(b) ? -1 : 1,
+        )
         semanticChanged = true
       }
     } else if (transition.type === 'transfer-owner') {
-      const activeMatchesTarget = Boolean(
-        active &&
-          sameExecutionRun(active, transition.target) &&
-          active.groupId === transition.target.groupId &&
-          active.owner.startedAt === transition.target.startedAt,
+      const targetRun = activeRuns.find(
+        (run) =>
+          sameExecutionRun(run, transition.target) &&
+          run.groupId === transition.target.groupId &&
+          run.owner.startedAt === transition.target.startedAt,
       )
-      if (!active || !activeMatchesTarget) {
+      if (!targetRun) {
         conflict = 'execution-run-mismatch'
       } else {
         const nextOwner = executionOwnerAfterTransfer(
-          active.owner,
+          targetRun.owner,
           transition.owner,
           transition,
         )
         const baseGeneration = executionOwnerGeneration({
           generation: transition.baseGeneration,
         })
-        const currentGeneration = executionOwnerGeneration(active.owner)
+        const currentGeneration = executionOwnerGeneration(targetRun.owner)
         const transferAlreadyApplied =
-          active.owner.deviceId === nextOwner.deviceId &&
-          active.owner.platform === nextOwner.platform &&
-          active.owner.startedAt === nextOwner.startedAt &&
+          targetRun.owner.deviceId === nextOwner.deviceId &&
+          targetRun.owner.platform === nextOwner.platform &&
+          targetRun.owner.startedAt === nextOwner.startedAt &&
           currentGeneration === baseGeneration + 1
         if (transferAlreadyApplied) {
           // Retried after the commit but possibly after the new owner already
@@ -604,52 +1121,82 @@ export async function commitExecutionTransition(
           // ownership either way, so the stale entry drops silently.
         } else if (
           currentGeneration !== baseGeneration ||
-          active.owner.deviceId !== transition.target.ownerDeviceId
+          targetRun.owner.deviceId !== transition.target.ownerDeviceId
         ) {
           // Exactly one epoch ahead means a single competing transfer won
           // the race this entry lost; matching epoch with a different owner
           // device is defensive (epochs change exactly when ownership does).
           conflict = 'execution-owner-conflict'
         } else {
-          active = { ...active, owner: nextOwner }
+          activeRuns = activeRuns.map((run) =>
+            run === targetRun ? { ...run, owner: nextOwner } : run,
+          )
           semanticChanged = true
         }
       }
     } else {
-      if (
-        active &&
-        sameExecutionRun(active, transition.target) &&
-        // Owner patches are written by the owner device about itself, inside
-        // one ownership epoch. The exact generation match is the fence: a
-        // patch delayed past a transfer stays stale even when ownership
-        // round-trips back to the same device (A→B→A), because the epoch
-        // advanced on every transfer. The device-id check remains as the
-        // first line for legacy entries and as cheap short-circuit.
-        active.owner.deviceId === transition.target.ownerDeviceId &&
-        executionOwnerGeneration(active.owner) ===
-          executionOwnerGeneration({ generation: transition.generation })
-      ) {
-        const nextOwner = patchExecutionOwner(active.owner, transition.patch)
-        if (JSON.stringify(nextOwner) !== JSON.stringify(active.owner)) {
-          active = { ...active, owner: nextOwner }
+      const patchTarget = activeRuns.find(
+        (run) =>
+          sameExecutionRun(run, transition.target) &&
+          // Owner patches are written by the owner device about itself, inside
+          // one ownership epoch. The exact generation match is the fence: a
+          // patch delayed past a transfer stays stale even when ownership
+          // round-trips back to the same device (A→B→A), because the epoch
+          // advanced on every transfer. The device-id check remains as the
+          // first line for legacy entries and as cheap short-circuit.
+          run.owner.deviceId === transition.target.ownerDeviceId &&
+          executionOwnerGeneration(run.owner) ===
+            executionOwnerGeneration({ generation: transition.generation }),
+      )
+      if (patchTarget) {
+        const nextOwner = patchExecutionOwner(patchTarget.owner, transition.patch)
+        if (JSON.stringify(nextOwner) !== JSON.stringify(patchTarget.owner)) {
+          activeRuns = activeRuns.map((run) =>
+            run === patchTarget ? { ...run, owner: nextOwner } : run,
+          )
           semanticChanged = true
         }
       }
     }
 
-    const next: ExecutionStateSnapshot = {
+    let next: ExecutionStateSnapshot = {
       exists: true,
       revision: initial.revision + (semanticChanged ? 1 : 0),
-      active,
+      activeRuns,
+      active: executionMirrorRun(activeRuns),
       endFacts,
+      mirrorWriteId: initial.mirrorWriteId,
+      legacyRevision: initial.legacyRevision ?? synchronizedLegacyRevision,
     }
 
-    if (!conflict && (semanticChanged || !fragmentExists)) {
+    const fragmentData = fragmentSnap.data() as { activeRuns?: unknown } | undefined
+    const fragmentMissingRuns =
+      fragmentExists && !Array.isArray(fragmentData?.activeRuns)
+    // Conflict only rejects the requested transition. Reconciliation is
+    // independent evidence repair and must still commit; otherwise a
+    // conflicting local entry could erase the legacy write it was used to
+    // detect. Schema/migration repair alone still waits for a clean write.
+    const repairNeeded = !fragmentExists || !v2Exists || fragmentMissingRuns
+    const writeCommitted = conflict
+      ? reconciliationChanged
+      : semanticChanged || repairNeeded
+    if (writeCommitted) {
+      const nextLegacyRevision = fragmentSnapshot.revision + 1
+      next = {
+        ...next,
+        mirrorWriteId: newExecutionRunId(),
+        legacyRevision: nextLegacyRevision,
+      }
       const updatedAt = new Date().toISOString()
-      transaction.set(fragmentRef, serializeState(next, updatedAt))
+      transaction.set(
+        fragmentRef,
+        serializeState(next, updatedAt, nextLegacyRevision),
+      )
+      transaction.set(v2Ref, serializeV2State(next, updatedAt))
       const mirror: Record<string, unknown> = {
         executingGroupId: next.active?.groupId ?? null,
         executionMirrorRevision: next.revision,
+        executionMirrorWriteId: next.mirrorWriteId,
         updatedAt,
       }
       if (cleanup && userData && typeof userData === 'object') {
@@ -677,7 +1224,9 @@ export async function commitExecutionTransition(
           ? 'committed'
           : 'noop',
       state: next,
+      initialRevision: initial.revision,
       ...(conflict ? { reason: conflict } : {}),
+      writeCommitted,
     }
   })
 }

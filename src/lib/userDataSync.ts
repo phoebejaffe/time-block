@@ -169,6 +169,8 @@ export type SyncPayload = {
   executionRunId?: string
   /** Fragment revision last mirrored transactionally; legacy clients leave it unchanged. */
   executionMirrorRevision?: number
+  /** Random transaction id shared by the authoritative execution fragment and mirror. */
+  executionMirrorWriteId?: string
   savedCalendarUsers: SavedCalendarUser[]
   settings: UserSettings
   /** Execution runs this calendar month — soft paywall meter. */
@@ -188,7 +190,7 @@ export type UserStateSnapshot = SyncPayload & {
    * Canonical serialization of each synced content field exactly as stored
    * in the raw document (keyed by top-level field name; absent fields are
    * missing). Execution-mirror writes (executingGroupId/executionOwner/
-   * executionRunId/executionMirrorRevision/updatedAt) are deliberately
+   * executionRunId/executionMirrorRevision/executionMirrorWriteId/updatedAt) are deliberately
    * excluded: they change the document without changing user content, and
    * the listener uses these hashes to tell a real content edit apart from
    * an execution-only echo. Applying the latter as a whole-doc update would
@@ -345,6 +347,10 @@ export function subscribeUserState(
                 Math.floor(data.executionMirrorRevision),
               ),
             }
+          : {}),
+        ...(typeof data.executionMirrorWriteId === 'string' &&
+        data.executionMirrorWriteId
+          ? { executionMirrorWriteId: data.executionMirrorWriteId }
           : {}),
         savedCalendarUsers: normalizeSavedCalendarUsers(data.savedCalendarUsers),
         settings:

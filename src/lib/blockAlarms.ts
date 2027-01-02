@@ -209,6 +209,8 @@ export type AlarmCollisionOther = {
   sameTask: boolean
   /** Other rule's optional name; identifies it in copy when set. */
   name?: string
+  /** Plan name when the other rule belongs to a different concurrent plan. */
+  planName?: string
   /** True on the single other entry resolveBlockAlarms would arm. */
   fires: boolean
 }
@@ -230,30 +232,73 @@ type AlarmDraft = { durationMinutes: number; alarms: BlockAlarm[] }
 
 type AlarmFireBucketEntry = {
   key: string
+  groupId: string
+  planName?: string
   taskId: string
   taskTitle: string
   alarmId: string
   name?: string
 }
 
+type AlarmCollisionGroup = Pick<BlockGroup, 'id' | 'tasks' | 'anchor'> & {
+  name?: string
+}
+
 /** Resolved fire instant → every enabled rule landing on it. */
 function alarmFireBuckets(
-  group: Pick<BlockGroup, 'id' | 'tasks' | 'anchor'>,
+  groups: readonly AlarmCollisionGroup[],
 ): Map<number, AlarmFireBucketEntry[]> {
   const byFireAt = new Map<number, AlarmFireBucketEntry[]>()
-  for (const { task, alarm, key, fireAt } of iterateAlarmInstants(group)) {
-    const entry: AlarmFireBucketEntry = {
-      key,
-      taskId: task.id,
-      taskTitle: task.title,
-      alarmId: alarm.id,
-      ...(alarm.name?.trim() ? { name: alarm.name.trim() } : {}),
+  for (const group of groups) {
+    for (const { task, alarm, key, fireAt } of iterateAlarmInstants(group)) {
+      const entry: AlarmFireBucketEntry = {
+        key,
+        groupId: group.id,
+        ...(group.name?.trim() ? { planName: group.name.trim() } : {}),
+        taskId: task.id,
+        taskTitle: task.title,
+        alarmId: alarm.id,
+        ...(alarm.name?.trim() ? { name: alarm.name.trim() } : {}),
+      }
+      const bucket = byFireAt.get(fireAt)
+      if (bucket) bucket.push(entry)
+      else byFireAt.set(fireAt, [entry])
     }
-    const bucket = byFireAt.get(fireAt)
-    if (bucket) bucket.push(entry)
-    else byFireAt.set(fireAt, [entry])
   }
   return byFireAt
+}
+
+function collisionGroups(
+  group: AlarmCollisionGroup,
+  concurrentGroups: readonly AlarmCollisionGroup[] = [],
+): AlarmCollisionGroup[] {
+  return [
+    group,
+    ...concurrentGroups.filter((candidate) => candidate.id !== group.id),
+  ]
+}
+
+
+/**
+ * Keys in `group` that lose a same-instant collision to another concurrently
+ * running plan. Run-disabling is deliberately not considered: as within one
+ * plan, disabling the canonical winner does not reveal a hidden duplicate.
+ */
+export function crossPlanSuppressedAlarmKeys(
+  group: AlarmCollisionGroup,
+  concurrentGroups: readonly AlarmCollisionGroup[] = [],
+): Set<string> {
+  const suppressed = new Set<string>()
+  for (const entries of alarmFireBuckets(
+    collisionGroups(group, concurrentGroups),
+  ).values()) {
+    if (entries.length < 2) continue
+    const ranked = [...entries].sort((a, b) => a.key.localeCompare(b.key))
+    for (const loser of ranked.slice(1)) {
+      if (loser.groupId === group.id) suppressed.add(loser.key)
+    }
+  }
+  return suppressed
 }
 
 /**
@@ -261,21 +306,26 @@ function alarmFireBuckets(
  * alarm — used to flag colliding blocks in collapsed rows.
  */
 export function collidingTaskIds(
-  group: Pick<BlockGroup, 'id' | 'tasks' | 'anchor'>,
+  group: AlarmCollisionGroup,
+  concurrentGroups: readonly AlarmCollisionGroup[] = [],
 ): Set<string> {
   const ids = new Set<string>()
-  for (const entries of alarmFireBuckets(group).values()) {
+  for (const entries of alarmFireBuckets(
+    collisionGroups(group, concurrentGroups),
+  ).values()) {
     if (entries.length < 2) continue
-    for (const entry of entries) ids.add(entry.taskId)
+    for (const entry of entries) {
+      if (entry.groupId === group.id) ids.add(entry.taskId)
+    }
   }
   return ids
 }
 
 function substituteDraft(
-  group: Pick<BlockGroup, 'id' | 'tasks' | 'anchor'>,
+  group: AlarmCollisionGroup,
   taskId: string,
   draft: AlarmDraft,
-): Pick<BlockGroup, 'id' | 'tasks' | 'anchor'> {
+): AlarmCollisionGroup {
   return {
     ...group,
     tasks: group.tasks.map((task) =>
@@ -291,11 +341,14 @@ function substituteDraft(
 }
 
 function collisionMapForTask(
-  group: Pick<BlockGroup, 'id' | 'tasks' | 'anchor'>,
+  group: AlarmCollisionGroup,
   taskId: string,
+  concurrentGroups: readonly AlarmCollisionGroup[] = [],
 ): Map<string, AlarmCollision> {
   const collisions = new Map<string, AlarmCollision>()
-  for (const entries of alarmFireBuckets(group).values()) {
+  for (const entries of alarmFireBuckets(
+    collisionGroups(group, concurrentGroups),
+  ).values()) {
     if (entries.length < 2) continue
     // The smallest alarm key is armed, matching resolveBlockAlarms' dedup.
     const ranked = [...entries].sort((a, b) => a.key.localeCompare(b.key))
@@ -307,7 +360,10 @@ function collisionMapForTask(
           .filter((other) => other !== entry)
           .map((other) => ({
             taskTitle: other.taskTitle,
-            sameTask: other.taskId === taskId,
+            sameTask: other.taskId === taskId && other.groupId === group.id,
+            ...(other.groupId !== group.id
+              ? { planName: other.planName ?? 'Unnamed plan' }
+              : {}),
             ...(other.name ? { name: other.name } : {}),
             fires: other === ranked[0],
           })),
@@ -337,11 +393,16 @@ function planEndMs(
  * the form's current state rather than the stored task.
  */
 export function collidingAlarms(
-  group: Pick<BlockGroup, 'id' | 'tasks' | 'anchor'>,
+  group: AlarmCollisionGroup,
   taskId: string,
   draft: AlarmDraft,
+  concurrentGroups: readonly AlarmCollisionGroup[] = [],
 ): Map<string, AlarmCollision> {
-  return collisionMapForTask(substituteDraft(group, taskId, draft), taskId)
+  return collisionMapForTask(
+    substituteDraft(group, taskId, draft),
+    taskId,
+    concurrentGroups,
+  )
 }
 
 /**
@@ -351,13 +412,18 @@ export function collidingAlarms(
  * form's unsaved duration and alarm rules.
  */
 export function alarmIssues(
-  group: Pick<BlockGroup, 'id' | 'tasks' | 'anchor'>,
+  group: AlarmCollisionGroup,
   taskId: string,
   draft: AlarmDraft,
+  concurrentGroups: readonly AlarmCollisionGroup[] = [],
 ): Map<string, AlarmIssue[]> {
   const draftGroup = substituteDraft(group, taskId, draft)
   const issues = new Map<string, AlarmIssue[]>()
-  for (const [alarmId, collision] of collisionMapForTask(draftGroup, taskId)) {
+  for (const [alarmId, collision] of collisionMapForTask(
+    draftGroup,
+    taskId,
+    concurrentGroups,
+  )) {
     issues.set(alarmId, [{ kind: 'collision', collision }])
   }
 
@@ -378,7 +444,8 @@ export function alarmIssues(
  * carrying the late rule.
  */
 export function taskAlarmIssueKinds(
-  group: Pick<BlockGroup, 'id' | 'tasks' | 'anchor'>,
+  group: AlarmCollisionGroup,
+  concurrentGroups: readonly AlarmCollisionGroup[] = [],
 ): Map<string, AlarmIssueKind[]> {
   const issueKinds = new Map<string, AlarmIssueKind[]>()
   const add = (taskId: string, kind: AlarmIssueKind) => {
@@ -387,9 +454,16 @@ export function taskAlarmIssueKinds(
     issueKinds.set(taskId, existing)
   }
 
-  for (const entries of alarmFireBuckets(group).values()) {
+  for (const entries of alarmFireBuckets(
+    collisionGroups(group, concurrentGroups),
+  ).values()) {
     if (entries.length < 2) continue
-    for (const entry of entries) add(entry.taskId, 'collision')
+    // Cross-plan buckets contain tasks outside this group; only mark rows in
+    // the plan being rendered. The other plan's panel performs the symmetric
+    // filtering for its own rows.
+    for (const entry of entries) {
+      if (entry.groupId === group.id) add(entry.taskId, 'collision')
+    }
   }
 
   const endMs = planEndMs(group)
@@ -416,9 +490,10 @@ export function describeAlarmCollision(collision: AlarmCollision): string {
   const describeOther = (other: AlarmCollisionOther): string => {
     if (other.sameTask) return 'another alarm on this block'
     const title = other.taskTitle.trim() || 'Untitled'
+    const plan = other.planName ? ` in "${other.planName}"` : ''
     return other.name
-      ? `the "${other.name}" alarm on "${title}"`
-      : `an alarm on "${title}"`
+      ? `the "${other.name}" alarm on "${title}"${plan}`
+      : `an alarm on "${title}"${plan}`
   }
   if (collision.fires) {
     const verb = collision.others.length === 1 ? 'which is' : 'which are'
@@ -447,6 +522,8 @@ export type ForegroundAlarmOccurrence = {
     | 'timingLabel'
   >
   occurrenceKey: string
+  /** Immutable execution run when this occurrence came from the multi-run pool. */
+  runId?: string
 }
 
 export function foregroundAlarmOccurrenceKey(

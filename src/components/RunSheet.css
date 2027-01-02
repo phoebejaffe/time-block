@@ -56,7 +56,7 @@
   outline-offset: -2px;
 }
 
-.run-sheet-list-head > :not(.run-sheet-collapse-hit) {
+.run-sheet-list-head > :not(.run-sheet-collapse-hit):not(.run-sheet-run-tabs) {
   position: relative;
   z-index: 1;
   pointer-events: none;
@@ -612,5 +612,73 @@
 
   .run-sheet-hero-title {
     font-size: 1.12rem;
+  }
+}
+
+/* Multi-run picker — centered in the header line as its own control, with
+   the selected plan's chrome kept quiet so the row still reads as status. */
+.run-sheet-run-tabs {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  max-width: min(48%, 26rem);
+  padding: 0.14rem;
+  border: 1px solid color-mix(in srgb, var(--ink) 13%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  pointer-events: auto;
+}
+
+.run-sheet-run-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  min-width: 0;
+  max-width: 9rem;
+  padding: 0.22rem 0.55rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--run-sheet-muted);
+  cursor: pointer;
+  font-family: var(--font-body);
+  font-size: 0.72rem;
+  font-weight: 650;
+  line-height: 1.2;
+}
+
+.run-sheet-run-tab span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.run-sheet-run-tab.is-selected {
+  background: var(--surface);
+  color: var(--run-sheet-ink);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--ink) 18%, transparent);
+}
+
+.run-sheet-run-tab-dot {
+  flex: 0 0 auto;
+  width: 0.42rem;
+  height: 0.42rem;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+@media (max-width: 719px) {
+  .run-sheet-run-tabs {
+    max-width: 42%;
+  }
+
+  .run-sheet-run-tab {
+    max-width: 6.5rem;
+    padding-inline: 0.42rem;
+    font-size: 0.68rem;
   }
 }

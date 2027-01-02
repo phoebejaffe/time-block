@@ -1110,6 +1110,55 @@ describe('RunAlarmScheduler', () => {
     scheduler.destroy()
   })
 
+  it('keeps a hard cancellation pending until its transient failure retry succeeds', async () => {
+    let stored: RunAlarmRecord | null = null
+    let cancelAttempts = 0
+    const platform: RunAlarmSchedulerPlatform = {
+      ownerPlatform: 'web',
+      canOwn: true,
+      requiresResolvedDeviceIdentity: false,
+      ownershipStore: {
+        load: () => stored,
+        save: (record) => {
+          stored = record
+        },
+        clear: () => {
+          stored = null
+        },
+      },
+      delivery: {
+        prepareDelivery: vi.fn(async () => ({
+          delivery: 'notifications' as const,
+          capabilities: null,
+        })),
+        syncEmpty: vi.fn(async () => {}),
+        sync: vi.fn(async () => ({
+          delivery: 'notifications' as const,
+          capabilities: null,
+          warning: null,
+        })),
+        cancelAll: vi.fn(async () => {
+          cancelAttempts += 1
+          if (cancelAttempts === 1) throw new Error('transient cancel failure')
+        }),
+      },
+    }
+    const scheduler = new RunAlarmScheduler(platform)
+
+    scheduler.cancelNow()
+    expect(scheduler.hasPendingCancellation()).toBe(true)
+    await flushOperations()
+    expect(scheduler.hasPendingCancellation()).toBe(true)
+    expect(cancelAttempts).toBe(1)
+
+    await vi.advanceTimersByTimeAsync(5_000)
+    await flushOperations()
+
+    expect(cancelAttempts).toBe(2)
+    expect(scheduler.hasPendingCancellation()).toBe(false)
+    scheduler.destroy()
+  })
+
   describe('synced run controls', () => {
     it('publishes the disabled keys and mute flag when they change', async () => {
       const scheduler = new RunAlarmScheduler(true)
@@ -1203,6 +1252,39 @@ describe('RunAlarmScheduler', () => {
       expect(snap.disabledAlarmKeys).toEqual(['group-1:task-1:alarm-1'])
       expect(snap.enabledUpcomingAlarms.map((alarm) => alarm.key)).toEqual([
         'group-1:task-1:alarm-2',
+      ])
+      scheduler.destroy()
+    })
+
+    it('emits when a non-owner receives synced control changes', async () => {
+      const scheduler = new RunAlarmScheduler(true)
+      const baseInput = {
+        group: groupWithTwoFutureAlarms(),
+        executingGroupId: 'group-1',
+        executionOwner: owner('other-device'),
+        signedIn: true,
+        syncLoading: false,
+        ownershipReady: true,
+        defaultSoundId: 'chime',
+      }
+      scheduler.setInput(baseInput)
+      await flushOperations()
+      let notifications = 0
+      scheduler.subscribe(() => {
+        notifications += 1
+      })
+
+      scheduler.setInput({
+        ...baseInput,
+        executionOwner: {
+          ...baseInput.executionOwner,
+          disabledAlarmKeys: ['group-1:task-1:alarm-1'],
+        },
+      })
+
+      expect(notifications).toBeGreaterThan(0)
+      expect(scheduler.getSnapshot().disabledAlarmKeys).toEqual([
+        'group-1:task-1:alarm-1',
       ])
       scheduler.destroy()
     })

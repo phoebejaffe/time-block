@@ -1255,12 +1255,27 @@ export function occurrenceAnchorForNow(
  * unpinned data, and floating templates use the same now-based inference as
  * execution.
  */
+export type ExecutingGroupSelection =
+  | string
+  | readonly string[]
+  | null
+  | undefined
+
+function executingGroupSelectionHas(
+  selection: ExecutingGroupSelection,
+  groupId: string,
+): boolean {
+  return Array.isArray(selection)
+    ? selection.includes(groupId)
+    : selection === groupId
+}
+
 export function resolveCurrentOccurrenceAnchor(
   group: BlockGroup,
   now: Date = new Date(),
-  executingGroupId?: string | null,
+  executingGroupId?: ExecutingGroupSelection,
 ): StackAnchor {
-  if (group.id === executingGroupId) return group.anchor
+  if (executingGroupSelectionHas(executingGroupId, group.id)) return group.anchor
   return occurrenceAnchorForNow(
     group.tasks,
     group.anchor,
@@ -1272,7 +1287,7 @@ export function resolveCurrentOccurrenceAnchor(
 export function projectGroupsForCurrentOccurrence(
   groups: BlockGroup[],
   now: Date = new Date(),
-  executingGroupId?: string | null,
+  executingGroupId?: ExecutingGroupSelection,
 ): BlockGroup[] {
   return groups.map((group) => {
     const anchor = resolveCurrentOccurrenceAnchor(
@@ -1289,7 +1304,7 @@ export function projectGroupsForCurrentOccurrence(
 export function resolveCalendarActionTarget(
   group: BlockGroup,
   now: Date = new Date(),
-  executingGroupId?: string | null,
+  executingGroupId?: ExecutingGroupSelection,
 ): { anchor: StackAnchor; dayKey: string } {
   const anchor = resolveCurrentOccurrenceAnchor(group, now, executingGroupId)
   return { anchor, dayKey: stackDayKey(group.tasks, anchor) }
@@ -1481,6 +1496,40 @@ export function isGroupStartableInFuture(
 
 /** How long after the last active block a forgotten run is ended (default). */
 export const EXECUTION_AUTO_END_AFTER_MS = 2 * 60 * 60 * 1000
+
+/** First-start/last-end span of the non-disabled resolved blocks. */
+export function executionActiveSpan(
+  group: Pick<BlockGroup, 'tasks' | 'anchor'>,
+): { startMs: number; endMs: number } | null {
+  const resolved = resolveStack(group.tasks, group.anchor).filter(
+    (task) => !isTaskDisabled(task),
+  )
+  if (resolved.length === 0) return null
+  const startMs = resolved[0]!.start.getTime()
+  const endMs = resolved[resolved.length - 1]!.end.getTime()
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) {
+    return null
+  }
+  return { startMs, endMs }
+}
+
+/** Strict interval intersection; touching endpoints do not overlap. */
+export function executionSpansOverlap(
+  a: { startMs: number; endMs: number },
+  b: { startMs: number; endMs: number },
+): boolean {
+  return a.startMs < b.endMs && a.endMs > b.startMs
+}
+
+/** Whether two plans' non-disabled resolved block spans overlap. */
+export function executionGroupsOverlap(
+  a: Pick<BlockGroup, 'tasks' | 'anchor'>,
+  b: Pick<BlockGroup, 'tasks' | 'anchor'>,
+): boolean {
+  const aSpan = executionActiveSpan(a)
+  const bSpan = executionActiveSpan(b)
+  return Boolean(aSpan && bSpan && executionSpansOverlap(aSpan, bSpan))
+}
 
 /**
  * Instant at which a run should auto-end: `afterMs` after the last

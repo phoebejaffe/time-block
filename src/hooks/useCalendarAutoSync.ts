@@ -20,7 +20,12 @@ import {
   type PlanDayCalendarDeleteInput,
 } from '../lib/planCalendarWrites'
 import type { PushSnapshot, PushedEvent } from '../lib/pushedEvents'
-import type { CalendarGuest, Plan, PlanContentEditPace } from '../lib/tasks'
+import type {
+  CalendarGuest,
+  ExecutingGroupSelection,
+  Plan,
+  PlanContentEditPace,
+} from '../lib/tasks'
 
 function autoSyncDiagnostic(
   event: string,
@@ -56,7 +61,7 @@ export type UseCalendarAutoSyncOptions = {
   pushedEvents: PushedEvent[]
   pushSnapshots: PushSnapshot[]
   calendarAutoSyncs: CalendarAutoSync[]
-  executingGroupId: string | null
+  executingGroupId: ExecutingGroupSelection
   firebaseUid: string | null
   signedIn: boolean
   offline: boolean

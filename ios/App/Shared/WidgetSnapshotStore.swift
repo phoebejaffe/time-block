@@ -527,7 +527,15 @@ struct WidgetSnapshot: Codable, Hashable {
     /// discriminator against the executionRunId in each Live Activity's
     /// content state. Optional so older snapshots still decode.
     var executionRunId: String?
+    /// Every active execution run lineage. Additive optional v1 field; the
+    /// scalar above remains the legacy mirror of the earliest run.
+    var executionRuns: [ExecutionRun]?
     var groups: [Group]
+
+    struct ExecutionRun: Codable, Hashable {
+        var runId: String
+        var groupId: String
+    }
 
     struct Group: Codable, Hashable {
         var id: String

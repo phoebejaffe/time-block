@@ -7341,3 +7341,12 @@ body.is-task-reordering .settings-modal-body {
   padding: 0.25rem 0.6rem;
   font-size: 0.78rem;
 }
+
+/* TB-40 stacked run trays: each alarm peek remains attached to its own tray;
+   only separate run pairs get air between them. */
+.run-tray-dock > .run-tray:not(.is-expanded) {
+  margin-bottom: 0.55rem;
+}
+.run-tray-dock > .run-tray:not(.is-expanded):last-child {
+  margin-bottom: 0;
+}

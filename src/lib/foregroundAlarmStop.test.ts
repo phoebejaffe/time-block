@@ -32,4 +32,12 @@ describe('stopForegroundSystemAlarm', () => {
       key: 'group:task:alarm',
     })
   })
+
+  it('uses the run-scoped delivery key for a multi-run native alarm', () => {
+    state.ios = true
+    stopForegroundSystemAlarm('group:task:alarm', 'run-1')
+    expect(bridge.stopAlarm).toHaveBeenCalledWith({
+      key: 'run:run-1:group:task:alarm',
+    })
+  })
 })

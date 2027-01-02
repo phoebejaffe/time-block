@@ -44,33 +44,50 @@ export type RunAlarmSchedulerPlatform = {
   requestDeliveryPermission?: () => Promise<boolean>
 }
 
-export function createIOSRunAlarmPlatform(): RunAlarmSchedulerPlatform {
+export type RunAlarmPlatformOverrides = {
+  ownershipStore?: RunAlarmOwnershipStore
+  delivery?: RunAlarmDeliveryAdapter
+  leadership?: RunAlarmDeliveryLeadership
+}
+
+export function createIOSRunAlarmPlatform(
+  overrides: RunAlarmPlatformOverrides = {},
+): RunAlarmSchedulerPlatform {
   return {
     ownerPlatform: 'ios',
     canOwn: true,
     requiresResolvedDeviceIdentity: true,
-    ownershipStore: {
-      load: loadRunAlarmRecord,
-      save: saveRunAlarmRecord,
-      clear: clearRunAlarmRecord,
+    ownershipStore: overrides.ownershipStore ?? {
+      load: () => loadRunAlarmRecord(),
+      save: (record) => saveRunAlarmRecord(record),
+      clear: () => clearRunAlarmRecord(),
     },
-    delivery: iosRunAlarmDeliveryAdapter,
+    delivery: overrides.delivery ?? iosRunAlarmDeliveryAdapter,
   }
 }
 
-export function createWebRunAlarmPlatform(): RunAlarmSchedulerPlatform {
-  const delivery = createWebRunAlarmDeliveryAdapter()
+export function createWebRunAlarmPlatform(
+  overrides: RunAlarmPlatformOverrides = {},
+): RunAlarmSchedulerPlatform {
+  const defaultDelivery = overrides.delivery
+    ? null
+    : createWebRunAlarmDeliveryAdapter()
+  const delivery = overrides.delivery ?? defaultDelivery!
   return {
     ownerPlatform: 'web',
     canOwn: true,
     requiresResolvedDeviceIdentity: false,
-    ownershipStore: {
-      load: loadRunAlarmRecord,
-      save: saveRunAlarmRecord,
-      clear: clearRunAlarmRecord,
+    ownershipStore: overrides.ownershipStore ?? {
+      load: () => loadRunAlarmRecord(),
+      save: (record) => saveRunAlarmRecord(record),
+      clear: () => clearRunAlarmRecord(),
     },
     delivery,
-    leadership: createWebAlarmLeadership(getLocalDeviceIdentity().deviceId),
-    requestDeliveryPermission: () => delivery.requestPermission(),
+    leadership:
+      overrides.leadership ??
+      createWebAlarmLeadership(getLocalDeviceIdentity().deviceId),
+    requestDeliveryPermission: defaultDelivery
+      ? () => defaultDelivery.requestPermission()
+      : undefined,
   }
 }

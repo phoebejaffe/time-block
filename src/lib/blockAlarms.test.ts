@@ -689,6 +689,96 @@ describe('collidingAlarms', () => {
     expect(clear.size).toBe(0)
   })
 
+
+
+  it('names the other plan for a cross-plan concurrent-run collision', () => {
+    const first = {
+      ...groupWithTasks([
+        {
+          id: 'task-a',
+          title: 'Write spec',
+          durationMinutes: 30,
+          alarms: [{ id: 'a-end', pin: 'end', offsetMinutes: 0 }],
+        },
+      ]),
+      name: 'Deep work',
+    }
+    const second = {
+      ...groupWithTasks([
+        {
+          id: 'task-b',
+          title: 'Pick up boxes',
+          durationMinutes: 30,
+          alarms: [],
+        },
+      ]),
+      id: 'group-2',
+      name: 'Moving errands',
+    }
+    const concurrent = [first, second]
+
+    const collisions = collidingAlarms(
+      second,
+      'task-b',
+      {
+        durationMinutes: 30,
+        alarms: [{ id: 'b-end', pin: 'end', offsetMinutes: 0 }],
+      },
+      concurrent,
+    )
+
+    expect(collisions.get('b-end')).toMatchObject({
+      fires: false,
+      others: [
+        {
+          taskTitle: 'Write spec',
+          sameTask: false,
+          planName: 'Deep work',
+          fires: true,
+        },
+      ],
+    })
+    expect(describeAlarmCollision(collisions.get('b-end')!)).toBe(
+      'This alarm will NOT ring because an alarm on "Write spec" in "Deep work" is set for the same time',
+    )
+  })
+
+  it('flags cross-plan collisions only on tasks in the rendered plan', () => {
+    const first = {
+      ...groupWithTasks([
+        {
+          id: 'task-a',
+          title: 'A',
+          durationMinutes: 30,
+          alarms: [{ id: 'a-end', pin: 'end', offsetMinutes: 0 }],
+        },
+      ]),
+      name: 'First plan',
+    }
+    const second = {
+      ...groupWithTasks([
+        {
+          id: 'task-b',
+          title: 'B',
+          durationMinutes: 30,
+          alarms: [{ id: 'b-end', pin: 'end', offsetMinutes: 0 }],
+        },
+      ]),
+      id: 'group-2',
+      name: 'Second plan',
+    }
+    const concurrent = [first, second]
+
+    expect(taskAlarmIssueKinds(first, concurrent).get('task-a')).toEqual([
+      'collision',
+    ])
+    expect(taskAlarmIssueKinds(first, concurrent).has('task-b')).toBe(false)
+    expect(taskAlarmIssueKinds(second, concurrent).get('task-b')).toEqual([
+      'collision',
+    ])
+    expect(taskAlarmIssueKinds(second, concurrent).has('task-a')).toBe(false)
+  })
+
   it('ignores disabled rules and inert blocks', () => {
     const group = groupWithTasks([
       {
@@ -866,6 +956,29 @@ describe('describeAlarmCollision', () => {
       ),
     ).toBe(
       'This alarm will NOT ring because an alarm on "A" is set for the same time',
+    )
+  })
+
+
+
+  it('names the plan for a collision outside the current plan', () => {
+    expect(
+      describeAlarmCollision(
+        collision(false, [
+          { taskTitle: 'Write spec', planName: 'Deep work', fires: true },
+        ]),
+      ),
+    ).toBe(
+      'This alarm will NOT ring because an alarm on "Write spec" in "Deep work" is set for the same time',
+    )
+    expect(
+      describeAlarmCollision(
+        collision(true, [
+          { taskTitle: 'Write spec', planName: 'Deep work' },
+        ]),
+      ),
+    ).toBe(
+      'This alarm is suppressing an alarm on "Write spec" in "Deep work", which is set for the same time.',
     )
   })
 

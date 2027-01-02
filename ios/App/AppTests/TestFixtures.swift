@@ -63,6 +63,7 @@ enum TestFixtures {
     static func snapshot(
         groups: [WidgetSnapshot.Group],
         executionRunId: String? = nil,
+        executionRuns: [WidgetSnapshot.ExecutionRun]? = nil,
         upcomingAlarms: [WidgetSnapshotAlarm]? = nil,
         occurrences: [String: WidgetSnapshot.OccurrenceSeries]? = nil
     ) -> WidgetSnapshot {
@@ -72,6 +73,7 @@ enum TestFixtures {
             upcomingAlarms: upcomingAlarms,
             occurrences: occurrences,
             executionRunId: executionRunId,
+            executionRuns: executionRuns,
             groups: groups)
     }
 

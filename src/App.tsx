@@ -4,7 +4,7 @@ import { AuthSessionDiagnostics } from './components/AuthSessionDiagnostics'
 import { CalendarView } from './components/CalendarView'
 import { ChangelogModal } from './components/ChangelogModal'
 import { HowItWorksModal } from './components/HowItWorksModal'
-import { RunSheetContent } from './components/RunSheet'
+import { RunSheetContent, RunSheetRunTabs } from './components/RunSheet'
 import { RunTray } from './components/RunTray'
 import { RunAlarmsPeek } from './components/RunAlarmsPeek'
 import { ForegroundAlarmAlert } from './components/ForegroundAlarmAlert'
@@ -85,6 +85,14 @@ import {
 } from './lib/accountDeletion'
 import { setCustomSoundRegistry } from './lib/customSounds'
 import {
+  completedNonOverlappingEndTargets,
+  executionAutoEndDeadlineAt,
+} from './lib/executionAutoEndRules'
+import {
+  executionRefForRun,
+  type ExecutionRunRef,
+} from './lib/executionSync'
+import {
   applyFontScale,
   applyThemePreference,
   getThemePreference,
@@ -106,7 +114,6 @@ import {
 import {
   applyTaskEditPreview,
   endRunAlarmNotice,
-  executionAutoEndAt,
   isGroupEnabled,
   isTaskDelay,
   localDateKey,
@@ -114,7 +121,6 @@ import {
   prepareGroupForExecution,
   projectGroupsForCurrentOccurrence,
   shiftAnchor,
-  shouldAutoEndExecution,
   startOfLocalDay,
   type CalendarGuest,
   type StackAnchor,
@@ -350,6 +356,7 @@ export default function App() {
   /** Day the calendar was asked to show; biases viewDate while in range. */
   const [focusDay, setFocusDay] = useState<{ day: Date } | null>(null)
   const [runSheetOpen, setRunSheetOpen] = useState(false)
+  const [selectedRunId, setSelectedRunId] = useState<string | null>(null)
   /** Live Activity tap waiting for synced execution state; '' accepts the
       current run when native couldn't capture its group id. */
   const [runOpenRequest, setRunOpenRequest] = useState<string | null>(null)
@@ -392,6 +399,20 @@ export default function App() {
   const busy =
     session.busy || calendars.busy || commitBusy || accountDeletionBusy
   const executingGroupId = userData.executingGroupId
+  const executingGroupIds = useMemo(
+    () => userData.executionRuns.map((run) => run.groupId),
+    [userData.executionRuns],
+  )
+  const activeRunViews = useMemo(
+    () =>
+      userData.executionRuns.map((run) => ({
+        run,
+        target: executionRefForRun(run),
+        owner: run.owner,
+        group: plan.plan.groups.find((group) => group.id === run.groupId),
+      })),
+    [userData.executionRuns, plan.plan.groups],
+  )
   const calendarAutoSync = useCalendarAutoSync({
     plan: plan.plan,
     localEditRevision: plan.localEditRevision,
@@ -399,7 +420,7 @@ export default function App() {
     pushedEvents: userData.pushedEvents,
     pushSnapshots: userData.pushSnapshots,
     calendarAutoSyncs: userData.calendarAutoSyncs,
-    executingGroupId,
+    executingGroupId: executingGroupIds,
     firebaseUid: userData.firebaseUser?.uid ?? null,
     signedIn: session.signedIn,
     offline: session.offline,
@@ -419,9 +440,9 @@ export default function App() {
       projectGroupsForCurrentOccurrence(
         plan.plan.groups,
         new Date(occurrenceNowMs),
-        executingGroupId,
+        executingGroupIds,
       ),
-    [plan.plan.groups, executingGroupId, occurrenceNowMs],
+    [plan.plan.groups, executingGroupIds, occurrenceNowMs],
   )
 
   /** Sidebar + task-edit preview (includes live stack drag). */
@@ -446,21 +467,26 @@ export default function App() {
     [occurrenceGroups, taskEditPreview],
   )
 
-  const executingGroup = useMemo(
-    () =>
-      executingGroupId
-        ? plan.plan.groups.find((g) => g.id === executingGroupId)
-        : undefined,
-    [plan.plan.groups, executingGroupId],
-  )
-
-  // Ending a run unmounts the sheet; don't carry its open state into the
-  // next run started minutes or days later.
+  // Ending every run unmounts the sheet; don't carry its open state into
+  // the next run started minutes or days later. A selected run ending falls
+  // back to the newest remaining run (the bottom tray in the stack).
   useEffect(() => {
-    if (!executingGroupId) setRunSheetOpen(false)
-  }, [executingGroupId])
+    if (activeRunViews.length === 0) {
+      setRunSheetOpen(false)
+      setSelectedRunId(null)
+      return
+    }
+    if (
+      selectedRunId &&
+      !activeRunViews.some((view) => view.run.runId === selectedRunId)
+    ) {
+      setSelectedRunId(null)
+    }
+  }, [activeRunViews, selectedRunId])
 
-  const mobileRunBarVisible = Boolean(narrowViewport && executingGroup)
+  const mobileRunBarVisible = Boolean(
+    narrowViewport && activeRunViews.some((view) => view.group),
+  )
   const setCalendarOpen = useCallback((next: boolean) => {
     setCalOpen(next)
     localStorage.setItem('time-block:calendar-open', next ? '1' : '0')
@@ -475,84 +501,129 @@ export default function App() {
     setCalendarOpen(false)
   }, [setCalendarOpen])
 
+  const executionAlarmRuns = useMemo(
+    () =>
+      activeRunViews.map((view) => ({
+        target: view.target,
+        owner: view.owner,
+        group: view.group,
+      })),
+    [activeRunViews],
+  )
   const runAlarms = useRunAlarms({
-    group: executingGroup,
-    executingGroupId,
-    executionOwner: userData.executionOwner,
+    runs: executionAlarmRuns,
     signedIn: syncSignedIn,
     syncLoading: userData.loading,
     ownershipReady:
       session.ready && (!syncSignedIn || !userData.loading),
     defaultSoundId: userData.settings.defaultAlarmSoundId,
     autoEndAfterMs: executionAutoEndAfterMs(userData.settings),
-    onDeliveryChange: userData.setExecutionAlarmDelivery,
-    onRunControlsChange: userData.setExecutionRunControls,
+    onDeliveryChange: (target, deviceId, delivery) =>
+      userData.setExecutionAlarmDelivery(deviceId, delivery, target),
+    onRunControlsChange: (target, deviceId, disabledAlarmKeys, muteAllForRun) =>
+      userData.setExecutionRunControls(
+        deviceId,
+        disabledAlarmKeys,
+        muteAllForRun,
+        target,
+      ),
   })
-  const canControlRunAlarms =
-    runAlarms.isOwner && runAlarms.isDeliveryLeader
-  const armableUpcomingAlarmCount = useMemo(
+  const selectedRunView =
+    activeRunViews.find((view) => view.run.runId === selectedRunId) ??
+    activeRunViews.at(-1) ??
+    null
+  const selectedRunAlarms = selectedRunView
+    ? runAlarms.byRunId[selectedRunView.run.runId]
+    : undefined
+  const foregroundRunAlarmInputs = useMemo(
     () =>
-      runAlarms.upcomingAlarms.filter(
-        (alarm) =>
-          alarm.suppressedReason == null &&
-          !runAlarms.autoEndSuppressedAlarmKeys.includes(alarm.key),
-      ).length,
-    [runAlarms.upcomingAlarms, runAlarms.autoEndSuppressedAlarmKeys],
+      activeRunViews.flatMap((view) => {
+        const controller = runAlarms.byRunId[view.run.runId]
+        if (!controller) return []
+        return [{
+          runId: view.run.runId,
+          isOwner: controller.isOwner,
+          isDeliveryLeader: controller.isDeliveryLeader,
+          allAlarms: controller.allAlarms,
+          disabledAlarmKeys: controller.disabledAlarmKeys,
+          autoEndSuppressedAlarmKeys: controller.autoEndSuppressedAlarmKeys,
+          runStartedAt: view.owner.startedAt,
+        }]
+      }),
+    [activeRunViews, runAlarms.byRunId],
   )
+  const openRunSheet = useCallback((runId: string) => {
+    setSelectedRunId(runId)
+    setRunSheetOpen(true)
+  }, [])
+
   const executionLiveActivityEnabled =
     userData.settings.executionLiveActivityEnabled
   const nativeExecutionStateReady =
     session.ready && (!session.signedIn || !userData.loading)
-  const liveActivityAlarms = useMemo(
+  const nativeExecutionRuns = useMemo(
     () =>
-      runAlarms.isOwner
-        ? runAlarms.enabledAllAlarms.map((alarm) => ({
-            key: alarm.key,
-            taskId: alarm.taskId,
-            fireAt: new Date(alarm.fireAt).toISOString(),
-            blockTitle: alarm.taskTitle,
-          }))
-        : [],
-    [runAlarms.isOwner, runAlarms.enabledAllAlarms],
+      activeRunViews.map((view) => {
+        const controller = runAlarms.byRunId[view.run.runId]
+        return {
+          runId: view.run.runId,
+          groupId: view.run.groupId,
+          ownerDeviceId: view.target.ownerDeviceId,
+          startedAt: view.target.startedAt,
+          upcomingAlarms: controller?.isOwner
+            ? controller.enabledAllAlarms.map((alarm) => ({
+                key: alarm.key,
+                taskId: alarm.taskId,
+                fireAt: new Date(alarm.fireAt).toISOString(),
+                blockTitle: alarm.taskTitle,
+              }))
+            : [],
+        }
+      }),
+    [activeRunViews, runAlarms.byRunId],
   )
-  const calendarExecutionAlarmState = useMemo(
+  const calendarExecutionAlarmStates = useMemo(
     () =>
-      executingGroupId
-        ? {
-            groupId: executingGroupId,
-            disabledAlarmKeys: [
-              ...runAlarms.disabledAlarmKeys,
-              ...runAlarms.autoEndSuppressedAlarmKeys,
-            ],
-          }
-        : undefined,
-    [
-      executingGroupId,
-      runAlarms.disabledAlarmKeys,
-      runAlarms.autoEndSuppressedAlarmKeys,
-    ],
+      activeRunViews.flatMap((view) => {
+        const controller = runAlarms.byRunId[view.run.runId]
+        if (!controller) return []
+        return [{
+          groupId: view.run.groupId,
+          disabledAlarmKeys: [
+            ...controller.disabledAlarmKeys,
+            ...controller.autoEndSuppressedAlarmKeys,
+          ],
+        }]
+      }),
+    [activeRunViews, runAlarms.byRunId],
   )
 
   // AlarmKit does not present its system alert while the host app is
   // foreground; web alarms use the same in-page surface as primary delivery.
   const { foregroundAlarm, dismissForegroundAlarm } = useForegroundRunAlarm({
-    runAlarms,
-    runStartedAt: userData.executionOwner?.startedAt,
-    resetKey: `${executingGroupId ?? 'inactive'}:${userData.executionOwner?.startedAt ?? ''}`,
+    runAlarms: foregroundRunAlarmInputs,
+    // Run-scoped inputs prune ended runs themselves; resetting on every
+    // composite run-list change would silence another run's ringing alert.
+    resetKey: 'concurrent-runs',
   })
 
   // Native bridge: widget snapshot, block notifications, Live Activity, and
   // actions queued by native surfaces. No-op off iOS.
   const nativeBridge = useNativeBridge({
     groups: plan.plan.groups,
-    executingGroupId,
-    executionRunId: userData.executionRunId,
+    runs: nativeExecutionRuns,
     signedIn: syncSignedIn,
     accountDeleting:
       accountDeletionLocked || accountDeletion.phase === 'complete',
     executionStateReady: nativeExecutionStateReady,
     executionLiveActivityEnabled,
-    upcomingAlarms: liveActivityAlarms,
+    onRunEndSuppressed: (target) => {
+      logDiagnostic('la', 'execution-end-repaired', {
+        groupId: target.groupId,
+        runId: target.runId,
+      })
+      clearExecution(target)
+    },
     onAction: (action) => {
       if (accountDeletionLocked) return
       // A tap only means something near when it happened — an action
@@ -595,12 +666,12 @@ export default function App() {
     },
   })
 
-  // Drop stale execution if the group was deleted remotely / locally.
+  // Drop stale executions whose groups were deleted remotely / locally.
   useEffect(() => {
-    if (executingGroupId && !executingGroup) {
-      clearExecution()
+    for (const view of activeRunViews) {
+      if (!view.group) clearExecution(view.target)
     }
-  }, [executingGroupId, executingGroup, clearExecution])
+  }, [activeRunViews, clearExecution])
 
   const handleTaskEditPreview = useCallback((preview: TaskEditPreview | null) => {
     setTaskEditPreview((prev) => {
@@ -777,7 +848,7 @@ export default function App() {
 
   function handleSignOut() {
     if (!session.signOut()) return
-    runAlarms.cancelNow()
+    runAlarms.cancelAllNow()
     calendars.reset()
     plan.clear()
     userData.reset()
@@ -793,7 +864,7 @@ export default function App() {
     setAccountDeletion({ phase: 'cleaningLocal', uid })
     await userData.suspendSyncForAccountDeletion()
     userData.reset()
-    runAlarms.cancelNow()
+    runAlarms.cancelAllNow()
     calendars.reset()
     plan.clear()
     setCustomSoundRegistry({})
@@ -936,7 +1007,7 @@ export default function App() {
       serverStarted = true
       setAccountDeletion({ phase: 'deleting', uid })
       await userData.suspendSyncForAccountDeletion()
-      runAlarms.cancelNow()
+      runAlarms.cancelAllNow()
       await deleteAccountOnServer(idToken)
       await finishLocalAccountDeletion(uid)
     } catch (error) {
@@ -1017,7 +1088,7 @@ export default function App() {
 
   function handleDelay5(groupId: string, alarmFireAt?: Date) {
     const group = plan.plan.groups.find((g) => g.id === groupId)
-    if (!group || executingGroupId !== groupId) {
+    if (!group || !executingGroupIds.includes(groupId)) {
       show('info', 'No running plan block can be delayed right now.')
       return
     }
@@ -1054,7 +1125,7 @@ export default function App() {
     const inserted = plan.insertGotDelayed(
       groupId,
       new Date(),
-      executingGroupId === groupId,
+      executingGroupIds.includes(groupId),
     )
     if (!inserted) return
     show('info', 'Added a delay block.', {
@@ -1092,36 +1163,12 @@ export default function App() {
 
   async function handleBeginExecution(groupId: string): Promise<boolean> {
     const group = plan.plan.groups.find((g) => g.id === groupId)
-    if (executingGroupId === groupId) {
+    if (userData.executionRuns.some((run) => run.groupId === groupId)) {
       if (group && !isGroupEnabled(group)) {
         plan.setGroupEnabled(groupId, true)
       }
       clear()
       return false
-    }
-
-    if (executingGroupId) {
-      const runningGroup = plan.plan.groups.find(
-        (g) => g.id === executingGroupId,
-      )
-      const runningLabel = runningGroup?.name?.trim() || 'Untitled plan'
-      const alarmNote = endRunAlarmNotice({
-        isOwner: runAlarms.isOwner,
-        ownerPlatform: userData.executionOwner?.platform,
-        ownerLabel: userData.executionOwner?.label,
-        enabledUpcomingCount: runAlarms.enabledUpcomingAlarms.length,
-        upcomingCount: armableUpcomingAlarmCount,
-      })
-      const alarmSuffix = alarmNote
-        ? ` ${alarmNote.replace(/^End this run\?\s*/, '')}`
-        : ''
-      if (
-        !window.confirm(
-          `The “${runningLabel}” run is currently running. End it and start this plan instead?${alarmSuffix}`,
-        )
-      ) {
-        return false
-      }
     }
 
     // Everything fallible happens before the old run is torn down — if
@@ -1175,20 +1222,40 @@ export default function App() {
       alarmDelivery: 'unknown' as const,
     }
 
-    if (executingGroupId) {
-      plan.clearIntendedEndAt(executingGroupId)
-    }
-
     if (group && !isGroupEnabled(group)) {
       plan.setGroupEnabled(groupId, true)
     }
 
-    const replacedRunId = executingGroupId ? userData.executionRunId : null
+    // TB-40: starts are additive. The only runs a start retires are already
+    // completed runs whose blocks do not overlap this concrete occurrence.
+    const endTargets = preparedRunGroup
+      ? completedNonOverlappingEndTargets({
+          activeRuns: userData.executionRuns,
+          groups: plan.plan.groups,
+          startingGroup: preparedRunGroup,
+          nowMs: now.getTime(),
+        })
+      : []
+    for (const target of endTargets) {
+      plan.clearIntendedEndAt(target.groupId)
+      nativeBridge.endLiveActivityForRun(target.runId)
+    }
+
     plan.beginExecution(groupId, now)
-    if (replacedRunId) nativeBridge.endLiveActivityForRun(replacedRunId)
-    userData.setExecution(groupId, owner)
-    if (executingGroupId) runAlarms.cancelNow()
-    runAlarms.armRun(groupId, owner, preparedRunGroup)
+    const startedRunId = userData.setExecution(groupId, owner, { endTargets })
+    if (startedRunId) {
+      runAlarms.armRun(
+        {
+          runId: startedRunId,
+          groupId,
+          ownerDeviceId: owner.deviceId,
+          startedAt: owner.startedAt,
+        },
+        owner,
+        preparedRunGroup,
+      )
+      setSelectedRunId(startedRunId)
+    }
     userData.recordRun()
     clear()
     const alarmNotes: string[] = []
@@ -1218,45 +1285,53 @@ export default function App() {
     return true
   }
 
-  function finishExecution() {
+  function finishExecution(groupId?: string) {
+    const view = groupId
+      ? activeRunViews.find((candidate) => candidate.run.groupId === groupId)
+      : (selectedRunView ?? activeRunViews[0])
+    if (!view) return
+    const controller = runAlarms.byRunId[view.run.runId]
+    const enabledUpcomingCount = controller?.enabledUpcomingAlarms.length ?? 0
+    const upcomingCount =
+      controller?.upcomingAlarms.filter(
+        (alarm) =>
+          alarm.suppressedReason == null &&
+          !controller.autoEndSuppressedAlarmKeys.includes(alarm.key),
+      ).length ?? 0
     const alarmNotice = endRunAlarmNotice({
-      isOwner: runAlarms.isOwner,
-      ownerPlatform: userData.executionOwner?.platform,
-      ownerLabel: userData.executionOwner?.label,
-      enabledUpcomingCount: runAlarms.enabledUpcomingAlarms.length,
-      upcomingCount: armableUpcomingAlarmCount,
+      isOwner: controller?.isOwner === true,
+      ownerPlatform: view.owner.platform,
+      ownerLabel: view.owner.label,
+      enabledUpcomingCount,
+      upcomingCount,
     })
     if (alarmNotice && !window.confirm(alarmNotice)) return
     logDiagnostic('alarm', 'run-ended', {
-      groupId: executingGroupId,
+      groupId: view.run.groupId,
+      runId: view.run.runId,
       via: 'button',
-      isOwner: runAlarms.isOwner,
-      owner: userData.executionOwner
-        ? {
-            deviceId: shortLogId(userData.executionOwner.deviceId),
-            platform: userData.executionOwner.platform,
-            label: userData.executionOwner.label,
-            startedAt: userData.executionOwner.startedAt,
-          }
-        : null,
-      enabledUpcomingCount: runAlarms.enabledUpcomingAlarms.length,
-      upcomingCount: armableUpcomingAlarmCount,
+      isOwner: controller?.isOwner === true,
+      owner: {
+        deviceId: shortLogId(view.owner.deviceId),
+        platform: view.owner.platform,
+        label: view.owner.label,
+        startedAt: view.owner.startedAt,
+      },
+      enabledUpcomingCount,
+      upcomingCount,
     })
-    const endingRunId = userData.executionRunId
-    if (executingGroupId) {
-      plan.clearIntendedEndAt(executingGroupId)
-    }
-    if (endingRunId) nativeBridge.endLiveActivityForRun(endingRunId)
-    clearExecution()
-    runAlarms.cancelNow()
+    plan.clearIntendedEndAt(view.run.groupId)
+    nativeBridge.endLiveActivityForRun(view.run.runId)
+    clearExecution(view.target)
+    controller?.cancelNow()
     clear()
   }
 
-  function handleEndExecution() {
-    finishExecution()
+  function handleEndExecution(groupId?: string) {
+    finishExecution(groupId)
   }
 
-  const [moveAlarmsBusy, setMoveAlarmsBusy] = useState(false)
+  const [moveAlarmsBusyRunId, setMoveAlarmsBusyRunId] = useState<string | null>(null)
   const [localIdentity, setLocalIdentity] = useState<DeviceIdentity | null>(null)
 
   /**
@@ -1267,9 +1342,9 @@ export default function App() {
    * adopts ownership from synced state, schedules, then publishes the
    * declarative delivery state.
    */
-  async function handleMoveAlarmsHere() {
-    if (moveAlarmsBusy) return
-    setMoveAlarmsBusy(true)
+  async function handleMoveAlarmsHere(target: ExecutionRunRef) {
+    if (moveAlarmsBusyRunId) return
+    setMoveAlarmsBusyRunId(target.runId)
     try {
       const identity = await getDeviceIdentity().catch(() => null)
       if (!identity || identity.platform !== 'ios') {
@@ -1295,11 +1370,14 @@ export default function App() {
         )
         return
       }
-      const outcome = userData.transferExecutionOwner({
-        deviceId: identity.deviceId,
-        platform: identity.platform,
-        label: identity.label,
-      })
+      const outcome = userData.transferExecutionOwner(
+        {
+          deviceId: identity.deviceId,
+          platform: identity.platform,
+          label: identity.label,
+        },
+        target,
+      )
       if (outcome === 'queued') {
         show('info', `Moving alarms to ${deviceReference}…`)
       } else if (outcome === 'already-owner') {
@@ -1310,24 +1388,31 @@ export default function App() {
         show('error', 'Alarms could not move — the run is no longer active.')
       }
     } finally {
-      setMoveAlarmsBusy(false)
+      setMoveAlarmsBusyRunId(null)
     }
   }
 
-  const moveAlarmsAction =
-    isIOS() &&
-    !runAlarms.isOwner &&
-    !userData.executionTransferPending &&
-    (runAlarms.ownershipState === 'web' ||
-      runAlarms.ownershipState === 'other-ios-device')
+  function moveAlarmsActionFor(view: (typeof activeRunViews)[number]) {
+    const controller = runAlarms.byRunId[view.run.runId]
+    const transferPending = userData.executionTransfersPending.some(
+      (pending) => pending.runId === view.run.runId,
+    )
+    return isIOS() &&
+      controller &&
+      !controller.isOwner &&
+      !transferPending &&
+      (controller.ownershipState === 'web' ||
+        controller.ownershipState === 'other-ios-device')
       ? {
           label: `Move alarms to ${thisDevicePhrase(localIdentity?.model)}`,
-          busy: moveAlarmsBusy,
+          busy: moveAlarmsBusyRunId === view.run.runId,
           run: () => {
-            void handleMoveAlarmsHere()
+            void handleMoveAlarmsHere(view.target)
           },
         }
       : null
+  }
+
   const thisDeviceCopy = thisDeviceReference(localIdentity)
 
   // Resolve the native/local identity used by ownership-transfer copy.
@@ -1351,31 +1436,64 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    if (!executingGroup) return
+    if (userData.executionRuns.length === 0) return
 
     const afterMs = executionAutoEndAfterMs(userData.settings)
-    const endIfStale = () => {
-      if (shouldAutoEndExecution(executingGroup, new Date(), afterMs)) {
-        autoEndExecution()
+    const deadlines: number[] = []
+    const endDueRuns = () => {
+      deadlines.length = 0
+      for (const run of userData.executionRuns) {
+        const group = plan.plan.groups.find(
+          (candidate) => candidate.id === run.groupId,
+        )
+        if (!group) continue
+        const otherGroups = userData.executionRuns.flatMap((otherRun) => {
+          if (otherRun.runId === run.runId) return []
+          const otherGroup = plan.plan.groups.find(
+            (candidate) => candidate.id === otherRun.groupId,
+          )
+          return otherGroup ? [otherGroup] : []
+        })
+        const deadlineAt = executionAutoEndDeadlineAt({
+          group,
+          otherGroups,
+          autoEndAfterMs: afterMs,
+        })
+        if (deadlineAt == null) continue
+        deadlines.push(deadlineAt)
+        if (Date.now() >= deadlineAt) {
+          autoEndExecution(executionRefForRun(run))
+        }
       }
     }
 
-    endIfStale()
-    const autoEndAt = executionAutoEndAt(executingGroup, afterMs)
-    if (autoEndAt == null) return
-    const remaining = autoEndAt - Date.now()
-    if (remaining <= 0) return
-
-    const id = window.setTimeout(endIfStale, remaining)
-    const onResume = () => endIfStale()
+    let timer: number | null = null
+    const checkAndSchedule = () => {
+      timer = null
+      endDueRuns()
+      const now = Date.now()
+      const futureDeadlines = deadlines.filter((deadline) => deadline > now)
+      if (futureDeadlines.length === 0) return
+      timer = window.setTimeout(
+        checkAndSchedule,
+        Math.min(...futureDeadlines) - now,
+      )
+    }
+    checkAndSchedule()
+    const onResume = () => endDueRuns()
     document.addEventListener('visibilitychange', onResume)
     window.addEventListener('focus', onResume)
     return () => {
-      window.clearTimeout(id)
+      if (timer != null) window.clearTimeout(timer)
       document.removeEventListener('visibilitychange', onResume)
       window.removeEventListener('focus', onResume)
     }
-  }, [executingGroup, userData.settings, autoEndExecution])
+  }, [
+    userData.executionRuns,
+    plan.plan.groups,
+    userData.settings,
+    autoEndExecution,
+  ])
 
   function handleRemoveTask(groupId: string, taskId: string) {
     const group = plan.plan.groups.find((g) => g.id === groupId)
@@ -1408,12 +1526,12 @@ export default function App() {
     if (group.tasks.length > 0 && !window.confirm('Delete this plan?'))
       return
 
-    if (executingGroupId === groupId) {
-      if (userData.executionRunId) {
-        nativeBridge.endLiveActivityForRun(userData.executionRunId)
-      }
-      clearExecution()
-      runAlarms.cancelNow()
+    for (const view of activeRunViews.filter(
+      (candidate) => candidate.run.groupId === groupId,
+    )) {
+      nativeBridge.endLiveActivityForRun(view.run.runId)
+      clearExecution(view.target)
+      runAlarms.byRunId[view.run.runId]?.cancelNow()
     }
     plan.removeGroup(groupId)
     handleEditingIdChange(null)
@@ -1444,7 +1562,7 @@ export default function App() {
       show('info', 'Keep at least one plan.')
       return
     }
-    if (executingGroupId === groupId) {
+    if (executingGroupIds.includes(groupId)) {
       show('info', 'End run first.')
       return
     }
@@ -1775,55 +1893,35 @@ export default function App() {
   useEffect(() => {
     const wasOpen = wasRunSheetOpenRef.current
     wasRunSheetOpenRef.current = runSheetOpen
-    if (wasOpen && !runSheetOpen && executingGroupId) {
+    if (wasOpen && !runSheetOpen && activeRunViews.length > 0) {
       setRunPlanRevealRevision((revision) => revision + 1)
     }
-  }, [runSheetOpen, executingGroupId])
+  }, [runSheetOpen, activeRunViews.length])
 
   // A Live Activity tap can drain before Firestore's execution state lands.
   // Hold only the navigation request here; once state is ready, open the
   // sheet when the tapped run is still the run that's actually executing.
   useEffect(() => {
     if (runOpenRequest == null || showLoadingGate) return
-    if (
-      executingGroupId &&
-      executingGroup &&
-      (!runOpenRequest || runOpenRequest === executingGroupId)
-    ) {
-      setRunSheetOpen(true)
+    const requested = runOpenRequest
+      ? activeRunViews.find((view) => view.run.groupId === runOpenRequest)
+      : activeRunViews[0]
+    if (requested) {
+      openRunSheet(requested.run.runId)
     }
     setRunOpenRequest(null)
-  }, [runOpenRequest, showLoadingGate, executingGroupId, executingGroup])
+  }, [runOpenRequest, showLoadingGate, activeRunViews, openRunSheet])
 
-  // Expand the running group once per run when the app opens to an active
-  // run — the run tray is the ambient surface from then on.
-  const autoOpenedRunKeyRef = useRef<string | null>(null)
+  // Expand running groups in the sidebar when the app opens to active
+  // runs — the run trays are the ambient surfaces from then on.
   useEffect(() => {
-    if (showLoadingGate || !executingGroup || !executingGroupId) return
-    const runKey = `${executingGroupId}:${userData.executionOwner?.startedAt ?? ''}`
-    if (autoOpenedRunKeyRef.current === runKey) return
-    autoOpenedRunKeyRef.current = runKey
-    // A run already past its auto-end window is left for the auto-end effect.
-    if (
-      shouldAutoEndExecution(
-        executingGroup,
-        new Date(),
-        executionAutoEndAfterMs(userData.settings),
-      )
-    ) {
-      return
+    if (showLoadingGate) return
+    for (const view of activeRunViews) {
+      if (view.group && !isGroupEnabled(view.group)) {
+        plan.setGroupEnabled(view.group.id, true)
+      }
     }
-    if (!isGroupEnabled(executingGroup)) {
-      plan.setGroupEnabled(executingGroup.id, true)
-    }
-  }, [
-    showLoadingGate,
-    executingGroup,
-    executingGroupId,
-    userData.executionOwner?.startedAt,
-    userData.settings,
-    plan,
-  ])
+  }, [showLoadingGate, activeRunViews, plan])
 
   // After OAuth → app-body mounts; give flex layout a moment then the calendar
   // measures itself via ResizeObserver (pixel height, not percentage).
@@ -1844,45 +1942,82 @@ export default function App() {
   }, [showLoadingGate])
 
   const renderedRunSheetContent =
-    executingGroup && runSheetOpen ? (
+    selectedRunView?.group && selectedRunAlarms && runSheetOpen ? (
       <RunSheetContent
-        group={executingGroup}
+        group={selectedRunView.group}
         clockFormat={userData.settings.clockFormat}
-        alarms={runAlarms.upcomingAlarms}
-        disabledAlarmKeys={runAlarms.disabledAlarmKeys}
-        autoEndSuppressedAlarmKeys={runAlarms.autoEndSuppressedAlarmKeys}
+        alarms={selectedRunAlarms.upcomingAlarms}
+        disabledAlarmKeys={selectedRunAlarms.disabledAlarmKeys}
+        autoEndSuppressedAlarmKeys={selectedRunAlarms.autoEndSuppressedAlarmKeys}
         alarmNotice={
-          runAlarms.isOwner
+          selectedRunAlarms.isOwner
             ? null
             : runAlarmOwnershipNoticeCopy(
-                runAlarms.ownershipState,
-                userData.executionOwner,
+                selectedRunAlarms.ownershipState,
+                selectedRunView.owner,
                 {
                   thisDevice: thisDeviceCopy,
                   clockFormat: userData.settings.clockFormat,
-                  transferPending: Boolean(userData.executionTransferPending),
+                  transferPending: userData.executionTransfersPending.some(
+                    (pending) => pending.runId === selectedRunView.run.runId,
+                  ),
                 },
               )
         }
-        moveAlarms={moveAlarmsAction}
+        moveAlarms={moveAlarmsActionFor(selectedRunView)}
+        runSwitcher={
+          activeRunViews.filter((view) => view.group).length > 1 ? (
+            <RunSheetRunTabs
+              runs={activeRunViews.flatMap((view) =>
+                view.group
+                  ? [{
+                      runId: view.run.runId,
+                      label: view.group.name?.trim() || 'Untitled plan',
+                      ...(view.group.color ? { color: view.group.color } : {}),
+                    }]
+                  : [],
+              )}
+              selectedRunId={selectedRunView.run.runId}
+              onSelect={setSelectedRunId}
+            />
+          ) : null
+        }
         alarmControls={
-          canControlRunAlarms
+          selectedRunAlarms.isOwner && selectedRunAlarms.isDeliveryLeader
             ? {
-                onSetAlarmDisabled: runAlarms.setDisabledForRun,
-                onSetAllAlarmsMuted: runAlarms.setMutedForRun,
+                onSetAlarmDisabled: selectedRunAlarms.setDisabledForRun,
+                onSetAllAlarmsMuted: selectedRunAlarms.setMutedForRun,
               }
             : undefined
         }
         onClose={() => setRunSheetOpen(false)}
-        onEnd={handleEndExecution}
-        onGotDelayed={() => handleGotDelayed(executingGroup.id)}
+        onEnd={() => handleEndExecution(selectedRunView.run.groupId)}
+        onGotDelayed={() => handleGotDelayed(selectedRunView.run.groupId)}
         summary={narrowViewport}
       />
     ) : null
 
+  function renderRunAlarmsPeek(view: (typeof activeRunViews)[number]) {
+    const controller = runAlarms.byRunId[view.run.runId]
+    if (!controller) return null
+    return (
+      <RunAlarmsPeek
+        key={`alarms-${view.run.runId}`}
+        runAlarms={controller}
+        executionOwner={view.owner}
+        clockFormat={userData.settings.clockFormat}
+        thisDevice={thisDeviceCopy}
+        moveAlarms={moveAlarmsActionFor(view)}
+        transferPending={userData.executionTransfersPending.some(
+          (pending) => pending.runId === view.run.runId,
+        )}
+      />
+    )
+  }
+
   return (
     <div
-      className={['app', executingGroup ? 'app-executing' : '']
+      className={['app', activeRunViews.length > 0 ? 'app-executing' : '']
         .filter(Boolean)
         .join(' ')}
     >
@@ -2065,6 +2200,7 @@ export default function App() {
             onEndExecution={handleEndExecution}
             onIntendedEndChange={plan.setIntendedEndAt}
             executingGroupId={executingGroupId}
+            executingGroupIds={executingGroupIds}
             revealExecutingPlanRevision={runPlanRevealRevision}
             lastBlockEditAt={plan.lastBlockEditAt}
             interactionResetAt={runInteractionResetAt}
@@ -2123,21 +2259,19 @@ export default function App() {
             }
           />
 
-          {mobileRunBarVisible && executingGroup && (
+          {mobileRunBarVisible && (
             <div className="mobile-run-top">
-              <MobileRunBar
-                group={executingGroup}
-                onOpen={() => setRunSheetOpen(true)}
-              />
-              {!runSheetOpen && (
-                <RunAlarmsPeek
-                  runAlarms={runAlarms}
-                  executionOwner={userData.executionOwner}
-                  clockFormat={userData.settings.clockFormat}
-                  thisDevice={thisDeviceCopy}
-                  moveAlarms={moveAlarmsAction}
-                  transferPending={Boolean(userData.executionTransferPending)}
-                />
+              {activeRunViews.flatMap((view) =>
+                view.group
+                  ? [
+                      <MobileRunBar
+                        key={`bar-${view.run.runId}`}
+                        group={view.group}
+                        onOpen={() => openRunSheet(view.run.runId)}
+                      />,
+                      !runSheetOpen ? renderRunAlarmsPeek(view) : null,
+                    ]
+                  : [],
               )}
             </div>
           )}
@@ -2181,7 +2315,7 @@ export default function App() {
               clockFormat={userData.settings.clockFormat}
               scrollToNowRevision={appOpenRevision}
               focusDay={focusDay}
-              executionAlarmState={calendarExecutionAlarmState}
+              executionAlarmStates={calendarExecutionAlarmStates}
             />
           </main>
         </div>
@@ -2201,14 +2335,14 @@ export default function App() {
             logDiagnostic('alarm', 'foreground-alert-stopped', {
               key: foregroundAlarm.alarm.key,
             })
-            stopForegroundSystemAlarm(foregroundAlarm.alarm.key)
+            stopForegroundSystemAlarm(foregroundAlarm.alarm.key, foregroundAlarm.runId)
             dismissForegroundAlarm(foregroundAlarm.occurrenceKey)
           }}
           onDelay5={() => {
             logDiagnostic('alarm', 'foreground-alert-delay5', {
               key: foregroundAlarm.alarm.key,
             })
-            stopForegroundSystemAlarm(foregroundAlarm.alarm.key)
+            stopForegroundSystemAlarm(foregroundAlarm.alarm.key, foregroundAlarm.runId)
             dismissForegroundAlarm(foregroundAlarm.occurrenceKey)
             handleDelay5(
               foregroundAlarm.alarm.groupId,
@@ -2218,7 +2352,7 @@ export default function App() {
         />
       )}
 
-      {executingGroup && runSheetOpen && (
+      {selectedRunView?.group && runSheetOpen && (
         <div
           className="run-dock-scrim"
           role="presentation"
@@ -2226,31 +2360,37 @@ export default function App() {
         />
       )}
 
-      {executingGroup && !narrowViewport && (
+      {activeRunViews.some((view) => view.group) && !narrowViewport && (
         <div className="run-tray-dock" ref={runTrayDockRef}>
-          {!runSheetOpen && (
-            <RunAlarmsPeek
-              runAlarms={runAlarms}
-              executionOwner={userData.executionOwner}
-              clockFormat={userData.settings.clockFormat}
-              thisDevice={thisDeviceCopy}
-              moveAlarms={moveAlarmsAction}
-              transferPending={Boolean(userData.executionTransferPending)}
+          {runSheetOpen && selectedRunView?.group ? (
+            <RunTray
+              group={selectedRunView.group}
+              expanded
+              sheetContent={renderedRunSheetContent}
+              onOpen={() => {}}
             />
+          ) : (
+            activeRunViews.flatMap((view) =>
+              view.group
+                ? [
+                    renderRunAlarmsPeek(view),
+                    <RunTray
+                      key={`tray-${view.run.runId}`}
+                      group={view.group}
+                      expanded={false}
+                      onOpen={() => openRunSheet(view.run.runId)}
+                    />,
+                  ]
+                : [],
+            )
           )}
-          <RunTray
-            group={executingGroup}
-            expanded={runSheetOpen}
-            sheetContent={renderedRunSheetContent}
-            onOpen={() => setRunSheetOpen(true)}
-          />
         </div>
       )}
 
-      {executingGroup && narrowViewport && runSheetOpen && (
+      {selectedRunView?.group && narrowViewport && runSheetOpen && (
         <div className="mobile-run-sheet-dock">
           <RunTray
-            group={executingGroup}
+            group={selectedRunView.group}
             expanded
             sheetContent={renderedRunSheetContent}
             onOpen={() => {}}

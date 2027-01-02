@@ -152,6 +152,12 @@ function validEntry(raw: unknown): ExecutionOutboxEntry | null {
     const run = validRun((value as { run?: unknown }).run)
     const endTargetRaw = (value as { endTarget?: unknown }).endTarget
     const endTarget = endTargetRaw ? validRef(endTargetRaw) : undefined
+    const endTargetsRaw = (value as { endTargets?: unknown }).endTargets
+    const endTargets = Array.isArray(endTargetsRaw)
+      ? endTargetsRaw
+          .map(validRef)
+          .filter((target): target is ExecutionRunRef => target != null)
+      : undefined
     const baseRevision = (value as { baseRevision?: unknown }).baseRevision
     if (
       !run ||
@@ -167,6 +173,7 @@ function validEntry(raw: unknown): ExecutionOutboxEntry | null {
       run,
       baseRevision,
       ...(endTarget ? { endTarget } : {}),
+      ...(endTargets?.length ? { endTargets } : {}),
       ...(typeof (value as { endedAt?: unknown }).endedAt === 'string'
         ? { endedAt: (value as { endedAt?: string }).endedAt }
         : {}),
@@ -235,9 +242,31 @@ export function loadExecutionOutbox(): ExecutionOutboxEntry[] {
   }
 }
 
+function sameOutboxRef(a: ExecutionRunRef, b: ExecutionRunRef): boolean {
+  return (
+    a.runId === b.runId &&
+    a.groupId === b.groupId &&
+    a.ownerDeviceId === b.ownerDeviceId &&
+    a.startedAt === b.startedAt
+  )
+}
+
+function boundedOutboxEntries(entries: ExecutionOutboxEntry[]): ExecutionOutboxEntry[] {
+  const bounded = [...entries]
+  while (bounded.length > MAX_ENTRIES) {
+    // Owner patches are the only routinely repetitive low-stakes entries.
+    // Evict them before lifecycle transitions so a control/delivery burst
+    // cannot push a start or end out of the durable queue.
+    const patchIndex = bounded.findIndex((entry) => entry.type === 'owner-patch')
+    if (patchIndex >= 0) bounded.splice(patchIndex, 1)
+    else bounded.shift()
+  }
+  return bounded
+}
+
 export function saveExecutionOutbox(entries: ExecutionOutboxEntry[]): void {
   try {
-    const bounded = entries.slice(-MAX_ENTRIES)
+    const bounded = boundedOutboxEntries(entries)
     if (bounded.length === 0) globalThis.localStorage.removeItem(STORAGE_KEY)
     else globalThis.localStorage.setItem(STORAGE_KEY, JSON.stringify(bounded))
   } catch {}
@@ -246,10 +275,56 @@ export function saveExecutionOutbox(entries: ExecutionOutboxEntry[]): void {
 export function addExecutionOutboxEntry(
   entry: ExecutionOutboxEntry,
 ): ExecutionOutboxEntry[] {
-  const next = [
-    ...loadExecutionOutbox().filter((candidate) => candidate.id !== entry.id),
-    entry,
-  ]
+  const loaded = loadExecutionOutbox().filter(
+    (candidate) => candidate.id !== entry.id,
+  )
+  let insertIndex = loaded.length
+  if (entry.type === 'owner-patch') {
+    const pendingTransferIndex = loaded.findIndex(
+      (candidate) =>
+        candidate.type === 'transfer-owner' &&
+        sameOutboxRef(candidate.target, entry.target) &&
+        (candidate.baseGeneration ?? 0) === (entry.generation ?? 0),
+    )
+    if (pendingTransferIndex >= 0) insertIndex = pendingTransferIndex
+  }
+
+  const prior = insertIndex > 0 ? loaded[insertIndex - 1] : undefined
+  const mergeWithPrior =
+    entry.type === 'owner-patch' &&
+    prior?.type === 'owner-patch' &&
+    prior.uid === entry.uid &&
+    sameOutboxRef(prior.target, entry.target) &&
+    (prior.generation ?? 0) === (entry.generation ?? 0)
+
+  let next: ExecutionOutboxEntry[]
+  if (entry.type === 'owner-patch' && mergeWithPrior && prior?.type === 'owner-patch') {
+    const existing = prior
+    const priorPatchIndex = insertIndex - 1
+    // Owner patches are declarative field updates. Coalescing only adjacent
+    // patches prevents control bursts from filling the bounded queue without
+    // moving them across lifecycle or transfer entries. The merged entry
+    // keeps the newest id so an in-flight commit of the older id cannot
+    // remove fields that were appended after that commit started.
+    const merged: ExecutionOutboxEntry = {
+      ...entry,
+      patch: {
+        ...(existing.type === 'owner-patch' ? existing.patch : {}),
+        ...entry.patch,
+      },
+    }
+    next = [
+      ...loaded.slice(0, priorPatchIndex),
+      merged,
+      ...loaded.slice(priorPatchIndex + 1),
+    ]
+  } else {
+    next = [
+      ...loaded.slice(0, insertIndex),
+      entry,
+      ...loaded.slice(insertIndex),
+    ]
+  }
   saveExecutionOutbox(next)
   return next
 }
@@ -258,6 +333,38 @@ export function removeExecutionOutboxEntry(id: string): ExecutionOutboxEntry[] {
   const next = loadExecutionOutbox().filter((entry) => entry.id !== id)
   saveExecutionOutbox(next)
   return next
+}
+
+
+/**
+ * Rebase queued starts that are causally behind a just-committed outbox
+ * entry. Persisting the rebase matters when the app closes or the network
+ * fails after the first half of a quick start/start sequence has committed.
+ */
+export function rebaseExecutionOutboxStartsAfter(options: {
+  uid: string
+  afterEntryId: string
+  baseRevision: number
+}): void {
+  const entries = loadExecutionOutbox()
+  const afterIndex = entries.findIndex(
+    (entry) => entry.id === options.afterEntryId,
+  )
+  if (afterIndex < 0) return
+  let changed = false
+  const next = entries.map((entry, index) => {
+    if (
+      index <= afterIndex ||
+      entry.uid !== options.uid ||
+      entry.type !== 'start' ||
+      entry.baseRevision === options.baseRevision
+    ) {
+      return entry
+    }
+    changed = true
+    return { ...entry, baseRevision: options.baseRevision }
+  })
+  if (changed) saveExecutionOutbox(next)
 }
 
 export function executionOutboxForUid(uid: string): ExecutionOutboxEntry[] {

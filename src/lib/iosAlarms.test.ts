@@ -3,6 +3,8 @@ import { LocalNotifications } from '@capacitor/local-notifications'
 import {
   fallbackAlarmNotificationSchemas,
   cancelAllRunAlarms,
+  cancelFallbackAlarmNotificationsWithKeyPrefix,
+  cancelRunAlarmsWithKeyPrefix,
   reconcileFallbackAlarmNotifications,
   selectDelay5TargetId,
   syncFallbackAlarmNotifications,
@@ -31,6 +33,7 @@ vi.mock('./nativeBridge', () => ({
   TimeBlockBridge: {
     syncAlarms: vi.fn(async () => ({})),
     cancelAlarms: vi.fn(async () => {}),
+    cancelAlarmsWithKeyPrefix: vi.fn(async () => {}),
     syncLibrarySounds: vi.fn(async () => {}),
   },
 }))
@@ -126,6 +129,57 @@ describe('cancelAllRunAlarms', () => {
   })
 })
 
+describe('scoped run alarm cancellation', () => {
+  it('cancels only fallback notifications whose delivery keys belong to the scope', async () => {
+    const [first] = fallbackAlarmNotificationSchemas([
+      runAlarm(100_000, { key: 'run-first:group-1:task-1:alarm-1' }),
+    ])
+    const [second] = fallbackAlarmNotificationSchemas([
+      runAlarm(200_000, { key: 'run-second:group-2:task-2:alarm-2' }),
+    ])
+    const extra = (key: string, fireAt: number) => ({
+      alarmNamespace: RUN_ALARM_NOTIFICATION_NAMESPACE,
+      key,
+      fireAt,
+    })
+    vi.mocked(LocalNotifications.getPending).mockResolvedValueOnce({
+      notifications: [
+        { id: first.id, title: 'first', body: '', extra: extra('run-first:group-1:task-1:alarm-1', 100_000) },
+        { id: second.id, title: 'second', body: '', extra: extra('run-second:group-2:task-2:alarm-2', 200_000) },
+      ],
+    })
+    vi.mocked(LocalNotifications.getDeliveredNotifications).mockResolvedValueOnce({
+      notifications: [
+        { id: first.id, title: 'first', body: '', extra: extra('run-first:group-1:task-1:alarm-1', 100_000) },
+        { id: second.id, title: 'second', body: '', extra: extra('run-second:group-2:task-2:alarm-2', 200_000) },
+      ],
+    })
+
+    await cancelFallbackAlarmNotificationsWithKeyPrefix('run-first:')
+
+    expect(vi.mocked(LocalNotifications.cancel).mock.calls.at(-1)?.[0]).toEqual({
+      notifications: [{ id: first.id }],
+    })
+    expect(
+      vi.mocked(LocalNotifications.removeDeliveredNotificationsById).mock.calls.at(-1)?.[0],
+    ).toEqual({ ids: [first.id] })
+  })
+
+  it('attempts native and fallback scoped cancellation and reports failures', async () => {
+    vi.mocked(TimeBlockBridge.cancelAlarmsWithKeyPrefix).mockRejectedValueOnce(
+      new Error('scoped native unavailable'),
+    )
+
+    await expect(cancelRunAlarmsWithKeyPrefix('run-first:')).rejects.toThrow(
+      /native: Error: scoped native unavailable/,
+    )
+    expect(TimeBlockBridge.cancelAlarmsWithKeyPrefix).toHaveBeenCalledWith({
+      keyPrefix: 'run-first:',
+    })
+    expect(LocalNotifications.getPending).toHaveBeenCalled()
+  })
+})
+
 describe('syncEmptyRunAlarmSurfaces', () => {
   it('reports a failed surface so the scheduler can retry reconciliation', async () => {
     vi.mocked(TimeBlockBridge.syncAlarms).mockRejectedValueOnce(
@@ -160,6 +214,7 @@ describe('fallback alarm notification reconciliation', () => {
     const [schema] = fallbackAlarmNotificationSchemas([runAlarm(1_000)])
     expect(schema.sound).toBe('timeblock-chime.caf')
     expect(schema.extra?.alarmNamespace).toBe(RUN_ALARM_NOTIFICATION_NAMESPACE)
+    expect(schema.extra?.key).toBe('group-1:task-1:alarm-1')
   })
 
   it('does not cancel a pending alarm that just became due', () => {
