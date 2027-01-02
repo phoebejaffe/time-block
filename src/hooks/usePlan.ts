@@ -29,6 +29,12 @@ import {
   type ArchivedPlan,
 } from '../lib/planArchive'
 import { mergeCalendarGuests, type CalendarGuest } from '../lib/savedCalendarUsers'
+import {
+  buildScreenshotDemoPlan,
+  isScreenshotDemoMode,
+  screenshotDemoBaseTime,
+  screenshotDemoStep,
+} from '../lib/screenshotDemo'
 
 function taskEditPace(previous: Task | undefined, next: Task): PlanContentEditPace {
   if (!previous) return 'instant'
@@ -64,7 +70,11 @@ function mapGroup(
  * (or a later sign-in) resolves.
  */
 export function usePlan(options?: { getDefaultAnchor?: () => StackAnchor }) {
-  const [plan, setPlan] = useState<Plan>(() => defaultPlan())
+  const [plan, setPlan] = useState<Plan>(() =>
+    isScreenshotDemoMode()
+      ? buildScreenshotDemoPlan(screenshotDemoBaseTime(), screenshotDemoStep())
+      : defaultPlan(),
+  )
   const [localEdit, setLocalEdit] = useState<{
     revision: number
     pace: PlanContentEditPace

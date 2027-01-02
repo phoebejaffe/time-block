@@ -73,6 +73,11 @@ import {
 } from './lib/google'
 import { isIOS } from './lib/platform'
 import {
+  isScreenshotDemoMode,
+  screenshotDemoStep,
+  SCREENSHOT_DEMO_EDIT_TASK_ID,
+} from './lib/screenshotDemo'
+import {
   AccountDeletionError,
   accountDeletionErrorMessage,
   clearPendingAccountDeletion,
@@ -189,6 +194,8 @@ function useOccurrenceNowMs(): number {
 }
 
 export default function App() {
+  const screenshotDemo = isScreenshotDemoMode()
+  const screenshotStep = screenshotDemoStep()
   const { notice, show, clear } = useNotice()
   const session = useGoogleSession()
   const [accountDeletion, setAccountDeletion] = useState<AccountDeletionState>(
@@ -274,7 +281,8 @@ export default function App() {
       })
     }
   }, [accountDeletionNeedsGate])
-  const syncSignedIn = session.signedIn && !accountDeletionLocked
+  const syncSignedIn =
+    !screenshotDemo && session.signedIn && !accountDeletionLocked
   const settingsRef = useRef<UserSettings>(defaultUserSettings())
   const plan = usePlan({
     getDefaultAnchor: () => defaultAnchorFromSettings(settingsRef.current),
@@ -341,7 +349,26 @@ export default function App() {
     return () => media.removeEventListener('change', apply)
   }, [theme])
 
-  const [editingTaskId, setEditingTaskId] = useState<string | null>(null)
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(() =>
+    screenshotDemo && screenshotStep === 'edit'
+      ? SCREENSHOT_DEMO_EDIT_TASK_ID
+      : null,
+  )
+
+  useEffect(() => {
+    if (!screenshotDemo || screenshotStep !== 'edit') return
+    const blurActiveField = () => {
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur()
+      }
+    }
+    const frame = window.requestAnimationFrame(blurActiveField)
+    const timeout = window.setTimeout(blurActiveField, 150)
+    return () => {
+      window.cancelAnimationFrame(frame)
+      window.clearTimeout(timeout)
+    }
+  }, [screenshotDemo, screenshotStep])
   const [focusedTaskId, setFocusedTaskId] = useState<string | null>(null)
   const focusTaskTimeoutRef = useRef<number | null>(null)
   const [commitBusy, setCommitBusy] = useState(false)
@@ -349,7 +376,9 @@ export default function App() {
   const [viewDate, setViewDate] = useState(() => startOfLocalDay())
   /** Day the calendar was asked to show; biases viewDate while in range. */
   const [focusDay, setFocusDay] = useState<{ day: Date } | null>(null)
-  const [runSheetOpen, setRunSheetOpen] = useState(false)
+  const [runSheetOpen, setRunSheetOpen] = useState(
+    () => screenshotDemo && screenshotStep === 'run',
+  )
   /** Live Activity tap waiting for synced execution state; '' accepts the
       current run when native couldn't capture its group id. */
   const [runOpenRequest, setRunOpenRequest] = useState<string | null>(null)
@@ -401,7 +430,7 @@ export default function App() {
     calendarAutoSyncs: userData.calendarAutoSyncs,
     executingGroupId,
     firebaseUid: userData.firebaseUser?.uid ?? null,
-    signedIn: session.signedIn,
+    signedIn: screenshotDemo ? false : session.signedIn,
     offline: session.offline,
     userDataLoading: userData.loading,
     refreshEvents: calendars.refreshEvents,
@@ -1734,6 +1763,7 @@ export default function App() {
   }, [])
 
   useEffect(() => {
+    if (screenshotDemo) return
     try {
       const previousBuildTime = window.localStorage.getItem(
         LAST_SEEN_BUILD_TIME_KEY,
@@ -1751,7 +1781,7 @@ export default function App() {
     } catch {
       return
     }
-  }, [show])
+  }, [show, screenshotDemo])
 
   const sessionRestoring =
     !session.ready && session.diagnostics.hasStoredSession

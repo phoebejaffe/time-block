@@ -3951,3 +3951,36 @@ link-out carve-out); on web it's always offered. The entitlement is
 client-readable by design — it only controls whether the prompt shows,
 nothing is gated. See `AGENTS.md` for the planned banner copy and snooze/hide
 design.
+
+### 12.9 Screenshot demo captures
+
+App Store screenshot automation uses a compile-time demo mode rather than a
+hidden production account or Google automation. `npm run ios:screenshots`
+builds the same SPA with `VITE_SCREENSHOT_DEMO=true`, installs the resulting
+Debug simulator app on a large iPhone and a 13-inch iPad simulator, then
+captures five deterministic states: `home`, inline block `edit`, active
+`run`, block `library`, and `settings`. Images are written to
+`ios/App/build/screenshots/` as `<device-class>-<step>.png`; the script
+normalizes simulator appearance and the status bar, then validates the
+current App Store dimensions (1320×2868 iPhone portrait and 2064×2752 iPad
+portrait), failing the capture when any file does not match.
+
+In that build only, the normal hook seams return local fixture data instead
+of touching external services. The Google session appears signed in and
+ready without OAuth, the plan starts with fictional starts/end-anchored
+plans, calendars and events use safe fictional data, and the block library,
+archive, settings, target calendar, and (for the `run` state) execution
+ownership are seeded in memory. Sync, automatic calendar writes, Live
+Activity publication, native alarm writes, and transient app-update notices
+stay disabled. The capture script passes `TIMEBLOCK_SCREENSHOT_STEP` and
+`TIMEBLOCK_SCREENSHOT_BASE_TIME` through `simctl` launch environment
+variables; the native bridge exposes them as `getScreenshotState`, and the
+web bootstrap reads them before rendering. Editable screenshot fixture
+content lives in `src/lib/screenshotDemoContent.ts`; timing fields are minute
+offsets from the capture time. The script anchors the demo clock at 8:20
+local time on the capture date, matching the normalized status bar.
+Demo mode freezes empty `Date` construction and `Date.now()` at that base
+time so the calendar now indicator, run progress, and fictional events
+agree instead of depending on when the script happens to run.
+Production and TestFlight builds do not set `VITE_SCREENSHOT_DEMO`, so this
+mode is not present in released app binaries.

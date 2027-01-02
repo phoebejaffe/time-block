@@ -12,6 +12,11 @@ import {
   pruneVisibleCalendarIds,
   sameCalendarIdSet,
 } from '../lib/userSettings'
+import {
+  buildScreenshotDemoCalendarData,
+  isScreenshotDemoMode,
+  screenshotDemoBaseTime,
+} from '../lib/screenshotDemo'
 
 type UseCalendarEventsOptions = {
   signedIn: boolean
@@ -30,9 +35,22 @@ export function useCalendarEvents({
   settingsReady = false,
   onStoredVisibleIdsChange,
 }: UseCalendarEventsOptions) {
-  const [calendars, setCalendars] = useState<GoogleCalendar[]>([])
-  const [visibleIds, setVisibleIds] = useState<Set<string>>(new Set())
-  const [googleEvents, setGoogleEvents] = useState<CalendarEvent[]>([])
+  const demoData = useMemo(
+    () =>
+      isScreenshotDemoMode()
+        ? buildScreenshotDemoCalendarData(screenshotDemoBaseTime())
+        : null,
+    [],
+  )
+  const [calendars, setCalendars] = useState<GoogleCalendar[]>(
+    () => demoData?.calendars ?? [],
+  )
+  const [visibleIds, setVisibleIds] = useState<Set<string>>(
+    () => new Set(demoData?.calendars.map((calendar) => calendar.id) ?? []),
+  )
+  const [googleEvents, setGoogleEvents] = useState<CalendarEvent[]>(
+    () => demoData?.events ?? [],
+  )
   const [range, setRange] = useState<{ start: Date; end: Date } | null>(null)
   const [busy, setBusy] = useState(false)
   const onErrorRef = useRef(onError)
@@ -69,13 +87,28 @@ export function useCalendarEvents({
   }, [])
 
   const refreshCalendars = useCallback(async () => {
+    if (demoData) {
+      setCalendars(demoData.calendars)
+      return
+    }
     const list = await listCalendars()
     setCalendars(list)
-  }, [])
+  }, [demoData])
 
   const refreshEvents = useCallback(async () => {
     if (!signedIn || !range || overlayIds.size === 0) {
       setGoogleEvents([])
+      return
+    }
+    if (demoData) {
+      const startMs = range.start.getTime()
+      const endMs = range.end.getTime()
+      setGoogleEvents(
+        demoData.events.filter((event) => {
+          if (!overlayIds.has(event.calendarId)) return false
+          return Date.parse(event.start) < endMs && Date.parse(event.end) > startMs
+        }),
+      )
       return
     }
     const colorById = new Map(
@@ -92,7 +125,7 @@ export function useCalendarEvents({
       ),
     )
     setGoogleEvents(batches.flat())
-  }, [signedIn, range, overlayIds, calendars])
+  }, [signedIn, range, overlayIds, calendars, demoData])
 
   useEffect(() => {
     if (!signedIn) return

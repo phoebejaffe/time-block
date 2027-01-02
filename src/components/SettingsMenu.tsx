@@ -19,6 +19,10 @@ import type { GoogleCalendar } from '../lib/calendarApi'
 import type { UserSettings } from '../lib/userSettings'
 import { hardReloadApp } from '../lib/hardReload'
 import { isIOS } from '../lib/platform'
+import {
+  isScreenshotDemoMode,
+  screenshotDemoStep,
+} from '../lib/screenshotDemo'
 import { openChangelog } from '../lib/changelog'
 import { openHelp } from '../lib/helpModal'
 import { problemReportsAvailable } from '../lib/problemReports'
@@ -116,9 +120,10 @@ export function SettingsMenu({
   onConfirmAccountDeletion,
   onRetryAccountDeletion,
 }: SettingsMenuProps) {
+  const screenshotStep = isScreenshotDemoMode() ? screenshotDemoStep() : null
   const [open, setOpen] = useState(false)
-  const [libraryOpen, setLibraryOpen] = useState(false)
-  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [libraryOpen, setLibraryOpen] = useState(screenshotStep === 'library')
+  const [settingsOpen, setSettingsOpen] = useState(screenshotStep === 'settings')
   const [reportProblemOpen, setReportProblemOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
   const menu = useFixedMenu({
